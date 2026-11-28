@@ -225,20 +225,41 @@
   margin-bottom: var(--gap);
 }
 
-/* 列数跟随可见面板数量（--overview-cols 由组件按折叠状态写入），
-   无论剩几块都均分铺满整行，不留空列。 */
+/* 宽屏一行铺满：列数跟随可见面板数量（data-panels 由组件按折叠状态写入）。 */
 .overview-grid {
   display: grid;
-  grid-template-columns: repeat(var(--overview-cols, 3), minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--gap);
   align-items: start;
 }
 
-/* 窄屏下三列会被压到读不清，改为单列纵向排列（同样铺满整行）。 */
+.overview-grid[data-panels='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.overview-grid[data-panels='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 窄屏放不下三列：前两块并排一行，「手动任务」独占第二行；只有两块时仍并排一行。 */
 @media (max-width: 1100px) {
-  .overview-grid {
+  .overview-grid[data-panels='3'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-grid[data-panels='3']>#overview-manual-panel {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 手机宽度下并排的面板只剩 200px 左右，收紧行内间距给标题留出可读宽度。 */
+@media (max-width: 640px) {
+
+  .overview-grid[data-panels='2'],
+  .overview-grid[data-panels='3'] {
     grid-template-columns: minmax(0, 1fr);
   }
+
 }
 
 
@@ -253,10 +274,11 @@
 /* 手动任务按钮：一个任务一个按钮，直接显示控制点与教室范围。 */
 .manual-task-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 160px);
+  /* 按钮最小 170px，列宽按剩余空间均分，任务按钮铺满整行。 */
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: var(--space-3);
-    /* 待处理项较多时限制高度，避免总览首屏被无限拉长；超出后内部滚动。 */
-  max-height: min(32dvh, 420px);
+  /* 单列排布时四~五个按钮仍能完整显示，更多任务则内部滚动，避免总览首屏被无限拉长。 */
+  max-height: min(40dvh, 420px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -267,7 +289,8 @@
   align-items: flex-start;
   gap: 3px;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 10px 12px;
+  margin: 2px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -738,6 +761,53 @@
   color: var(--text-faint);
 }
 
+/* 接入摄像头后改为实线边框与深色底，让画面与占位区分开。 */
+.control-video-frame.has-camera {
+  border-style: solid;
+  border-color: var(--border);
+  background: #0b0f10;
+}
+
+.control-video-stream {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #0b0f10;
+  object-fit: contain;
+}
+
+/* 画面加载失败时把占位说明压到画面之上，避免只看到一张破图。 */
+.control-video-frame.is-error .control-video-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  justify-content: center;
+  background: var(--surface);
+}
+
+.control-video-retry {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-muted);
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.control-video-retry:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
 .control-video-empty {
   display: flex;
   flex-direction: column;
@@ -763,6 +833,7 @@
   position: absolute;
   top: 10px;
   left: 10px;
+  z-index: 1;
   padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
@@ -1735,13 +1806,30 @@
 
 .controller-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: var(--space-3);
 }
 
 .join-config {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
+}
+
+/* 网络摄像头是可选设备，与中控表单同宽并用分割线区分。 */
+.camera-config {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.camera-optional {
+  margin-left: var(--space-2);
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  vertical-align: middle;
 }
 
 .join-config-heading {

@@ -259,7 +259,7 @@
   padding: var(--card-pad);
 }
 
-.panel-split-body{
+.panel-split-body {
   display: grid;
   grid-template-columns: auto auto;
 }
@@ -456,6 +456,13 @@
 
 .kpi-toggle[aria-expanded='true'] svg {
   transform: rotate(-90deg);
+
+}
+
+.kpi-toggle[aria-expanded='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
 }
 
 .kpi.is-accent {

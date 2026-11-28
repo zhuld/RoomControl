@@ -103,8 +103,8 @@ export const settingsSections = [
   },
   {
     value: 'controllers',
-    eyebrow: '中控与设备',
-    title: '中控与设备',
+    eyebrow: '教室设备',
+    title: '教室设备',
     icon: 'connection',
     description: '为教室接入中控并配置数字 Join 映射；保存后后台会自动重连并同步状态。',
   },
@@ -236,11 +236,21 @@ export interface ControllerInfo {
   joins: JoinMapping[]
 }
 
+// 海康网络摄像头的连接参数；接口不返回密码，仅用于界面回显与预览地址拼接。
+export interface RoomCamera {
+  cameraHost: string
+  cameraPort: number
+  cameraChannel: number
+  cameraStream: number
+  cameraUsername: string
+}
+
 export interface Room {
   id: string
   name: string
   building: string
   floor: string
+  camera: RoomCamera | null
   controller: ControllerInfo | null
 }
 

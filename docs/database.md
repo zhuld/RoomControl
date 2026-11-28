@@ -75,8 +75,15 @@
 | `Name` | string(120) | 教室名称；同一楼栋同一楼层内唯一（服务层校验） |
 | `Building` | string(60) | 楼栋名称**快照**；重命名楼栋时由接口同步更新 |
 | `Floor` | string(60) | 楼层名称**快照**；重命名楼层时由接口同步更新 |
+| `CameraHost` | string(255) | 摄像头 IP 或主机名；空串表示未接入 |
+| `CameraPort` | int | 海康 HTTP 端口，默认 `80` |
+| `CameraChannel` | int | 通道号，默认 `1`；ISAPI 通道编号 = `CameraChannel × 100 + CameraStream` |
+| `CameraStream` | int | `1` 主码流、`2` 子码流（默认，带宽更小） |
+| `CameraUsername` | string(120) | 摄像头登录用户名 |
+| `CameraPassword` | string(200) | 摄像头登录密码；明文保存，接口从不返回 |
 
 1 教室 ↔ 0..1 中控（`Controllers.RoomId` 唯一，级联删除）。
+教室可选的网络摄像头（海康 ISAPI）以内嵌列保存在本表，不单独建表；`CameraHost` 为空即为未接入。
 
 ### `Controllers` 中控
 

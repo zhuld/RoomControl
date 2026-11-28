@@ -138,6 +138,16 @@ const controllerForm = reactive({
   enabled: true,
 })
 
+// 摄像头为可选设备：主机地址留空表示不接入；密码不回显，留空即沿用已保存的密码。
+const cameraForm = reactive({
+  host: '',
+  port: 80,
+  channel: 1,
+  stream: 2,
+  username: '',
+  password: '',
+})
+
 // 添加与编辑共用同一份表单状态，joinDialogTargetId 为空表示新建。
 const joinForm = reactive({
   name: '',
@@ -362,7 +372,14 @@ watch(
   { immediate: true },
 )
 
-watch(configuredRoomId, fillControllerForm, { immediate: true })
+watch(
+  configuredRoomId,
+  () => {
+    fillControllerForm()
+    fillCameraForm()
+  },
+  { immediate: true },
+)
 watch(
   () => roomForm.building,
   () => ensureFormFloor(roomForm, createFloorOptions.value),
@@ -454,6 +471,20 @@ function fillControllerForm() {
   controllerForm.port = controller?.port ?? 41794
   controllerForm.ipid = controller?.ipid ?? 3
   controllerForm.enabled = controller?.enabled ?? true
+}
+
+function fillCameraForm() {
+  applyCameraForm(configuredRoom.value?.camera ?? null)
+}
+
+function applyCameraForm(camera: Room['camera']) {
+  cameraForm.host = camera?.cameraHost ?? ''
+  cameraForm.port = camera?.cameraPort ?? 80
+  cameraForm.channel = camera?.cameraChannel ?? 1
+  cameraForm.stream = camera?.cameraStream ?? 2
+  cameraForm.username = camera?.cameraUsername ?? ''
+  // 密码不回显：切换教室或移除摄像头后清空，留空提交表示沿用已保存的密码。
+  cameraForm.password = ''
 }
 
 function jumpTo(section: SettingsSection, roomId?: string) {
@@ -710,6 +741,42 @@ async function saveController() {
     }
     emit('roomsChanged')
   }, controller ? `中控「${controller.name}」配置已更新` : '中控接入配置已保存，后台正在连接')
+}
+
+async function saveCamera() {
+  const room = configuredRoom.value
+  if (!room) return
+  const host = cameraForm.host.trim()
+  await run(async () => {
+    await request(`/api/rooms/${room.id}/camera`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        host,
+        port: cameraForm.port,
+        channel: cameraForm.channel,
+        stream: cameraForm.stream,
+        username: cameraForm.username.trim(),
+        password: cameraForm.password,
+      }),
+    })
+    cameraForm.password = ''
+    emit('roomsChanged')
+  }, host ? `教室「${room.name}」摄像头配置已保存` : `教室「${room.name}」摄像头已移除`)
+}
+
+async function clearCamera() {
+  const room = configuredRoom.value
+  if (!room) return
+  if (!(await confirmAction(`移除教室「${room.name}」的网络摄像头配置？操作台将不再显示画面。`))) return
+  await run(async () => {
+    // 主机地址留空即清空摄像头配置。
+    await request(`/api/rooms/${room.id}/camera`, {
+      method: 'PUT',
+      body: JSON.stringify({ host: '' }),
+    })
+    applyCameraForm(null)
+    emit('roomsChanged')
+  }, `教室「${room.name}」摄像头已移除`)
 }
 
 async function deleteController() {
@@ -1383,11 +1450,70 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                       </button>
                       <button v-if="configuredRoom.controller" type="button" class="btn btn-danger-quiet btn-sm"
                         :disabled="busy" @click="deleteController">
-                        移除中控
+                        移除
                       </button>
                     </div>
                   </form>
                   <p class="form-note">保存后后台会自动重连；状态以中控实际回报为准，尚未回报时按低电平（关闭）显示。</p>
+
+                  <!-- 网络摄像头为可选设备：只支持海康威视 ISAPI，画面由服务端转发到操作台。 -->
+                  <div class="camera-config">
+                    <div class="join-config-heading">
+                      <div>
+                        <h3>网络摄像头<span class="camera-optional">可选</span></h3>
+                        <p class="panel-sub">接入后，「教室操作」的视频区显示服务端转发的 MJPEG 画面；主机地址留空即不接入。</p>
+                      </div>
+                      <span class="text-xs muted">
+                        {{ configuredRoom.camera ? `已接入 ${configuredRoom.camera.cameraHost}` : '未接入' }}
+                      </span>
+                    </div>
+
+                    <form class="controller-form-grid" @submit.prevent="saveCamera">
+                      <label class="field">
+                        主机地址
+                        <input name="cameraHost" v-model="cameraForm.host" class="input" placeholder="例如 192.168.1.64"
+                          maxlength="255" autocomplete="off" />
+                      </label>
+                      <label class="field">
+                        HTTP 端口
+                        <input name="cameraPort" v-model.number="cameraForm.port" class="input" type="number" min="1"
+                          max="65535" />
+                      </label>
+                      <label class="field">
+                        通道号
+                        <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number"
+                          min="1" max="99" />
+                      </label>
+                      <label class="field">
+                        码流
+                        <select name="cameraStream" v-model.number="cameraForm.stream" class="select">
+                          <option :value="2">子码流（推荐）</option>
+                          <option :value="1">主码流</option>
+                        </select>
+                      </label>
+                      <label class="field">
+                        用户名
+                        <input name="cameraUsername" v-model="cameraForm.username" class="input" maxlength="120"
+                          autocomplete="off" />
+                      </label>
+                      <label class="field">
+                        密码
+                        <input name="cameraPassword" v-model="cameraForm.password" class="input" type="password"
+                          maxlength="200" autocomplete="new-password"
+                          :placeholder="configuredRoom.camera ? '留空表示不修改' : '摄像头密码'" />
+                      </label>
+                      <div class="controller-form-actions">
+                        <button class="btn btn-primary" :disabled="busy">保存摄像头</button>
+                        <button v-if="configuredRoom.camera" type="button" class="btn btn-danger-quiet btn-sm"
+                          :disabled="busy" @click="clearCamera">
+                          移除摄像头
+                        </button>
+                      </div>
+                    </form>
+                    <p class="form-note">
+                      仅支持海康威视 ISAPI（httpPreview）；地址填摄像头的 IP 或主机名，端口通常为 80，通道 1 对应第 1 路画面。
+                    </p>
+                  </div>
 
                   <div class="join-config">
                     <div class="join-config-heading">
@@ -1440,7 +1566,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                   </div>
                 </div>
 
-                <EmptyState v-else icon="room" title="请先添加教室" description="创建教室后才能配置中控与设备。">
+                <EmptyState v-else icon="room" title="请先添加教室" description="创建教室后才能配置教室设备。">
                   <button type="button" class="btn btn-outline btn-sm empty-action" @click="jumpTo('rooms')">
                     去添加教室
                   </button>

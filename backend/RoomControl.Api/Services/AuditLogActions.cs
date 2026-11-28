@@ -24,6 +24,7 @@ public static partial class AuditLogActions
         ["POST /api/rooms"] = "创建教室",
         ["PUT /api/rooms/{roomId}"] = "更新教室",
         ["DELETE /api/rooms/{roomId}"] = "删除教室",
+        ["PUT /api/rooms/{roomId}/camera"] = "配置网络摄像头",
         ["POST /api/rooms/{roomId}/controller"] = "配置中控",
         ["PUT /api/controllers/{controllerId}"] = "更新中控",
         ["DELETE /api/controllers/{controllerId}"] = "移除中控",

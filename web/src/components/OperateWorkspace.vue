@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatClock, formatRelative } from '../lib/format'
 import {
   buildingOf,
@@ -61,6 +61,37 @@ const selectedRoom = computed(
 )
 const controller = computed(() => selectedRoom.value?.controller ?? null)
 const joins = computed(() => controller.value?.joins ?? [])
+
+// 摄像头画面由服务端代理 MJPEG 推给 <img>；key 递增用于「重新连接」，
+// 地址里带上连接参数，配置变更后 src 变化会自动重新拉流而不是沿用旧连接。
+const camera = computed(() => selectedRoom.value?.camera ?? null)
+const cameraStreamKey = ref(0)
+const cameraError = ref(false)
+const cameraStreamSrc = computed(() => {
+  const room = selectedRoom.value
+  const current = camera.value
+  if (!room || !current) return ''
+  const signature = [
+    encodeURIComponent(current.cameraHost),
+    current.cameraPort,
+    current.cameraChannel,
+    current.cameraStream,
+  ].join('-')
+  return `/api/rooms/${room.id}/camera/stream?s=${signature}&t=${cameraStreamKey.value}`
+})
+
+watch(
+  () => props.selectedRoomId,
+  () => {
+    cameraError.value = false
+    cameraStreamKey.value = 0
+  },
+)
+
+function reloadCamera() {
+  cameraError.value = false
+  cameraStreamKey.value += 1
+}
 
 function filteredRoom(room: Room) {
   return statusFilter.value === 'all' || roomStatus(room) === statusFilter.value
@@ -280,15 +311,31 @@ function receiptLabel(status: CommandReceipt['status']) {
 
           <section class="panel" aria-label="设备控制">
             <div v-if="joins.length" class="panel-body control-stage">
-              <!-- 视频窗口预留位：接入教室摄像头后在此替换为实时画面。 -->
+              <!-- 视频区：接入海康摄像头时显示服务端转发的 MJPEG 画面，否则保留占位说明。 -->
               <figure class="control-video" aria-label="教室视频画面">
-                <div class="control-video-frame">
+                <div class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
                   <span class="control-video-caption">{{ selectedRoom.name }}</span>
-                  <span class="control-video-empty">
+                  <img v-if="camera" :key="cameraStreamKey" class="control-video-stream" :src="cameraStreamSrc"
+                    :alt="`${selectedRoom.name} 摄像头画面`" referrerpolicy="no-referrer"
+                    @error="cameraError = true" @load="cameraError = false" />
+                  <span v-if="!camera || cameraError" class="control-video-empty">
                     <UiIcon name="video" :size="26" />
-                    <strong>视频窗口</strong>
-                    <span>预留画面区域，接入教室摄像头后在此显示</span>
+                    <strong>{{ cameraError ? '摄像头画面无法显示' : '视频窗口' }}</strong>
+                    <span>
+                      {{
+                        cameraError
+                          ? '请确认摄像头电源、网络与账号密码后重试。'
+                          : '在「教室设备」接入海康网络摄像头后在此显示画面'
+                      }}
+                    </span>
+                    <button v-if="cameraError" type="button" class="btn btn-outline btn-sm" @click="reloadCamera">
+                      重新连接
+                    </button>
                   </span>
+                  <button v-else type="button" class="control-video-retry" title="重新连接摄像头"
+                    aria-label="重新连接摄像头" @click="reloadCamera">
+                    <UiIcon name="refresh" :size="14" />
+                  </button>
                 </div>
               </figure>
 

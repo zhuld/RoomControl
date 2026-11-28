@@ -92,7 +92,17 @@ public sealed class ConfigTransferService(
                                     join.StateJoinNumber,
                                     join.EnableJoinNumber,
                                     join.ShowConfirmationPopup))
-                                .ToList())))
+                                .ToList()),
+                    // 未接入摄像头的教室导出 null；已接入时连同账号密码一起导出，便于整体恢复。
+                    room.CameraHost.Length == 0
+                        ? null
+                        : new ConfigCamera(
+                            room.CameraHost,
+                            room.CameraPort,
+                            room.CameraChannel,
+                            room.CameraStream,
+                            room.CameraUsername,
+                            room.CameraPassword)))
                 .ToList(),
             ExportSchedules(schedules),
             manualTasks
@@ -301,6 +311,18 @@ public sealed class ConfigTransferService(
             }
 
             var room = new Room { Name = roomName, Building = buildingName, Floor = floorName };
+            if (entry?.Camera is { } cameraEntry)
+            {
+                RoomCameraConfig.Apply(
+                    room,
+                    cameraEntry.Host,
+                    cameraEntry.Port,
+                    cameraEntry.Channel,
+                    cameraEntry.Stream,
+                    cameraEntry.Username,
+                    cameraEntry.Password,
+                    subject: $"教室「{roomName}」");
+            }
             rooms.Add(room);
 
             if (entry?.Controller is not { } controllerEntry)

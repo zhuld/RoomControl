@@ -8,6 +8,15 @@ public sealed record LoginRequest(string Username, string Password);
 /// <summary>创建教室时提交的名称及所属楼栋和楼层。</summary>
 public sealed record CreateRoomRequest(string Name, string? Building, string? Floor);
 
+/// <summary>配置教室网络摄像头（海康威视 ISAPI）；主机地址留空表示不接入，密码留空表示沿用已保存的密码。</summary>
+public sealed record SaveRoomCameraRequest(
+    string? Host,
+    int Port = 80,
+    int Channel = 1,
+    int Stream = 2,
+    string? Username = null,
+    string? Password = null);
+
 /// <summary>更新站点名称、副标题和可选的 Data URL Logo。</summary>
 public sealed record UpdateBrandingRequest(string DisplayName, string Subtitle, string? LogoDataUrl);
 

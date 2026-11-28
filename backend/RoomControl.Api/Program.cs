@@ -151,6 +151,8 @@ builder.Services.AddScoped<AuditLogTargetResolver>();
 builder.Services.AddSingleton<IControllerAdapterFactory, ControllerAdapterFactory>();
 builder.Services.AddSingleton<ControllerStateStore>();
 builder.Services.AddSingleton<ControllerConnectionService>();
+// 摄像头预览是长连接，客户端复用同一个 HttpClient。
+builder.Services.AddSingleton<HikvisionCameraClient>();
 builder.Services.AddSingleton<IControlCommandSender>(services =>
     services.GetRequiredService<ControllerConnectionService>());
 builder.Services.AddHostedService(services => services.GetRequiredService<ControllerConnectionService>());
@@ -215,6 +217,7 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         BadHttpRequestException badRequest => (badRequest.StatusCode, "Invalid request"),
         ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
         ControllerUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Controller unavailable"),
+        CameraUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Camera unavailable"),
         InvalidOperationException => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
         _ => (StatusCodes.Status500InternalServerError, "Unexpected server error")
     };
@@ -747,6 +750,17 @@ api.MapGet("/rooms", async (ControlDbContext db, CancellationToken cancellationT
         room.Name,
         room.Building,
         room.Floor,
+        // 摄像头只返回连接参数，密码不出网；是否接入由 host 是否为空判断。
+        Camera = room.CameraHost.Length == 0
+            ? null
+            : new
+            {
+                room.CameraHost,
+                room.CameraPort,
+                room.CameraChannel,
+                room.CameraStream,
+                room.CameraUsername
+            },
         Controller = room.Controller is null ? null : new
         {
             room.Controller.Id,
@@ -856,6 +870,73 @@ api.MapDelete("/rooms/{roomId:guid}", async (
     await db.SaveChangesAsync(cancellationToken);
     return Results.NoContent();
 }).RequireAuthorization("AdminOnly");
+
+// 网络摄像头：配置挂在教室上；浏览器无法播放 RTSP，由服务端代理海康 ISAPI 的 MJPEG 预览流。
+api.MapPut("/rooms/{roomId:guid}/camera", async (
+    Guid roomId,
+    SaveRoomCameraRequest request,
+    ControlDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+        ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+    RoomCameraConfig.Apply(
+        room,
+        request.Host,
+        request.Port,
+        request.Channel,
+        request.Stream,
+        request.Username,
+        request.Password,
+        subject: string.Empty);
+    await db.SaveChangesAsync(cancellationToken);
+    return Results.NoContent();
+}).RequireAuthorization("AdminOnly");
+
+api.MapGet("/rooms/{roomId:guid}/camera/stream", async (
+    Guid roomId,
+    ControlDbContext db,
+    HikvisionCameraClient cameraClient,
+    HttpContext httpContext,
+    CancellationToken cancellationToken) =>
+{
+    var room = await db.Rooms.AsNoTracking()
+        .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+        ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+    if (room.CameraHost.Length == 0)
+    {
+        throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
+    }
+
+    var settings = new HikvisionCameraSettings(
+        room.CameraHost,
+        room.CameraPort,
+        room.CameraChannel,
+        room.CameraStream,
+        room.CameraUsername,
+        room.CameraPassword);
+    using var preview = await cameraClient.OpenPreviewAsync(settings, cancellationToken);
+    httpContext.Response.StatusCode = StatusCodes.Status200OK;
+    httpContext.Response.ContentType = preview.ContentType;
+    httpContext.Response.Headers.CacheControl = "no-store";
+    // 关闭响应缓冲，让 MJPEG 帧按摄像头节奏实时下发给浏览器。
+    httpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+    try
+    {
+        await preview.Content.CopyToAsync(httpContext.Response.Body, 64 * 1024, cancellationToken);
+    }
+    catch (OperationCanceledException)
+    {
+        // 关闭预览窗口或切换教室时前端会中断长连接，属于正常结束。
+    }
+    catch (IOException)
+    {
+        // 摄像头断流或客户端提前断开。
+    }
+
+    return Results.Empty;
+});
 
 api.MapPost("/rooms/{roomId:guid}/controller", async (
     Guid roomId,

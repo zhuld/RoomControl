@@ -59,6 +59,15 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
                     SortOrder = 0
                 });
                 room.Controller = controller;
+                if (roomName == "A101")
+                {
+                    room.CameraHost = "192.168.1.64";
+                    room.CameraPort = 8000;
+                    room.CameraChannel = 2;
+                    room.CameraStream = 1;
+                    room.CameraUsername = "admin";
+                    room.CameraPassword = "Camera#2024";
+                }
                 db.Rooms.Add(room);
             }
 
@@ -102,6 +111,14 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         Assert.Equal("主楼站点", document.Branding?.DisplayName);
         Assert.Equal(2, document.Rooms!.Count);
         Assert.All(document.Rooms, room => Assert.Single(room.Controller!.Joins!));
+        var cameraRoom = document.Rooms!.Single(room => room.Name == "A101");
+        Assert.Equal("192.168.1.64", cameraRoom.Camera?.Host);
+        Assert.Equal(8000, cameraRoom.Camera?.Port);
+        Assert.Equal(2, cameraRoom.Camera?.Channel);
+        Assert.Equal(1, cameraRoom.Camera?.Stream);
+        Assert.Equal("admin", cameraRoom.Camera?.Username);
+        Assert.Equal("Camera#2024", cameraRoom.Camera?.Password);
+        Assert.Null(document.Rooms!.Single(room => room.Name == "A102").Camera);
         Assert.Single(document.Schedules!);
         Assert.Equal(2, document.Schedules![0].Targets!.Count);
         Assert.Single(document.ManualTasks!);
@@ -138,6 +155,14 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             Assert.Equal(["A101", "A102"], rooms.Select(room => room.Name));
             Assert.All(rooms, room => Assert.Single(room.Controller!.JoinMappings));
             Assert.Equal("10.0.0.1", rooms[0].Controller!.Host);
+            // 摄像头参数随备份整体恢复（含密码）；未配置摄像头的教室保持为空。
+            Assert.Equal("192.168.1.64", rooms[0].CameraHost);
+            Assert.Equal(8000, rooms[0].CameraPort);
+            Assert.Equal(2, rooms[0].CameraChannel);
+            Assert.Equal(1, rooms[0].CameraStream);
+            Assert.Equal("admin", rooms[0].CameraUsername);
+            Assert.Equal("Camera#2024", rooms[0].CameraPassword);
+            Assert.Equal(string.Empty, rooms[1].CameraHost);
 
             var schedules = await db.Schedules.ToListAsync();
             Assert.Equal(2, schedules.Count);
@@ -183,7 +208,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             DateTimeOffset.UtcNow,
             new ConfigBranding("站点", string.Empty, null),
             [new ConfigBuilding("A 栋", ["1F"])],
-            [new ConfigRoom("A101", "A 栋", "1F", null)],
+            [new ConfigRoom("A101", "A 栋", "1F", null, null)],
             [
                 new ConfigSchedule(
                     "坏任务",

@@ -145,6 +145,8 @@
 | POST | `/api/rooms` | admin | 创建教室 |
 | PUT | `/api/rooms/{roomId}` | admin | 更新教室名称与位置 |
 | DELETE | `/api/rooms/{roomId}` | admin | 删除教室及其中控 |
+| PUT | `/api/rooms/{roomId}/camera` | admin | 配置或清除教室网络摄像头 |
+| GET | `/api/rooms/{roomId}/camera/stream` | 已登录 | 转发摄像头的 MJPEG 预览流 |
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
 | DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
@@ -414,6 +416,13 @@
     "name": "R101",
     "building": "A楼",
     "floor": "1F",
+    "camera": {
+      "cameraHost": "192.168.1.64",
+      "cameraPort": 80,
+      "cameraChannel": 1,
+      "cameraStream": 2,
+      "cameraUsername": "admin"
+    },
     "controller": {
       "id": "…",
       "name": "Crestron 中控",
@@ -447,6 +456,7 @@
 - `stateSnapshot.digitalValue` 为 `false` 表示低电平/关闭；从未上报过的 Join 同样返回 `false`，`lastReportedAtUtc` 为 `null`。
 - 未配置使能 Join（`enableJoinNumber <= 0`）时 `enableSnapshot` 为 `null`。
 - 未接入中控的教室 `controller` 为 `null`。
+- 未接入网络摄像头的教室 `camera` 为 `null`；接口从不返回摄像头密码，`cameraStream` 为 `1`（主码流）或 `2`（子码流）。
 - 教室按名称升序返回；分组与排序由前端完成。
 
 ### `POST /api/rooms`
@@ -472,6 +482,42 @@
 ### `DELETE /api/rooms/{roomId}`
 
 仅 `admin`。删除教室时一并删除其控制点、状态快照，以及指向这些控制点的自动任务与执行记录。返回 `204`。
+
+### `PUT /api/rooms/{roomId}/camera`
+
+仅 `admin`。配置教室的可选网络摄像头（海康威视 ISAPI）；主机地址留空表示不接入，并清空其余字段。返回 `204`。
+
+```json
+{
+  "host": "192.168.1.64",
+  "port": 80,
+  "channel": 1,
+  "stream": 2,
+  "username": "admin",
+  "password": "camera-pass"
+}
+```
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `host` | string | 可空；空串表示不接入。≤ 255 字符，填摄像头 IP 或主机名 |
+| `port` | number | 默认 80，范围 1–65535（海康 HTTP 端口） |
+| `channel` | number | 默认 1，范围 1–99；与码流组合成 ISAPI 通道号 `channel × 100 + stream` |
+| `stream` | number | `1` 主码流、`2` 子码流（默认，带宽更小） |
+| `username` | string | 可空，≤ 120 字符 |
+| `password` | string | 可空，≤ 200 字符；**留空表示沿用已保存的密码**（接口不回显密码） |
+
+参数非法返回 `400`，教室不存在返回 `404`。仅支持海康威视 ISAPI 的 `httpPreview`（MJPEG），认证方式为 Basic 或 Digest(MD5)。
+
+### `GET /api/rooms/{roomId}/camera/stream`
+
+任意登录用户。服务端带账号密码访问
+`http://{host}:{port}/ISAPI/Streaming/channels/{channel × 100 + stream}/httpPreview`，
+把摄像头的 MJPEG 长连接原样转发给浏览器（`Content-Type: multipart/x-mixed-replace`），供前端 `<img>` 直接显示。
+
+- 浏览器无法播放 RTSP，因此画面必须由服务端转发；前端通过 `<img>` 持续读取该流。
+- 未配置摄像头返回 `404`，摄像头不可达或认证失败返回 `503`（`title` 为 `Camera unavailable`，`detail` 为中文原因）。
+- 连接建立只限制 10 秒响应头超时；建连后随摄像头节奏持续推送，客户端断开即结束。
 
 ## 10. 中控连接
 
@@ -977,6 +1023,14 @@
         "joins": [
           { "name": "开机", "sendJoinNumber": 1, "stateJoinNumber": 2, "enableJoinNumber": 0, "showConfirmationPopup": true }
         ]
+      },
+      "camera": {
+        "host": "192.168.1.64",
+        "port": 80,
+        "channel": 1,
+        "stream": 2,
+        "username": "admin",
+        "password": "camera-pass"
       }
     }
   ],
@@ -1003,6 +1057,7 @@
 
 - 教室与任务目标均以**名称**引用，不含数据库 ID，因此可以导入到另一个实例。
 - `rooms[].controller.joins` 的数组顺序即控制台按钮顺序。
+- `rooms[].camera` 只包含已接入摄像头的教室，**含摄像头账号密码**，便于整体恢复；请妥善保管备份文件。
 - `schedules` 表示任务**组**：每条记录对应共享 `groupId` 的同一计划，`targets` 列出覆盖的教室控制点；组内全部目标启用时 `enabled` 为 `true`。
 - 无法解析控制点的旧任务目标不会写入导出文件。
 
@@ -1086,7 +1141,20 @@
 | `name` | string | 教室名称（≤ 120） |
 | `building` | string | 楼栋名称快照（≤ 60） |
 | `floor` | string | 楼层名称快照（≤ 60） |
+| `camera` | object \| null | 可选网络摄像头（见下），未接入时为 `null` |
 | `controller` | object \| null | 唯一中控连接 |
+
+### RoomCamera
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `cameraHost` | string | 摄像头 IP 或主机名（≤ 255） |
+| `cameraPort` | int | 海康 HTTP 端口，默认 80 |
+| `cameraChannel` | int | 通道号（1–99） |
+| `cameraStream` | int | `1` 主码流、`2` 子码流 |
+| `cameraUsername` | string | 登录用户名（≤ 120） |
+
+密码只保存不返回，因此响应中没有密码字段。
 
 ### Controller
 

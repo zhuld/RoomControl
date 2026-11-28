@@ -24,8 +24,22 @@ public sealed record ConfigBranding(string? DisplayName, string? Subtitle, strin
 /// <summary>楼栋及其楼层名称；教室通过名称引用位置。</summary>
 public sealed record ConfigBuilding(string? Name, IReadOnlyList<string?>? Floors);
 
-/// <summary>教室及其可选的中控配置。</summary>
-public sealed record ConfigRoom(string? Name, string? Building, string? Floor, ConfigController? Controller);
+/// <summary>教室及其可选的中控与网络摄像头配置。</summary>
+public sealed record ConfigRoom(
+    string? Name,
+    string? Building,
+    string? Floor,
+    ConfigController? Controller,
+    ConfigCamera? Camera);
+
+/// <summary>海康摄像头连接参数；密码随备份文件导出，便于整体恢复。</summary>
+public sealed record ConfigCamera(
+    string? Host,
+    int Port,
+    int Channel,
+    int Stream,
+    string? Username,
+    string? Password);
 
 /// <summary>中控连接参数与全部控制点。</summary>
 public sealed record ConfigController(

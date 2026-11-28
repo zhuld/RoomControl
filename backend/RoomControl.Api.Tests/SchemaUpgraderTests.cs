@@ -688,4 +688,63 @@ public sealed class SchemaUpgraderTests
         confirm.CommandText = "SELECT \"LogRetentionDays\" FROM \"SiteSettings\"";
         Assert.Equal(15L, (long)(await confirm.ExecuteScalarAsync())!);
     }
+
+    [Fact]
+    public async Task UpgradeAddsDefaultCameraColumnsToExistingRooms()
+    {
+        // 旧库没有摄像头字段：补齐后默认未接入（主机为空），端口/通道/码流取海康默认值。
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                """
+                CREATE TABLE "Rooms" ("Id" TEXT NOT NULL, "Building" TEXT NOT NULL, "Floor" TEXT NOT NULL);
+                INSERT INTO "Rooms" ("Id", "Building", "Floor") VALUES ('room1', '一号楼', '一层');
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ControlDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var db = new ControlDbContext(options);
+        await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None);
+
+        await using var verify = connection.CreateCommand();
+        verify.CommandText =
+            """
+            SELECT "CameraHost", "CameraPort", "CameraChannel", "CameraStream", "CameraUsername", "CameraPassword"
+            FROM "Rooms" WHERE "Id" = 'room1'
+            """;
+        await using var reader = await verify.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(string.Empty, reader.GetString(0));
+        Assert.Equal(80, reader.GetInt32(1));
+        Assert.Equal(1, reader.GetInt32(2));
+        Assert.Equal(2, reader.GetInt32(3));
+        Assert.Equal(string.Empty, reader.GetString(4));
+        Assert.Equal(string.Empty, reader.GetString(5));
+        await reader.DisposeAsync();
+
+        // 已有摄像头配置在重复升级时保持不变。
+        await using (var update = connection.CreateCommand())
+        {
+            update.CommandText =
+                """
+                UPDATE "Rooms" SET "CameraHost" = '192.168.1.64', "CameraPort" = 8000,
+                    "CameraChannel" = 2, "CameraStream" = 1, "CameraUsername" = 'admin',
+                    "CameraPassword" = 'pwd'
+                WHERE "Id" = 'room1'
+                """;
+            await update.ExecuteNonQueryAsync();
+        }
+        await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None);
+        await using var confirm = connection.CreateCommand();
+        confirm.CommandText = "SELECT \"CameraHost\", \"CameraPort\" FROM \"Rooms\" WHERE \"Id\" = 'room1'";
+        await using var confirmReader = await confirm.ExecuteReaderAsync();
+        Assert.True(await confirmReader.ReadAsync());
+        Assert.Equal("192.168.1.64", confirmReader.GetString(0));
+        Assert.Equal(8000, confirmReader.GetInt32(1));
+    }
 }

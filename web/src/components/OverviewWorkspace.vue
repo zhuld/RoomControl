@@ -443,7 +443,7 @@ async function toggleTaskState(task: ScheduleGroup) {
       </article>
     </section>
 
-    <div v-if="canOperate" class="overview-grid" :style="{ '--overview-cols': visiblePanelCount || 1 }">
+    <div v-if="canOperate" class="overview-grid" :data-panels="visiblePanelCount || 1">
       <section v-show="!collapsedPanels.attention" id="overview-attention-panel" class="panel" aria-label="需要处理">
         <header class="panel-head">
           <div class="panel-head-copy">

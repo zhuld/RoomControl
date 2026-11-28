@@ -41,6 +41,44 @@ public static class SchemaUpgrader
                     cancellationToken);
             }
 
+            // 网络摄像头（海康 ISAPI）：旧库补齐字段并默认为未接入（主机地址为空）。
+            if (!columns.Contains("CameraHost"))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraHost\" TEXT NOT NULL DEFAULT ''",
+                    cancellationToken);
+            }
+            if (!columns.Contains("CameraPort"))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraPort\" INTEGER NOT NULL DEFAULT 80",
+                    cancellationToken);
+            }
+            if (!columns.Contains("CameraChannel"))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraChannel\" INTEGER NOT NULL DEFAULT 1",
+                    cancellationToken);
+            }
+            if (!columns.Contains("CameraStream"))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraStream\" INTEGER NOT NULL DEFAULT 2",
+                    cancellationToken);
+            }
+            if (!columns.Contains("CameraUsername"))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraUsername\" TEXT NOT NULL DEFAULT ''",
+                    cancellationToken);
+            }
+            if (!columns.Contains("CameraPassword"))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraPassword\" TEXT NOT NULL DEFAULT ''",
+                    cancellationToken);
+            }
+
             // 旧版本把发送 Join 与状态 Join 共用一个字段，升级时复制旧值保持既有行为。
             var joinMappingColumns = await ReadSqliteColumnsAsync(db, "JoinMappings", cancellationToken);
             if (joinMappingColumns.Count > 0 && !joinMappingColumns.Contains("StateJoinNumber"))
@@ -293,6 +331,12 @@ public static class SchemaUpgrader
             END $$;
             ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "Building" character varying(60) NOT NULL DEFAULT '';
             ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "Floor" character varying(60) NOT NULL DEFAULT '';
+            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraHost" character varying(255) NOT NULL DEFAULT '';
+            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraPort" integer NOT NULL DEFAULT 80;
+            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraChannel" integer NOT NULL DEFAULT 1;
+            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraStream" integer NOT NULL DEFAULT 2;
+            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraUsername" character varying(120) NOT NULL DEFAULT '';
+            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraPassword" character varying(200) NOT NULL DEFAULT '';
             ALTER TABLE IF EXISTS "Rooms" DROP COLUMN IF EXISTS "TimeZoneId";
             ALTER TABLE IF EXISTS "Schedules" DROP COLUMN IF EXISTS "TimeZoneId";
             CREATE TABLE IF NOT EXISTS "SiteSettings" (
