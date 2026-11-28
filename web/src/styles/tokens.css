@@ -39,13 +39,11 @@
   --space-9: 48px;
   --space-10: 64px;
 
-  /* 直角偏硬的圆角体系：控件 3px、卡片 4px、浮层 5px，只有头像与指示灯用整圆。 */
+  /* 直角偏硬的圆角体系：控件 3px、卡片 4px、浮层 5px；头像与指示灯直接用 50%。 */
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
   --radius-lg: 5px;
-  --radius-xl: 6px;
-  --radius-full: 999px;
 
   --rail-width: 200px;
   --rail-compact-width: 64px;
@@ -59,7 +57,6 @@
   --text-body: 14px;
 
   /* 平面化：卡片只靠发丝线分层，只有浮层保留极短投影。 */
-  --shadow-sm: none;
   --shadow-md: 0 10px 24px -16px rgba(16, 24, 20, 0.5);
   --shadow-lg: 0 24px 48px -28px rgba(16, 24, 20, 0.55);
 
@@ -78,11 +75,9 @@
   --text-secondary: #3f4a45;
   --text-muted: #68736e;
   --text-faint: #95a09a;
-  --text-inverse: #ffffff;
 
   --border: #e2e8e4;
   --border-strong: #ccd5d0;
-  --border-focus: #2f6f55;
 
   --accent: #2f6f55;
   --accent-strong: #235743;
@@ -118,7 +113,6 @@
   --overlay: rgba(12, 19, 16, 0.45);
 
   --rail: #12241e;
-  --rail-2: #182e26;
   --rail-text: #e9f1ec;
   --rail-muted: #8fa49a;
   --rail-line: #2a4239;
@@ -151,7 +145,6 @@
 
   --border: #e7ded1;
   --border-strong: #d6c8b7;
-  --border-focus: #a86f22;
 
   --accent: #b87a24;
   --accent-strong: #96601a;
@@ -187,7 +180,6 @@
   --overlay: rgba(30, 23, 15, 0.46);
 
   --rail: #241d16;
-  --rail-2: #2c241b;
   --rail-text: #f2e8d9;
   --rail-muted: #b4a48e;
   --rail-line: #3c3125;
@@ -214,7 +206,6 @@
 
   --border: #dfe8ee;
   --border-strong: #c8d6e0;
-  --border-focus: #2f6c8c;
 
   --accent: #2f6c8c;
   --accent-strong: #235570;
@@ -250,7 +241,6 @@
   --overlay: rgba(10, 20, 26, 0.46);
 
   --rail: #112029;
-  --rail-2: #182b36;
   --rail-text: #e6f0f5;
   --rail-muted: #8fa4b0;
   --rail-line: #293e4a;
@@ -275,7 +265,6 @@
 
   --border: #e7e3ee;
   --border-strong: #d4cedf;
-  --border-focus: #6a55a0;
 
   --accent: #6a55a0;
   --accent-strong: #554286;
@@ -311,7 +300,6 @@
   --overlay: rgba(22, 17, 32, 0.46);
 
   --rail: #1e1929;
-  --rail-2: #282136;
   --rail-text: #f0ecf7;
   --rail-muted: #a49bb6;
   --rail-line: #3a3350;
@@ -336,7 +324,6 @@
 
   --border: #eee1e4;
   --border-strong: #ddc8cd;
-  --border-focus: #a64a5c;
 
   --accent: #a64a5c;
   --accent-strong: #883a4a;
@@ -372,7 +359,6 @@
   --overlay: rgba(32, 16, 20, 0.46);
 
   --rail: #2a181e;
-  --rail-2: #372128;
   --rail-text: #f8ecef;
   --rail-muted: #bda4ab;
   --rail-line: #4a3039;
@@ -396,11 +382,9 @@
   --text-secondary: #b7c0bd;
   --text-muted: #8c9793;
   --text-faint: #6e7975;
-  --text-inverse: #0c1412;
 
   --border: #2b3336;
   --border-strong: #3a4447;
-  --border-focus: #7bcfa4;
 
   --accent: #58b98b;
   --accent-strong: #7bcfa4;
@@ -436,14 +420,12 @@
   --overlay: rgba(0, 0, 0, 0.6);
 
   --rail: #0e1213;
-  --rail-2: #14191b;
   --rail-text: #e6ecea;
   --rail-muted: #8b9692;
   --rail-line: #283133;
   --rail-hover: #1b2224;
   --rail-active: #24302c;
 
-  --shadow-sm: none;
   --shadow-md: 0 10px 24px -14px rgba(0, 0, 0, 0.8);
   --shadow-lg: 0 24px 48px -24px rgba(0, 0, 0, 0.85);
 

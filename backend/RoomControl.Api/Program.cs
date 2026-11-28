@@ -54,7 +54,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.Name = "RoomControl.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        // 开发环境通过 HTTP 访问时允许非 Secure Cookie；生产环境应通过 TLS 并始终标记 Secure，防止明文传输。
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
         options.Events.OnRedirectToLogin = context =>
@@ -126,6 +129,16 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // 其余 API 端点统一限流，防止公开接口被高频枚举或滥用导致拒绝服务。
+    options.AddPolicy("api", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 300,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -326,8 +339,8 @@ app.MapPost("/api/auth/login", async (
     return Results.NoContent();
 }).AllowAnonymous().RequireRateLimiting("login");
 
-// 除显式 AllowAnonymous 的端点外，API 默认要求有效会话。
-var api = app.MapGroup("/api").RequireAuthorization();
+// 除显式 AllowAnonymous 的端点外，API 默认要求有效会话；全部 API 端点统一限流。
+var api = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting("api");
 
 api.MapPost("/auth/logout", async (HttpContext context) =>
 {

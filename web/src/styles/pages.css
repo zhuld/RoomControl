@@ -289,11 +289,10 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .manual-task-button:hover:not(:disabled) {
@@ -304,7 +303,6 @@
 .manual-task-button:disabled {
   cursor: not-allowed;
   background: var(--surface-subtle);
-  box-shadow: none;
 }
 
 .manual-task-name {
@@ -416,14 +414,13 @@
   border-left: 3px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
   text-align: left;
   color: inherit;
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .room-card:hover:not(:disabled),
-.command-card:hover {
+.command-card:hover:not(.is-disabled) {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
@@ -540,12 +537,8 @@
   padding: 6px;
 }
 
-/* 楼栋 → 楼层 → 教室三级风箱；层级标题可折叠，教室沿用 .room-item 的选中样式。 */
-.room-tree-children {
-  padding-left: 10px;
-}
-
-/* Reka Tree 使用扁平节点 + data-indent 表达层级，沿用原嵌套列表的缩进。 */
+/* 楼栋 → 楼层 → 教室三级风箱：Reka Tree 用扁平节点 + data-indent 表达层级，
+   层级标题可折叠，教室沿用 .room-item 的选中样式。 */
 .room-tree [data-indent='2'] {
   padding-left: 18px;
 }
@@ -675,7 +668,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
 }
 
 .room-hero-title {
@@ -878,8 +870,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .command-card.is-on {
@@ -891,12 +882,6 @@
 .command-card.is-disabled {
   border-color: var(--border);
   background: var(--surface-subtle);
-  box-shadow: none;
-}
-
-.command-card.is-disabled:hover {
-  border-color: var(--border);
-  box-shadow: none;
 }
 
 .command-card.is-disabled .command-name,
@@ -1671,7 +1656,6 @@
   gap: var(--space-2);
   max-height: min(66dvh, 600px);
   overflow-y: auto;
-
 }
 
 .location-card {

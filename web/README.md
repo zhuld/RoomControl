@@ -35,7 +35,7 @@ npm run build  # 类型检查并生成 dist/
 - 组件只使用语义令牌（如 `--success-text`、`--surface`、`--gap`），不写死颜色或魔法间距。
 - 新增主题只需覆写 `[data-theme]` 中的色板；组件样式不随主题变化。
 - 状态色限定为 success / warning / danger / info / neutral 五类语义。
-- 视觉语言偏「设备控制台」：直角小圆角（控件 3px、卡片 4px、浮层 5px）、卡片只用 1px 发丝线分层（`--shadow-sm` 为 `none`，仅浮层保留短投影）、指示灯与状态标记一律方角、面板标题与配置页标题前带 5px 方形刻度，读数统一用 `font-variant-numeric: tabular-nums`。登录页不使用粒子/渐变装饰。
+- 视觉语言偏「设备控制台」：直角小圆角（控件 3px、卡片 4px、浮层 5px）、卡片只用 1px 发丝线分层（不叠加投影，仅浮层保留短投影）、指示灯与状态标记一律方角、面板标题与配置页标题前带 5px 方形刻度，读数统一用 `font-variant-numeric: tabular-nums`。登录页不使用粒子/渐变装饰。
 - 字体不引外部字体：`--font-sans` 优先系统无衬线（Segoe UI Variable / 苹方 / 微软雅黑），`--font-data` 只用于序号、计数等机器读数，零号优先选无斜线的字面（Consolas / SF Mono）。
 - 显示密度（「配置与接入 · 外观与显示」）主要改变密度令牌；紧凑模式会隐藏整个工作区页头（`.workspace-header`），自动任务、手动任务、站点配置与操作记录页通过 `Teleport` 把 `.workspace-actions` 放进顶部栏槽位（`lib/layout.ts` 的 `compactModeKey` / `actionSlotKey`）。总览与教室操作页不提供独立页头操作，数据随实时推送与轮询更新。偏好保存在当前浏览器。
 - 总览、操作台与配置页的教室定位统一使用 `RoomCascader`（楼栋 → 楼层 → 教室）；筛选场景通过 `allow-all` 暴露「全部楼栋/楼层/教室」。

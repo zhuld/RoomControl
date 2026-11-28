@@ -347,7 +347,7 @@ a:hover {
 }
 
 .topbar-search .input {
-  height: 32px;
+  height: 28px;
   padding-left: 32px;
   font-size: var(--text-xs);
 }
@@ -642,32 +642,6 @@ a:hover {
   max-width: var(--content-max);
   margin: 0 auto;
   padding: var(--card-pad);
-}
-
-/* 各工作区的页头操作统一传送到顶部栏的 .topbar-workspace-slot。 */
-.topbar-workspace-slot {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.topbar-workspace-slot:empty {
-  display: none;
-}
-
-.topbar-workspace-slot .workspace-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: var(--space-2);
-  width: auto;
-  min-width: 0;
-}
-
-.topbar-workspace-slot .workspace-actions>* {
-  min-width: 0;
-  white-space: nowrap;
 }
 
 .workspace-actions {

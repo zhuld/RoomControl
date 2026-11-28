@@ -35,7 +35,7 @@ public sealed class AuditLogWriter(
     {
         if (value.Length <= maxLength)
         {
-            return value;
+            return Sanitize(value);
         }
 
         var length = maxLength - 1;
@@ -44,6 +44,20 @@ public sealed class AuditLogWriter(
         {
             length--;
         }
-        return value[..length] + "…";
+        return Sanitize(value[..length]) + "…";
+    }
+
+    /// <summary>移除控制字符（换行、回车、制表等），防止审计日志被跨行注入伪造。</summary>
+    private static string Sanitize(string value)
+    {
+        var result = value;
+        foreach (var ch in value)
+        {
+            if (char.IsControl(ch))
+            {
+                result = result.Replace(ch, ' ');
+            }
+        }
+        return result;
     }
 }

@@ -805,8 +805,6 @@ onBeforeUnmount(() => {
           </datalist>
         </div>
 
-        <div ref="actionSlot" class="topbar-workspace-slot"></div>
-
         <div class="topbar-clock">
           <strong>{{ clockTime }}</strong>
           <span>{{ clockDate }}</span>
