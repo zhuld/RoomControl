@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr'
-import { ConfigProvider } from 'reka-ui'
+import { ConfigProvider, ToastProvider } from 'reka-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from './api'
 import LoginScreen from './components/LoginScreen.vue'
@@ -10,10 +10,12 @@ import OverviewWorkspace from './components/OverviewWorkspace.vue'
 import SettingsPage from './components/SettingsPage.vue'
 import TaskRail from './components/TaskRail.vue'
 import ConfirmDialog from './components/ui/ConfirmDialog.vue'
+import ToastHost from './components/ui/ToastHost.vue'
 import UiIcon from './components/ui/UiIcon.vue'
 import { useConfirmDialog } from './lib/confirm'
 import { actionSlotKey } from './lib/layout'
 import { rekaTranslations } from './lib/reka'
+import { dismissToasts, showToast, toastManager } from './lib/toast'
 import {
   canAccessSettingsSection,
   defaultSettingsSection,
@@ -49,8 +51,6 @@ const rooms = ref<Room[]>([])
 const schedules = ref<Schedule[]>([])
 const manualTasks = ref<ManualTask[]>([])
 const selectedRoomId = ref('')
-const errorMessage = ref('')
-const successMessage = ref('')
 const snapshotError = ref('')
 const currentUser = ref<CurrentUser | null>(null)
 const workspace = ref<Workspace>('overview')
@@ -75,7 +75,6 @@ const actionSlot = ref<HTMLElement | null>(null)
 provide(actionSlotKey, actionSlot)
 const currentDateTime = ref(new Date())
 let clockInterval: ReturnType<typeof setInterval> | undefined
-let toastTimeout: ReturnType<typeof setTimeout> | undefined
 // 自动任务在后台执行后没有推送事件；轮询计划数据以清除过期的逾期提示。
 const SCHEDULE_REFRESH_MS = 15_000
 let scheduleRefreshTimer: ReturnType<typeof setInterval> | undefined
@@ -281,19 +280,7 @@ function jumpToRoom() {
 }
 
 function dismissToast() {
-  if (toastTimeout !== undefined) {
-    clearTimeout(toastTimeout)
-    toastTimeout = undefined
-  }
-  errorMessage.value = ''
-  successMessage.value = ''
-}
-
-function showToast(message: string, isError: boolean) {
-  if (toastTimeout !== undefined) clearTimeout(toastTimeout)
-  errorMessage.value = isError ? message : ''
-  successMessage.value = isError ? '' : message
-  toastTimeout = setTimeout(dismissToast, 8000)
+  dismissToasts()
 }
 
 function showError(error: unknown) {
@@ -750,7 +737,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (toastTimeout !== undefined) clearTimeout(toastTimeout)
   if (clockInterval !== undefined) clearInterval(clockInterval)
   if (scheduleRefreshTimer !== undefined) clearInterval(scheduleRefreshTimer)
   clearHubRetry()
@@ -761,6 +747,7 @@ onBeforeUnmount(() => {
 
 <template>
   <ConfigProvider locale="zh-CN" :scroll-body="false" :translations="rekaTranslations">
+  <ToastProvider :toast-manager="toastManager" :duration="8000" :limit="3">
   <!-- 启动状态、登录页和已登录主界面互斥显示。 -->
   <main v-if="!apiReady || checkingAuth" class="loading-screen">
     <div v-if="startupFailed" class="loading-failure" role="alert">
@@ -871,21 +858,11 @@ onBeforeUnmount(() => {
     </section>
   </div>
 
-  <div v-if="errorMessage || successMessage" class="toast-stack" aria-live="polite">
-    <div class="toast" :class="{ 'is-error': errorMessage, 'is-success': successMessage }" role="status">
-      <UiIcon :name="errorMessage ? 'alert' : 'check'" :size="16" />
-      <div class="toast-copy">
-        <strong>{{ errorMessage ? '操作失败' : '操作完成' }}</strong>
-        <span>{{ errorMessage || successMessage }}</span>
-      </div>
-      <button class="toast-dismiss" aria-label="关闭提示" @click="dismissToast">
-        <UiIcon name="x" :size="14" />
-      </button>
-    </div>
-  </div>
+  <ToastHost />
 
   <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''" :message="confirmation?.message ?? ''"
     :confirm-label="confirmation?.actionLabel ?? '确认'" :tone="confirmation?.tone ?? 'default'"
     @cancel="resolveConfirmation(false)" @confirm="resolveConfirmation(true)" />
+  </ToastProvider>
   </ConfigProvider>
 </template>

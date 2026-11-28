@@ -13,13 +13,13 @@ npm run build  # 类型检查并生成 dist/
 - `src/App.vue`：启动探测、会话恢复、实时连接、当前工作区、命令回执与全局状态。
 - `src/components/LoginScreen.vue`：登录页，负责账号选择、密码校验与登录错误提示；登录成功后把账号与角色交给根组件加载站点数据。
 - `src/components/TaskRail.vue`：按任务流排列的导航，区分值守、教室与管理。
-- `src/components/OverviewWorkspace.vue`：系统总览，异常优先排序，展示即将执行的自动任务与手动任务按钮；点击手动任务按钮可按配置先确认再批量下发。
+- `src/components/OverviewWorkspace.vue`：系统总览，异常优先排序，展示即将执行的自动任务与手动任务按钮；点击手动任务按钮可按配置先确认再批量下发。「需要处理」「即将自动执行」「手动任务」三块面板可通过对应 KPI 卡片右侧的箭头收起或展开，偏好保存在当前浏览器；只保留一块面板时自动占满整行。KPI 行在常规桌面为三列、超宽屏一行五列，窄屏逐级降为两列或单列。
 - `src/components/OperateWorkspace.vue`：教室操作，定位教室、显示不可操作原因、下发指令与查看会话回执；设备控制区左侧为视频窗口预留位，控制点按钮按配置顺序垂直排列在右侧。
 - `src/components/AutomationWorkspace.vue`：任务列表、执行记录与新建/修改表单；一个任务可勾选多间教室，按同名控制点批量排程，并可暂停、恢复或删除。以 `embedded` 方式嵌在配置与接入的「自动任务」步骤内，此时不再渲染自己的页头。
 - `src/components/ManualTasksWorkspace.vue`：手动任务列表、执行记录与新建/修改表单；一个任务聚合同名控制点覆盖的多间教室，显示为系统总览上的一个执行按钮；拖动任务名称可调整总览按钮顺序。
 - `src/components/SettingsPage.vue`：按「站点 → 位置 → 教室 → 中控 → 自动任务 → 手动任务 → 权限 → 外观」的步骤组织配置；添加楼栋时可指定楼层数，自动创建楼层（沿用站点现有命名，默认 `1楼`…`N楼`）。外观步骤对三种角色开放，操作员还可维护「自动任务」与「手动任务」，其余步骤与接入检查仅管理员可见。
-- `src/components/LogsPage.vue`：可暂停自动刷新的操作记录。
-- `src/components/ui/`：状态胶囊、空状态、确认对话框、三级教室选择、登录页粒子背景与图标等共享原语；确认对话框与教室树的行为层由 Reka UI 提供，视觉仍由本项目的组件样式决定。
+- `src/components/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器，分页由 Reka `Pagination` 渲染页码与首尾跳转。
+- `src/components/ui/`：状态胶囊、空状态、确认对话框、日期选择、三级教室选择、提示队列、登录页粒子背景与图标等共享原语；其中对话框、树、选择器、日期与提示的行为层由 Reka UI 提供，视觉仍由本项目的组件样式决定。
 
 ## 设计系统
 
@@ -44,9 +44,11 @@ npm run build  # 类型检查并生成 dist/
 
 无样式的交互原语使用 [Reka UI](https://reka-ui.com/)，只负责焦点管理、键盘导航和 ARIA，不引入任何自带样式：
 
-- `App.vue` 根部的 `ConfigProvider` 设置 `locale="zh-CN"`、`scrollBody=false`（页面滚动由 `.workspace-scroll` 承担）和 `lib/reka.ts` 中的中文辅助文案。
-- `ConfirmDialog` 使用 `AlertDialog`；`RoomTree` 使用 `Tree`。两者对调用方保持原有 props / emits / slots 不变。
-- 禁止引入 Reka 的全局 CSS；新组件继续只用 `styles/tokens.css` 的语义令牌着色，并用 `data-state` / `data-selected` / `data-expanded` 表达组件状态。
-- 暂不迁移 Toast、分页、日期选择和三级教室选择：现有实现满足当前需求，或需要额外的产品与值转换决策。接入新原语前先确认它能沿用 6 套主题与标准/紧凑密度。
+- `App.vue` 根部的 `ConfigProvider` 设置 `locale="zh-CN"`、`scrollBody=false`（页面滚动由 `.workspace-scroll` 承担）和 `lib/reka.ts` 中的中文辅助文案；同一层级的 `ToastProvider` 由 `lib/toast.ts` 的模块级 `toastManager` 驱动。
+- `ConfirmDialog` 使用 `AlertDialog`，`RoomTree` 使用 `Tree`，`RoomCascader` 使用 `Select`，`DateField` 使用 `DatePicker`（值仍是 `yyyy-MM-dd` 字符串，内部转换为 `CalendarDate`），操作记录的分页与每页行数使用 `Pagination` / `Select`，顶栏消息使用 `Toast`。
+- 这些组件对调用方保持原有 props / emits / slots 不变；`ToastHost.vue` 只负责把提示队列渲染成现有 `.toast` 视觉。
+- 禁止引入 Reka 的全局 CSS；新组件继续只用 `styles/tokens.css` 的语义令牌着色，并用 `data-state` / `data-selected` / `data-expanded` / `data-highlighted` 表达组件状态。
+- 表格不在 Reka 的组件范围内，操作记录与教室列表继续使用现有语义化表格标记和 `.table` / `.audit-table` 样式。
+- 新增交互原语前先确认它能沿用 6 套主题与标准/紧凑密度，并为弹层补充 `--surface-raised`、`--border` 等令牌样式。
 
 后端启动方式、角色权限与部署说明见仓库根目录的 [README](../README.md)；REST 与 SignalR 契约见 [docs/api.md](../docs/api.md)。

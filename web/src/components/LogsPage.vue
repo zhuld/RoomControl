@@ -1,9 +1,29 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  PaginationEllipsis,
+  PaginationFirst,
+  PaginationLast,
+  PaginationList,
+  PaginationListItem,
+  PaginationNext,
+  PaginationPrev,
+  PaginationRoot,
+  SelectContent,
+  SelectIcon,
+  SelectItem,
+  SelectItemText,
+  SelectPortal,
+  SelectRoot,
+  SelectTrigger,
+  SelectValue,
+  SelectViewport,
+} from 'reka-ui'
 import { describeStatusLabel, readJson, toErrorMessage } from '../api'
 import { formatClock, formatDateTime, formatRelative } from '../lib/format'
 import { actionSlotKey } from '../lib/layout'
 import type { AuditLog } from '../types'
+import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -183,8 +203,9 @@ watch(totalPages, (pages) => {
   if (currentPage.value > pages) currentPage.value = pages
 })
 
-function goToPage(page: number) {
-  currentPage.value = Math.min(Math.max(page, 1), totalPages.value)
+function onPageSizeSelect(value: unknown) {
+  const next = Number(value)
+  if (PAGE_SIZE_OPTIONS.includes(next)) pageSize.value = next
 }
 
 function toDateBoundary(date: string, endOfDay: boolean) {
@@ -323,7 +344,7 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <section class="panel" aria-label="操作记录">
-      <div class="panel-toolbar">
+      <div class="log-toolbar">
         <div class="audit-toolbar-left">
           <div class="chip-row" role="group" aria-label="按分类筛选">
             <button v-for="category in categories" :key="category.value" type="button" class="chip"
@@ -337,17 +358,17 @@ onBeforeUnmount(() => {
         <div class="audit-toolbar-right">
           <div class="audit-date-range" role="group" aria-label="按日期区间筛选">
             <UiIcon name="calendar" :size="15" />
-            <input v-model="dateFrom" name="dateFrom" class="input" type="date" aria-label="开始日期" />
+            <DateField v-model="dateFrom" label="开始日期" placeholder="开始日期" class="audit-date-field" />
             <span class="muted">至</span>
-            <input v-model="dateTo" name="dateTo" class="input" type="date" aria-label="结束日期" />
+            <DateField v-model="dateTo" label="结束日期" placeholder="结束日期" class="audit-date-field" />
             <button v-if="dateFrom || dateTo" type="button" class="btn btn-quiet btn-sm" @click="clearDateRange">
               清除
             </button>
           </div>
           <div class="search-field">
             <UiIcon name="search" :size="15" />
-            <input name="searchText" v-model="searchText" class="input" type="search" placeholder="搜索对象、操作者或操作"
-              aria-label="搜索对象、操作者或操作" />
+            <input name="searchText" v-model="searchText" class="input" type="search" placeholder="搜索对象或操作"
+              aria-label="搜索对象或操作" />
           </div>
         </div>
       </div>
@@ -410,20 +431,49 @@ onBeforeUnmount(() => {
         <div class="audit-pagination">
           <label class="audit-page-size">
             每页
-            <select v-model.number="pageSize" class="select" aria-label="每页行数">
-              <option v-for="size in PAGE_SIZE_OPTIONS" :key="size" :value="size">{{ size }}</option>
-            </select>
+            <SelectRoot :model-value="String(pageSize)" @update:model-value="onPageSizeSelect">
+              <SelectTrigger as-child>
+                <button type="button" class="select select-trigger audit-page-size-trigger" aria-label="每页行数">
+                  <SelectValue as-child>
+                    <span class="select-label">{{ pageSize }}</span>
+                  </SelectValue>
+                  <SelectIcon as-child>
+                    <UiIcon class="select-chevron" name="chevron-right" :size="12" />
+                  </SelectIcon>
+                </button>
+              </SelectTrigger>
+              <SelectPortal>
+                <SelectContent class="select-popover" position="popper" :side-offset="4" align="start">
+                  <SelectViewport>
+                    <SelectItem v-for="size in PAGE_SIZE_OPTIONS" :key="size" :value="String(size)" class="select-option">
+                      <SelectItemText>{{ size }}</SelectItemText>
+                    </SelectItem>
+                  </SelectViewport>
+                </SelectContent>
+              </SelectPortal>
+            </SelectRoot>
             条
           </label>
-          <button type="button" class="btn btn-quiet btn-sm" :disabled="currentPage <= 1"
-            @click="goToPage(currentPage - 1)">
-            上一页
-          </button>
-          <span class="audit-page-indicator">{{ currentPage }} / {{ totalPages }}</span>
-          <button type="button" class="btn btn-quiet btn-sm" :disabled="currentPage >= totalPages"
-            @click="goToPage(currentPage + 1)">
-            下一页
-          </button>
+          <PaginationRoot v-model:page="currentPage" :items-per-page="pageSize" :total="filteredLogs.length"
+            :sibling-count="1" show-edges>
+            <PaginationList v-slot="{ items }" class="pagination-list">
+              <PaginationFirst class="btn btn-quiet btn-sm pagination-edge" aria-label="第一页">
+                <UiIcon name="chevrons-left" :size="14" />
+              </PaginationFirst>
+              <PaginationPrev class="btn btn-quiet btn-sm">上一页</PaginationPrev>
+              <template v-for="(item, index) in items" :key="index">
+                <PaginationListItem v-if="item.type === 'page'" :value="item.value!" class="btn btn-quiet btn-sm
+                  pagination-page">
+                  {{ item.value }}
+                </PaginationListItem>
+                <PaginationEllipsis v-else class="pagination-ellipsis">…</PaginationEllipsis>
+              </template>
+              <PaginationNext class="btn btn-quiet btn-sm">下一页</PaginationNext>
+              <PaginationLast class="btn btn-quiet btn-sm pagination-edge" aria-label="最后一页">
+                <UiIcon name="chevrons-right" :size="14" />
+              </PaginationLast>
+            </PaginationList>
+          </PaginationRoot>
         </div>
         <span>
           {{ autoRefresh ? '每 5 秒自动刷新' : '自动刷新已暂停' }} · 最近刷新

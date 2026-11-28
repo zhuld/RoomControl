@@ -232,6 +232,12 @@
   align-items: start;
 }
 
+/* 只保留一块面板时占满整行，避免右侧留下空列。 */
+.overview-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+
 .attention-list {
   border-top: 1px solid var(--border);
   /* 待处理项较多时限制高度，避免总览首屏被无限拉长；超出后内部滚动。 */
@@ -1215,7 +1221,7 @@
 }
 
 /* 执行时间：小时与分钟分别用下拉框，避免原生时间控件的浏览器差异。 */
-.date-time-row .input[type='date'] {
+.date-time-row .run-date-field .date-trigger {
   width: 160px;
 }
 
@@ -1849,7 +1855,6 @@
   .room-row-actions {
     justify-content: flex-start;
   }
-
 }
 
 /* 窄屏下设置表单统一降为单列，避免固定列宽撑出横向滚动。 */
@@ -1944,10 +1949,15 @@
   font-size: var(--text-xs);
 }
 
-.audit-page-indicator {
-  min-width: 56px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+.audit-page-size-trigger {
+  width: 76px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+}
+
+.audit-foot .pagination-list {
+  gap: 2px;
 }
 
 .audit-table .log-action {

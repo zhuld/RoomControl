@@ -1,7 +1,19 @@
 <script setup lang="ts">
+import {
+  SelectContent,
+  SelectIcon,
+  SelectItem,
+  SelectItemText,
+  SelectPortal,
+  SelectRoot,
+  SelectTrigger,
+  SelectValue,
+  SelectViewport,
+} from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 import { buildingOf, collator, floorOf } from '../../lib/rooms'
 import type { Room } from '../../types'
+import UiIcon from './UiIcon.vue'
 
 // 统一的教室选择方式：楼栋 → 楼层 → 教室三级联动。
 const props = withDefaults(
@@ -19,9 +31,11 @@ const emit = defineEmits<{
   'levels-change': [levels: { building: string; floor: string }]
 }>()
 
+// Reka 的选项值不能为空字符串，用哨兵值表示「全部」，对外仍映射回空字符串。
+const ALL_OPTION = '\u0000all'
+
 const selectedBuilding = ref('')
 const selectedFloor = ref('')
-const selectedRoom = ref('')
 
 const buildingOptions = computed(() =>
   [...new Set(props.rooms.map(buildingOf))].sort(collator.compare),
@@ -46,24 +60,27 @@ const roomOptions = computed(() =>
     : [],
 )
 
+const buildingModel = computed(() =>
+  selectedBuilding.value || !props.allowAll ? selectedBuilding.value : ALL_OPTION,
+)
+
+const floorModel = computed(() =>
+  selectedFloor.value || !props.allowAll ? selectedFloor.value : ALL_OPTION,
+)
+
 function syncFromValue() {
   if (!props.modelValue) {
     // 允许「全部」时保留用户已经选择的楼栋/楼层，便于继续筛选。
     if (props.allowAll) return
     selectedBuilding.value = ''
     selectedFloor.value = ''
-    selectedRoom.value = ''
     return
   }
 
   const room = props.rooms.find((item) => item.id === props.modelValue)
-  if (!room) {
-    selectedRoom.value = ''
-    return
-  }
+  if (!room) return
   selectedBuilding.value = buildingOf(room)
   selectedFloor.value = floorOf(room)
-  selectedRoom.value = room.id
 }
 
 watch(() => props.modelValue, syncFromValue, { immediate: true })
@@ -87,10 +104,13 @@ function emitRoom(roomId: string) {
   emitLevels()
 }
 
-function onBuildingChange(event: Event) {
-  selectedBuilding.value = (event.target as HTMLSelectElement).value
+function toValue(value: unknown) {
+  return value === ALL_OPTION || typeof value !== 'string' ? '' : value
+}
+
+function onBuildingSelect(value: unknown) {
+  selectedBuilding.value = toValue(value)
   selectedFloor.value = ''
-  selectedRoom.value = ''
 
   if (!selectedBuilding.value) {
     emitRoom('')
@@ -103,40 +123,76 @@ function onBuildingChange(event: Event) {
     return
   }
 
-  const firstFloor = floorOptions.value[0] ?? ''
-  selectedFloor.value = firstFloor
-  selectedRoom.value = roomOptions.value[0]?.id ?? ''
-  emitRoom(selectedRoom.value)
+  selectedFloor.value = floorOptions.value[0] ?? ''
+  emitRoom(roomOptions.value[0]?.id ?? '')
 }
 
-function onFloorChange(event: Event) {
-  selectedFloor.value = (event.target as HTMLSelectElement).value
-  selectedRoom.value = ''
+function onFloorSelect(value: unknown) {
+  selectedFloor.value = toValue(value)
 
   if (props.allowAll || !selectedFloor.value) {
     emitRoom('')
     return
   }
 
-  selectedRoom.value = roomOptions.value[0]?.id ?? ''
-  emitRoom(selectedRoom.value)
+  emitRoom(roomOptions.value[0]?.id ?? '')
 }
-
 </script>
 
 <template>
   <div class="room-cascader" :class="{ 'is-stacked': stacked }" role="group" aria-label="教室选择">
-    <select name="selectedBuilding" class="select" :value="selectedBuilding" aria-label="楼栋" @change="onBuildingChange">
-      <option value="" :disabled="!allowAll">{{ allowAll ? '全部楼栋' : '选择楼栋' }}</option>
-      <option v-for="building in buildingOptions" :key="building" :value="building">
-        {{ building }}
-      </option>
-    </select>
+    <SelectRoot :model-value="buildingModel" @update:model-value="onBuildingSelect">
+      <SelectTrigger as-child>
+        <button type="button" class="select select-trigger" aria-label="楼栋">
+          <SelectValue as-child>
+            <span class="select-label" :class="{ 'is-placeholder': !selectedBuilding }">
+              {{ selectedBuilding || (allowAll ? '全部楼栋' : '选择楼栋') }}
+            </span>
+          </SelectValue>
+          <SelectIcon as-child>
+            <UiIcon class="select-chevron" name="chevron-right" :size="12" />
+          </SelectIcon>
+        </button>
+      </SelectTrigger>
+      <SelectPortal>
+        <SelectContent class="select-popover" position="popper" :side-offset="4" align="start">
+          <SelectViewport>
+            <SelectItem v-if="allowAll" :value="ALL_OPTION" class="select-option">
+              <SelectItemText>全部楼栋</SelectItemText>
+            </SelectItem>
+            <SelectItem v-for="building in buildingOptions" :key="building" :value="building" class="select-option">
+              <SelectItemText>{{ building }}</SelectItemText>
+            </SelectItem>
+          </SelectViewport>
+        </SelectContent>
+      </SelectPortal>
+    </SelectRoot>
 
-    <select name="selectedFloor" class="select" :value="selectedFloor" aria-label="楼层" :disabled="!selectedBuilding"
-      @change="onFloorChange">
-      <option value="" :disabled="!allowAll">{{ allowAll ? '全部楼层' : '选择楼层' }}</option>
-      <option v-for="floor in floorOptions" :key="floor" :value="floor">{{ floor }}</option>
-    </select>
+    <SelectRoot :model-value="floorModel" :disabled="!selectedBuilding" @update:model-value="onFloorSelect">
+      <SelectTrigger as-child>
+        <button type="button" class="select select-trigger" aria-label="楼层" :disabled="!selectedBuilding">
+          <SelectValue as-child>
+            <span class="select-label" :class="{ 'is-placeholder': !selectedFloor }">
+              {{ selectedFloor || (allowAll ? '全部楼层' : '选择楼层') }}
+            </span>
+          </SelectValue>
+          <SelectIcon as-child>
+            <UiIcon class="select-chevron" name="chevron-right" :size="12" />
+          </SelectIcon>
+        </button>
+      </SelectTrigger>
+      <SelectPortal>
+        <SelectContent class="select-popover" position="popper" :side-offset="4" align="start">
+          <SelectViewport>
+            <SelectItem v-if="allowAll" :value="ALL_OPTION" class="select-option">
+              <SelectItemText>全部楼层</SelectItemText>
+            </SelectItem>
+            <SelectItem v-for="floor in floorOptions" :key="floor" :value="floor" class="select-option">
+              <SelectItemText>{{ floor }}</SelectItemText>
+            </SelectItem>
+          </SelectViewport>
+        </SelectContent>
+      </SelectPortal>
+    </SelectRoot>
   </div>
 </template>

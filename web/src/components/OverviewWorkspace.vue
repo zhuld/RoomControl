@@ -63,6 +63,43 @@ const statusFilter = ref<StatusFilter>('all')
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 const canManage = computed(() => props.currentUser?.role === 'admin')
 
+// 概览的三块面板可从对应 KPI 卡片折叠；偏好保存在当前浏览器。
+const OVERVIEW_COLLAPSE_STORAGE_KEY = 'roomcontrol.overview.collapsed'
+
+function readCollapsedPanels() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OVERVIEW_COLLAPSE_STORAGE_KEY) ?? '{}') as {
+      attention?: boolean
+      upcoming?: boolean
+      manual?: boolean
+    }
+    return {
+      attention: stored.attention === true,
+      upcoming: stored.upcoming === true,
+      manual: stored.manual === true,
+    }
+  } catch {
+    return { attention: false, upcoming: false, manual: false }
+  }
+}
+
+const collapsedPanels = reactive(readCollapsedPanels())
+const visiblePanelCount = computed(
+  () => (collapsedPanels.attention ? 0 : 1) + (collapsedPanels.upcoming ? 0 : 1),
+)
+
+watch(
+  collapsedPanels,
+  (value) => {
+    try {
+      localStorage.setItem(OVERVIEW_COLLAPSE_STORAGE_KEY, JSON.stringify(value))
+    } catch {
+      // 存储不可用时仅保留本次会话的折叠状态。
+    }
+  },
+  { deep: true },
+)
+
 const configuredRooms = computed(() => props.rooms.filter((room) => room.controller))
 const onlineRooms = computed(() => configuredRooms.value.filter((room) => room.controller?.isOnline))
 const offlineRooms = computed(() =>
@@ -345,7 +382,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         <strong class="kpi-value">{{ onlineRooms.length }}<span class="text-sm muted"> / {{ configuredRooms.length
             }}</span></strong>
       </article>
-      <article class="kpi" :class="attentionCount ? 'is-danger' : 'is-success'">
+      <article class="kpi is-collapsible" :class="attentionCount ? 'is-danger' : 'is-success'">
         <span class="kpi-icon">
           <UiIcon name="alert" :size="17" />
         </span>
@@ -356,8 +393,14 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value">{{ attentionCount }}</strong>
+        <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.attention"
+          aria-controls="overview-attention-panel" :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
+          :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'"
+          @click="collapsedPanels.attention = !collapsedPanels.attention">
+          <UiIcon name="chevron-right" :size="14" />
+        </button>
       </article>
-      <article class="kpi is-info">
+      <article class="kpi is-info is-collapsible">
         <span class="kpi-icon">
           <UiIcon name="automation" :size="17" />
         </span>
@@ -369,11 +412,36 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value">{{ activeTaskCount }}</strong>
+        <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.upcoming"
+          aria-controls="overview-upcoming-panel"
+          :aria-label="collapsedPanels.upcoming ? '展开「即将自动执行」面板' : '收起「即将自动执行」面板'"
+          :title="collapsedPanels.upcoming ? '展开「即将自动执行」' : '收起「即将自动执行」'"
+          @click="collapsedPanels.upcoming = !collapsedPanels.upcoming">
+          <UiIcon name="chevron-right" :size="14" />
+        </button>
+      </article>
+      <article class="kpi is-collapsible">
+        <span class="kpi-icon">
+          <UiIcon name="play" :size="17" />
+        </span>
+        <div class="kpi-copy">
+          <span class="kpi-label">手动任务</span>
+          <span class="kpi-detail">
+            {{ manualTasks.length ? '点击按钮批量下发' : '尚未配置手动任务' }}
+          </span>
+        </div>
+        <strong class="kpi-value">{{ manualTasks.length }}</strong>
+        <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.manual"
+          aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
+          :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'"
+          @click="collapsedPanels.manual = !collapsedPanels.manual">
+          <UiIcon name="chevron-right" :size="14" />
+        </button>
       </article>
     </section>
 
-    <div v-if="canOperate" class="overview-grid">
-      <section class="panel" aria-label="需要处理">
+    <div v-if="canOperate" class="overview-grid" :class="{ 'is-single': visiblePanelCount === 1 }">
+      <section v-show="!collapsedPanels.attention" id="overview-attention-panel" class="panel" aria-label="需要处理">
         <header class="panel-head">
           <div class="panel-head-copy">
             <h2>需要处理</h2>
@@ -415,7 +483,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         </div>
       </section>
 
-      <section class="panel" aria-label="即将自动执行">
+      <section v-show="!collapsedPanels.upcoming" id="overview-upcoming-panel" class="panel" aria-label="即将自动执行">
         <header class="panel-head">
           <div class="panel-head-copy">
             <h2>即将自动执行</h2>
@@ -435,7 +503,8 @@ async function toggleTaskState(task: ScheduleGroup) {
             <div class="attention-copy">
               <strong>{{ group.name }}</strong>
               <span>{{ groupRoomsLabel(group) }} · {{ group.joinName }}</span>
-            </div>            <div>
+            </div>
+            <div>
               <StatusPill :tone="overdueGroups.some((item) => item.key === group.key) ? 'danger' : 'neutral'"
                 :label="formatRelative(group.nextRunAtUtc, now.getTime())" />
             </div>
@@ -454,42 +523,46 @@ async function toggleTaskState(task: ScheduleGroup) {
           </button>
         </EmptyState>
       </section>
+
+      <section v-show="canOperate && !collapsedPanels.manual" id="overview-manual-panel" class="panel"
+        aria-label="手动任务">
+        <header class="panel-head">
+          <div class="panel-head-copy">
+            <h2>手动任务</h2>
+            <p class="panel-sub">每个按钮对应多间教室的一个控制点，点击后同时下发。</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" @click="emit('openSettings', 'manual-tasks')">
+            管理手动任务
+            <UiIcon name="chevron-right" :size="14" />
+          </button>
+        </header>
+
+        <div v-if="manualTasks.length" class="panel-body">
+          <div class="manual-task-grid">
+            <button v-for="task in manualTasks" :key="task.id" type="button" class="manual-task-button"
+              :disabled="runningManualTaskId !== '' || !task.targets.length"
+              :title="task.targets.length ? `${task.joinName} · ${manualTaskRoomsLabel(task)}` : '还没有可执行的控制点'"
+              @click="runManualTask(task)">
+              <span class="manual-task-name">{{ task.name }}</span>
+              <span class="manual-task-foot">
+                <span class="text-2xs muted tabular">{{ manualTaskLabel(task) }}</span>
+                <span v-if="manualTaskResults[task.id]" class="text-2xs muted tabular">
+                  {{ formatClock(manualTaskResults[task.id].completedAtUtc) }}
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+        <EmptyState v-else icon="bolt" title="还没有手动任务" description="进入配置与接入 · 手动任务，把多间教室的同名控制点聚合为一个总览按钮。">
+          <button type="button" class="btn btn-primary btn-sm empty-action"
+            @click="emit('openSettings', 'manual-tasks')">
+            创建手动任务
+          </button>
+        </EmptyState>
+      </section>
     </div>
 
-    <section v-if="canOperate" class="panel section-gap" aria-label="手动任务">
-      <header class="panel-head">
-        <div class="panel-head-copy">
-          <h2>手动任务</h2>
-          <p class="panel-sub">每个按钮对应多间教室的一个控制点，点击后同时下发。</p>
-        </div>
-        <button type="button" class="btn btn-ghost btn-sm" @click="emit('openSettings', 'manual-tasks')">
-          管理手动任务
-          <UiIcon name="chevron-right" :size="14" />
-        </button>
-      </header>
 
-      <div v-if="manualTasks.length" class="panel-body">
-        <div class="manual-task-grid">
-          <button v-for="task in manualTasks" :key="task.id" type="button" class="manual-task-button"
-            :disabled="runningManualTaskId !== '' || !task.targets.length"
-            :title="task.targets.length ? `${task.joinName} · ${manualTaskRoomsLabel(task)}` : '还没有可执行的控制点'"
-            @click="runManualTask(task)">
-            <span class="manual-task-name">{{ task.name }}</span>
-            <span class="manual-task-foot">
-              <span class="text-2xs muted tabular">{{ manualTaskLabel(task) }}</span>
-              <span v-if="manualTaskResults[task.id]" class="text-2xs muted tabular">
-                {{ formatClock(manualTaskResults[task.id].completedAtUtc) }}
-              </span>
-            </span>
-          </button>
-        </div>
-      </div>
-      <EmptyState v-else icon="bolt" title="还没有手动任务" description="进入配置与接入 · 手动任务，把多间教室的同名控制点聚合为一个总览按钮。">
-        <button type="button" class="btn btn-primary btn-sm empty-action" @click="emit('openSettings', 'manual-tasks')">
-          创建手动任务
-        </button>
-      </EmptyState>
-    </section>
 
     <section class="panel section-gap" aria-label="教室状态">
       <header class="panel-toolbar">

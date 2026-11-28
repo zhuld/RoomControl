@@ -159,38 +159,40 @@ async function confirmImport() {
         <span>包含站点信息、楼栋楼层、教室、中控、控制点、自动任务与手动任务；不包含账号、操作日志与任务执行记录。</span>
       </div>
     </div>
-
-    <div class="stack">
-      <div class="settings-section-head is-flush">
-        <div>
-          <h3>导出配置</h3>
-          <p class="panel-sub">生成 JSON 备份文件，可用于恢复或迁移到其他实例。</p>
+    
+      <hr class="divider" />
+    <div class="panel-split-body">
+      <div class="stack">
+        <div class="settings-section-head is-flush">
+          <div>
+            <h3>导出配置</h3>
+            <p class="panel-sub">生成 JSON 备份文件，可用于恢复或迁移到其他实例。</p>
+          </div>
+        </div>
+        <div class="form-actions is-start">
+          <button type="button" class="btn btn-primary" :disabled="exporting" @click="exportConfig">
+            {{ exporting ? '正在导出…' : '导出配置文件' }}
+          </button>
         </div>
       </div>
-      <div class="form-actions is-start">
-        <button type="button" class="btn btn-primary" :disabled="exporting" @click="exportConfig">
-          {{ exporting ? '正在导出…' : '导出配置文件' }}
-        </button>
-      </div>
-    </div>
 
-    <hr class="divider" />
 
-    <div class="stack">
-      <div class="settings-section-head is-flush">
-        <div>
-          <h3>导入配置</h3>
-          <p class="panel-sub">
-            导入会清空并替换当前全部配置，账号与操作日志不受影响；请先导出备份。
-          </p>
+      <div class="stack">
+        <div class="settings-section-head is-flush">
+          <div>
+            <h3>导入配置</h3>
+            <p class="panel-sub">
+              导入会清空并替换当前全部配置，账号与操作日志不受影响；请先导出备份。
+            </p>
+          </div>
         </div>
-      </div>
-      <div class="form-actions is-start">
-        <label class="btn btn-outline">
-          选择配置文件
-          <input type="file" name="configFile" accept="application/json,.json" hidden :disabled="importing || exporting"
-            @change="onFileSelected" />
-        </label>
+        <div class="form-actions is-start">
+          <label class="btn btn-outline">
+            选择配置文件
+            <input type="file" name="configFile" accept="application/json,.json" hidden
+              :disabled="importing || exporting" @change="onFileSelected" />
+          </label>
+        </div>
       </div>
       <div v-if="pendingFile" class="config-summary">
         <strong>{{ pendingFile.name }}</strong>
@@ -203,8 +205,8 @@ async function confirmImport() {
     </div>
 
     <ConfirmDialog :open="pendingFile !== null" title="导入配置"
-      :message="`导入「${pendingFile?.name ?? ''}」将清空并替换当前全部配置，且无法撤销。账号与操作日志不会被修改。`"
-      confirm-label="清空并导入" tone="danger" @confirm="confirmImport" @cancel="cancelImport">
+      :message="`导入「${pendingFile?.name ?? ''}」将清空并替换当前全部配置，且无法撤销。账号与操作日志不会被修改。`" confirm-label="清空并导入" tone="danger"
+      @confirm="confirmImport" @cancel="cancelImport">
       <p v-if="error" class="form-note is-error">{{ error }}</p>
     </ConfirmDialog>
   </div>

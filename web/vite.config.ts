@@ -3,6 +3,18 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [vue()],
+  build: {
+    // 交互原语与日期库体积较大且很少变化，拆成独立分包便于浏览器长期缓存。
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-vue': ['vue'],
+          'vendor-reka': ['reka-ui', '@internationalized/date'],
+          'vendor-signalr': ['@microsoft/signalr'],
+        },
+      },
+    },
+  },
   server: {
     // 默认只绑定回环地址；npm run dev:host 会覆盖为所有网卡，供其他电脑访问调试页面。
     host: '127.0.0.1',

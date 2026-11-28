@@ -15,6 +15,7 @@ import type {
   ScheduleKind,
 } from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
+import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
@@ -705,7 +706,7 @@ watch(
                 <div v-if="form.kind === 'Once'" class="field">
                   执行日期与时间
                   <div class="date-time-row">
-                    <input name="runDate" v-model="form.runDate" class="input" type="date" required aria-label="执行日期" />
+                    <DateField v-model="form.runDate" label="执行日期" :clearable="false" class="run-date-field" />
                     <div class="time-selects" role="group" aria-label="执行时间">
                       <select name="runHour" v-model.number="form.runHour" class="select" aria-label="执行小时">
                         <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ pad2(hour) }}</option>
