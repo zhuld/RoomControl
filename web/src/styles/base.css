@@ -37,7 +37,7 @@ h2,
 h3,
 h4 {
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.012em;
   line-height: 1.25;
 }
 
@@ -95,14 +95,14 @@ a:hover {
 
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border: 3px solid transparent;
-  border-radius: var(--radius-full);
+  border: 2px solid transparent;
+  border-radius: var(--radius-xs);
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-faint);
-  border: 3px solid transparent;
+  border: 2px solid transparent;
   background-clip: content-box;
 }
 
@@ -125,6 +125,7 @@ a:hover {
 
 .tabular {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
 .muted {
@@ -154,7 +155,7 @@ a:hover {
 .eyebrow {
   font-size: var(--text-2xs);
   font-weight: 650;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-faint);
 }
@@ -284,7 +285,7 @@ a:hover {
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--text-secondary);
@@ -447,10 +448,9 @@ a:hover {
   content: '';
   position: absolute;
   left: 0;
-  top: 9px;
-  bottom: 9px;
+  top: 0;
+  bottom: 0;
   width: 3px;
-  border-radius: 0 var(--radius-full) var(--radius-full) 0;
   background: var(--accent);
 }
 
@@ -472,9 +472,10 @@ a:hover {
   min-width: 20px;
   height: 18px;
   padding: 0 6px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: rgba(255, 255, 255, 0.1);
   color: var(--rail-text);
+  font-family: var(--font-data);
   font-size: var(--text-2xs);
   font-weight: 650;
   display: inline-flex;
@@ -513,7 +514,7 @@ a:hover {
   width: 32px;
   height: 32px;
   flex: 0 0 auto;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   display: grid;
   place-items: center;
   background: var(--rail-active);

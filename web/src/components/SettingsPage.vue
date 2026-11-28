@@ -1084,14 +1084,6 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           </div>
         </section>
 
-        <!-- <section v-else-if="canManageSettings" class="banner is-success" role="status">
-          <UiIcon name="check" :size="16" />
-          <div>
-            <strong>接入检查通过</strong>
-            <p>所有教室均已接入中控并配置控制点，操作台状态可信。</p>
-          </div>
-        </section> -->
-
         <section class="panel">
           <header class="panel-head">
             <div class="settings-section-head is-flush">

@@ -24,27 +24,22 @@
 /* 登录 */
 .login-screen {
   position: relative;
-  isolation: isolate;
   min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: var(--space-6);
-  background:
-    radial-gradient(1200px 600px at 10% 0%, var(--accent-soft), transparent 60%),
-    var(--canvas);
+  background: var(--canvas);
 }
 
 .login-shell {
   position: relative;
-  z-index: 1;
   width: min(960px, 100%);
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-lg);
 }
 
 .login-intro {
@@ -274,7 +269,7 @@
 /* 手动任务按钮：一个任务一个按钮，直接显示控制点与教室范围。 */
 .manual-task-grid {
   display: grid;
-  /* 按钮最小 170px，列宽按剩余空间均分，任务按钮铺满整行。 */
+  /* 按钮最小 160px，列宽按剩余空间均分，任务按钮铺满整行。 */
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: var(--space-3);
   /* 单列排布时四~五个按钮仍能完整显示，更多任务则内部滚动，避免总览首屏被无限拉长。 */
@@ -302,9 +297,8 @@
 }
 
 .manual-task-button:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .manual-task-button:disabled {
@@ -486,7 +480,7 @@
   min-height: 22px;
   padding: 1px 7px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   color: var(--text-muted);
   font-size: var(--text-2xs);
@@ -796,7 +790,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--text-muted);
   transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
@@ -836,7 +830,7 @@
   z-index: 1;
   padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: var(--surface);
   font-size: var(--text-2xs);
   color: var(--text-muted);
@@ -1467,8 +1461,21 @@
 }
 
 .settings-section-head h2 {
+  position: relative;
   margin-top: 2px;
+  padding-left: 14px;
   font-size: var(--text-xl);
+}
+
+/* 与总览面板标题同款方形刻度，保持"方块标记"母题一致。 */
+.settings-section-head h2::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.42em;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
 }
 
 .settings-section-head p {
@@ -1710,7 +1717,7 @@
   height: 28px;
   padding: 0 4px 0 9px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: var(--surface);
   font-size: var(--text-xs);
   color: var(--text-secondary);
@@ -1825,7 +1832,7 @@
   margin-left: var(--space-2);
   padding: 1px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   font-size: var(--text-2xs);
   font-weight: 500;
   color: var(--text-muted);
@@ -2171,7 +2178,7 @@
   height: 24px;
   padding: 7px 10px;
   border: 1px solid var(--neutral-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: var(--neutral-soft);
   color: var(--neutral-text);
   font-size: var(--text-2xs);

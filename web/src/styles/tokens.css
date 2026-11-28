@@ -8,8 +8,16 @@
 :root {
   color-scheme: light;
 
-  --font-sans: 'Manrope', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-  --font-mono: 'Cascadia Code', 'SFMono-Regular', 'Consolas', 'Liberation Mono', monospace;
+  /* 内网部署不引外部字体：拉丁字母优先取系统里更"设备感"的字面，中文用系统无衬线；
+     数字与编号统一走等宽字体，避免读数跳动。 */
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Source Han Sans SC', system-ui, sans-serif;
+  /* 等宽字体优先选择零号不带斜线的字面（Consolas / SF Mono），避免读数里的 0 看成实心块。 */
+  --font-mono: 'SF Mono', Consolas, 'Cascadia Mono', 'JetBrains Mono', 'Liberation Mono',
+    'DejaVu Sans Mono', monospace;
+  /* 读数、计数、Join 编号等数据一律使用等宽字面。 */
+  --font-data: var(--font-mono);
+  --tracking-label: 0.1em;
 
   --text-2xs: 10.5px;
   --text-xs: 11.5px;
@@ -31,11 +39,12 @@
   --space-9: 48px;
   --space-10: 64px;
 
-  --radius-xs: 5px;
-  --radius-sm: 8px;
-  --radius-md: 11px;
-  --radius-lg: 15px;
-  --radius-xl: 20px;
+  /* 直角偏硬的圆角体系：控件 3px、卡片 4px、浮层 5px，只有头像与指示灯用整圆。 */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 5px;
+  --radius-xl: 6px;
   --radius-full: 999px;
 
   --rail-width: 200px;
@@ -49,9 +58,10 @@
   --gap: 16px;
   --text-body: 14px;
 
-  --shadow-sm: 0 1px 2px rgba(16, 24, 20, 0.06);
-  --shadow-md: 0 2px 4px rgba(16, 24, 20, 0.05), 0 10px 24px rgba(16, 24, 20, 0.06);
-  --shadow-lg: 0 24px 64px rgba(16, 24, 20, 0.18);
+  /* 平面化：卡片只靠发丝线分层，只有浮层保留极短投影。 */
+  --shadow-sm: none;
+  --shadow-md: 0 10px 24px -16px rgba(16, 24, 20, 0.5);
+  --shadow-lg: 0 24px 48px -28px rgba(16, 24, 20, 0.55);
 
   --motion-fast: 120ms ease;
   --motion-base: 180ms ease;
@@ -185,8 +195,8 @@
   --rail-active: #453828;
 
   --focus-outline: 2px solid var(--accent);
-  --shadow-md: 0 2px 4px rgba(46, 36, 24, 0.05), 0 10px 24px rgba(46, 36, 24, 0.07);
-  --shadow-lg: 0 24px 64px rgba(46, 36, 24, 0.2);
+  --shadow-md: 0 10px 24px -16px rgba(46, 36, 24, 0.5);
+  --shadow-lg: 0 24px 48px -28px rgba(46, 36, 24, 0.55);
 }
 
 [data-theme='ocean'] {
@@ -433,9 +443,9 @@
   --rail-hover: #1b2224;
   --rail-active: #24302c;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 24px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --shadow-sm: none;
+  --shadow-md: 0 10px 24px -14px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 24px 48px -24px rgba(0, 0, 0, 0.85);
 
   --focus-outline: 2px solid var(--accent-strong);
 }

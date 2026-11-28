@@ -39,7 +39,6 @@ import {
   type UserRole,
   type Workspace,
 } from './types'
-import CanvasNest from './components/ui/CanvasNest.vue'
 
 // 根组件维护会话、连接、当前工作区与命令回执；页面只负责各自任务流。
 const authenticated = ref(false)
@@ -759,7 +758,6 @@ onBeforeUnmount(() => {
       <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
     </div>
     <template v-else>
-      <CanvasNest />
       <span class="spinner"></span>
       <span>{{ apiReady ? '正在连接控制平台…' : '系统启动中…' }}</span>
     </template>
