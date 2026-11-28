@@ -225,16 +225,20 @@
   margin-bottom: var(--gap);
 }
 
+/* 列数跟随可见面板数量（--overview-cols 由组件按折叠状态写入），
+   无论剩几块都均分铺满整行，不留空列。 */
 .overview-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(var(--overview-cols, 3), minmax(0, 1fr));
   gap: var(--gap);
   align-items: start;
 }
 
-/* 只保留一块面板时占满整行，避免右侧留下空列。 */
-.overview-grid.is-single {
-  grid-template-columns: minmax(0, 1fr);
+/* 窄屏下三列会被压到读不清，改为单列纵向排列（同样铺满整行）。 */
+@media (max-width: 1100px) {
+  .overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 
@@ -249,8 +253,12 @@
 /* 手动任务按钮：一个任务一个按钮，直接显示控制点与教室范围。 */
 .manual-task-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 180px);
+  grid-template-columns: repeat(auto-fill, 160px);
   gap: var(--space-3);
+    /* 待处理项较多时限制高度，避免总览首屏被无限拉长；超出后内部滚动。 */
+  max-height: min(32dvh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .manual-task-button {
@@ -302,12 +310,18 @@
 
 .attention-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 5fr) minmax(0, 2fr) auto;
+  /* 图标 / 文案（弹性收缩并省略） / 状态标签 / 操作，标签与按钮保持自然宽度，三栏并排时也不会被挤压。 */
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   min-height: var(--row-h);
   padding: 10px var(--card-pad);
   border-bottom: 1px solid var(--border);
+}
+
+/* 「需要处理」行没有中间的状态标签，省掉该列，让文案占满三栏面板里的可见宽度。 */
+.attention-item.is-plain {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 .attention-item:last-child {
@@ -343,6 +357,9 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .attention-copy span {

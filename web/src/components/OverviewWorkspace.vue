@@ -85,7 +85,10 @@ function readCollapsedPanels() {
 
 const collapsedPanels = reactive(readCollapsedPanels())
 const visiblePanelCount = computed(
-  () => (collapsedPanels.attention ? 0 : 1) + (collapsedPanels.upcoming ? 0 : 1),
+  () =>
+    (collapsedPanels.attention ? 0 : 1) +
+    (collapsedPanels.upcoming ? 0 : 1) +
+    (collapsedPanels.manual ? 0 : 1),
 )
 
 watch(
@@ -440,7 +443,7 @@ async function toggleTaskState(task: ScheduleGroup) {
       </article>
     </section>
 
-    <div v-if="canOperate" class="overview-grid" :class="{ 'is-single': visiblePanelCount === 1 }">
+    <div v-if="canOperate" class="overview-grid" :style="{ '--overview-cols': visiblePanelCount || 1 }">
       <section v-show="!collapsedPanels.attention" id="overview-attention-panel" class="panel" aria-label="需要处理">
         <header class="panel-head">
           <div class="panel-head-copy">
@@ -458,7 +461,8 @@ async function toggleTaskState(task: ScheduleGroup) {
           </button>
         </EmptyState>
         <div v-else-if="attentionItems.length" class="attention-list">
-          <article v-for="item in attentionItems" :key="item.id" class="attention-item" :class="`is-${item.tone}`">
+          <article v-for="item in attentionItems" :key="item.id" class="attention-item is-plain"
+            :class="`is-${item.tone}`">
             <span class="attention-icon">
               <UiIcon :name="item.icon" :size="15" />
             </span>
@@ -466,7 +470,6 @@ async function toggleTaskState(task: ScheduleGroup) {
               <strong>{{ item.title }}</strong>
               <span :title="item.detail">{{ item.detail }}</span>
             </div>
-            <div></div>
             <button type="button" class="btn btn-quiet btn-sm" @click="handleAttention(item)">
               {{ item.actionLabel }}
             </button>
