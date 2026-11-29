@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { request, toErrorMessage } from '../api'
 import { formatDateTime } from '../lib/format'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
-import UiIcon from './ui/UiIcon.vue'
 
 // 配置文件只包含业务配置；导入会整体替换现有配置，因此统一走二次确认。
 interface ConfigPreview {
@@ -152,15 +151,7 @@ async function confirmImport() {
 
 <template>
   <div class="panel-body stack">
-    <div class="banner is-info" role="note">
-      <UiIcon name="transfer" :size="16" />
-      <div>
-        <strong>导入导出范围</strong>
-        <span>包含站点信息、楼栋楼层、教室、中控、控制点、自动任务与手动任务；不包含账号、操作日志与任务执行记录。</span>
-      </div>
-    </div>
-    
-      <hr class="divider" />
+    <hr class="divider" />
     <div class="panel-split-body">
       <div class="stack">
         <div class="settings-section-head is-flush">
