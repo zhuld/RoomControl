@@ -28,6 +28,12 @@ const railItems = computed(() =>
   workspaces.filter((item) => item.value !== 'operate' || canOperate.value),
 )
 
+// 运行类任务与配置管理分组，降低桌面端扫视成本。
+const railGroups = computed(() => [
+  { key: 'run', label: '运行', items: railItems.value.filter((item) => item.value === 'overview' || item.value === 'operate') },
+  { key: 'manage', label: '管理', items: railItems.value.filter((item) => item.value !== 'overview' && item.value !== 'operate') },
+].filter((group) => group.items.length > 0))
+
 const roleLabel = computed(
   () => userRoles.find((role) => role.value === props.currentUser?.role)?.label ?? '访客',
 )
@@ -58,20 +64,23 @@ function toggleCollapse(event: MouseEvent) {
       </button>
     </div>
     <div class="rail-scroll">
-      <section v-for="item in railItems" :key="item.value" class="rail-section">
-        <button type="button" class="rail-link" :class="{ active: workspace === item.value }" :title="item.label"
-          :aria-label="item.value === 'overview' && canOperate && attentionCount
-            ? `${item.label}，${attentionCount} 项待处理`
-            : item.label" @click="openWorkspace(item.value, $event)">
-          <UiIcon class="rail-icon" :name="item.icon" />
-          <span class="rail-label">{{ item.label }}</span>
-          <span v-if="item.value === 'overview' && canOperate" class="rail-badge"
-            :class="{ 'is-alert': attentionCount > 0 }">{{ attentionCount }}</span>
-        </button>
-        <template v-if="item.value === 'overview'">
-          <p v-if="!roomCount" class="rail-note">尚未接入教室，先完成配置。</p>
-          <p v-else-if="canOperate && attentionCount" class="rail-note">{{ attentionCount }} 项需要处理，进入总览查看。</p>
-          <p v-else class="rail-note">{{ roomCount }} 间教室 · {{ onlineCount }} 间在线。</p>
+      <section v-for="group in railGroups" :key="group.key" class="rail-section">
+        <p class="rail-group-label">{{ group.label }}</p>
+        <template v-for="item in group.items" :key="item.value">
+          <button type="button" class="rail-link" :class="{ active: workspace === item.value }" :title="item.label"
+            :aria-label="item.value === 'overview' && canOperate && attentionCount
+              ? `${item.label}，${attentionCount} 项待处理`
+              : item.label" @click="openWorkspace(item.value, $event)">
+            <UiIcon class="rail-icon" :name="item.icon" />
+            <span class="rail-label">{{ item.label }}</span>
+            <span v-if="item.value === 'overview' && canOperate" class="rail-badge"
+              :class="{ 'is-alert': attentionCount > 0 }">{{ attentionCount }}</span>
+          </button>
+          <template v-if="item.value === 'overview'">
+            <p v-if="!roomCount" class="rail-note">尚未接入教室，先完成配置。</p>
+            <p v-else-if="canOperate && attentionCount" class="rail-note">{{ attentionCount }} 项需要处理，进入总览查看。</p>
+            <p v-else class="rail-note">{{ roomCount }} 间教室 · {{ onlineCount }} 间在线。</p>
+          </template>
         </template>
       </section>
     </div>
@@ -84,10 +93,9 @@ function toggleCollapse(event: MouseEvent) {
           <span>{{ roleLabel }}</span>
         </span>
         <button type="button" class="rail-logout" title="退出登录" aria-label="退出登录" @click="emit('logout')">
-          <UiIcon name="logout" :size="16" />
+          <UiIcon name="logout" :size="15" />
         </button>
       </div>
-
     </div>
   </aside>
 </template>

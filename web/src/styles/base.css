@@ -167,11 +167,11 @@ a:hover {
   margin: var(--space-4) 0;
 }
 
-/* 应用外壳 */
+/* 应用外壳：顶栏 / 导航 + 工作区 / 桌面状态栏 */
 .app-shell {
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
-  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr) var(--statusbar-height);
   height: 100dvh;
   overflow: hidden;
   background: var(--canvas);
@@ -181,47 +181,52 @@ a:hover {
   display: none;
 }
 
-/* 顶栏 */
+/* 顶栏：品牌区与导航同宽，其余为面包屑、全局搜索与状态区。 */
 .topbar {
   grid-column: 1 / -1;
+  grid-row: 1;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding-right: var(--space-4);
+  padding-right: var(--space-3);
   z-index: 50;
 }
 
 .topbar-brand {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 10px;
   width: var(--rail-width);
   flex: 0 0 var(--rail-width);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3) 0 var(--space-4);
   min-width: 0;
+  height: 100%;
+  border-right: 1px solid var(--border);
+  margin-right: var(--space-1);
 }
 
 .brand-logo {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
   object-fit: contain;
   background: transparent;
   flex: 0 0 auto;
 }
 
 .brand-mark {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--accent-contrast);
+  font-size: var(--text-sm);
   font-weight: 750;
   letter-spacing: 0.04em;
 }
@@ -234,8 +239,9 @@ a:hover {
 }
 
 .brand-copy strong {
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: 650;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -256,14 +262,22 @@ a:hover {
   flex-direction: column;
   min-width: 0;
   flex: 1;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .topbar-context strong {
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.topbar-context span {
+  font-size: var(--text-2xs);
+  color: var(--text-faint);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .topbar-actions {
@@ -276,16 +290,16 @@ a:hover {
 .status-cluster {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .status-item {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-xs);
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--text-secondary);
@@ -321,15 +335,16 @@ a:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  line-height: 1.2;
+  line-height: 1.15;
   padding-left: var(--space-1);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .topbar-clock strong {
-  font-size: var(--text-sm);
+  font-family: var(--font-data);
+  font-size: var(--text-md);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .topbar-clock span {
@@ -343,12 +358,13 @@ a:hover {
 
 .topbar-search {
   position: relative;
-  width: 190px;
+  width: 236px;
 }
 
 .topbar-search .input {
-  height: 28px;
-  padding-left: 32px;
+  height: 30px;
+  padding-left: 30px;
+  padding-right: 54px;
   font-size: var(--text-xs);
 }
 
@@ -358,6 +374,25 @@ a:hover {
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-faint);
+  pointer-events: none;
+}
+
+.topbar-search kbd {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-inset);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1;
   pointer-events: none;
 }
 
@@ -379,21 +414,21 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: 28px;
-  padding: var(--space-3) var(--space-3) 0;
+  min-height: 26px;
+  padding: 10px var(--space-3) 0;
 }
 
 .rail-collapse {
   flex: 1 0 auto;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--rail-muted);
-  margin: 0 4px
+  margin: 0 2px;
 }
 
 .rail-collapse:hover {
@@ -404,24 +439,35 @@ a:hover {
 .rail-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-4);
 }
 
 .rail-section {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
 .rail-section:last-child {
   margin-bottom: 0;
 }
 
+.rail-group-label {
+  padding: 4px 10px 6px;
+  margin: 0;
+  color: var(--rail-muted);
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
 .rail-link {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  min-height: 38px;
+  min-height: 34px;
   padding: 0 10px;
   margin-bottom: 2px;
   border: 0;
@@ -447,10 +493,11 @@ a:hover {
 .rail-link.active::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
+  left: 4px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
   background: var(--accent);
 }
 
@@ -470,7 +517,7 @@ a:hover {
 .rail-badge {
   flex: 0 0 auto;
   min-width: 20px;
-  height: 18px;
+  height: 17px;
   padding: 0 6px;
   border-radius: var(--radius-xs);
   background: rgba(255, 255, 255, 0.1);
@@ -500,21 +547,27 @@ a:hover {
 .rail-footer {
   flex: 0 0 auto;
   border-top: 1px solid var(--rail-line);
-  padding: var(--space-3);
+  padding: var(--space-2);
 }
 
 .rail-user {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.rail-user:hover {
+  background: var(--rail-hover);
 }
 
 .rail-avatar {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: var(--rail-active);
@@ -546,14 +599,15 @@ a:hover {
 
 .rail-logout {
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   border: 1px solid var(--rail-line);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--rail-muted);
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
 }
 
 .rail-logout:hover {
@@ -571,6 +625,18 @@ a:hover {
   .app-shell.is-rail-collapsed .task-rail {
     width: var(--rail-compact-width);
     transition: width var(--motion-base);
+  }
+
+  /* 顶栏品牌区与收起后的导航同宽，避免左上角出现一段空白。 */
+  .app-shell.is-rail-collapsed .topbar-brand {
+    width: var(--rail-compact-width);
+    flex: 0 0 var(--rail-compact-width);
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-shell.is-rail-collapsed .topbar-brand .brand-copy {
+    display: none;
   }
 
   .app-shell.is-rail-collapsed .rail-head {
@@ -594,6 +660,7 @@ a:hover {
 
   .app-shell.is-rail-collapsed .rail-label,
   .app-shell.is-rail-collapsed .rail-note,
+  .app-shell.is-rail-collapsed .rail-group-label,
   .app-shell.is-rail-collapsed .rail-user-copy {
     display: none;
   }
@@ -634,7 +701,7 @@ a:hover {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-2);
+  padding: 12px;
 }
 
 .workspace-inner {
@@ -642,6 +709,93 @@ a:hover {
   max-width: var(--content-max);
   margin: 0 auto;
   padding: var(--card-pad);
+}
+
+/* 数据网格页（操作记录）：页面本身不滚动，滚动交给表格内部，列表填满可视高度。 */
+.workspace-scroll.is-fill {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.workspace-scroll.is-fill > .workspace-inner {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-scroll.is-fill > .workspace-inner > .panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 空列表与加载提示占满表格区域，保持面板高度不塌陷。 */
+.workspace-scroll.is-fill > .workspace-inner > .panel > .empty-state,
+.workspace-scroll.is-fill > .workspace-inner > .panel > .audit-message {
+  flex: 1 1 auto;
+}
+
+/* 工具栏、表头与页脚保持自然高度：窄屏工具栏换行时不能被列布局压缩。 */
+.workspace-scroll.is-fill > .workspace-inner > .panel > .log-toolbar,
+.workspace-scroll.is-fill > .workspace-inner > .panel > .main-table-head,
+.workspace-scroll.is-fill > .workspace-inner > .panel > .panel-foot,
+.workspace-scroll.is-fill > .workspace-inner > .panel > .banner {
+  flex: 0 0 auto;
+}
+
+/* 底部状态栏：桌面软件常驻的环境信息，不打断主内容。 */
+.statusbar {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.statusbar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.statusbar-item + .statusbar-item::before {
+  content: '';
+  width: 1px;
+  height: 12px;
+  margin-right: 2px;
+  background: var(--border);
+}
+
+.statusbar-spacer {
+  flex: 1;
+}
+
+.statusbar .is-success {
+  color: var(--success-text);
+}
+
+.statusbar .is-warning {
+  color: var(--warning-text);
+}
+
+.statusbar .is-danger {
+  color: var(--danger-text);
+}
+
+.statusbar .mono {
+  font-size: 10px;
 }
 
 .workspace-actions {
@@ -724,6 +878,46 @@ a:hover {
   }
 }
 
+@media (max-width: 1440px) {
+  :root {
+    --rail-width: 190px;
+  }
+
+  .workspace-scroll {
+    padding: 10px;
+  }
+
+  .workspace-inner {
+    padding: 14px;
+  }
+
+  .topbar-search {
+    width: 190px;
+  }
+
+  .topbar-clock span {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .topbar-search {
+    width: 160px;
+  }
+
+  .topbar-search kbd {
+    display: none;
+  }
+
+  .topbar-search .input {
+    padding-right: 10px;
+  }
+
+  .statusbar .statusbar-optional {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -733,6 +927,12 @@ a:hover {
     width: auto;
     flex: 0 1 auto;
     padding: 0 var(--space-3) 0 var(--space-2);
+    border-right: 0;
+    margin-right: 0;
+  }
+
+  .statusbar {
+    gap: var(--space-2);
   }
 
   .topbar-brand .brand-copy span {
@@ -742,7 +942,7 @@ a:hover {
   .task-rail {
     position: fixed;
     top: var(--topbar-height);
-    bottom: 0;
+    bottom: var(--statusbar-height);
     left: 0;
     width: min(86vw, 300px);
     z-index: 45;
@@ -758,7 +958,7 @@ a:hover {
   .app-shell.is-rail-open .rail-scrim {
     display: block;
     position: fixed;
-    inset: var(--topbar-height) 0 0 0;
+    inset: var(--topbar-height) 0 var(--statusbar-height) 0;
     z-index: 40;
     border: 0;
     background: var(--overlay);

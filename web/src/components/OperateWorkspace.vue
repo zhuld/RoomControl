@@ -10,6 +10,9 @@ import {
   type StatusFilter,
 } from '../lib/rooms'
 import { receiptStatuses } from '../types'
+import { copyText } from '../lib/clipboard'
+import { menuSeparator, type MenuItem } from '../lib/menu'
+import { showToast } from '../lib/toast'
 import type {
   CommandReceipt,
   CurrentUser,
@@ -20,6 +23,8 @@ import type {
   Schedule,
   SettingsSection,
 } from '../types'
+import ActionMenu from './ui/ActionMenu.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
 import RoomTree from './ui/RoomTree.vue'
@@ -201,6 +206,92 @@ function receiptTone(status: CommandReceipt['status']): FeedbackTone {
 function receiptLabel(status: CommandReceipt['status']) {
   return receiptMeta(status).label
 }
+
+async function copyValue(value: string, label: string) {
+  const ok = await copyText(value)
+  showToast(ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`, !ok)
+}
+
+function roomMenuItems(room: Room): MenuItem[] {
+  const controller = room.controller
+  return [
+    {
+      key: 'open',
+      label: '切换到该教室',
+      icon: 'operate',
+      onSelect: () => emit('selectRoom', room.id),
+    },
+    {
+      key: 'copy-room',
+      label: '复制教室信息',
+      icon: 'copy',
+      onSelect: () => copyValue(`${buildingOf(room)} / ${floorOf(room)} / ${room.name}`, '教室信息'),
+    },
+    {
+      key: 'copy-address',
+      label: controller ? '复制中控地址' : '尚未接入中控',
+      icon: 'connection',
+      disabled: !controller,
+      onSelect: () => {
+        if (controller) void copyValue(`${controller.host}:${controller.port} · IPID ${controller.ipid}`, '中控地址')
+      },
+    },
+    menuSeparator('sep-config'),
+    {
+      key: 'configure',
+      label: '打开中控配置',
+      icon: 'settings',
+      disabled: !canManage.value,
+      onSelect: () => emit('openSettings', 'controllers', room.id),
+    },
+  ]
+}
+
+function joinMenuItems(join: JoinMapping): MenuItem[] {
+  const room = selectedRoom.value
+  return [
+    {
+      key: 'send',
+      label: '下发该指令',
+      icon: 'play',
+      disabled: commandDisabled(join) || !room,
+      onSelect: () => {
+        if (room) emit('sendCommand', room, join)
+      },
+    },
+    {
+      key: 'schedule',
+      label: '安排自动任务',
+      icon: 'automation',
+      disabled: !room || !canOperate.value,
+      onSelect: () => {
+        if (room) emit('scheduleCommand', room, join)
+      },
+    },
+    menuSeparator('sep-join'),
+    {
+      key: 'copy-joins',
+      label: '复制 Join 编号',
+      icon: 'copy',
+      onSelect: () => copyValue(
+        `发送 ${join.sendJoinNumber} · 状态 ${join.stateJoinNumber || '—'} · 使能 ${join.enableJoinNumber || '—'}`,
+        'Join 编号',
+      ),
+    },
+    {
+      key: 'receipts',
+      label: '打开操作回执',
+      icon: 'inbox',
+      onSelect: () => { receiptRailOpen.value = true },
+    },
+  ]
+}
+
+const contextKey = ref('')
+
+function roomMenuLabel(room: Room) {
+  return `教室 ${room.name} 快捷操作`
+}
 </script>
 
 <template>
@@ -213,7 +304,8 @@ function receiptLabel(status: CommandReceipt['status']) {
             @update:model-value="selectRoomFromCascader" />
         </div>
 
-        <RoomTree :groups="roomGroups" :selected-id="selectedRoomId" label="教室列表" @select="emit('selectRoom', $event)">
+        <RoomTree :groups="roomGroups" :selected-id="selectedRoomId" label="教室列表" :menu-items="roomMenuItems"
+          :menu-label="roomMenuLabel" @select="emit('selectRoom', $event)">
           <template #status="{ room }">
             <span class="dot" :class="{
               'is-online': roomStatus(room) === 'online',
@@ -342,36 +434,44 @@ function receiptLabel(status: CommandReceipt['status']) {
               <!-- 控制点按后端排序（SortOrder）自上而下排列在视频窗口右侧，与视频同高并独立滚动。 -->
               <div class="control-buttons">
                 <div class="command-list">
-                  <article v-for="join in joins" :key="join.id" class="command-card" :class="{
-                    'is-on': join.stateSnapshot.digitalValue,
-                    'is-disabled': gatingReason(join) !== null,
-                    'is-sending': isSending(join),
-                  }">
-                    <button type="button" class="command-main" :disabled="commandDisabled(join)"
-                      :title="gatingReason(join) ?? `发送「${join.name}」指令\n发送数字Join： ${join.sendJoinNumber}\n状态数字Join： ${join.stateJoinNumber}\n使能数字Join： ${join.enableJoinNumber}`"
-                      @click="emit('sendCommand', selectedRoom, join)">
-                      <div class="command-top">
-                        <span class="command-name">{{ join.name }}</span>
-                        <span class="command-top-right">
-                          <span v-if="join.showConfirmationPopup" class="command-guard" title="下发前需二次确认"
-                            aria-label="下发前需二次确认">
-                            <UiIcon name="alert" :size="13" />
+                  <ContextMenu v-for="join in joins" :key="join.id" :items="joinMenuItems(join)"
+                    :label="`控制点 ${join.name} 快捷操作`"
+                    @open-change="contextKey = $event ? `join-${join.id}` : ''">
+                    <article class="command-card" :class="{
+                      'is-on': join.stateSnapshot.digitalValue,
+                      'is-disabled': gatingReason(join) !== null,
+                      'is-sending': isSending(join),
+                      'is-context-target': contextKey === `join-${join.id}`,
+                    }">
+                      <button type="button" class="command-main" :disabled="commandDisabled(join)"
+                        :title="gatingReason(join) ?? `发送「${join.name}」指令\n发送数字Join： ${join.sendJoinNumber}\n状态数字Join： ${join.stateJoinNumber}\n使能数字Join： ${join.enableJoinNumber}`"
+                        @click="emit('sendCommand', selectedRoom, join)">
+                        <div class="command-top">
+                          <span class="command-name">{{ join.name }}</span>
+                          <span class="command-top-right">
+                            <span v-if="join.showConfirmationPopup" class="command-guard" title="下发前需二次确认"
+                              aria-label="下发前需二次确认">
+                              <UiIcon name="alert" :size="13" />
+                            </span>
                           </span>
-                        </span>
+                        </div>
+                      </button>
+                      <div class="command-menu">
+                        <ActionMenu :items="joinMenuItems(join)" :label="`控制点 ${join.name} 快捷操作`" />
                       </div>
-                    </button>
-                    <footer class="command-foot">
-                      <span v-if="planFor(join)" class="command-plan"
-                        :title="`${planFor(join)?.name} · ${planFor(join)?.countdown}`">
-                        <span class="command-plan-time">{{ planFor(join)?.countdown }}</span>
-                        <span class="command-plan-name">{{ planFor(join)?.name }}</span>
-                      </span>
-                      <span v-else class="command-plan is-empty">无自动任务</span>
-                      <span v-if="planFor(join)" class="command-schedule">
-                        <UiIcon name="clock" :size="12" />
-                      </span>
-                    </footer>
-                  </article>
+                      <footer class="command-foot">
+                        <span v-if="planFor(join)" class="command-plan"
+                          :title="`${planFor(join)?.name} · ${planFor(join)?.countdown}`">
+                          <span class="command-plan-time">{{ planFor(join)?.countdown }}</span>
+                          <span class="command-plan-name">{{ planFor(join)?.name }}</span>
+                        </span>
+                        <span v-else class="command-plan is-empty">无自动任务</span>
+                        <span v-if="planFor(join)" class="command-schedule">
+                          <UiIcon name="clock" :size="12" />
+                        </span>
+                      </footer>
+                    </article>
+                  </ContextMenu>
                 </div>
               </div>
             </div>

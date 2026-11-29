@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
+import { copyText } from '../lib/clipboard'
 import { useConfirmDialog } from '../lib/confirm'
 import { actionSlotKey } from '../lib/layout'
+import { menuSeparator, type MenuItem } from '../lib/menu'
 import { canAccessSettingsSection } from '../lib/settings'
 import {
   buildingOf,
@@ -37,6 +39,7 @@ import BrandLogo from './BrandLogo.vue'
 import ConfigTransferPanel from './ConfigTransferPanel.vue'
 import ManualTasksWorkspace from './ManualTasksWorkspace.vue'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
 import RoomTree from './ui/RoomTree.vue'
@@ -684,6 +687,48 @@ async function createRoom() {
     roomForm.name = ''
     emit('roomsChanged')
   }, `教室「${name}」已创建`)
+}
+
+async function copyValue(value: string, label: string) {
+  const ok = await copyText(value)
+  emit('notify', {
+    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
+    isError: !ok,
+  })
+}
+
+function roomMenuItems(room: Room): MenuItem[] {
+  return [
+    {
+      key: 'edit',
+      label: '编辑教室',
+      icon: 'edit',
+      disabled: !canManageSettings.value,
+      onSelect: () => startEditRoom(room),
+    },
+    {
+      key: 'device',
+      label: room.controller ? '配置教室设备' : '接入中控',
+      icon: 'connection',
+      disabled: !canManageSettings.value,
+      onSelect: () => jumpTo('controllers', room.id),
+    },
+    {
+      key: 'copy',
+      label: '复制完整位置',
+      icon: 'copy',
+      onSelect: () => copyValue(`${buildingOf(room)} / ${floorOf(room)} / ${room.name}`, '教室位置'),
+    },
+    menuSeparator('sep-delete'),
+    {
+      key: 'delete',
+      label: '删除教室',
+      icon: 'x',
+      danger: true,
+      disabled: !canManageSettings.value,
+      onSelect: () => void deleteRoom(room),
+    },
+  ]
 }
 
 function startEditRoom(room: Room) {
@@ -1346,17 +1391,19 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                             <button class="btn btn-quiet btn-sm" @click="editingRoomId = ''">取消</button>
                           </div>
                         </div>
-                        <div v-else class="main-table-body room-table">
-                          <strong>{{ room.name }}</strong>
-                          <span>{{ buildingOf(room) }} · {{ floorOf(room) }}</span>
-                          <div>
-                            <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />
+                        <ContextMenu v-else :items="roomMenuItems(room)" :label="`教室 ${room.name} 快捷操作`">
+                          <div class="main-table-body room-table">
+                            <strong>{{ room.name }}</strong>
+                            <span>{{ buildingOf(room) }} · {{ floorOf(room) }}</span>
+                            <div>
+                              <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />
+                            </div>
+                            <div class="room-row-actions">
+                              <button class="btn btn-quiet btn-sm" @click="startEditRoom(room)">编辑</button>
+                              <button class="btn btn-danger-quiet btn-sm" @click="deleteRoom(room)">删除</button>
+                            </div>
                           </div>
-                          <div class="room-row-actions">
-                            <button class="btn btn-quiet btn-sm" @click="startEditRoom(room)">编辑</button>
-                            <button class="btn btn-danger-quiet btn-sm" @click="deleteRoom(room)">删除</button>
-                          </div>
-                        </div>
+                        </ContextMenu>
                       </template>
                     </div>
                   </div>

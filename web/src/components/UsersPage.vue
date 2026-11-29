@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
+import { copyText } from '../lib/clipboard'
 import { formatDateTime } from '../lib/format'
+import { menuSeparator, type MenuItem } from '../lib/menu'
 import { type CurrentUser, type User, type UserRole, userRoles } from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
@@ -211,6 +214,65 @@ function roleClass(role: UserRole) {
   return `is-${role === 'admin' ? 'admin' : role === 'operator' ? 'operator' : 'viewer'}`
 }
 
+async function copyValue(value: string, label: string) {
+  const ok = await copyText(value)
+  emit('notify', {
+    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
+    isError: !ok,
+  })
+}
+
+async function toggleActive(user: User) {
+  busy.value = true
+  try {
+    await request(`/api/users/${user.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ role: user.role, isActive: !user.isActive }),
+    })
+    await loadUsers()
+    emit('notify', { message: `用户“${user.username}”已${user.isActive ? '禁用' : '启用'}。`, isError: false })
+  } catch (error) {
+    emit('notify', { message: toErrorMessage(error), isError: true })
+  } finally {
+    busy.value = false
+  }
+}
+
+function userMenuItems(user: User): MenuItem[] {
+  const isSelf = user.username === props.currentUser.username
+  return [
+    {
+      key: 'edit',
+      label: '编辑用户',
+      icon: 'edit',
+      disabled: !canManageUsers.value || busy.value,
+      onSelect: () => openEditForm(user),
+    },
+    {
+      key: 'toggle',
+      label: user.isActive ? '禁用账号' : '启用账号',
+      icon: 'shield',
+      disabled: !canManageUsers.value || isSelf || busy.value,
+      onSelect: () => void toggleActive(user),
+    },
+    {
+      key: 'copy',
+      label: '复制用户名',
+      icon: 'copy',
+      onSelect: () => copyValue(user.username, '用户名'),
+    },
+    menuSeparator('sep-delete'),
+    {
+      key: 'delete',
+      label: '删除用户',
+      icon: 'x',
+      danger: true,
+      disabled: !canManageUsers.value || isSelf || busy.value,
+      onSelect: () => requestDelete(user),
+    },
+  ]
+}
+
 onMounted(() => {
   void loadUsers()
 })
@@ -252,30 +314,33 @@ onMounted(() => {
           <div class="table-actions">操作</div>
         </div>
         <div class="table-wrap room-table-wrap">
-          <div v-for="user in users" :key="user.id" class="main-table-body user-table">
-            <div>
-              <span class="is-strong">{{ user.username }}</span>
-              <span v-if="user.username === currentUser.username" class="user-self">当前账号</span>
-            </div>
-            <div>
-              <span class="role-badge" :class="roleClass(user.role)">{{ user.roleDisplayName }}</span>
-            </div>
-            <div>
-              <StatusPill :tone="user.isActive ? 'success' : 'neutral'" :label="user.isActive ? '启用' : '禁用'"
-                dot />
-            </div>
-            <span class="text-xs muted">{{ formatDateTime(user.createdAt) }}</span>
+          <ContextMenu v-for="user in users" :key="user.id" :items="userMenuItems(user)"
+            :label="`用户 ${user.username} 快捷操作`">
+            <div class="main-table-body user-table">
+              <div>
+                <span class="is-strong">{{ user.username }}</span>
+                <span v-if="user.username === currentUser.username" class="user-self">当前账号</span>
+              </div>
+              <div>
+                <span class="role-badge" :class="roleClass(user.role)">{{ user.roleDisplayName }}</span>
+              </div>
+              <div>
+                <StatusPill :tone="user.isActive ? 'success' : 'neutral'" :label="user.isActive ? '启用' : '禁用'"
+                  dot />
+              </div>
+              <span class="text-xs muted">{{ formatDateTime(user.createdAt) }}</span>
 
-            <div class="table-actions">
-              <button v-if="canManageUsers" class="btn btn-quiet btn-sm" @click="openEditForm(user)">
-                编辑
-              </button>
-              <button v-if="canManageUsers && user.username !== currentUser.username"
-                class="btn btn-danger-quiet btn-sm" @click="requestDelete(user)">
-                删除
-              </button>
+              <div class="table-actions">
+                <button v-if="canManageUsers" class="btn btn-quiet btn-sm" @click="openEditForm(user)">
+                  编辑
+                </button>
+                <button v-if="canManageUsers && user.username !== currentUser.username"
+                  class="btn btn-danger-quiet btn-sm" @click="requestDelete(user)">
+                  删除
+                </button>
+              </div>
             </div>
-          </div>
+          </ContextMenu>
         </div>
       </div>
     <EmptyState v-else-if="!loading && !loadError" icon="user" title="还没有账号" description="添加管理员、操作员或观看员，并分配最小必要权限。">

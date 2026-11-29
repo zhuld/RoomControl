@@ -16,6 +16,8 @@ import {
   type StatusFilter,
 } from '../lib/rooms'
 import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
+import { copyText } from '../lib/clipboard'
+import { menuSeparator, type MenuItem } from '../lib/menu'
 import type {
   CurrentUser,
   ManualTask,
@@ -24,7 +26,9 @@ import type {
   Schedule,
   SettingsSection,
 } from '../types'
+import ActionMenu from './ui/ActionMenu.vue'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
 import StatusPill from './ui/StatusPill.vue'
@@ -338,6 +342,123 @@ async function runManualTask(task: ManualTask) {
   }
 }
 
+const contextKey = ref('')
+
+async function copyValue(value: string, label: string) {
+  const ok = await copyText(value)
+  emit('notify', {
+    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
+    isError: !ok,
+  })
+}
+
+function roomAddress(room: Room) {
+  const controller = room.controller
+  return controller ? `${controller.host}:${controller.port} · IPID ${controller.ipid}` : ''
+}
+
+function roomMenuItems(room: Room): MenuItem[] {
+  const controller = room.controller
+  return [
+    {
+      key: 'open',
+      label: '打开教室操作台',
+      icon: 'operate',
+      disabled: !canOperate.value,
+      onSelect: () => emit('selectRoom', room.id),
+    },
+    {
+      key: 'copy-room',
+      label: '复制教室信息',
+      icon: 'copy',
+      onSelect: () => copyValue(`${buildingOf(room)} / ${floorOf(room)} / ${room.name}`, '教室信息'),
+    },
+    {
+      key: 'copy-address',
+      label: controller ? '复制中控地址' : '尚未接入中控',
+      icon: 'connection',
+      disabled: !controller,
+      onSelect: () => {
+        if (controller) void copyValue(roomAddress(room), '中控地址')
+      },
+    },
+    menuSeparator('sep-device'),
+    {
+      key: 'configure',
+      label: controller ? '配置教室设备' : '接入中控',
+      icon: 'settings',
+      disabled: !canManage.value,
+      onSelect: () => emit('openSettings', 'controllers', room.id),
+    },
+  ]
+}
+
+function attentionMenuItems(item: AttentionItem): MenuItem[] {
+  return [
+    {
+      key: 'handle',
+      label: item.actionLabel,
+      icon: 'external',
+      onSelect: () => handleAttention(item),
+    },
+    {
+      key: 'copy-detail',
+      label: '复制错误信息',
+      icon: 'copy',
+      onSelect: () => copyValue(item.detail, '错误信息'),
+    },
+  ]
+}
+
+function scheduleMenuItems(group: ScheduleGroup): MenuItem[] {
+  return [
+    {
+      key: 'manage',
+      label: '管理该自动任务',
+      icon: 'automation',
+      onSelect: () => emit('openAutomation', { scheduleId: group.targets[0]?.id }),
+    },
+    {
+      key: 'toggle',
+      label: group.enabled ? '暂停任务' : '恢复任务',
+      icon: group.enabled ? 'pause' : 'play',
+      disabled: stateBusyKey.value === group.key,
+      onSelect: () => void toggleTaskState(group),
+    },
+    {
+      key: 'copy',
+      label: '复制任务名称',
+      icon: 'copy',
+      onSelect: () => copyValue(group.name, '任务名称'),
+    },
+  ]
+}
+
+function manualTaskMenuItems(task: ManualTask): MenuItem[] {
+  return [
+    {
+      key: 'run',
+      label: '执行该手动任务',
+      icon: 'play',
+      disabled: runningManualTaskId.value !== '' || !task.targets.length,
+      onSelect: () => void runManualTask(task),
+    },
+    {
+      key: 'copy',
+      label: '复制任务名称',
+      icon: 'copy',
+      onSelect: () => copyValue(task.name, '任务名称'),
+    },
+    {
+      key: 'copy-targets',
+      label: '复制目标教室',
+      icon: 'room',
+      disabled: !task.targets.length,
+      onSelect: () => copyValue(manualTaskRoomsLabel(task), '目标教室'),
+    },
+  ]
+}
+
 // 暂停与恢复共用同一组端点，恢复时由后端按当前时间重算下一次执行。
 async function toggleTaskState(task: ScheduleGroup) {
   const groupId = task.groupId ?? task.targets[0]?.id
@@ -461,19 +582,21 @@ async function toggleTaskState(task: ScheduleGroup) {
           </button>
         </EmptyState>
         <div v-else-if="attentionItems.length" class="attention-list">
-          <article v-for="item in attentionItems" :key="item.id" class="attention-item is-plain"
-            :class="`is-${item.tone}`">
-            <span class="attention-icon">
-              <UiIcon :name="item.icon" :size="15" />
-            </span>
-            <div class="attention-copy">
-              <strong>{{ item.title }}</strong>
-              <span :title="item.detail">{{ item.detail }}</span>
-            </div>
-            <button type="button" class="btn btn-quiet btn-sm" @click="handleAttention(item)">
-              {{ item.actionLabel }}
-            </button>
-          </article>
+          <ContextMenu v-for="item in attentionItems" :key="item.id" :items="attentionMenuItems(item)"
+            :label="`${item.title} 快捷操作`">
+            <article class="attention-item is-plain" :class="`is-${item.tone}`">
+              <span class="attention-icon">
+                <UiIcon :name="item.icon" :size="15" />
+              </span>
+              <div class="attention-copy">
+                <strong>{{ item.title }}</strong>
+                <span :title="item.detail">{{ item.detail }}</span>
+              </div>
+              <button type="button" class="btn btn-quiet btn-sm" @click="handleAttention(item)">
+                {{ item.actionLabel }}
+              </button>
+            </article>
+          </ContextMenu>
         </div>
         <div v-else class="panel-body">
           <div class="banner is-success">
@@ -499,24 +622,28 @@ async function toggleTaskState(task: ScheduleGroup) {
         </header>
 
         <div v-if="upcomingGroups.length" class="attention-list">
-          <article v-for="group in upcomingGroups" :key="group.key" class="attention-item">
-            <span class="attention-icon">
-              <UiIcon name="clock" :size="15" />
-            </span>
-            <div class="attention-copy">
-              <strong>{{ group.name }}</strong>
-              <span>{{ groupRoomsLabel(group) }} · {{ group.joinName }}</span>
-            </div>
-            <div>
-              <StatusPill :tone="overdueGroups.some((item) => item.key === group.key) ? 'danger' : 'neutral'"
-                :label="formatRelative(group.nextRunAtUtc, now.getTime())" />
-            </div>
-            <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" :disabled="stateBusyKey === group.key"
-              :title="group.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'" @click="toggleTaskState(group)">
-              {{ group.enabled ? '暂停' : '恢复' }}
-            </button>
+          <ContextMenu v-for="group in upcomingGroups" :key="group.key" :items="scheduleMenuItems(group)"
+            :label="`任务 ${group.name} 快捷操作`">
+            <article class="attention-item">
+              <span class="attention-icon">
+                <UiIcon name="clock" :size="15" />
+              </span>
+              <div class="attention-copy">
+                <strong>{{ group.name }}</strong>
+                <span>{{ groupRoomsLabel(group) }} · {{ group.joinName }}</span>
+              </div>
+              <div>
+                <StatusPill :tone="overdueGroups.some((item) => item.key === group.key) ? 'danger' : 'neutral'"
+                  :label="formatRelative(group.nextRunAtUtc, now.getTime())" />
+              </div>
+              <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" :disabled="stateBusyKey === group.key"
+                :title="group.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
+                @click="toggleTaskState(group)">
+                {{ group.enabled ? '暂停' : '恢复' }}
+              </button>
 
-          </article>
+            </article>
+          </ContextMenu>
         </div>
         <EmptyState v-else icon="calendar" title="没有已启用的自动任务"
           :description="canOperate ? '进入配置与接入 · 自动任务，为教室控制点安排一次性或每周计划。' : '管理员尚未安排自动任务。'">
@@ -542,18 +669,21 @@ async function toggleTaskState(task: ScheduleGroup) {
 
         <div v-if="manualTasks.length" class="panel-body">
           <div class="manual-task-grid">
-            <button v-for="task in manualTasks" :key="task.id" type="button" class="manual-task-button"
-              :disabled="runningManualTaskId !== '' || !task.targets.length"
-              :title="task.targets.length ? `${task.joinName} · ${manualTaskRoomsLabel(task)}` : '还没有可执行的控制点'"
-              @click="runManualTask(task)">
-              <span class="manual-task-name">{{ task.name }}</span>
-              <span class="manual-task-foot">
-                <span class="text-2xs muted tabular">{{ manualTaskLabel(task) }}</span>
-                <span v-if="manualTaskResults[task.id]" class="text-2xs muted tabular">
-                  {{ formatClock(manualTaskResults[task.id].completedAtUtc) }}
+            <ContextMenu v-for="task in manualTasks" :key="task.id" :items="manualTaskMenuItems(task)"
+              :label="`手动任务 ${task.name} 快捷操作`">
+              <button type="button" class="manual-task-button"
+                :disabled="runningManualTaskId !== '' || !task.targets.length"
+                :title="task.targets.length ? `${task.joinName} · ${manualTaskRoomsLabel(task)}` : '还没有可执行的控制点'"
+                @click="runManualTask(task)">
+                <span class="manual-task-name">{{ task.name }}</span>
+                <span class="manual-task-foot">
+                  <span class="text-2xs muted tabular">{{ manualTaskLabel(task) }}</span>
+                  <span v-if="manualTaskResults[task.id]" class="text-2xs muted tabular">
+                    {{ formatClock(manualTaskResults[task.id].completedAtUtc) }}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+            </ContextMenu>
           </div>
         </div>
         <EmptyState v-else icon="bolt" title="还没有手动任务" description="进入配置与接入 · 手动任务，把多间教室的同名控制点聚合为一个总览按钮。">
@@ -585,25 +715,32 @@ async function toggleTaskState(task: ScheduleGroup) {
 
       <div v-if="filteredRooms.length" class="panel-body">
         <div class="room-grid">
-          <button v-for="room in filteredRooms" :id="`overview-room-${room.id}`" :key="room.id" type="button"
-            class="room-card" :class="`is-${roomStatus(room)}`" :disabled="!canOperate"
-            @click="emit('selectRoom', room.id)"
-            :title="room.controller ? `${room.controller.name}\n\r${room.controller.host}:${room.controller.port} · IPID ${room.controller.ipid}\n\r${buildingOf(room)} · ${floorOf(room)} · ${room.name}` : `${buildingOf(room)} · ${floorOf(room)} · ${room.name} · 尚未接入中控`">
-
-            <div class="room-card-head">
-              <div class="room-card-title">
-                <p class="eyebrow">{{ buildingOf(room) }} · {{ floorOf(room) }}</p>
-                <h3>{{ room.name }}</h3>
+          <ContextMenu v-for="room in filteredRooms" :key="room.id" :items="roomMenuItems(room)"
+            :label="`教室 ${room.name} 快捷操作`"
+            @open-change="contextKey = $event ? `room-${room.id}` : ''">
+            <article :id="`overview-room-${room.id}`" class="room-card"
+              :class="[`is-${roomStatus(room)}`, { 'is-context-target': contextKey === `room-${room.id}` }]">
+              <button type="button" class="room-card-main" :disabled="!canOperate" @click="emit('selectRoom', room.id)"
+                :title="room.controller ? `${room.controller.name}\n\r${room.controller.host}:${room.controller.port} · IPID ${room.controller.ipid}\n\r${buildingOf(room)} · ${floorOf(room)} · ${room.name}` : `${buildingOf(room)} · ${floorOf(room)} · ${room.name} · 尚未接入中控`">
+                <div class="room-card-head">
+                  <div class="room-card-title">
+                    <p class="eyebrow">{{ buildingOf(room) }} · {{ floorOf(room) }}</p>
+                    <h3>{{ room.name }}</h3>
+                  </div>
+                </div>
+                <div v-if="room.controller?.joins.length" class="room-join-list">
+                  <span v-for="join in room.controller.joins" :key="join.id" class="room-join"
+                    :class="{ 'is-on': join.stateSnapshot.digitalValue }">
+                    {{ join.name }}
+                  </span>
+                </div>
+              </button>
+              <div class="room-card-tools">
+                <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />
+                <ActionMenu :items="roomMenuItems(room)" :label="`教室 ${room.name} 快捷操作`" :size="16" />
               </div>
-              <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />
-            </div>
-            <div v-if="room.controller?.joins.length" class="room-join-list">
-              <span v-for="join in room.controller.joins" :key="join.id" class="room-join"
-                :class="{ 'is-on': join.stateSnapshot.digitalValue }">
-                {{ join.name }}
-              </span>
-            </div>
-          </button>
+            </article>
+          </ContextMenu>
         </div>
       </div>
       <div v-else class="panel-body">

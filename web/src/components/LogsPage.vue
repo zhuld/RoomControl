@@ -22,7 +22,12 @@ import {
 import { describeStatusLabel, readJson, toErrorMessage } from '../api'
 import { formatClock, formatDateTime, formatRelative } from '../lib/format'
 import { actionSlotKey } from '../lib/layout'
+import { copyText } from '../lib/clipboard'
+import { menuSeparator, type MenuItem } from '../lib/menu'
+import { showToast } from '../lib/toast'
 import type { AuditLog } from '../types'
+import ActionMenu from './ui/ActionMenu.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
 import UiIcon from './ui/UiIcon.vue'
@@ -85,6 +90,61 @@ function actionLabel(action: string) {
   return actionLabels[normalized] ?? normalized
 }
 
+async function copyValue(value: string, label: string) {
+  if (!value) {
+    showToast(`没有可复制的${label}。`, true)
+    return
+  }
+  const ok = await copyText(value)
+  showToast(ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`, !ok)
+}
+
+function filterByActor(actor: string) {
+  searchText.value = actor
+  currentPage.value = 1
+}
+
+function filterByCategory(category: string) {
+  selectedCategory.value = category
+  currentPage.value = 1
+}
+
+function logMenuItems(log: AuditLog): MenuItem[] {
+  return [
+    {
+      key: 'detail',
+      label: '查看详情',
+      icon: 'info',
+      onSelect: () => { detailLog.value = log },
+    },
+    {
+      key: 'copy-target',
+      label: '复制对象',
+      icon: 'copy',
+      onSelect: () => void copyValue(log.target, '对象'),
+    },
+    {
+      key: 'copy-action',
+      label: '复制操作',
+      icon: 'copy',
+      onSelect: () => void copyValue(actionLabel(log.action), '操作'),
+    },
+    menuSeparator('sep-filter'),
+    {
+      key: 'filter-actor',
+      label: `按操作者「${log.actor}」筛选`,
+      icon: 'filter',
+      onSelect: () => filterByActor(log.actor),
+    },
+    {
+      key: 'filter-category',
+      label: `按分类「${categoryLabel(log.category)}」筛选`,
+      icon: 'filter',
+      onSelect: () => filterByCategory(log.category),
+    },
+  ]
+}
+
 // 页面停留期间定时静默拉取；页面隐藏或暂停时停止，切回时立即刷新。
 const AUTO_REFRESH_MS = 5000
 const AUTO_REFRESH_STORAGE_KEY = 'roomcontrol.audit.autorefresh'
@@ -122,6 +182,17 @@ const loading = ref(false)
 const errorMessage = ref('')
 const lastRefreshedAt = ref<Date | null>(null)
 const autoRefresh = ref(localStorage.getItem(AUTO_REFRESH_STORAGE_KEY) !== '0')
+const detailLog = ref<AuditLog | null>(null)
+
+function handleDetailKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') detailLog.value = null
+}
+
+// 详情浮层没有自动聚焦到内部按钮，Esc 由窗口级监听兜底。
+watch(detailLog, (value) => {
+  if (value) window.addEventListener('keydown', handleDetailKeydown)
+  else window.removeEventListener('keydown', handleDetailKeydown)
+})
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 let requestInFlight = false
 let reloadPending = false
@@ -325,6 +396,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   document.removeEventListener('pointerup', handlePointerUp)
   document.removeEventListener('pointercancel', handlePointerUp)
+  window.removeEventListener('keydown', handleDetailKeydown)
 })
 </script>
 
@@ -388,6 +460,7 @@ onBeforeUnmount(() => {
         <div>操作</div>
         <div>操作者</div>
         <div>结果</div>
+        <div aria-hidden="true"></div>
       </div>
       <div v-if="loading && !logs.length" class="audit-message" role="status">
         <span class="loading-inline"><span class="spinner"></span>正在加载操作记录…</span>
@@ -400,26 +473,32 @@ onBeforeUnmount(() => {
 
       <div v-else class="table-wrap audit-table-wrap" @pointerdown="handleTablePointerDown">
 
-        <div v-for="log in pagedLogs" :key="log.id" class="main-table-body audit-table">
-          <div class="log-time">
-            <span class="is-strong">{{ formatDateTime(log.occurredAtUtc) }}</span>
-            <span class="block text-2xs muted">{{ formatRelative(log.occurredAtUtc) }}</span>
+        <ContextMenu v-for="log in pagedLogs" :key="log.id" :items="logMenuItems(log)"
+          :label="`操作记录 ${log.id} 快捷操作`">
+          <div class="main-table-body audit-table">
+            <div class="log-time">
+              <span class="is-strong">{{ formatDateTime(log.occurredAtUtc) }}</span>
+              <span class="block text-2xs muted">{{ formatRelative(log.occurredAtUtc) }}</span>
+            </div>
+            <div>
+              <span class="log-category" :class="`category-${log.category}`">{{ categoryLabel(log.category) }}</span>
+            </div>
+            <div><span class="log-target" :title="log.target">{{ log.target || '—' }}</span></div>
+            <div class="log-action" :title="log.action">{{ actionLabel(log.action) }}</div>
+            <div>{{ log.actor }}</div>
+            <div>
+              <span v-if="log.statusCode > 0" class="log-status" :class="{ 'is-failed': log.statusCode >= 400 }">
+                <span class="dot" :class="log.statusCode >= 400 ? 'is-danger' : 'is-success'"></span>
+                {{ describeStatusLabel(log.statusCode) }}
+                <span class="log-status-code">{{ log.statusCode }}</span>
+              </span>
+              <span v-else class="log-status is-pending">—</span>
+            </div>
+            <div class="table-actions">
+              <ActionMenu :items="logMenuItems(log)" :label="`操作记录 ${log.id} 快捷操作`" />
+            </div>
           </div>
-          <div>
-            <span class="log-category" :class="`category-${log.category}`">{{ categoryLabel(log.category) }}</span>
-          </div>
-          <div><span class="log-target" :title="log.target">{{ log.target || '—' }}</span></div>
-          <div class="log-action" :title="log.action">{{ actionLabel(log.action) }}</div>
-          <div>{{ log.actor }}</div>
-          <div>
-            <span v-if="log.statusCode > 0" class="log-status" :class="{ 'is-failed': log.statusCode >= 400 }">
-              <span class="dot" :class="log.statusCode >= 400 ? 'is-danger' : 'is-success'"></span>
-              {{ describeStatusLabel(log.statusCode) }}
-              <span class="log-status-code">{{ log.statusCode }}</span>
-            </span>
-            <span v-else class="log-status is-pending">—</span>
-          </div>
-        </div>
+        </ContextMenu>
       </div>
 
       <footer class="panel-foot audit-foot">
@@ -481,5 +560,48 @@ onBeforeUnmount(() => {
         </span>
       </footer>
     </section>
+
+    <div v-if="detailLog" class="dialog-overlay" @click.self="detailLog = null" @keydown.esc.stop.prevent="detailLog = null">
+      <section class="dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="log-detail-title">
+        <header class="dialog-head">
+          <span class="dialog-icon">
+            <UiIcon name="audit" :size="20" />
+          </span>
+          <div class="dialog-head-copy">
+            <h2 id="log-detail-title">操作记录详情</h2>
+            <span>{{ formatDateTime(detailLog.occurredAtUtc) }} · {{ formatRelative(detailLog.occurredAtUtc) }}</span>
+          </div>
+        </header>
+        <dl class="log-detail-grid dialog-body">
+          <dt>分类</dt>
+          <dd>{{ categoryLabel(detailLog.category) }}</dd>
+          <dt>对象</dt>
+          <dd class="mono">{{ detailLog.target || '—' }}</dd>
+          <dt>操作</dt>
+          <dd>
+            {{ actionLabel(detailLog.action) }}
+            <span v-if="actionLabel(detailLog.action) !== detailLog.action" class="block text-2xs muted mono">
+              {{ detailLog.action }}
+            </span>
+          </dd>
+          <dt>操作者</dt>
+          <dd>{{ detailLog.actor }}</dd>
+          <dt>结果</dt>
+          <dd>
+            <span v-if="detailLog.statusCode > 0" class="log-status" :class="{ 'is-failed': detailLog.statusCode >= 400 }">
+              <span class="dot" :class="detailLog.statusCode >= 400 ? 'is-danger' : 'is-success'"></span>
+              {{ describeStatusLabel(detailLog.statusCode) }}
+              <span class="log-status-code">{{ detailLog.statusCode }}</span>
+            </span>
+            <span v-else class="muted">—</span>
+          </dd>
+          <dt>记录编号</dt>
+          <dd class="mono text-xs">{{ detailLog.id }}</dd>
+        </dl>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-quiet" @click="detailLog = null">关闭</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>

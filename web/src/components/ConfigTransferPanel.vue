@@ -151,7 +151,6 @@ async function confirmImport() {
 
 <template>
   <div class="panel-body stack">
-    <hr class="divider" />
     <div class="panel-split-body">
       <div class="stack">
         <div class="settings-section-head is-flush">

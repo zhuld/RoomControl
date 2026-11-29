@@ -242,40 +242,54 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
 }
 
+/* 面板头统一为桌面工具条：固定高度、中线对齐、底部发丝线。 */
 .panel-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--card-pad) var(--card-pad) 0;
+  min-height: var(--panel-head-h);
+  padding: 8px var(--card-pad);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-head.is-flush {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .panel-head-copy {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 /* 面板标题前的方形刻度：与指示灯、KPI 左侧色条同一套方块母题。 */
 .panel-head h2 {
   position: relative;
-  margin-top: 2px;
-  padding-left: 12px;
+  padding-left: 11px;
+  font-size: var(--text-md);
 }
 
 .panel-head h2::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 0.5em;
-  width: 5px;
-  height: 5px;
+  top: 50%;
+  width: 4px;
+  height: 12px;
+  border-radius: 1px;
+  transform: translateY(-50%);
   background: var(--accent);
 }
 
 .panel-sub {
-  margin-top: 4px;
-  font-size: var(--text-xs);
+  margin-top: 2px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 
@@ -296,8 +310,10 @@
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-  padding: var(--space-3) var(--card-pad);
+  min-height: var(--panel-head-h);
+  padding: 8px var(--card-pad);
   border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 
@@ -323,8 +339,8 @@
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
+  gap: 5px;
+  height: 22px;
   padding: 0 7px;
   border: 1px solid var(--neutral-border);
   border-radius: var(--radius-xs);
@@ -430,26 +446,28 @@
 /* 指标卡 */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: var(--gap);
 }
 
 .kpi {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: 10px;
+  min-height: 70px;
+  padding: 11px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--border-strong);
+  border-left: 2px solid var(--border-strong);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
   min-width: 0;
 }
 
 /* 可折叠的 KPI 卡片多出一列开关，指标数值仍靠右对齐。 */
 .kpi.is-collapsible {
-  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
 }
 
 .kpi-toggle {
@@ -508,13 +526,13 @@
 }
 
 .kpi-icon {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   background: var(--surface-inset);
   color: var(--text-muted);
 }
@@ -540,8 +558,9 @@
   display: block;
   /* 卡片较窄时不要用固定最小宽度挤掉标题，读数按内容宽度排布。 */
   min-width: 0;
-  margin-top: 2px;
-  font-size: var(--text-2xl);
+  margin-top: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xl);
   font-weight: 650;
   line-height: 1.1;
   letter-spacing: -0.015em;
@@ -685,8 +704,8 @@
   overflow: auto;
   padding: var(--space-5);
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   animation: dialog-in var(--motion-base);
 }
@@ -797,9 +816,9 @@
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-left: 3px solid var(--info);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   background: var(--surface-raised);
   box-shadow: var(--shadow-md);
   color: var(--text-secondary);
@@ -900,10 +919,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  height: 26px;
+  padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -943,8 +962,9 @@
 .table th {
   position: sticky;
   top: 0;
-  z-index: 1;
-  padding: 8px 12px;
+  z-index: 2;
+  height: 32px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border-strong);
   background: var(--surface-subtle);
   color: var(--text-faint);
@@ -1343,4 +1363,157 @@ kbd {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* ---------------------------------------------------------------------------
+ * 桌面右键菜单与行内快捷操作
+ * 右键菜单同时用于 ContextMenu 与 DropdownMenu，外观保持一致。
+ * ------------------------------------------------------------------------- */
+.action-menu-content {
+  z-index: 120;
+  min-width: 210px;
+  max-width: 320px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lg);
+  outline: none;
+  animation: action-menu-in var(--motion-fast);
+}
+
+.action-menu-label {
+  padding: 5px 8px 3px;
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.action-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+
+.action-menu-item[data-highlighted] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.action-menu-item[data-disabled] {
+  color: var(--text-faint);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.action-menu-item.is-danger {
+  color: var(--danger-text);
+}
+
+.action-menu-item.is-danger[data-highlighted] {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.action-menu-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  color: currentColor;
+  opacity: 0.8;
+}
+
+.action-menu-hint {
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.action-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+@keyframes action-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+}
+
+/* 悬停显形的⋯按钮：鼠标用户可发现，键盘聚焦时同样显示。 */
+.row-menu-trigger {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  /* 清掉按钮默认内边距，否则内容盒比图标还窄，图标会被挤到一侧而不是居中。 */
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.row-menu-trigger:hover,
+.row-menu-trigger[aria-expanded='true'] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+tr:hover .row-menu-trigger,
+.main-table-body:hover .row-menu-trigger,
+.room-card:hover .row-menu-trigger,
+.room-item.active .row-menu-trigger,
+.command-card:hover .row-menu-trigger,
+.row-menu-trigger:focus-visible {
+  opacity: 1;
+}
+
+/* 右键打开菜单时给目标加一圈强调描边，避免不知道操作的是哪一行。 */
+.is-context-target {
+  background: var(--accent-soft) !important;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+@media (hover: none) {
+  .row-menu-trigger {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-menu-content {
+    animation: none;
+  }
+}
+
+/* 教室树右键菜单：固定在光标位置，样式复用 action-menu。 */
+.room-tree-menu {
+  position: fixed;
+  z-index: 130;
 }

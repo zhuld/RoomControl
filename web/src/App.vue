@@ -61,6 +61,7 @@ const railOpen = ref(false)
 const railCollapsed = ref(localStorage.getItem('roomcontrol.rail.collapsed') === '1')
 const workspaceScroll = ref<HTMLElement | null>(null)
 const roomJumpQuery = ref('')
+const searchInput = ref<HTMLInputElement | null>(null)
 let automationToken = 0
 
 const canOperate = computed(() => currentUser.value?.role !== 'viewer')
@@ -117,21 +118,38 @@ const attentionCount = computed(
   () => offlineRoomCount.value + unconfiguredRoomCount.value + overdueScheduleCount.value,
 )
 
-const roomJumpOptions = computed(() =>
-  rooms.value
-    .map((room) => roomJumpLabel(room))
-    .sort((left, right) => left.localeCompare(right, 'zh-CN', { numeric: true })),
-)
-
 const clockDate = computed(() =>
   currentDateTime.value.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }),
 )
 const clockTime = computed(() => currentDateTime.value.toLocaleTimeString('zh-CN', { hour12: false }))
 
-const onlineTone = computed(() => {
-  if (!configuredRoomCount.value) return 'neutral'
-  return onlineRoomCount.value === configuredRoomCount.value ? 'success' : 'warning'
+const hubStateLabel = computed(() => {
+  if (hubState.value === 'connected') return '实时通道已连接'
+  if (hubState.value === 'connecting') return '实时通道连接中'
+  return '实时通道已断开'
 })
+
+const hubStateTone = computed(() => {
+  if (hubState.value === 'connected') return 'success'
+  if (hubState.value === 'connecting') return 'warning'
+  return 'danger'
+})
+
+const lastHubEventLabel = computed(() =>
+  lastHubEventAt.value
+    ? new Date(lastHubEventAt.value).toLocaleTimeString('zh-CN', { hour12: false })
+    : '—',
+)
+
+// Ctrl/Cmd+K 聚焦全局教室搜索，符合桌面软件的习惯。
+function handleGlobalKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    if (!authenticated.value || !canOperate.value || !rooms.value.length) return
+    event.preventDefault()
+    searchInput.value?.focus()
+    searchInput.value?.select()
+  }
+}
 
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', theme.value)
@@ -264,14 +282,18 @@ function roomJumpLabel(room: Room) {
   return `${room.building || '未分配楼栋'} / ${room.floor || '未分配楼层'} / ${room.name}`
 }
 
+// 顶栏搜索框不提供候选列表：按完整路径、教室名精确匹配优先，再做包含匹配。
 function jumpToRoom() {
   const query = roomJumpQuery.value.trim().toLocaleLowerCase()
   if (!query) return
+  const text = (room: Room) => roomJumpLabel(room).toLocaleLowerCase()
   const room =
-    rooms.value.find((item) => roomJumpLabel(item).toLocaleLowerCase() === query) ??
-    rooms.value.find((item) => roomJumpLabel(item).toLocaleLowerCase().includes(query))
+    rooms.value.find((item) => text(item) === query) ??
+    rooms.value.find((item) => item.name.toLocaleLowerCase() === query) ??
+    rooms.value.find((item) => text(item).includes(query)) ??
+    rooms.value.find((item) => item.name.toLocaleLowerCase().includes(query))
   if (!room) {
-    showToast('未找到匹配的教室。', true)
+    showToast(`未找到匹配「${roomJumpQuery.value.trim()}」的教室。`, true)
     return
   }
   roomJumpQuery.value = ''
@@ -733,6 +755,7 @@ onMounted(() => {
   }, 1000)
   scheduleRefreshTimer = setInterval(refreshSchedulesInBackground, SCHEDULE_REFRESH_MS)
   document.addEventListener('visibilitychange', handleScheduleVisibilityChange)
+  window.addEventListener('keydown', handleGlobalKeydown)
 })
 
 onBeforeUnmount(() => {
@@ -740,125 +763,128 @@ onBeforeUnmount(() => {
   if (scheduleRefreshTimer !== undefined) clearInterval(scheduleRefreshTimer)
   clearHubRetry()
   document.removeEventListener('visibilitychange', handleScheduleVisibilityChange)
+  window.removeEventListener('keydown', handleGlobalKeydown)
   void hub?.stop()
 })
 </script>
 
 <template>
   <ConfigProvider locale="zh-CN" :scroll-body="false" :translations="rekaTranslations">
-  <ToastProvider :toast-manager="toastManager" :duration="8000" :limit="3">
-  <!-- 启动状态、登录页和已登录主界面互斥显示。 -->
-  <main v-if="!apiReady || checkingAuth" class="loading-screen">
-    <div v-if="startupFailed" class="loading-failure" role="alert">
-      <span class="empty-icon">
-        <UiIcon name="alert" :size="22" />
-      </span>
-      <h2>无法连接服务器</h2>
-      <p>请确认 RoomControl 服务已启动、网络可达，然后重试。启动后会自动完成数据库检查。</p>
-      <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
-    </div>
-    <template v-else>
-      <span class="spinner"></span>
-      <span>{{ apiReady ? '正在连接控制平台…' : '系统启动中…' }}</span>
-    </template>
-  </main>
-
-  <LoginScreen v-else-if="!authenticated" :branding="branding" @authenticated="handleAuthenticated" />
-
-  <div v-else class="app-shell" :class="{ 'is-rail-open': railOpen, 'is-rail-collapsed': railCollapsed }">
-    <header class="topbar">
-      <div class="topbar-brand">
-        <button type="button" class="btn btn-ghost btn-icon topbar-menu" :aria-label="railOpen ? '关闭任务导航' : '打开任务导航'"
-          :aria-expanded="railOpen" @click="railOpen = !railOpen">
-          <UiIcon name="menu" :size="18" />
-        </button>
-        <BrandLogo :logo-data-url="branding.logoDataUrl" :label="branding.displayName" :title="branding.displayName" />
-        <span class="brand-copy">
-          <strong>{{ branding.displayName }}</strong>
-        </span>
-      </div>
-      <UiIcon class="rail-icon" :name="activeWorkspace.icon" />
-      <div class="topbar-context">
-        <strong>{{ activeWorkspace.label }}</strong>
-      </div>
-
-      <div class="topbar-actions">
-        <div class="status-cluster">
-          <span class="status-item" :class="`is-${onlineTone}`"
-            :title="`${offlineRoomCount} 间离线，${unconfiguredRoomCount} 间未接入`">
-            <UiIcon name="connection" :size="13" />
-            在线 {{ onlineRoomCount }}/{{ configuredRoomCount }}
+    <ToastProvider :toast-manager="toastManager" :duration="8000" :limit="3">
+      <!-- 启动状态、登录页和已登录主界面互斥显示。 -->
+      <main v-if="!apiReady || checkingAuth" class="loading-screen">
+        <div v-if="startupFailed" class="loading-failure" role="alert">
+          <span class="empty-icon">
+            <UiIcon name="alert" :size="22" />
           </span>
-          <span v-if="canOperate && attentionCount" class="status-item is-warning"
-            :title="`${offlineRoomCount} 间离线 · ${unconfiguredRoomCount} 间未接入 · ${overdueScheduleCount} 个逾期任务`">
-            <UiIcon name="alert" :size="13" />
-            {{ attentionCount }} 项待处理
-          </span>
+          <h2>无法连接服务器</h2>
+          <p>请确认 RoomControl 服务已启动、网络可达，然后重试。启动后会自动完成数据库检查。</p>
+          <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
         </div>
+        <template v-else>
+          <span class="spinner"></span>
+          <span>{{ apiReady ? '正在连接控制平台…' : '系统启动中…' }}</span>
+        </template>
+      </main>
 
-        <div v-if="canOperate && rooms.length" class="topbar-search">
-          <UiIcon class="search-icon" name="search" :size="14" />
-          <input name="room-jump" v-model="roomJumpQuery" class="input" list="room-jump-options" placeholder="跳转教室（回车）"
-            aria-label="跳转教室" @keydown.enter.prevent="jumpToRoom" />
-          <datalist id="room-jump-options">
-            <option v-for="option in roomJumpOptions" :key="option" :value="option"></option>
-          </datalist>
-        </div>
+      <LoginScreen v-else-if="!authenticated" :branding="branding" @authenticated="handleAuthenticated" />
 
-        <div class="topbar-clock">
-          <strong>{{ clockTime }}</strong>
-          <span>{{ clockDate }}</span>
-        </div>
-      </div>
-    </header>
-
-    <TaskRail :current-user="currentUser" :workspace="workspace" :room-count="rooms.length"
-      :online-count="onlineRoomCount" :attention-count="attentionCount" :hub-state="hubState"
-      :rail-collapsed="railCollapsed" @navigate="navigate" @logout="logout"
-      @toggle-collapse="railCollapsed = !railCollapsed" />
-
-    <button v-if="railOpen" type="button" class="rail-scrim" aria-label="关闭任务导航" @click="railOpen = false"></button>
-
-    <section class="workspace">
-      <div ref="workspaceScroll" class="workspace-scroll">
-        <div v-if="snapshotError" class="banner is-danger workspace-alert" role="alert">
-          <UiIcon name="alert" :size="16" />
-          <div>
-            <strong>无法读取最新站点数据</strong>
-            <p>{{ snapshotError }}。当前显示的数据可能不是最新状态。</p>
+      <div v-else class="app-shell" :class="{ 'is-rail-open': railOpen, 'is-rail-collapsed': railCollapsed }">
+        <header class="topbar">
+          <div class="topbar-brand">
+            <button type="button" class="btn btn-ghost btn-icon topbar-menu"
+              :aria-label="railOpen ? '关闭任务导航' : '打开任务导航'" :aria-expanded="railOpen" @click="railOpen = !railOpen">
+              <UiIcon name="menu" :size="18" />
+            </button>
+            <BrandLogo :logo-data-url="branding.logoDataUrl" :label="branding.displayName"
+              :title="branding.displayName" />
+            <span class="brand-copy">
+              <strong>{{ branding.displayName }}</strong>
+            </span>
           </div>
-          <button type="button" class="btn btn-quiet btn-sm" :disabled="busy" @click="refreshData">重试</button>
-        </div>
+          <div class="topbar-context">
+            <strong>{{ activeWorkspace.label }}</strong>
+          </div>
 
-        <OverviewWorkspace v-if="workspace === 'overview'" :rooms="rooms" :schedules="schedules"
-          :manual-tasks="manualTasks" :current-user="currentUser" :now="currentDateTime" @select-room="openRoom"
-          @open-automation="openAutomation" @open-settings="openSettings" @notify="handleSettingsNotify" />
+          <div class="topbar-actions">
+            <div v-if="canOperate && rooms.length" class="topbar-search">
+              <UiIcon class="search-icon" name="search" :size="14" />
+              <input ref="searchInput" name="room-jump" v-model="roomJumpQuery" class="input" autocomplete="off"
+                placeholder="教室名称，回车跳转" aria-label="跳转教室" @keydown.enter.prevent="jumpToRoom" />
+              <kbd>Ctrl K</kbd>
+            </div>
 
-        <OperateWorkspace v-else-if="workspace === 'operate'" :rooms="rooms" :selected-room-id="selectedRoomId"
-          :current-user="currentUser" :hub-state="hubState" :last-hub-event-at="lastHubEventAt" :receipts="receipts"
-          :schedules="schedules" :now="currentDateTime" @select-room="selectedRoomId = $event"
-          @send-command="sendDigitalPulse" @schedule-command="scheduleCommand" @open-settings="openSettings"
-          @clear-receipts="clearReceipts" />
+            <div class="topbar-clock">
+              <strong>{{ clockTime }}</strong>
+              <span>{{ clockDate }}</span>
+            </div>
+          </div>
+        </header>
 
-        <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
-          :density="density" :section="settingsSection" :current-user="currentUser" :focus-room-id="settingsFocusRoomId"
-          :schedules="schedules" :manual-tasks="manualTasks" :selected-room-id="selectedRoomId"
-          :automation-target="automationTarget" :now="currentDateTime" @rooms-changed="handleRoomsChanged"
-          @branding-saved="handleBrandingSaved" @theme-changed="handleThemeChanged" @density-changed="density = $event"
-          @notify="handleSettingsNotify" @automation-changed="handleAutomationChanged"
-          @manual-tasks-changed="handleManualTasksChanged" @section-changed="handleSettingsSection"
-          @config-imported="handleConfigImported" />
+        <TaskRail :current-user="currentUser" :workspace="workspace" :room-count="rooms.length"
+          :online-count="onlineRoomCount" :attention-count="attentionCount" :hub-state="hubState"
+          :rail-collapsed="railCollapsed" @navigate="navigate" @logout="logout"
+          @toggle-collapse="railCollapsed = !railCollapsed" />
 
-        <LogsPage v-else-if="workspace === 'audit'" />
+        <button v-if="railOpen" type="button" class="rail-scrim" aria-label="关闭任务导航" @click="railOpen = false"></button>
+
+        <section class="workspace">
+          <div ref="workspaceScroll" class="workspace-scroll" :class="{ 'is-fill': workspace === 'audit' }">
+            <div v-if="snapshotError" class="banner is-danger workspace-alert" role="alert">
+              <UiIcon name="alert" :size="16" />
+              <div>
+                <strong>无法读取最新站点数据</strong>
+                <p>{{ snapshotError }}。当前显示的数据可能不是最新状态。</p>
+              </div>
+              <button type="button" class="btn btn-quiet btn-sm" :disabled="busy" @click="refreshData">重试</button>
+            </div>
+
+            <OverviewWorkspace v-if="workspace === 'overview'" :rooms="rooms" :schedules="schedules"
+              :manual-tasks="manualTasks" :current-user="currentUser" :now="currentDateTime" @select-room="openRoom"
+              @open-automation="openAutomation" @open-settings="openSettings" @notify="handleSettingsNotify" />
+
+            <OperateWorkspace v-else-if="workspace === 'operate'" :rooms="rooms" :selected-room-id="selectedRoomId"
+              :current-user="currentUser" :hub-state="hubState" :last-hub-event-at="lastHubEventAt" :receipts="receipts"
+              :schedules="schedules" :now="currentDateTime" @select-room="selectedRoomId = $event"
+              @send-command="sendDigitalPulse" @schedule-command="scheduleCommand" @open-settings="openSettings"
+              @clear-receipts="clearReceipts" />
+
+            <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
+              :density="density" :section="settingsSection" :current-user="currentUser"
+              :focus-room-id="settingsFocusRoomId" :schedules="schedules" :manual-tasks="manualTasks"
+              :selected-room-id="selectedRoomId" :automation-target="automationTarget" :now="currentDateTime"
+              @rooms-changed="handleRoomsChanged" @branding-saved="handleBrandingSaved"
+              @theme-changed="handleThemeChanged" @density-changed="density = $event" @notify="handleSettingsNotify"
+              @automation-changed="handleAutomationChanged" @manual-tasks-changed="handleManualTasksChanged"
+              @section-changed="handleSettingsSection" @config-imported="handleConfigImported" />
+
+            <LogsPage v-else-if="workspace === 'audit'" />
+          </div>
+        </section>
+
+        <footer class="statusbar" aria-label="系统状态">
+          <span class="statusbar-item" :class="`is-${hubStateTone}`">
+            <UiIcon name="connection" :size="11" />
+            {{ hubStateLabel }}
+          </span>
+          <span class="statusbar-item">在线中控 <span class="mono">{{ onlineRoomCount }}/{{ configuredRoomCount
+              }}</span></span>
+          <span class="statusbar-item statusbar-optional">最近实时事件 <span class="mono">{{ lastHubEventLabel
+              }}</span></span>
+          <span class="statusbar-spacer"></span>
+          <span class="statusbar-item statusbar-optional">{{ currentUser?.username ?? '未登录' }} · {{
+            activeWorkspace.label
+            }}</span>
+          <span class="statusbar-item">{{ branding.displayName }}</span>
+        </footer>
       </div>
-    </section>
-  </div>
 
-  <ToastHost />
+      <ToastHost />
 
-  <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''" :message="confirmation?.message ?? ''"
-    :confirm-label="confirmation?.actionLabel ?? '确认'" :tone="confirmation?.tone ?? 'default'"
-    @cancel="resolveConfirmation(false)" @confirm="resolveConfirmation(true)" />
-  </ToastProvider>
+      <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''"
+        :message="confirmation?.message ?? ''" :confirm-label="confirmation?.actionLabel ?? '确认'"
+        :tone="confirmation?.tone ?? 'default'" @cancel="resolveConfirmation(false)"
+        @confirm="resolveConfirmation(true)" />
+    </ToastProvider>
   </ConfigProvider>
 </template>

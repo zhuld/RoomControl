@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
+import { copyText } from '../lib/clipboard'
 import { formatClock, formatDateTime, formatRelative } from '../lib/format'
+import { menuSeparator, type MenuItem } from '../lib/menu'
 import { collator } from '../lib/rooms'
 import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
 import { scheduleKinds } from '../types'
@@ -15,6 +17,7 @@ import type {
   ScheduleKind,
 } from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
 import StatusPill from './ui/StatusPill.vue'
@@ -435,6 +438,54 @@ function requestDelete(task: ScheduleGroup) {
   pendingDelete.value = task
 }
 
+async function copyValue(value: string, label: string) {
+  const ok = await copyText(value)
+  emit('notify', {
+    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
+    isError: !ok,
+  })
+}
+
+function taskMenuItems(task: ScheduleGroup): MenuItem[] {
+  return [
+    {
+      key: 'history',
+      label: openTaskKey.value === task.key ? '收起执行记录' : '查看执行记录',
+      icon: 'clock',
+      onSelect: () => void toggleHistory(task),
+    },
+    {
+      key: 'edit',
+      label: '编辑任务',
+      icon: 'edit',
+      disabled: !canOperate.value,
+      onSelect: () => startEdit(task),
+    },
+    {
+      key: 'toggle',
+      label: task.enabled ? '暂停任务' : '恢复任务',
+      icon: task.enabled ? 'pause' : 'play',
+      disabled: !canOperate.value || stateBusyKey.value === task.key,
+      onSelect: () => void toggleTaskState(task),
+    },
+    {
+      key: 'copy',
+      label: '复制任务名称',
+      icon: 'copy',
+      onSelect: () => copyValue(task.name, '任务名称'),
+    },
+    menuSeparator('sep-delete'),
+    {
+      key: 'delete',
+      label: '删除任务',
+      icon: 'x',
+      danger: true,
+      disabled: !canOperate.value,
+      onSelect: () => requestDelete(task),
+    },
+  ]
+}
+
 async function confirmDelete() {
   const task = pendingDelete.value
   if (!task) return
@@ -560,9 +611,10 @@ watch(
         <div class="table-actions">操作</div>
       </div>
       <div v-if="filteredTasks.length" class="table-wrap room-table-wrap">
-        <article v-for="task in filteredTasks" :id="`auto-task-${task.key}`" :key="task.key" class="auto-task"
-          :class="{ 'is-focus': focusTaskKey === task.key }">
-          <div class="main-table-body auto-task">
+        <ContextMenu v-for="task in filteredTasks" :key="task.key" :items="taskMenuItems(task)"
+          :label="`自动任务 ${task.name} 快捷操作`">
+          <article :id="`auto-task-${task.key}`" class="auto-task" :class="{ 'is-focus': focusTaskKey === task.key }">
+            <div class="main-table-body auto-task">
             <div class="auto-task-title">
               <strong>{{ task.name }}</strong>
               <span>{{ planLabel(task) }} · {{ task.joinName }}</span>
@@ -592,7 +644,8 @@ watch(
                 编辑
               </button>
               <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" :disabled="stateBusyKey === task.key"
-                :title="task.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'" @click="toggleTaskState(task)">
+                :title="task.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
+                @click="toggleTaskState(task)">
                 {{ task.enabled ? '暂停' : '恢复' }}
               </button>
               <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
@@ -637,7 +690,8 @@ watch(
             </template>
             <p v-else class="execution-empty">暂无执行记录。任务触发后会在此显示结果。</p>
           </section>
-        </article>
+          </article>
+        </ContextMenu>
       </div>
       <EmptyState v-else icon="calendar" title="没有符合条件的任务" description="调整筛选条件，或新建任务为教室控制点安排计划。" />
 

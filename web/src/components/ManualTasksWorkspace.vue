@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
+import { copyText } from '../lib/clipboard'
 import { formatDateTime } from '../lib/format'
+import { menuSeparator, type MenuItem } from '../lib/menu'
 import { collator } from '../lib/rooms'
 import type {
   CurrentUser,
@@ -11,6 +13,7 @@ import type {
   Room,
 } from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
@@ -262,6 +265,53 @@ function requestDelete(task: ManualTask) {
   pendingDelete.value = task
 }
 
+async function copyValue(value: string, label: string) {
+  const ok = await copyText(value)
+  emit('notify', {
+    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
+    isError: !ok,
+  })
+}
+
+function taskMenuItems(task: ManualTask): MenuItem[] {
+  return [
+    {
+      key: 'history',
+      label: openTaskId.value === task.id ? '收起执行记录' : '查看执行记录',
+      icon: 'clock',
+      onSelect: () => void toggleHistory(task),
+    },
+    {
+      key: 'edit',
+      label: '编辑任务',
+      icon: 'edit',
+      disabled: !canOperate.value,
+      onSelect: () => startEdit(task),
+    },
+    {
+      key: 'copy',
+      label: '复制任务名称',
+      icon: 'copy',
+      onSelect: () => copyValue(task.name, '任务名称'),
+    },
+    {
+      key: 'copy-targets',
+      label: '复制目标教室',
+      icon: 'room',
+      onSelect: () => copyValue(taskRoomsLabel(task), '目标教室'),
+    },
+    menuSeparator('sep-delete'),
+    {
+      key: 'delete',
+      label: '删除任务',
+      icon: 'x',
+      danger: true,
+      disabled: !canOperate.value,
+      onSelect: () => requestDelete(task),
+    },
+  ]
+}
+
 // 拖动任务名称调整顺序；放开时把完整顺序提交给服务端，总览按钮同步变化。
 function startTaskDrag(event: DragEvent, task: ManualTask) {
   draggingTaskId.value = task.id
@@ -410,10 +460,12 @@ function executionLabel(status: string) {
       </div>
 
       <div v-if="filteredTasks.length" class="table-wrap room-table-wrap">
-        <article v-for="task in filteredTasks" :id="`manual-task-${task.id}`" :key="task.id" class="auto-task"
-          :class="{ 'is-dragging': draggingTaskId === task.id, 'is-drag-over': dragOverTaskId === task.id }"
-          @dragover="dragTaskOver($event, task)" @dragleave="clearTaskDragOver(task)" @drop="dropTask($event, task)">
-          <div class="main-table-body manual-task">
+        <ContextMenu v-for="task in filteredTasks" :key="task.id" :items="taskMenuItems(task)"
+          :label="`手动任务 ${task.name} 快捷操作`">
+          <article :id="`manual-task-${task.id}`" class="auto-task"
+            :class="{ 'is-dragging': draggingTaskId === task.id, 'is-drag-over': dragOverTaskId === task.id }"
+            @dragover="dragTaskOver($event, task)" @dragleave="clearTaskDragOver(task)" @drop="dropTask($event, task)">
+            <div class="main-table-body manual-task">
             <div class="auto-task-title" :class="{ 'is-sortable': canOperate }" :draggable="canOperate"
               :title="canOperate ? '拖动调整总览按钮顺序' : undefined" @dragstart="startTaskDrag($event, task)"
               @dragend="endTaskDrag">
@@ -478,7 +530,8 @@ function executionLabel(status: string) {
             </template>
             <p v-else class="execution-empty">暂无执行记录。点击系统总览上的按钮后，这里会显示结果。</p>
           </section>
-        </article>
+          </article>
+        </ContextMenu>
       </div>
 
       <EmptyState v-else icon="bolt" title="没有符合条件的手动任务" description="调整筛选条件，或新建任务把多间教室的同名控制点聚合为一个总览按钮。" />

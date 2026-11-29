@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { TreeItem, TreeRoot } from 'reka-ui'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import type { MenuItem } from '../../lib/menu'
 import type { RoomBuildingGroup } from '../../lib/rooms'
 import type { Room } from '../../types'
 import UiIcon from './UiIcon.vue'
@@ -10,6 +11,8 @@ const props = defineProps<{
   groups: RoomBuildingGroup[]
   selectedId: string
   label: string
+  menuItems?: (room: Room) => MenuItem[]
+  menuLabel?: (room: Room) => string
 }>()
 
 const emit = defineEmits<{
@@ -210,6 +213,83 @@ function expandFirstGroup() {
   expand(first.building, first.floors[0]?.floor)
 }
 
+// 右键菜单按光标定位：TreeItem 必须直接包住节点按钮（as-child），
+// 用 Reka 的 ContextMenu 包一层会顶掉 TreeItem 的点击与键盘处理，因此自绘浮层。
+interface CursorMenuState {
+  x: number
+  y: number
+  room: Room
+}
+
+const MENU_WIDTH = 232
+const MENU_ITEM_HEIGHT = 30
+const MENU_SEPARATOR_HEIGHT = 9
+
+const cursorMenu = ref<CursorMenuState | null>(null)
+const cursorMenuEl = ref<HTMLElement | null>(null)
+
+function menuItemsOf(room: Room): MenuItem[] {
+  return props.menuItems?.(room) ?? []
+}
+
+function menuLabelOf(room: Room): string {
+  return props.menuLabel?.(room) ?? `${room.name} 快捷操作`
+}
+
+function openRoomMenu(event: MouseEvent, room: Room) {
+  const items = menuItemsOf(room)
+  if (!items.length) return
+  event.preventDefault()
+  // 先按条目数估算高度，把浮层限制在视口内，避免贴边被裁切。
+  const height =
+    items.reduce((total, item) => total + (item.separator ? MENU_SEPARATOR_HEIGHT : MENU_ITEM_HEIGHT), 8)
+  cursorMenu.value = {
+    x: Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 8)),
+    y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)),
+    room,
+  }
+}
+
+function closeMenu() {
+  cursorMenu.value = null
+}
+
+function runMenu(item: MenuItem) {
+  closeMenu()
+  if (item.disabled || item.separator) return
+  void item.onSelect?.()
+}
+
+function handleMenuPointerDown(event: PointerEvent) {
+  if (cursorMenuEl.value?.contains(event.target as Node)) return
+  closeMenu()
+}
+
+function handleMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeMenu()
+}
+
+watch(cursorMenu, (value) => {
+  if (value) {
+    window.addEventListener('pointerdown', handleMenuPointerDown, true)
+    window.addEventListener('keydown', handleMenuKeydown)
+    window.addEventListener('scroll', closeMenu, true)
+    window.addEventListener('resize', closeMenu)
+    return
+  }
+  window.removeEventListener('pointerdown', handleMenuPointerDown, true)
+  window.removeEventListener('keydown', handleMenuKeydown)
+  window.removeEventListener('scroll', closeMenu, true)
+  window.removeEventListener('resize', closeMenu)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', handleMenuPointerDown, true)
+  window.removeEventListener('keydown', handleMenuKeydown)
+  window.removeEventListener('scroll', closeMenu, true)
+  window.removeEventListener('resize', closeMenu)
+})
+
 let lastSelection = ''
 let initialized = false
 
@@ -236,7 +316,8 @@ watch(
     <TreeItem v-for="node in visibleNodes" :key="node.key" :value="node" :level="node.level" as-child
       @select="(event: Event) => handleNodeSelect(node, event)">
       <button v-if="node.kind === 'room'" type="button" class="room-item"
-        :class="{ active: node.room?.id === selectedId }">
+        :class="{ active: node.room?.id === selectedId }"
+        @contextmenu="openRoomMenu($event, node.room!)">
         <slot name="status" :room="node.room!" />
         <span class="room-item-copy">
           <strong>{{ node.label }}</strong>
@@ -256,4 +337,21 @@ watch(
   </TreeRoot>
 
   <p v-else class="panel-body text-xs muted">没有符合条件的教室。</p>
+
+  <!-- 树节点必须保持为 TreeItem 的直接子元素，右键菜单因此改为按光标定位的自绘浮层。 -->
+  <div v-if="cursorMenu" ref="cursorMenuEl" class="action-menu-content room-tree-menu"
+    :style="{ left: `${cursorMenu.x}px`, top: `${cursorMenu.y}px` }" role="menu"
+    :aria-label="menuLabelOf(cursorMenu.room)">
+    <template v-for="item in menuItemsOf(cursorMenu.room)" :key="item.key">
+      <div v-if="item.separator" class="action-menu-sep"></div>
+      <button v-else type="button" class="action-menu-item" :class="{ 'is-danger': item.danger }"
+        :disabled="item.disabled" role="menuitem" @click="runMenu(item)">
+        <span class="action-menu-icon">
+          <UiIcon v-if="item.icon" :name="item.icon" :size="14" />
+        </span>
+        <span>{{ item.label }}</span>
+        <span v-if="item.hint" class="action-menu-hint">{{ item.hint }}</span>
+      </button>
+    </template>
+  </div>
 </template>
