@@ -21,6 +21,7 @@ const props = withDefaults(
     cancelLabel?: string
     tone?: 'default' | 'danger'
     icon?: string
+    confirmDisabled?: boolean
   }>(),
   {
     message: '',
@@ -28,6 +29,7 @@ const props = withDefaults(
     cancelLabel: '取消',
     tone: 'default',
     icon: 'alert',
+    confirmDisabled: false,
   },
 )
 
@@ -68,6 +70,7 @@ function handleCancel() {
 }
 
 function handleConfirm() {
+  if (props.confirmDisabled) return
   confirmed.value = true
   emit('confirm')
 }
@@ -102,7 +105,7 @@ function restoreFocus(event: Event) {
             <button type="button" class="btn btn-quiet">{{ cancelLabel }}</button>
           </AlertDialogCancel>
           <button type="button" class="btn" :class="tone === 'danger' ? 'btn-danger-quiet' : 'btn-primary'"
-            @click="handleConfirm">
+            :disabled="confirmDisabled" @click="handleConfirm">
             {{ confirmLabel }}
           </button>
         </div>

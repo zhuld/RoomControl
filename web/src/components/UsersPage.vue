@@ -45,6 +45,10 @@ const editForm = reactive({
 
 const roleOptions = computed(() => userRoles)
 const canManageUsers = computed(() => props.currentUser.role === 'admin')
+// 服务端禁止修改当前账号的角色或禁用自己，编辑弹窗同样锁定这两项。
+const editingSelf = computed(
+  () => Boolean(editingId.value) && editForm.username === props.currentUser.username,
+)
 const selectedRole = computed(() =>
   userRoles.find((role) => role.value === (editingId.value ? editForm.role : form.role)),
 )
@@ -367,18 +371,21 @@ onMounted(() => {
             </label>
             <label class="field">
               角色
-              <select name="role" v-model="editingRole" class="select">
+              <select name="role" v-model="editingRole" class="select" :disabled="editingSelf">
                 <option v-for="role in roleOptions" :key="role.value" :value="role.value">
                   {{ role.label }}
                 </option>
               </select>
             </label>
             <label class="checkbox">
-              <input name="isActive" v-model="editingIsActive" type="checkbox" />
+              <input name="isActive" v-model="editingIsActive" type="checkbox" :disabled="editingSelf" />
               账号启用
             </label>
           </div>
           <p v-if="selectedRole" class="form-note">{{ selectedRole.description }}</p>
+          <p v-if="editingSelf" class="form-note is-warning">
+            不能修改当前登录账号的角色或禁用它，请由其他管理员操作。
+          </p>
           <p v-if="editingId" class="form-note">用户名不可修改；密码留空表示保持原密码。</p>
           <p v-else class="form-note">初始密码可在首次登录后由用户自行修改。</p>
           <div class="form-actions">

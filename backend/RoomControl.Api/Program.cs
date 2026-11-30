@@ -231,7 +231,10 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
         ControllerUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Controller unavailable"),
         CameraUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Camera unavailable"),
-        InvalidOperationException => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
+        ConflictException => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
+        // 唯一约束冲突来自并发写入，属于可预期的 409；其余数据库更新失败仍按服务端故障处理。
+        DbUpdateException dbUpdate when DatabaseErrorClassifier.IsUniqueConstraintViolation(dbUpdate)
+            => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
         _ => (StatusCodes.Status500InternalServerError, "Unexpected server error")
     };
 
@@ -248,6 +251,7 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         BadHttpRequestException => statusCode == StatusCodes.Status413PayloadTooLarge
             ? "请求内容过大。"
             : "请求内容格式不正确。",
+        DbUpdateException => "数据与现有记录冲突，请刷新后重试。",
         _ => exception?.Message
     };
     await Results.Problem(statusCode: statusCode, title: title, detail: detail)
@@ -267,7 +271,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
     // 创建新库并向前兼容升级旧表，然后恢复调度任务和初始管理员。
     await db.Database.EnsureCreatedAsync();
-    await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None);
+    await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None, app.Logger);
     await SeedLocationsAsync(db, CancellationToken.None);
     // 启动时先按保留策略清理一次，避免停机期间积累的过期日志继续留在库中。
     await scope.ServiceProvider.GetRequiredService<AuditLogRetentionService>()
@@ -453,22 +457,15 @@ api.MapGet("/users", (UserService userService) =>
     return Results.Ok(users);
 }).RequireAuthorization("AdminOnly");
 
-api.MapPost("/users", async (
+api.MapPost("/users", (
     CreateUserRequest request,
     UserService userService) =>
 {
-    try
-    {
-        var created = userService.CreateUser(request);
-        return Results.Created($"/api/users/{created.Id}", created);
-    }
-    catch (InvalidOperationException ex)
-    {
-        return Results.BadRequest(new { detail = ex.Message });
-    }
+    var created = userService.CreateUser(request);
+    return Results.Created($"/api/users/{created.Id}", created);
 }).RequireAuthorization("AdminOnly");
 
-api.MapPut("/users/{id:guid}", async (
+api.MapPut("/users/{id:guid}", (
     Guid id,
     UpdateUserRequest request,
     UserService userService,
@@ -478,30 +475,23 @@ api.MapPut("/users/{id:guid}", async (
     var updated = userService.UpdateUser(id, request, username);
     if (updated is null)
     {
-        return Results.NotFound();
+        return UserNotFound();
     }
     return Results.Ok(updated);
 }).RequireAuthorization("AdminOnly");
 
-api.MapDelete("/users/{id:guid}", async (
+api.MapDelete("/users/{id:guid}", (
     Guid id,
     UserService userService,
     ClaimsPrincipal currentUser) =>
 {
     var username = currentUser.Identity?.Name ?? string.Empty;
-    try
+    var deleted = userService.DeleteUser(id, username);
+    if (!deleted)
     {
-        var deleted = userService.DeleteUser(id, username);
-        if (!deleted)
-        {
-            return Results.NotFound();
-        }
-        return Results.NoContent();
+        return UserNotFound();
     }
-    catch (InvalidOperationException ex)
-    {
-        return Results.BadRequest(new { detail = ex.Message });
-    }
+    return Results.NoContent();
 }).RequireAuthorization("AdminOnly");
 
 // 站点级配置和位置层级先于教室配置，供教室表单引用。
@@ -575,7 +565,7 @@ api.MapPost("/buildings", async (
 
     if (await db.Buildings.AnyAsync(building => building.Name == name, cancellationToken))
     {
-        throw new InvalidOperationException($"楼栋「{name}」已存在。");
+        throw new ConflictException($"楼栋「{name}」已存在。");
     }
 
     var building = new Building { Name = name };
@@ -622,7 +612,7 @@ api.MapPut("/buildings/{buildingId:guid}", async (
     }
     if (await db.Buildings.AnyAsync(item => item.Id != buildingId && item.Name == name, cancellationToken))
     {
-        throw new InvalidOperationException($"楼栋「{name}」已存在。");
+        throw new ConflictException($"楼栋「{name}」已存在。");
     }
 
     var rooms = await db.Rooms.Where(room => room.Building == building.Name).ToListAsync(cancellationToken);
@@ -647,7 +637,7 @@ api.MapDelete("/buildings/{buildingId:guid}", async (
     var roomCount = await db.Rooms.CountAsync(room => room.Building == building.Name, cancellationToken);
     if (roomCount > 0)
     {
-        throw new InvalidOperationException($"楼栋「{building.Name}」下仍有 {roomCount} 个教室，请先调整这些教室的所在楼栋。");
+        throw new ConflictException($"楼栋「{building.Name}」下仍有 {roomCount} 个教室，请先调整这些教室的所在楼栋。");
     }
 
     db.Buildings.Remove(building);
@@ -668,7 +658,7 @@ api.MapPost("/buildings/{buildingId:guid}/floors", async (
             floor => floor.BuildingId == buildingId && floor.Name == name,
             cancellationToken))
     {
-        throw new InvalidOperationException($"楼栋「{building.Name}」下已存在楼层「{name}」。");
+        throw new ConflictException($"楼栋「{building.Name}」下已存在楼层「{name}」。");
     }
 
     var floor = new Floor { BuildingId = buildingId, Name = name };
@@ -695,7 +685,7 @@ api.MapPut("/floors/{floorId:guid}", async (
             item => item.Id != floorId && item.BuildingId == floor.BuildingId && item.Name == name,
             cancellationToken))
     {
-        throw new InvalidOperationException($"楼栋「{floor.Building.Name}」下已存在楼层「{name}」。");
+        throw new ConflictException($"楼栋「{floor.Building.Name}」下已存在楼层「{name}」。");
     }
 
     var rooms = await db.Rooms
@@ -724,7 +714,7 @@ api.MapDelete("/floors/{floorId:guid}", async (
         cancellationToken);
     if (roomCount > 0)
     {
-        throw new InvalidOperationException($"楼层「{floor.Name}」下仍有 {roomCount} 个教室，请先调整这些教室的所在楼层。");
+        throw new ConflictException($"楼层「{floor.Name}」下仍有 {roomCount} 个教室，请先调整这些教室的所在楼层。");
     }
 
     db.Floors.Remove(floor);
@@ -820,7 +810,7 @@ api.MapPost("/rooms", async (
             room.Name == name,
             cancellationToken))
     {
-        throw new InvalidOperationException($"「{building} · {floor}」已存在教室「{name}」，请使用其他名称。");
+        throw new ConflictException($"「{building} · {floor}」已存在教室「{name}」，请使用其他名称。");
     }
 
     var room = new Room
@@ -851,7 +841,7 @@ api.MapPut("/rooms/{roomId:guid}", async (
             item.Name == name,
             cancellationToken))
     {
-        throw new InvalidOperationException($"「{building} · {floor}」已存在教室「{name}」，请使用其他名称。");
+        throw new ConflictException($"「{building} · {floor}」已存在教室「{name}」，请使用其他名称。");
     }
 
     room.Name = name;
@@ -963,7 +953,7 @@ api.MapPost("/rooms/{roomId:guid}/controller", async (
         ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
     if (room.Controller is not null)
     {
-        throw new InvalidOperationException("该教室已接入中控，请先移除原有中控。");
+        throw new ConflictException("该教室已接入中控，请先移除原有中控。");
     }
 
     var controller = new Controller
@@ -1104,7 +1094,7 @@ api.MapPut("/joins/{mappingId:guid}", async (
         ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
     if (mapping.Kind != JoinKind.Digital)
     {
-        throw new InvalidOperationException("模拟与串口控制点已不再支持。");
+        throw new ConflictException("模拟与串口控制点已不再支持。");
     }
 
     var trimmedName = request.Name.Trim();
@@ -1153,7 +1143,7 @@ api.MapPost("/joins/{mappingId:guid}/copy", async (
         ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
     if (source.Kind != JoinKind.Digital)
     {
-        throw new InvalidOperationException("模拟与串口控制点已不再支持。");
+        throw new ConflictException("模拟与串口控制点已不再支持。");
     }
 
     var targets = await LoadCopyTargetControllersAsync(
@@ -1192,6 +1182,12 @@ api.MapPost("/controllers/{controllerId:guid}/joins/copy-all", async (
     ManualTaskService manualTaskService,
     CancellationToken cancellationToken) =>
 {
+    // 中控不存在与「存在但没有控制点」是两种不同结果，分别返回 404 与 409。
+    if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
+    {
+        throw new KeyNotFoundException("中控不存在，可能已被删除。");
+    }
+
     var sourceMappings = await db.JoinMappings
         .Where(item => item.ControllerId == controllerId && item.Kind == JoinKind.Digital)
         .OrderBy(item => item.SortOrder)
@@ -1199,7 +1195,7 @@ api.MapPost("/controllers/{controllerId:guid}/joins/copy-all", async (
         .ToListAsync(cancellationToken);
     if (sourceMappings.Count == 0)
     {
-        throw new InvalidOperationException("当前教室没有可复制的控制点。");
+        throw new ConflictException("当前教室没有可复制的控制点。");
     }
 
     var targets = await LoadCopyTargetControllersAsync(
@@ -1234,6 +1230,11 @@ api.MapPut("/controllers/{controllerId:guid}/joins/order", async (
     ControlDbContext db,
     CancellationToken cancellationToken) =>
 {
+    if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
+    {
+        throw new KeyNotFoundException("中控不存在，可能已被删除。");
+    }
+
     var mappings = await db.JoinMappings
         .Where(join => join.ControllerId == controllerId && join.Kind == JoinKind.Digital)
         .ToListAsync(cancellationToken);
@@ -1640,6 +1641,13 @@ static IResult JoinNameConflict(string existingName) =>
         statusCode: StatusCodes.Status409Conflict,
         title: "Operation cannot be completed",
         detail: $"控制点「{existingName}」已存在，请使用其他名称。");
+
+// 用户不存在时返回带中文 detail 的 404，避免界面只能展示通用状态文案。
+static IResult UserNotFound() =>
+    Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        title: "Not found",
+        detail: "用户不存在，可能已被删除。");
 
 static JoinMapping CloneMapping(JoinMapping source, Guid targetControllerId, int sortOrder) =>
     new()

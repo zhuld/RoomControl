@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +20,7 @@ public sealed class ControllerConnectionServiceTests
     {
         await using var harness = await Harness.CreateAsync();
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAsync<ConflictException>(
             () => harness.Service.SendDigitalPulseAsync(harness.MappingId, enforceEnableJoin: true, CancellationToken.None));
 
         Assert.Contains("使能 Join", exception.Message);

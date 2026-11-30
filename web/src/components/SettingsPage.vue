@@ -200,6 +200,15 @@ const totalFloorCount = computed(() =>
   buildings.value.reduce((sum, building) => sum + building.floors.length, 0),
 )
 
+// 楼栋、楼层使用名称快照与教室关联；删除前按名称统计教室，避免误删仍被引用的位置。
+function buildingRoomCount(building: BuildingOption) {
+  return props.rooms.filter((room) => room.building === building.name).length
+}
+
+function floorRoomCount(building: BuildingOption, floor: FloorOption) {
+  return props.rooms.filter((room) => room.building === building.name && room.floor === floor.name).length
+}
+
 const configuredRoomCount = computed(() => props.rooms.filter((room) => room.controller).length)
 const joinCount = computed(() =>
   props.rooms.reduce((sum, room) => sum + (room.controller?.joins.length ?? 0), 0),
@@ -622,7 +631,15 @@ async function saveBuilding(building: BuildingOption) {
 }
 
 async function deleteBuilding(building: BuildingOption) {
-  if (!(await confirmAction(`删除楼栋「${building.name}」及其 ${building.floors.length} 个楼层？`))) return
+  // 楼栋下仍有教室时不允许删除；提示原因并禁用确认，后端也会做同样校验。
+  const roomCount = buildingRoomCount(building)
+  const confirmed = await confirmAction(
+    roomCount > 0
+      ? `楼栋「${building.name}」下仍有 ${roomCount} 间教室，无法删除。请先在「教室」中调整这些教室的所在楼栋。`
+      : `删除楼栋「${building.name}」及其 ${building.floors.length} 个楼层？`,
+    { confirmDisabled: roomCount > 0 },
+  )
+  if (!confirmed) return
   await run(async () => {
     await request(`/api/buildings/${building.id}`, { method: 'DELETE' })
     await loadBuildings()
@@ -665,7 +682,14 @@ async function saveFloor(floor: FloorOption) {
 }
 
 async function deleteFloor(building: BuildingOption, floor: FloorOption) {
-  if (!(await confirmAction(`删除「${building.name} · ${floor.name}」？`))) return
+  const roomCount = floorRoomCount(building, floor)
+  const confirmed = await confirmAction(
+    roomCount > 0
+      ? `楼层「${building.name} · ${floor.name}」下仍有 ${roomCount} 间教室，无法删除。请先在「教室」中调整这些教室的所在楼层。`
+      : `删除「${building.name} · ${floor.name}」？`,
+    { confirmDisabled: roomCount > 0 },
+  )
+  if (!confirmed) return
   await run(async () => {
     await request(`/api/floors/${floor.id}`, { method: 'DELETE' })
     await loadBuildings()
@@ -1323,7 +1347,6 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
 
           <div v-if="activeSection === 'rooms'" class="workspace-inner">
             <div class="automation-layout">
-
               <div class="panel-toolbar">
                 <div class="auto-toolbar-left">
                   <label class="field">
@@ -1434,9 +1457,9 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
               <div v-if="configuredRoom" class="controller-panel">
                 <div class="settings-section-head is-flush">
                   <div>
-                    <p class="eyebrow">
+                    <span class="eyebrow">
                       {{ buildingOf(configuredRoom) }} / {{ floorOf(configuredRoom) }}
-                    </p>
+                    </span>
                     <h3>{{ configuredRoom.name }}</h3>
                     <p class="panel-sub">
                       <template v-if="configuredRoom.controller">
@@ -1577,31 +1600,42 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                   </div>
 
                   <template v-if="configuredRoom.controller">
-                    <div v-if="joinRows.length" class="join-config-list">
-                      <div v-for="join in joinRows" :key="join.id" class="join-config-row" :class="{
-                        'is-dragging': draggingJoinId === join.id,
-                        'is-drag-over': dragOverJoinId === join.id,
-                      }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
-                        @drop="dropJoin($event, join)">
-                        <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序"
-                          aria-label="拖动调整顺序" @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
-                          <UiIcon name="drag" :size="14" />
-                        </span>
-                        <strong>{{ join.name }}</strong>
-                        <span class="join-kind">
-                          发送 {{ join.sendJoinNumber }} · 状态 {{ join.stateJoinNumber }} · 使能
-                          {{ join.enableJoinNumber }} · {{ join.showConfirmationPopup ? '需确认' : '直接发送' }}
-                        </span>
-                        <div class="join-config-actions">
-                          <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
-                          <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
-                          <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
+                    <div class="automation-layout">
+                      <div v-if="joinRows.length" class="main-table-head join-config-row">
+                        <div></div>
+                        <div>控制点</div>
+                        <div>发送</div>
+                        <div>状态</div>
+                        <div>使能</div>
+                        <div>确认</div>
+                        <div class="table-actions">操作</div>
+                      </div>
+                      <div v-if="joinRows.length" class="table-wrap room-table-wrap">
+                        <div v-for="join in joinRows" :key="join.id" class="main-table-body join-config-row" :class="{
+                          'is-dragging': draggingJoinId === join.id,
+                          'is-drag-over': dragOverJoinId === join.id,
+                        }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
+                          @drop="dropJoin($event, join)">
+                          <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序"
+                            aria-label="拖动调整顺序" @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
+                            <UiIcon name="drag" :size="14" />
+                          </span>
+                          <strong>{{ join.name }}</strong>
+                          <span class="join-kind">{{ join.sendJoinNumber }}</span>
+                          <span class="join-kind">{{ join.stateJoinNumber }}</span>
+                          <span class="join-kind">{{ join.enableJoinNumber }}</span>
+                          <span class="join-kind">{{ join.showConfirmationPopup ? '需确认' : '直接发送' }} </span>
+                          <div class="join-config-actions">
+                            <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
+                            <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
+                            <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
+                          </div>
                         </div>
                       </div>
+                      <p v-else class="empty-history text-sm muted">
+                        该中控还没有控制点，点击「添加控制点」创建 Join 映射后即可在操作台操作。
+                      </p>
                     </div>
-                    <p v-else class="empty-history text-sm muted">
-                      该中控还没有控制点，点击「添加控制点」创建 Join 映射后即可在操作台操作。
-                    </p>
                   </template>
 
                   <EmptyState v-else icon="connection" title="尚未配置中控" description="先保存中控连接信息，之后即可添加 CIP 控制点。" />
@@ -1708,7 +1742,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
 
     <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''"
       :message="confirmation?.message ?? ''" :confirm-label="confirmation?.actionLabel ?? '确认'"
-      :tone="confirmation?.tone ?? 'danger'" @cancel="resolveConfirmation(false)"
-      @confirm="resolveConfirmation(true)" />
+      :tone="confirmation?.tone ?? 'danger'" :confirm-disabled="confirmation?.confirmDisabled ?? false"
+      @cancel="resolveConfirmation(false)" @confirm="resolveConfirmation(true)" />
   </div>
 </template>

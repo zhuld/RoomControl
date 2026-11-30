@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RoomControl.Api.Data;
@@ -144,7 +144,7 @@ public sealed class ScheduleGroupTests(QuartzSchedulerFixture quartz)
             new TimeSpan(8, 30, 0),
             CancellationToken.None);
 
-        var duplicate = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var duplicate = await Assert.ThrowsAsync<ConflictException>(() =>
             service.CreateGroupAsync(
                 [mappingIds[1]],
                 " 工作日开机 ",
@@ -165,7 +165,7 @@ public sealed class ScheduleGroupTests(QuartzSchedulerFixture quartz)
             CancellationToken.None);
         var groupId = second[0].GroupId!.Value;
 
-        var renameConflict = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var renameConflict = await Assert.ThrowsAsync<ConflictException>(() =>
             service.UpdateGroupAsync(
                 groupId,
                 [mappingIds[1]],

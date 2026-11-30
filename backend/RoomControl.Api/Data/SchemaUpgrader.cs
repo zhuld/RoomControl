@@ -1,5 +1,8 @@
 using System.Data;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace RoomControl.Api.Data;
 
@@ -10,7 +13,10 @@ namespace RoomControl.Api.Data;
 public static class SchemaUpgrader
 {
     /// <summary>补齐旧库缺失的列并清理已移除的字段；可在每次启动时重复执行。</summary>
-    public static async Task UpgradeAsync(ControlDbContext db, CancellationToken cancellationToken)
+    public static async Task UpgradeAsync(
+        ControlDbContext db,
+        CancellationToken cancellationToken,
+        ILogger? logger = null)
     {
         if (db.Database.IsSqlite())
         {
@@ -294,6 +300,12 @@ public static class SchemaUpgrader
                     ON "ManualTaskExecutions" ("ManualTaskId", "StartedAtUtc");
                 """,
                 cancellationToken);
+
+            // 名称唯一性的最终兜底；旧库已有重复数据时跳过并告警，不阻塞启动。
+            await EnsureUniqueIndexAsync(
+                db, logger, "Rooms", ["Building", "Floor", "Name"], "IX_Rooms_Building_Floor_Name", cancellationToken);
+            await EnsureUniqueIndexAsync(
+                db, logger, "ManualTasks", ["Name"], "IX_ManualTasks_Name", cancellationToken);
             return;
         }
 
@@ -452,6 +464,130 @@ public static class SchemaUpgrader
                 ON "ManualTaskExecutions" ("ManualTaskId", "StartedAtUtc");
             """,
             cancellationToken);
+
+        // 名称唯一性的最终兜底；旧库已有重复数据时跳过并告警，不阻塞启动。
+        await EnsureUniqueIndexAsync(
+            db, logger, "Rooms", ["Building", "Floor", "Name"], "IX_Rooms_Building_Floor_Name", cancellationToken);
+        await EnsureUniqueIndexAsync(
+            db, logger, "ManualTasks", ["Name"], "IX_ManualTasks_Name", cancellationToken);
+    }
+
+    /// <summary>
+    /// 为已有表补唯一索引；表或列缺失（旧库结构差异）时直接跳过，
+    /// 存在重复数据时跳过并告警，避免升级因历史脏数据失败。
+    /// </summary>
+    private static async Task EnsureUniqueIndexAsync(
+        ControlDbContext db,
+        ILogger? logger,
+        string table,
+        IReadOnlyList<string> columns,
+        string indexName,
+        CancellationToken cancellationToken)
+    {
+        var existingColumns = db.Database.IsSqlite()
+            ? await ReadSqliteColumnsAsync(db, table, cancellationToken)
+            : await ReadPostgresColumnsAsync(db, table, cancellationToken);
+        if (!columns.All(column => existingColumns.Contains(column)))
+        {
+            return;
+        }
+
+        var duplicateGroups = await CountDuplicateKeysAsync(db, table, columns, cancellationToken);
+        if (duplicateGroups > 0)
+        {
+            logger?.LogWarning(
+                "跳过创建唯一索引 {IndexName}：{Table} 存在 {DuplicateGroups} 组重复数据，清理后重启即可生效。",
+                indexName,
+                table,
+                duplicateGroups);
+            return;
+        }
+
+        var columnList = string.Join(", ", columns.Select(column => $"\"{column}\""));
+        // 索引名与列名来自代码常量；拼接后以非插值字符串传入，避免 EF 的 SQL 注入分析告警。
+        var sql = "CREATE UNIQUE INDEX IF NOT EXISTS \""
+            + indexName + "\" ON \"" + table + "\" (" + columnList + ")";
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
+        }
+        catch (Exception exception) when (exception is SqliteException or PostgresException)
+        {
+            // 检查与建索引之间可能有并发写入产生重复数据，或当前账号缺少建索引权限；保留启动能力并告警。
+            logger?.LogWarning(exception, "创建唯一索引 {IndexName} 失败，本次跳过。", indexName);
+        }
+    }
+
+    /// <summary>统计指定列组合的重复组数，供唯一索引升级前判断是否可安全创建。</summary>
+    private static async Task<int> CountDuplicateKeysAsync(
+        ControlDbContext db,
+        string table,
+        IReadOnlyList<string> columns,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            var columnList = string.Join(", ", columns.Select(column => $"\"{column}\""));
+            command.CommandText =
+                $"SELECT COUNT(*) FROM (SELECT 1 FROM \"{table}\" GROUP BY {columnList} HAVING COUNT(*) > 1) AS \"duplicates\"";
+            var result = await command.ExecuteScalarAsync(cancellationToken);
+            return Convert.ToInt32(result);
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await connection.CloseAsync();
+            }
+        }
+    }
+
+    /// <summary>读取 PostgreSQL 现有表的列名；表不存在时返回空集合。</summary>
+    private static async Task<HashSet<string>> ReadPostgresColumnsAsync(
+        ControlDbContext db,
+        string table,
+        CancellationToken cancellationToken)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var connection = db.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = @table";
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@table";
+            parameter.Value = table;
+            command.Parameters.Add(parameter);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                columns.Add(reader.GetString(0));
+            }
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await connection.CloseAsync();
+            }
+        }
+
+        return columns;
     }
 
     private static async Task<HashSet<string>> ReadSqliteColumnsAsync(

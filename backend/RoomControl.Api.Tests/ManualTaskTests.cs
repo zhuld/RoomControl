@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Data;
@@ -80,7 +80,7 @@ public sealed class ManualTaskTests
             true,
             CancellationToken.None);
 
-        var duplicate = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var duplicate = await Assert.ThrowsAsync<ConflictException>(() =>
             harness.Service.CreateAsync(
                 [harness.MappingIds[2]],
                 " 一键上课 ",
@@ -88,7 +88,7 @@ public sealed class ManualTaskTests
                 CancellationToken.None));
         Assert.Contains("已存在", duplicate.Message);
 
-        var renameConflict = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var renameConflict = await Assert.ThrowsAsync<ConflictException>(() =>
             harness.Service.UpdateAsync(
                 second.Id,
                 [harness.MappingIds[1]],

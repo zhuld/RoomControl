@@ -37,7 +37,7 @@ public sealed class ManualTaskService(
         // 手动任务显示为总览按钮，重名会让按钮无法区分。
         if (await db.ManualTasks.AnyAsync(item => item.Name == normalizedName, cancellationToken))
         {
-            throw new InvalidOperationException($"手动任务「{normalizedName}」已存在，请使用其他名称。");
+            throw new ConflictException($"手动任务「{normalizedName}」已存在，请使用其他名称。");
         }
 
         var task = new ManualTask
@@ -75,7 +75,7 @@ public sealed class ManualTaskService(
                 item => item.Id != taskId && item.Name == normalizedName,
                 cancellationToken))
         {
-            throw new InvalidOperationException($"手动任务「{normalizedName}」已存在，请使用其他名称。");
+            throw new ConflictException($"手动任务「{normalizedName}」已存在，请使用其他名称。");
         }
 
         task.Name = normalizedName;
@@ -158,7 +158,7 @@ public sealed class ManualTaskService(
             ?? throw new KeyNotFoundException("手动任务不存在，可能已被删除。");
         if (task.Targets.Count == 0)
         {
-            throw new InvalidOperationException("手动任务没有可执行的控制点，请先编辑任务。");
+            throw new ConflictException("手动任务没有可执行的控制点，请先编辑任务。");
         }
 
         var startedAt = DateTimeOffset.UtcNow;
@@ -359,7 +359,7 @@ public sealed class ManualTaskService(
         }
         if (mappings.Any(item => item.Kind != JoinKind.Digital))
         {
-            throw new InvalidOperationException("手动任务需要数字控制点。");
+            throw new ConflictException("手动任务需要数字控制点。");
         }
 
         // 一个按钮只对应一个控制点；多间教室必须使用同名控制点。

@@ -72,7 +72,7 @@
 | 列 | 类型 | 说明 |
 | --- | --- | --- |
 | `Id` | GUID / uuid | 主键 |
-| `Name` | string(120) | 教室名称；同一楼栋同一楼层内唯一（服务层校验） |
+| `Name` | string(120) | 教室名称；同一楼栋同一楼层内唯一（唯一索引 `IX_Rooms_Building_Floor_Name`） |
 | `Building` | string(60) | 楼栋名称**快照**；重命名楼栋时由接口同步更新 |
 | `Floor` | string(60) | 楼层名称**快照**；重命名楼层时由接口同步更新 |
 | `CameraHost` | string(255) | 摄像头 IP 或主机名；空串表示未接入 |
@@ -177,7 +177,7 @@
 | 列 | 类型 | 说明 |
 | --- | --- | --- |
 | `Id` | GUID / uuid | 主键 |
-| `Name` | string(120) | 任务名称（总览按钮文字），不可与其他手动任务重名（服务层校验） |
+| `Name` | string(120) | 任务名称（总览按钮文字），不可与其他手动任务重名（唯一索引 `IX_ManualTasks_Name`） |
 | `JoinName` | string(120) | 聚合的控制点名称快照（一个任务只对应同名控制点） |
 | `ConfirmBeforeRun` | bool | 执行前是否二次确认，默认 `true` |
 | `SortOrder` | int | 新建任务追加在末尾时使用的顺序号 |
@@ -295,3 +295,5 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 3. `SchemaUpgrader.UpgradeAsync` 的 **SQLite 与 PostgreSQL 两个分支**：`CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN` 等幂等语句。
 4. `RoomControl.Api.Tests/SchemaUpgraderTests.cs`：覆盖旧库升级路径。
 5. 本文档与 [docs/api.md](./api.md)（若对外字段有变化）。
+
+唯一索引升级：`SchemaUpgrader` 仅在目标表没有重复数据时创建 `IX_Rooms_Building_Floor_Name` 与 `IX_ManualTasks_Name`；存在历史重复数据时跳过并记录警告，清理重复后重启服务即可生效，避免升级失败导致无法启动。

@@ -747,4 +747,81 @@ public sealed class SchemaUpgraderTests
         Assert.Equal("192.168.1.64", confirmReader.GetString(0));
         Assert.Equal(8000, confirmReader.GetInt32(1));
     }
+
+    [Fact]
+    public async Task UpgradeCreatesUniqueIndexesWhenNoDuplicateNamesExist()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                """
+                CREATE TABLE "Rooms" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_Rooms" PRIMARY KEY,
+                    "Name" TEXT NOT NULL,
+                    "Building" TEXT NOT NULL,
+                    "Floor" TEXT NOT NULL
+                );
+                INSERT INTO "Rooms" ("Id", "Name", "Building", "Floor")
+                VALUES ('room1', 'A101', '一号楼', '一层'), ('room2', 'A102', '一号楼', '一层');
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ControlDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var db = new ControlDbContext(options);
+        await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None);
+
+        Assert.True(await HasIndexAsync(connection, "Rooms", "IX_Rooms_Building_Floor_Name"));
+        Assert.True(await HasIndexAsync(connection, "ManualTasks", "IX_ManualTasks_Name"));
+    }
+
+    [Fact]
+    public async Task UpgradeSkipsRoomUniqueIndexWhenDuplicateRoomsExist()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                """
+                CREATE TABLE "Rooms" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_Rooms" PRIMARY KEY,
+                    "Name" TEXT NOT NULL,
+                    "Building" TEXT NOT NULL,
+                    "Floor" TEXT NOT NULL
+                );
+                INSERT INTO "Rooms" ("Id", "Name", "Building", "Floor")
+                VALUES ('room1', 'A101', '一号楼', '一层'), ('room2', 'A101', '一号楼', '一层');
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ControlDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var db = new ControlDbContext(options);
+        await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None);
+
+        Assert.False(await HasIndexAsync(connection, "Rooms", "IX_Rooms_Building_Floor_Name"));
+    }
+
+    private static async Task<bool> HasIndexAsync(SqliteConnection connection, string table, string indexName)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA index_list(\"{table}\")";
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (string.Equals(reader.GetString(1), indexName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

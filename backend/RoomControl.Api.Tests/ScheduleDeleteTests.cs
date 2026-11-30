@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RoomControl.Api.Data;
@@ -243,7 +243,7 @@ public sealed class ScheduleDeleteTests(QuartzSchedulerFixture quartz)
         }
 
         var service = quartz.CreateService(contextFactory);
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+        var error = await Assert.ThrowsAsync<ConflictException>(
             () => service.SetGroupEnabledAsync(groupId, true, CancellationToken.None));
         Assert.Contains("一次性执行时间已过", error.Message);
     }

@@ -6,6 +6,8 @@ interface ConfirmOptions {
   title?: string
   actionLabel?: string
   tone?: ConfirmTone
+  // 前置条件不满足时禁用确认按钮，只允许取消；message 中说明原因。
+  confirmDisabled?: boolean
 }
 
 interface ConfirmState extends Required<ConfirmOptions> {
@@ -24,6 +26,7 @@ export function useConfirmDialog(defaults: ConfirmOptions = {}) {
       title: options.title ?? defaults.title ?? '确认操作',
       actionLabel: options.actionLabel ?? defaults.actionLabel ?? '确认',
       tone: options.tone ?? defaults.tone ?? 'default',
+      confirmDisabled: options.confirmDisabled ?? false,
     }
     return new Promise((resolve) => {
       resolver = resolve

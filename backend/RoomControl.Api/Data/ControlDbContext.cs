@@ -56,6 +56,11 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         modelBuilder.Entity<Building>().HasIndex(building => building.Name).IsUnique();
         modelBuilder.Entity<Floor>().HasIndex(floor => new { floor.BuildingId, floor.Name }).IsUnique();
         modelBuilder.Entity<User>().HasIndex(user => user.Username).IsUnique();
+        // 名称唯一性除服务层预检外，再由唯一索引兜底并发写入。
+        modelBuilder.Entity<Room>()
+            .HasIndex(room => new { room.Building, room.Floor, room.Name })
+            .IsUnique();
+        modelBuilder.Entity<ManualTask>().HasIndex(task => task.Name).IsUnique();
         modelBuilder.Entity<AuditLog>().HasIndex(log => new { log.Category, log.OccurredAtUtc });
         // 保留策略与日期区间查询按时间过滤，单独索引避免扫全表。
         modelBuilder.Entity<AuditLog>().HasIndex(log => log.OccurredAtUtc);

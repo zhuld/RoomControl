@@ -28,7 +28,7 @@ public sealed class UserServiceTests
         var admin = fixture.Service.CreateUser(new CreateUserRequest("admin", "secret1", UserRoleExtensions.AdminName, true));
         var other = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
 
-        var error = Assert.Throws<InvalidOperationException>(
+        var error = Assert.Throws<ConflictException>(
             () => fixture.Service.UpdateUser(admin.Id, new UpdateUserRequest(null, null, false), other.Username));
         Assert.Contains("管理员", error.Message);
 

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace RoomControl.Api.Services;
 
@@ -13,8 +14,10 @@ public static class AuditLogResults
     {
         KeyNotFoundException => StatusCodes.Status404NotFound,
         ArgumentException => StatusCodes.Status400BadRequest,
+        ConflictException => StatusCodes.Status409Conflict,
+        DbUpdateException dbUpdate when DatabaseErrorClassifier.IsUniqueConstraintViolation(dbUpdate)
+            => StatusCodes.Status409Conflict,
         ControllerUnavailableException => StatusCodes.Status503ServiceUnavailable,
-        InvalidOperationException => StatusCodes.Status409Conflict,
         _ => UnexpectedFailure,
     };
 }

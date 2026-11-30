@@ -33,7 +33,7 @@ public sealed class ControllerConnectionService(
 
         if (mapping.Kind != JoinKind.Digital)
         {
-            throw new ArgumentException("下发脉冲需要数字控制点。");
+            throw new ConflictException("下发脉冲需要数字控制点。");
         }
 
         if (!_connectedAdapters.TryGetValue(mapping.ControllerId, out var adapter))
@@ -53,7 +53,7 @@ public sealed class ControllerConnectionService(
                     cancellationToken);
             if (!isEnabled)
             {
-                throw new InvalidOperationException("使能 Join 未上报高电平，该控制点当前不可操作。");
+                throw new ConflictException("使能 Join 未上报高电平，该控制点当前不可操作。");
             }
         }
 

@@ -72,7 +72,7 @@ public sealed class UserService
 
         if (_db.Users.Any(u => u.Username == username))
         {
-            throw new InvalidOperationException($"用户「{username}」已存在。");
+            throw new ConflictException($"用户「{username}」已存在。");
         }
 
         var salt = RandomNumberGenerator.GetBytes(16);
@@ -116,11 +116,11 @@ public sealed class UserService
         {
             if (newRole is not null && newRole != user.Role)
             {
-                throw new InvalidOperationException("不能修改自己的角色。");
+                throw new ConflictException("不能修改自己的角色。");
             }
             if (request.IsActive is false)
             {
-                throw new InvalidOperationException("不能禁用自己的账号。");
+                throw new ConflictException("不能禁用自己的账号。");
             }
         }
 
@@ -131,7 +131,7 @@ public sealed class UserService
         if (losesAdmin &&
             !_db.Users.Any(u => u.Id != user.Id && u.Role == UserRole.Admin && u.IsActive))
         {
-            throw new InvalidOperationException("至少需要保留一名启用的管理员账号。");
+            throw new ConflictException("至少需要保留一名启用的管理员账号。");
         }
 
         if (!string.IsNullOrWhiteSpace(request.Password))
@@ -175,14 +175,14 @@ public sealed class UserService
 
         if (string.Equals(user.Username, currentUsername, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("不能删除自己的账号。");
+            throw new ConflictException("不能删除自己的账号。");
         }
 
         if (user.Role == UserRole.Admin &&
             user.IsActive &&
             !_db.Users.Any(u => u.Id != user.Id && u.Role == UserRole.Admin && u.IsActive))
         {
-            throw new InvalidOperationException("至少需要保留一名启用的管理员账号。");
+            throw new ConflictException("至少需要保留一名启用的管理员账号。");
         }
 
         _db.Users.Remove(user);
