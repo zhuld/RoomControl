@@ -589,7 +589,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-bottom: 3px solid var(--text-faint);
+  border-left: 3px solid var(--text-faint);
   border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   color: var(--text-secondary);
@@ -616,28 +616,28 @@
 .banner.is-info {
   background: var(--info-soft);
   border-color: var(--info-border);
-  border-bottom-color: var(--info);
+  border-left-color: var(--info);
   color: var(--info-text);
 }
 
 .banner.is-success {
   background: var(--success-soft);
   border-color: var(--success-border);
-  border-bottom-color: var(--success);
+  border-left-color: var(--success);
   color: var(--success-text);
 }
 
 .banner.is-warning {
   background: var(--warning-soft);
   border-color: var(--warning-border);
-  border-bottom-color: var(--warning);
+  border-left-color: var(--warning);
   color: var(--warning-text);
 }
 
 .banner.is-danger {
   background: var(--danger-soft);
   border-color: var(--danger-border);
-  border-bottom-color: var(--danger);
+  border-left-color: var(--danger);
   color: var(--danger-text);
 }
 

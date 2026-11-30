@@ -504,7 +504,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           <span class="kpi-detail">{{ offlineRooms.length }} 离线 · {{ unconfiguredRooms.length }} 未接入</span>
         </div>
         <strong class="kpi-value">{{ onlineRooms.length }}<span class="text-sm muted"> / {{ configuredRooms.length
-            }}</span></strong>
+        }}</span></strong>
       </article>
       <article class="kpi is-collapsible" :class="attentionCount ? 'is-danger' : 'is-success'">
         <span class="kpi-icon">
@@ -544,7 +544,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           <UiIcon name="chevron-right" :size="14" />
         </button>
       </article>
-      <article class="kpi is-collapsible">
+      <article class="kpi is-info is-collapsible">
         <span class="kpi-icon">
           <UiIcon name="play" :size="17" />
         </span>
@@ -636,8 +636,8 @@ async function toggleTaskState(task: ScheduleGroup) {
                 <StatusPill :tone="overdueGroups.some((item) => item.key === group.key) ? 'danger' : 'neutral'"
                   :label="formatRelative(group.nextRunAtUtc, now.getTime())" />
               </div>
-              <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" :disabled="stateBusyKey === group.key"
-                :title="group.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
+              <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm"
+                :disabled="stateBusyKey === group.key" :title="group.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
                 @click="toggleTaskState(group)">
                 {{ group.enabled ? '暂停' : '恢复' }}
               </button>
@@ -716,8 +716,7 @@ async function toggleTaskState(task: ScheduleGroup) {
       <div v-if="filteredRooms.length" class="panel-body">
         <div class="room-grid">
           <ContextMenu v-for="room in filteredRooms" :key="room.id" :items="roomMenuItems(room)"
-            :label="`教室 ${room.name} 快捷操作`"
-            @open-change="contextKey = $event ? `room-${room.id}` : ''">
+            :label="`教室 ${room.name} 快捷操作`" @open-change="contextKey = $event ? `room-${room.id}` : ''">
             <article :id="`overview-room-${room.id}`" class="room-card"
               :class="[`is-${roomStatus(room)}`, { 'is-context-target': contextKey === `room-${room.id}` }]">
               <button type="button" class="room-card-main" :disabled="!canOperate" @click="emit('selectRoom', room.id)"
