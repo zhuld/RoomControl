@@ -1464,8 +1464,8 @@ kbd {
 /* 悬停显形的⋯按钮：鼠标用户可发现，键盘聚焦时同样显示。 */
 .row-menu-trigger {
   flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   /* 清掉按钮默认内边距，否则内容盒比图标还窄，图标会被挤到一侧而不是居中。 */
   padding: 0;
   display: inline-grid;
@@ -1473,28 +1473,19 @@ kbd {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-faint);
+  color: var(--text-secondary);
   line-height: 1;
-  opacity: 0;
-  transition: opacity var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast),
-    color var(--motion-fast);
+  opacity: 1;
+
 }
 
 .row-menu-trigger:hover,
 .row-menu-trigger[aria-expanded='true'] {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
-tr:hover .row-menu-trigger,
-.main-table-body:hover .row-menu-trigger,
-.room-card:hover .row-menu-trigger,
-.room-item.active .row-menu-trigger,
-.command-card:hover .row-menu-trigger,
-.row-menu-trigger:focus-visible {
-  opacity: 1;
-}
 
 /* 右键打开菜单时给目标加一圈强调描边，避免不知道操作的是哪一行。 */
 .is-context-target {
@@ -1502,11 +1493,6 @@ tr:hover .row-menu-trigger,
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-@media (hover: none) {
-  .row-menu-trigger {
-    opacity: 1;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .action-menu-content {

@@ -26,7 +26,6 @@ import type {
   Schedule,
   SettingsSection,
 } from '../types'
-import ActionMenu from './ui/ActionMenu.vue'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -736,7 +735,6 @@ async function toggleTaskState(task: ScheduleGroup) {
               </button>
               <div class="room-card-tools">
                 <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />
-                <ActionMenu :items="roomMenuItems(room)" :label="`教室 ${room.name} 快捷操作`" :size="16" />
               </div>
             </article>
           </ContextMenu>

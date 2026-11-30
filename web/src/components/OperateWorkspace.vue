@@ -23,7 +23,6 @@ import type {
   Schedule,
   SettingsSection,
 } from '../types'
-import ActionMenu from './ui/ActionMenu.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
@@ -456,9 +455,7 @@ function roomMenuLabel(room: Room) {
                           </span>
                         </div>
                       </button>
-                      <div class="command-menu">
-                        <ActionMenu :items="joinMenuItems(join)" :label="`控制点 ${join.name} 快捷操作`" />
-                      </div>
+
                       <footer class="command-foot">
                         <span v-if="planFor(join)" class="command-plan"
                           :title="`${planFor(join)?.name} · ${planFor(join)?.countdown}`">

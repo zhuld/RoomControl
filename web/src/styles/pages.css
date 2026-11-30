@@ -481,22 +481,6 @@
   background: linear-gradient(90deg, transparent, var(--surface-hover) 26%);
 }
 
-/* 教室卡的⋯按钮常驻显示：卡片右上角是唯一的次要操作入口，不能只靠悬停才可见。 */
-.room-card-tools .row-menu-trigger {
-  width: 22px;
-  height: 22px;
-  border-color: var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  opacity: 1;
-}
-
-.room-card-tools .row-menu-trigger:hover,
-.room-card-tools .row-menu-trigger[aria-expanded='true'] {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
 
 .room-card-head {
   display: flex;
@@ -963,7 +947,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 9px 34px 9px 12px;
+  padding: 9px 12px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1164,7 +1148,7 @@
 }
 
 .auto-task {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 2fr) minmax(0, 0.6fr) minmax(0, 3fr);
   border-bottom: 1px solid var(--border);
 }
 
@@ -2274,19 +2258,6 @@
 .main-table-body:hover,
 .room-row:hover {
   background: var(--surface-hover);
-}
-
-/* 表格内的⋯按钮常态低对比显示，悬停行或聚焦时高亮，保证可发现性。 */
-.main-table-body .row-menu-trigger,
-.room-row .row-menu-trigger {
-  margin-left: auto;
-  opacity: 0.38;
-}
-
-.main-table-body:hover .row-menu-trigger,
-.room-row:hover .row-menu-trigger,
-.main-table-body .row-menu-trigger:focus-visible {
-  opacity: 1;
 }
 
 /* 操作记录详情 */
