@@ -28,28 +28,37 @@ if (-not (Test-Path $apiProject) -or -not (Test-Path $webDirectory) -or
 . $buildRequirements
 Assert-BuildRequirements
 
-# 空用户名使用默认值；去除首尾空格以避免创建后难以登录的账号。
-$adminUsername = Read-Host "管理员用户名 [admin]"
-if ([string]::IsNullOrWhiteSpace($adminUsername)) {
-    $adminUsername = "admin"
+# 数据库已存在视为升级安装：沿用现有账号与密码，不再提示凭据。
+$databasePath = Join-Path $DataDir "roomcontrol.db"
+$isUpgrade = Test-Path -LiteralPath $databasePath
+$credential = $null
+if ($isUpgrade) {
+    Write-Host "检测到已有数据库，本次为升级安装，将沿用现有管理员账号与密码。"
 }
-$adminUsername = $adminUsername.Trim()
+else {
+    # 空用户名使用默认值；去除首尾空格以避免创建后难以登录的账号。
+    $adminUsername = Read-Host "管理员用户名 [admin]"
+    if ([string]::IsNullOrWhiteSpace($adminUsername)) {
+        $adminUsername = "admin"
+    }
+    $adminUsername = $adminUsername.Trim()
 
-# 密码不回显；构建前完成校验，避免长时间构建后才发现输入无效。
-$password = Read-Host "设置管理员密码（至少 12 个字符）" -AsSecureString
-$passwordAgain = Read-Host "再次输入管理员密码" -AsSecureString
-$plainPassword = (New-Object System.Net.NetworkCredential("", $password)).Password
-$plainPasswordAgain = (New-Object System.Net.NetworkCredential("", $passwordAgain)).Password
-if ($plainPassword.Length -lt 12) {
-    throw "管理员密码至少需要 12 个字符。"
+    # 密码不回显；构建前完成校验，避免长时间构建后才发现输入无效。
+    $password = Read-Host "设置管理员密码（至少 12 个字符）" -AsSecureString
+    $passwordAgain = Read-Host "再次输入管理员密码" -AsSecureString
+    $plainPassword = (New-Object System.Net.NetworkCredential("", $password)).Password
+    $plainPasswordAgain = (New-Object System.Net.NetworkCredential("", $passwordAgain)).Password
+    if ($plainPassword.Length -lt 12) {
+        throw "管理员密码至少需要 12 个字符。"
+    }
+    if (-not [string]::Equals($plainPassword, $plainPasswordAgain, [StringComparison]::Ordinal)) {
+        throw "两次输入的管理员密码不一致。"
+    }
+    # 凭据以 PSCredential 传给部署脚本，明文密码只在安装进程中短暂存在。
+    $credential = [System.Management.Automation.PSCredential]::new($adminUsername, $password)
+    $plainPassword = $null
+    $plainPasswordAgain = $null
 }
-if (-not [string]::Equals($plainPassword, $plainPasswordAgain, [StringComparison]::Ordinal)) {
-    throw "两次输入的管理员密码不一致。"
-}
-# 凭据以 PSCredential 传给部署脚本，明文密码只在安装进程中短暂存在。
-$credential = [System.Management.Automation.PSCredential]::new($adminUsername, $password)
-$plainPassword = $null
-$plainPasswordAgain = $null
 
 # 发布暂存目录按当前进程 PID 命名，避免与并发安装冲突。
 $publishDirectory = Join-Path $env:TEMP "RoomControl-publish-$PID"
@@ -78,12 +87,16 @@ try {
     New-Item -ItemType Directory -Force -Path $webRoot | Out-Null
     Copy-Item -Path (Join-Path $webDirectory "dist\*") -Destination $webRoot -Recurse -Force
 
-    & $deployScript `
-        -SourceDirectory $publishDirectory `
-        -InstallDir $InstallDir `
-        -DataDir $DataDir `
-        -ListenUrl $ListenUrl `
-        -Credential $credential
+    $deployArgs = @{
+        SourceDirectory = $publishDirectory
+        InstallDir      = $InstallDir
+        DataDir         = $DataDir
+        ListenUrl       = $ListenUrl
+    }
+    if ($null -ne $credential) {
+        $deployArgs.Credential = $credential
+    }
+    & $deployScript @deployArgs
 }
 finally {
     # 部署完成后清理暂存目录；失败时同样清理，避免残留半成品发布文件。

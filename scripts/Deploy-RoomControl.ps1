@@ -4,7 +4,7 @@
     [string]$InstallDir = (Join-Path $env:ProgramFiles "RoomControl"),
     [string]$DataDir = (Join-Path $env:ProgramData "RoomControl"),
     [string]$ListenUrl = "http://0.0.0.0:5000",
-    # 由 install.ps1 传入已校验的管理员凭据；缺省时交互输入（发布包内的安装脚本）。
+    # 由 install.ps1 传入已校验的管理员凭据；发布包内首次安装且未提供时交互输入，已有数据库时忽略。
     [System.Management.Automation.PSCredential]$Credential
 )
 
@@ -56,13 +56,46 @@ function Read-AdminCredential {
     return [System.Management.Automation.PSCredential]::new($adminUsername, $password)
 }
 
-if ($null -eq $Credential) {
-    $Credential = Read-AdminCredential
+function Get-ExistingAdminUsername {
+    param([string]$InstallDir)
+
+    $startScript = Join-Path $InstallDir "Start-RoomControl.ps1"
+    if (-not (Test-Path -LiteralPath $startScript)) {
+        return "admin"
+    }
+    # 旧启动脚本里的用户名用于升级后继续生成脚本；单引号会转义为两个单引号。
+    try {
+        $content = Get-Content -LiteralPath $startScript -Raw -Encoding UTF8
+    }
+    catch {
+        return "admin"
+    }
+    $match = [regex]::Match(
+        $content,
+        "Authentication__AdminUser\s*=\s*'((?:[^']|'')*)'")
+    if (-not $match.Success) {
+        return "admin"
+    }
+    return $match.Groups[1].Value.Replace("''", "'")
 }
-$adminUsername = $Credential.UserName
-$plainPassword = $Credential.GetNetworkCredential().Password
-if ($plainPassword.Length -lt 12) {
-    throw "管理员密码至少需要 12 个字符。"
+
+# 数据库已存在视为升级安装：沿用现有管理员，不再交互输入凭据。
+$databasePath = Join-Path $DataDir "roomcontrol.db"
+$hasExistingDatabase = Test-Path -LiteralPath $databasePath
+if ($hasExistingDatabase) {
+    $adminUsername = Get-ExistingAdminUsername -InstallDir $InstallDir
+    $plainPassword = $null
+    Write-Host "检测到已有数据库，本次为升级安装，将沿用现有管理员账号与密码。"
+}
+else {
+    if ($null -eq $Credential) {
+        $Credential = Read-AdminCredential
+    }
+    $adminUsername = $Credential.UserName
+    $plainPassword = $Credential.GetNetworkCredential().Password
+    if ($plainPassword.Length -lt 12) {
+        throw "管理员密码至少需要 12 个字符。"
+    }
 }
 
 $logDirectory = Join-Path $DataDir "logs"
@@ -136,12 +169,16 @@ Write-Host "RoomControl 已停止。"
 "@
 Set-Content -Path $stopScript -Value $stopScriptContent -Encoding UTF8
 
-$databasePath = Join-Path $DataDir "roomcontrol.db"
 $env:ASPNETCORE_ENVIRONMENT = "Production"
 $env:Database__Provider = "Sqlite"
 $env:ConnectionStrings__RoomControl = "Data Source=$databasePath"
 $env:Authentication__AdminUser = $adminUsername
-$env:Authentication__AdminPassword = $plainPassword
+if ($null -ne $plainPassword) {
+    $env:Authentication__AdminPassword = $plainPassword
+}
+else {
+    Remove-Item Env:Authentication__AdminPassword -ErrorAction SilentlyContinue
+}
 $env:ASPNETCORE_URLS = $ListenUrl
 
 # 子进程继承 SQLite、管理员初始化和监听配置；重定向日志便于诊断启动问题。

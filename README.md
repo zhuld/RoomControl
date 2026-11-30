@@ -10,7 +10,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 - **网页控制台**：Vue 3、TypeScript、Vite。
 - **状态链路**：CIP 中控 → 后端适配器 → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页。
 - **状态持久化**：数据库保存 Join 最新快照、最后上报时间、自动任务和执行记录；在线连接保存在后端进程内。中控断开后状态会标记离线，界面保留最近一次状态及时间。API 完全启动（开始监听并完成数据库初始化）后才建立中控连接，避免启动阶段的连接失败记录干扰排查。
-- **数据库**：SQLite，适合单站点内网部署，无需单独安装数据库服务。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
+- **数据库**：默认 SQLite，适合单站点内网部署，无需单独安装数据库服务；也支持 PostgreSQL（设置 `Database:Provider=PostgreSQL` 与 `ConnectionStrings:RoomControl`，仓库根目录的 `compose.yaml` 可拉起 PostgreSQL 17）。两种 Provider 共用同一套模型与启动升级逻辑。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
 - **CIP 首期**：TCP 客户端仅支持 CIP Raw，对接现有 CIP 模拟器。协议实现以模拟器代码为互操作性依据，不代表通过真实设备认证。
 - **协议与接口文档**：中控协议说明集中维护在 [docs/controller-protocols/](./docs/controller-protocols/)，新增协议时请同时登记索引并添加对应 Markdown 文件；REST 与 SignalR 契约、字段约束和错误码见 [docs/api.md](./docs/api.md)；数据库表结构、索引与删除行为见 [docs/database.md](./docs/database.md)。
 
@@ -24,7 +24,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 2. 安装 VS Code 的 C# Dev Kit 扩展，并在仓库根目录打开工作区。
 3. 打开“运行和调试”，选择 **RoomControl Full Stack** 启动前后端；首次运行前端需先执行一次 `npm install`（在 `web` 目录）。
 
-也可单独启动 **RoomControl API** 或 **RoomControl Web**。API 使用 Development 配置和 SQLite，监听 `http://localhost:5000`；前端 Vite 使用本机地址并代理 API 与 SignalR 请求。需要从其他电脑访问调试页面时，改用下方「让其他电脑访问开发环境」中的 **(LAN)** 配置。
+也可单独启动 **RoomControl API** 或 **RoomControl Web**。API 使用 Development 配置（默认 SQLite），监听 `http://localhost:5000`；前端 Vite 使用本机地址并代理 API 与 SignalR 请求。需要从其他电脑访问调试页面时，改用下方「让其他电脑访问开发环境」中的 **(LAN)** 配置。
 
 ### 命令行运行
 
@@ -37,7 +37,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
    dotnet run --urls http://localhost:5000
    ```
 
-   Development 环境默认使用 `backend\RoomControl.Api\roomcontrol.db`。数据库首次启动时由 EF Core 创建。
+   Development 环境默认使用 `backend\RoomControl.Api\roomcontrol.db`。数据库首次启动时由 EF Core 创建。如需改用 PostgreSQL，按 `.env.example` 设置 `Database__Provider=PostgreSQL` 与 `ConnectionStrings__RoomControl`，并可用 `docker compose up -d postgres` 启动仓库自带的 PostgreSQL 17。
 
 2. 另开 PowerShell 启动网页：
 
@@ -81,19 +81,19 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1
 ```
 
-按提示设置管理员用户名和至少 12 位密码。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库并启动服务；完成后会自动打开浏览器。默认监听 `http://0.0.0.0:5000`，可用参数指定其他监听地址：
+首次安装时按提示设置管理员用户名和至少 12 位密码；检测到 `$DataDir\roomcontrol.db` 已存在时视为升级安装，不再提示凭据。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库并启动服务；完成后会自动打开浏览器。默认监听 `http://0.0.0.0:5000`，可用参数指定其他监听地址：
 
 ```powershell
 .\install.ps1 -ListenUrl "http://0.0.0.0:5000"
 ```
 
-默认安装目录为 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`。升级时再次运行脚本会保留数据库；脚本输入的初始管理员密码只在数据库首次创建管理员时生效。可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止服务。
+默认安装目录为 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`。升级时再次运行脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码；初始管理员密码只在数据库首次创建管理员时生效。可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止服务。
 
 如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db`。目前一键脚本会启动应用进程，但不会注册 Windows 服务或自动配置防火墙。
 
 `EnsureCreated` 仅用于首期原型初始化；生产环境升级前应补齐并应用 EF Core migrations、HTTPS 反向代理、数据保护密钥持久化、备份与访问策略。
 
-启动时会自动补齐已有数据库缺失的增量结构（教室的楼栋/楼层列、`SiteSettings` 及其日志保留天数、`Buildings`/`Floors` 表），因此从初始化版本升级无需手工迁移；若数据库中已有带楼栋、楼层的教室且尚未配置楼栋，会按教室数据自动生成对应的楼栋与楼层。
+启动时会自动补齐已有数据库缺失的增量结构（教室的楼栋/楼层列、`SiteSettings` 及其日志保留天数、`Buildings`/`Floors` 表），因此从初始化版本升级无需手工迁移；若数据库中已有带楼栋、楼层的教室且尚未配置楼栋，会按教室数据自动生成对应的楼栋与楼层。SQLite 与 PostgreSQL 均会在升级时尝试补建 `Rooms(Building, Floor, Name)` 与 `ManualTasks(Name)` 唯一索引；历史数据已有重复名称时跳过建索引并写入警告，清理重复后重启即可生效。
 
 ## 打包发布（离线部署包）
 
@@ -117,21 +117,11 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\Install-RoomControl.ps1
 ```
 
-安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，启动服务并打开浏览器；同样支持 `-InstallDir`、`-DataDir`、`-ListenUrl` 参数。升级时重新解压并再次运行安装脚本即可，数据库保留。
-
-## 在 IIS 中部署
-
-若机器上已有 IIS，也可以把 RoomControl 作为 IIS 站点托管（进程内托管，同一站点同时提供页面、API 与 SignalR），无需 `install.ps1` 启动的控制台进程。需要先安装 **.NET 10 Hosting Bundle** 与 IIS 的 WebSocket 协议功能，然后运行 `publish.ps1`，再以管理员身份执行：
-
-```powershell
-.\scripts\Deploy-RoomControl-IIS.ps1 -HostHeader room.example.com
-```
-
-完整的前置条件、目录权限（应用池身份必须能写 `C:\ProgramData\RoomControl`）、应用池常驻设置、HTTPS 绑定、手工配置与故障排查见 **[docs/iis-deployment.md](./docs/iis-deployment.md)**。
+安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，启动服务并打开浏览器；同样支持 `-InstallDir`、`-DataDir`、`-ListenUrl` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据。
 
 ## 功能与 API
 
-REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健康检查为 `/health`。所有接口共用同源 HttpOnly Cookie 会话，JSON 属性名为 camelCase、枚举序列化为字符串，错误统一返回 ProblemDetails。完整的请求/响应示例、字段约束、权限矩阵、限流规则、SignalR 事件与业务规则见 **[docs/api.md](./docs/api.md)**；数据库表结构、约束与删除行为见 [docs/database.md](./docs/database.md)。
+REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健康检查为 `/health`。所有接口共用同源 HttpOnly Cookie 会话，JSON 属性名为 camelCase、枚举序列化为字符串。未捕获异常统一返回 ProblemDetails（`KeyNotFoundException` → `404`、`ArgumentException` → `400`、业务冲突 → `409`、中控/摄像头不可用 → `503`），少数端点返回自定义 `{ "detail": "…" }`。完整的请求/响应示例、字段约束、权限矩阵、限流规则、SignalR 事件与业务规则见 **[docs/api.md](./docs/api.md)**；数据库表结构、约束与删除行为见 [docs/database.md](./docs/database.md)。
 
 | 分类 | 端点 | 权限 |
 | --- | --- | --- |
@@ -143,6 +133,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 | 教室 | `GET/POST /api/rooms`、`PUT/DELETE /api/rooms/{roomId}` | 读取任意登录用户 / 写操作需管理员 |
 | 中控类型 | `GET /api/controller-types` | 任意登录用户 |
 | 中控连接 | `POST /api/rooms/{roomId}/controller`、`PUT/DELETE /api/controllers/{controllerId}` | 管理员 |
+| 网络摄像头 | `PUT /api/rooms/{roomId}/camera`（保存或清空配置）、`GET /api/rooms/{roomId}/camera/stream`（MJPEG 预览代理） | 配置需管理员 / 预览需登录 |
 | 数字控制点 | `POST /api/controllers/{controllerId}/joins`、`PUT/DELETE /api/joins/{mappingId}`、`PUT /api/controllers/{controllerId}/joins/order`、`POST /api/joins/{mappingId}/copy`、`POST /api/controllers/{controllerId}/joins/copy-all` | 管理员 |
 | 控制指令 | `POST /api/joins/{mappingId}/pulse`（返回 `202`） | 操作员或管理员 |
 | 自动任务 | `GET /api/schedules`、`GET /api/schedules/{scheduleId}/executions`；`POST /api/schedules`、`PUT/DELETE /api/schedules/groups/{groupId}`、`POST /api/schedules/groups/{groupId}/pause`、`POST /api/schedules/groups/{groupId}/resume`、`DELETE /api/schedules/{scheduleId}` | 读取任意登录用户 / 写操作需操作员或管理员 |
@@ -154,6 +145,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 界面相关的关键约定：
 
 - 控制点创建与更新可带 `showConfirmationPopup`（默认 `true`），决定控制台发送指令与删除控制点前是否弹窗确认，`GET /api/rooms` 会返回该开关。按 `PUT /api/controllers/{controllerId}/joins/order` 提交的完整顺序渲染控制台按钮；单点复制会替换目标上相同发送 Join 的既有控制点，整组复制会先清空目标控制点再按源顺序写入。
+- 名称唯一与删除保护：楼栋、楼层、教室、控制点、手动任务与用户名重名时返回 `409`（服务层预检 + 唯一索引兜底并发写入）；楼栋或楼层下仍有教室时禁止删除，界面会把确认按钮置为不可用并提示原因；不能删除自己的账号，也不能禁用或降级最后一名启用的管理员。
 - 自动任务的 `joinMappingIds` 可一次覆盖多间教室的同名控制点，同一任务的目标共享 `groupId`；修改整组会保留仍在列表中的目标、删除被移除目标及其执行记录。任务按服务器本地时间执行，支持一次性与按周重复，可暂停与恢复。
 - 手动任务把多间教室的同名控制点聚合为一个系统总览按钮；点击后逐个目标教室下发一次脉冲，单间失败不影响其余教室，结果按次保存为执行摘要。任务可配置执行前二次确认，且与自动任务一样不受使能 Join 限制。总览按钮的排列顺序可在「配置与接入 · 手动任务」拖动任务名称调整，顺序保存在服务端。
 - 中控上报的状态变化通过 `joinStateChanged` 增量推送，连接上下线通过 `controllerStatusChanged` 推送；`GET /api/rooms` 返回当前快照，刷新页面后应重新拉取。推送只覆盖变化且不补发断线期间的事件，前端在加入分组、自动重连成功以及页面回到前台时会按快照校准；自动重连放弃后仍会持续重试，不会停留在断线前的画面。
@@ -175,11 +167,11 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 
 ### 界面组织与设计系统
 
-- 界面按操作员任务流组织，而不是按页面堆叠：**值守 → 教室操作 → 配置与接入（含自动任务与手动任务）→ 操作记录**。系统总览先列出离线、未接入与逾期任务，并提供手动任务按钮；教室操作按「定位 → 确认中控/使能状态 → 下发 → 核对回执」推进。配置与接入按接入顺序分为站点设置、楼栋与楼层、教室、教室设备、自动任务、手动任务、用户与权限七步，另提供对三种角色开放的「外观与显示」步骤。
+- 界面按操作员任务流组织，而不是按页面堆叠：**值守 → 教室操作 → 配置与接入（含自动任务与手动任务）→ 操作记录**。系统总览先列出离线、未接入与逾期任务，并提供手动任务按钮；教室操作按「定位 → 确认中控/使能状态 → 下发 → 核对回执」推进。配置与接入按接入顺序分为站点设置、楼栋与楼层、教室、教室设备、自动任务、手动任务、用户与权限、导入与导出八步，另提供对三种角色开放的「外观与显示」步骤；配置页外壳只负责步骤导航、接入检查与分区切换，九个分区各自维护表单、请求与确认逻辑。
 - 教室操作的设备控制区左侧是视频区：教室在「配置与接入 · 教室设备」接入海康摄像头后，这里用 `<img>` 显示服务端转发的 MJPEG 画面（连接参数变化自动重连，失败时给出原因与「重新连接」按钮），未接入时保留 16:9 虚线占位；控制点按钮按配置顺序自上而下排列在视频窗口右侧，与视频同高，超出时在列内滚动；窄屏下改为视频在上、按钮在下。
 - 显式状态：控制点卡片只保留名称与二次确认盾牌，开/关由边框与底色区分，图例给出对照；控制点只有高/低两种状态，尚未收到回报的按低电平（关闭）显示，不出现「未知」。无法下发的控制点（中控离线、连接停用、使能信号未就绪、只读账号）直接置灰并禁用点击，具体原因保留在悬停提示中。卡片底栏显示该控制点最近的启用任务：倒计时与任务名称，没有待执行任务时显示「无自动任务」。下发结果集中在「操作回执」面板：默认收起，点击页头（紧凑模式下为顶部栏）的「操作回执」按钮展开，按钮始终显示本次会话的回执条数，出现失败时标记为红色，展开后可用面板右上角 × 收起；发送中的卡片会切换为进行中样式，每次下发也会写入服务端操作记录。
 - 视觉密度：在「配置与接入 · 外观与显示」切换「标准 / 紧凑」。紧凑模式压缩行高、内边距与正文字号，并隐藏整个工作区页头，把该页的操作（刷新、快照时间、自动刷新开关、接入检查结论）传送到顶部栏；顶部栏不单独放全局刷新按钮。选择保存在当前浏览器。
-- 左侧任务栏默认自动收起为图标栏，悬停或键盘聚焦时展开为浮层；底部「固定展开」可保持常驻，偏好按浏览器保存。窄屏下改为抽屉式导航。
+- 左侧任务栏桌面端默认展开（宽 208px），可手动收起为 60px 图标栏，偏好按浏览器保存；窄屏（≤900px）改为抽屉式导航。
 - 设计系统：`web/src/styles/tokens.css` 定义主题与语义色、间距、字号、密度；`base.css`、`components.css`、`pages.css` 分层组合。组件只引用语义令牌，不写死十六进制颜色，主题只覆写色板。
 
 自动任务支持一次性和按周重复，统一按服务器本地时间执行。一个任务可同时作用于多间教室：勾选教室后按同名控制点对齐，每间教室各自生成一个执行目标（共享 `groupId`），执行记录按教室分别保留；任务可随时修改名称、时间、重复日与教室范围，移除的教室连同其执行记录一并删除。任务可暂停与恢复：暂停后保留定义与执行记录但不再触发，恢复时按当前时间重算下一次执行，一次性任务的时间已过则需先修改执行时间。任务列表按计划时间排列（一次性任务按执行时刻在前，每周任务按本地执行时间），与启用状态和下次执行时间无关，暂停或恢复后任务不会换位。删除任务会同时清除目标与执行记录。目标中控离线或任务错过一次性执行时间时记录失败，不自动补发；每次自动执行都会为每条下发指令写入一条操作记录（包含教室、控制点、任务名与发送 Join），便于事后按教室追溯。使能 Join 只限制人工操作，不影响自动任务。指令已写入 TCP 连接不代表设备状态已改变；网页状态以中控回报的 Join 值为准。
@@ -195,5 +187,11 @@ dotnet test backend\RoomControl.Api.Tests\RoomControl.Api.Tests.csproj
 Set-Location web
 npm run build
 ```
+
+`npm run build` 会先执行 `vue-tsc` 类型检查再打包前端；前端目前没有单元测试，交互改动需按工作区手动回归。
+
 ## 说明
+
+- IIS 托管方案与 `Deploy-RoomControl-IIS.ps1` 已移除，部署请使用一键脚本或离线部署包；如需由 IIS 反向代理，按常规反向代理转发页面、`/api` 与 `/hubs` 即可。
+
 代码由AI辅助编写
