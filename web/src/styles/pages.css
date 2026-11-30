@@ -420,7 +420,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
-  border-left: 2px solid var(--border-strong);
+  border-bottom: 2px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: inherit;
@@ -455,15 +455,15 @@
 }
 
 .room-card.is-online {
-  border-left-color: var(--success);
+  border-bottom-color: var(--success);
 }
 
 .room-card.is-offline {
-  border-left-color: var(--danger);
+  border-bottom-color: var(--danger);
 }
 
 .room-card.is-unconfigured {
-  border-left-color: var(--warning);
+  border-bottom-color: var(--warning);
 }
 
 .room-card-tools {
@@ -2259,6 +2259,7 @@
   width: 150px;
   text-align: right;
 }
+
 /* ---------------------------------------------------------------------------
  * 桌面数据网格与详情浮层
  * ------------------------------------------------------------------------- */

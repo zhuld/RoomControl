@@ -874,6 +874,7 @@ onBeforeUnmount(() => {
           <span class="statusbar-spacer"></span>
           <span class="statusbar-item">{{ currentUser?.username ?? '未登录'
           }}</span>
+          <span class="statusbar-item statusbar-optional">Web v1.1.0 / API v1.0.0</span>
           <span class="statusbar-item">{{ branding.displayName }}</span>
         </footer>
       </div>
