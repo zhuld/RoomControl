@@ -868,13 +868,12 @@ onBeforeUnmount(() => {
             {{ hubStateLabel }}
           </span>
           <span class="statusbar-item">在线中控 <span class="mono">{{ onlineRoomCount }}/{{ configuredRoomCount
-              }}</span></span>
+          }}</span></span>
           <span class="statusbar-item statusbar-optional">最近实时事件 <span class="mono">{{ lastHubEventLabel
-              }}</span></span>
+          }}</span></span>
           <span class="statusbar-spacer"></span>
-          <span class="statusbar-item statusbar-optional">{{ currentUser?.username ?? '未登录' }} · {{
-            activeWorkspace.label
-            }}</span>
+          <span class="statusbar-item">{{ currentUser?.username ?? '未登录'
+          }}</span>
           <span class="statusbar-item">{{ branding.displayName }}</span>
         </footer>
       </div>

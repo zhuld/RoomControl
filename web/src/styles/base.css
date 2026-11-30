@@ -718,14 +718,14 @@ a:hover {
   overflow: hidden;
 }
 
-.workspace-scroll.is-fill > .workspace-inner {
+.workspace-scroll.is-fill>.workspace-inner {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.workspace-scroll.is-fill > .workspace-inner > .panel {
+.workspace-scroll.is-fill>.workspace-inner>.panel {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -733,16 +733,16 @@ a:hover {
 }
 
 /* 空列表与加载提示占满表格区域，保持面板高度不塌陷。 */
-.workspace-scroll.is-fill > .workspace-inner > .panel > .empty-state,
-.workspace-scroll.is-fill > .workspace-inner > .panel > .audit-message {
+.workspace-scroll.is-fill>.workspace-inner>.panel>.empty-state,
+.workspace-scroll.is-fill>.workspace-inner>.panel>.audit-message {
   flex: 1 1 auto;
 }
 
 /* 工具栏、表头与页脚保持自然高度：窄屏工具栏换行时不能被列布局压缩。 */
-.workspace-scroll.is-fill > .workspace-inner > .panel > .log-toolbar,
-.workspace-scroll.is-fill > .workspace-inner > .panel > .main-table-head,
-.workspace-scroll.is-fill > .workspace-inner > .panel > .panel-foot,
-.workspace-scroll.is-fill > .workspace-inner > .panel > .banner {
+.workspace-scroll.is-fill>.workspace-inner>.panel>.log-toolbar,
+.workspace-scroll.is-fill>.workspace-inner>.panel>.main-table-head,
+.workspace-scroll.is-fill>.workspace-inner>.panel>.panel-foot,
+.workspace-scroll.is-fill>.workspace-inner>.panel>.banner {
   flex: 0 0 auto;
 }
 
@@ -770,7 +770,7 @@ a:hover {
   min-width: 0;
 }
 
-.statusbar-item + .statusbar-item::before {
+.statusbar-item+.statusbar-item::before {
   content: '';
   width: 1px;
   height: 12px;
@@ -895,8 +895,9 @@ a:hover {
     width: 190px;
   }
 
+  /* 确保在较宽屏幕上始终显示日期 */
   .topbar-clock span {
-    display: none;
+    display: inline;
   }
 }
 
@@ -913,9 +914,6 @@ a:hover {
     padding-right: 10px;
   }
 
-  .statusbar .statusbar-optional {
-    display: none;
-  }
 }
 
 @media (max-width: 900px) {
@@ -976,11 +974,12 @@ a:hover {
     grid-column: 1;
   }
 
+  /* 确保日期始终可见 */
   .topbar-clock span {
     display: none;
   }
 
-  .topbar-search {
+  .statusbar .statusbar-optional {
     display: none;
   }
 }
@@ -990,8 +989,11 @@ a:hover {
     display: none;
   }
 
+  /* 在窄屏幕上也确保时钟显示，但调整布局 */
   .topbar-clock {
-    display: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
   }
 
 }
