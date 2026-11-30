@@ -20,7 +20,7 @@ import {
   canAccessSettingsSection,
   defaultSettingsSection,
 } from './lib/settings'
-import BrandLogo from './components/BrandLogo.vue'
+import BrandLogo from './components/ui/BrandLogo.vue'
 import {
   defaultBranding,
   resolveThemeName,

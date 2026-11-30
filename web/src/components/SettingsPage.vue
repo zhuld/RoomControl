@@ -35,9 +35,10 @@ import {
   type ThemeName,
 } from '../types'
 import AutomationWorkspace from './AutomationWorkspace.vue'
-import BrandLogo from './BrandLogo.vue'
 import ConfigTransferPanel from './ConfigTransferPanel.vue'
 import ManualTasksWorkspace from './ManualTasksWorkspace.vue'
+import UsersPage from './UsersPage.vue'
+import BrandLogo from './ui/BrandLogo.vue'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -45,7 +46,6 @@ import RoomCascader from './ui/RoomCascader.vue'
 import RoomTree from './ui/RoomTree.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
-import UsersPage from './UsersPage.vue'
 
 // 配置页按接入顺序组织：站点 → 位置 → 教室 → 中控 → 自动任务 → 手动任务 → 权限。
 const props = defineProps<{

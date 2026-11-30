@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ApiError, readJson, request, toErrorMessage } from '../api'
 import { userRoles, type Branding, type CurrentUser, type LoginAccount } from '../types'
-import BrandLogo from './BrandLogo.vue'
+import BrandLogo from './ui/BrandLogo.vue'
 import CanvasNest from './ui/CanvasNest.vue'
 import UiIcon from './ui/UiIcon.vue'
 
