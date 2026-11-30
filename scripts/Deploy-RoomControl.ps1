@@ -132,6 +132,75 @@ if (-not [string]::Equals($sourcePath.TrimEnd('\'), $installPath, [StringCompari
     Copy-Item -Path (Join-Path $sourcePath "*") -Destination $InstallDir -Recurse -Force
 }
 
+# 托盘配置的安装目录、数据目录与监听设置以本次部署参数为准；升级时保留自启动偏好。
+$trayPath = Join-Path $InstallDir "RoomControl.Tray.exe"
+$launcherConfigPath = Join-Path $env:ProgramData "RoomControl\launcher.json"
+$existingLauncher = $null
+if (Test-Path -LiteralPath $launcherConfigPath) {
+    try {
+        $existingLauncher = Get-Content -LiteralPath $launcherConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    }
+    catch {
+        Write-Warning "现有托盘配置无法解析，将使用本次安装参数覆盖：$launcherConfigPath"
+    }
+}
+
+$autoStartWithWindows = $false
+$startPlatformOnTrayLaunch = $true
+if ($null -ne $existingLauncher) {
+    if ($null -ne $existingLauncher.PSObject.Properties['autoStartWithWindows']) {
+        $autoStartWithWindows = [bool]$existingLauncher.autoStartWithWindows
+    }
+    if ($null -ne $existingLauncher.PSObject.Properties['startPlatformOnTrayLaunch']) {
+        $startPlatformOnTrayLaunch = [bool]$existingLauncher.startPlatformOnTrayLaunch
+    }
+}
+
+# ListenUrl 也允许 Kestrel 的通配符写法 http://+:5000、http://*:5000，不能用 [Uri] 解析。
+if ($ListenUrl -notmatch '^(?<scheme>https?)://(?<host>\[[^\]]+\]|[^/:]+)(?::(?<port>\d+))?') {
+    throw "无法解析监听地址：$ListenUrl"
+}
+$listenHost = $Matches.host
+$listenPort = if ($Matches.port) {
+    [int]$Matches.port
+}
+elseif ($Matches.scheme -eq "https") {
+    443
+}
+else {
+    80
+}
+
+$launcherConfig = [ordered]@{
+    installDir                = $installPath
+    dataDir                   = $dataPath
+    port                      = $listenPort
+    listenHost                = $listenHost
+    adminUser                 = $adminUsername
+    autoStartWithWindows      = $autoStartWithWindows
+    startPlatformOnTrayLaunch = $startPlatformOnTrayLaunch
+}
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $launcherConfigPath) | Out-Null
+$launcherJson = $launcherConfig | ConvertTo-Json
+[System.IO.File]::WriteAllText(
+    $launcherConfigPath,
+    $launcherJson,
+    (New-Object System.Text.UTF8Encoding($false)))
+
+# 创建所有用户可见的开始菜单快捷方式；安装进程是提权的，不能直接启动托盘程序。
+$startMenuPath = $null
+if (Test-Path -LiteralPath $trayPath) {
+    $startMenuDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\RoomControl"
+    New-Item -ItemType Directory -Force -Path $startMenuDirectory | Out-Null
+    $startMenuPath = Join-Path $startMenuDirectory "RoomControl 托盘管理器.lnk"
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($startMenuPath)
+    $shortcut.TargetPath = $trayPath
+    $shortcut.WorkingDirectory = $InstallDir
+    $shortcut.Description = "启动 RoomControl 托盘管理器"
+    $shortcut.Save()
+}
+
 $startScript = Join-Path $InstallDir "Start-RoomControl.ps1"
 $quotedDataDir = $DataDir.Replace("'", "''")
 $quotedListenUrl = $ListenUrl.Replace("'", "''")
@@ -236,3 +305,13 @@ Write-Host "标准输出日志：$stdoutLog"
 Write-Host "错误日志：$stderrLog"
 Write-Host "停止服务：powershell -ExecutionPolicy Bypass -File `"$stopScript`""
 Write-Host "再次启动：powershell -ExecutionPolicy Bypass -File `"$startScript`""
+if (Test-Path -LiteralPath $trayPath) {
+    Write-Host "托盘程序：$trayPath"
+    if ($null -ne $startMenuPath) {
+        Write-Host "开始菜单快捷方式：$startMenuPath"
+    }
+    Write-Host "从开始菜单启动托盘程序后，右键托盘图标可启动、停止、重启平台，并修改端口和安装目录。"
+}
+else {
+    Write-Host "警告：未找到 RoomControl.Tray.exe，托盘管理器未安装。" -ForegroundColor Yellow
+}

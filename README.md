@@ -8,6 +8,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 
 - **API / 后台服务**：.NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR。
 - **网页控制台**：Vue 3、TypeScript、Vite。
+- **托盘管理器**：.NET Framework 4.8 WinForms，随安装包部署，用于通知区域启停平台和维护端口等本机设置；设置窗口支持 PerMonitorV2 DPI 缩放。
 - **状态链路**：CIP 中控 → 后端适配器 → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页。
 - **状态持久化**：数据库保存 Join 最新快照、最后上报时间、自动任务和执行记录；在线连接保存在后端进程内。中控断开后状态会标记离线，界面保留最近一次状态及时间。API 完全启动（开始监听并完成数据库初始化）后才建立中控连接，避免启动阶段的连接失败记录干扰排查。
 - **数据库**：默认 SQLite，适合单站点内网部署，无需单独安装数据库服务；也支持 PostgreSQL（设置 `Database:Provider=PostgreSQL` 与 `ConnectionStrings:RoomControl`，仓库根目录的 `compose.yaml` 可拉起 PostgreSQL 17）。两种 Provider 共用同一套模型与启动升级逻辑。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
@@ -89,6 +90,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 默认安装目录为 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`。升级时再次运行脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码；初始管理员密码只在数据库首次创建管理员时生效。可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止服务。
 
+安装完成后可从开始菜单启动 `RoomControl 托盘管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作；使用 PostgreSQL 时请通过 `Start-RoomControl.ps1` 或自行配置的服务启动平台。详细说明见 [docs/tray.md](./docs/tray.md)。
+
 如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db`。目前一键脚本会启动应用进程，但不会注册 Windows 服务或自动配置防火墙。
 
 `EnsureCreated` 仅用于首期原型初始化；生产环境升级前应补齐并应用 EF Core migrations、HTTPS 反向代理、数据保护密钥持久化、备份与访问策略。
@@ -103,21 +106,21 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\publish.ps1
 ```
 
-脚本会构建前端、以框架依赖方式发布后端（默认 `win-x64`）、把网页产物放入 `wwwroot`，并输出：
+脚本会构建前端、以框架依赖方式发布后端（默认 `win-x64`）、把网页产物放入 `wwwroot`，同时发布基于 .NET Framework 4.8 的托盘管理器，并输出：
 
 - `artifacts\RoomControl-<版本>-win-x64\`：可直接复制的发布目录
 - `artifacts\RoomControl-<版本>-win-x64.zip`：发布压缩包，脚本同时打印 SHA256
 
 版本号默认取 `git describe --tags --always`，可用 `-Version` 指定，例如 `.\publish.ps1 -Version 1.0.0`。本机正在运行 Vite 开发服务器时会占用 `node_modules` 中的 esbuild 导致 `npm ci` 失败，此时加 `-SkipNpmInstall` 跳过依赖还原、直接用现有依赖构建。
 
-发布包内含 `Install-RoomControl.ps1`，目标机只需预装 **.NET 10 ASP.NET Core 运行时**，不需要 .NET SDK 或 Node.js。将压缩包解压到任意目录，以管理员身份运行：
+发布包内含 `Install-RoomControl.ps1`，目标机只需预装 **.NET 10 ASP.NET Core 运行时**（Windows 10/11 已内置托盘管理器所需的 .NET Framework 4.8），不需要 .NET SDK 或 Node.js。将压缩包解压到任意目录，以管理员身份运行：
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\Install-RoomControl.ps1
 ```
 
-安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，启动服务并打开浏览器；同样支持 `-InstallDir`、`-DataDir`、`-ListenUrl` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据。
+安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式，启动服务并打开浏览器；同样支持 `-InstallDir`、`-DataDir`、`-ListenUrl` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据，托盘配置的安装目录、数据目录和监听设置会同步为本次安装参数。托盘程序详见 [docs/tray.md](./docs/tray.md)。
 
 ## 功能与 API
 
@@ -184,6 +187,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 
 ```powershell
 dotnet test backend\RoomControl.Api.Tests\RoomControl.Api.Tests.csproj
+dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release
 Set-Location web
 npm run build
 ```
@@ -193,5 +197,6 @@ npm run build
 ## 说明
 
 - IIS 托管方案与 `Deploy-RoomControl-IIS.ps1` 已移除，部署请使用一键脚本或离线部署包；如需由 IIS 反向代理，按常规反向代理转发页面、`/api` 与 `/hubs` 即可。
+- 托盘管理器目标框架为 .NET Framework 4.8（Windows 10/11 内置），平台本体仍要求 .NET 10 ASP.NET Core 运行时。
 
 代码由AI辅助编写

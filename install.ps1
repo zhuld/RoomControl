@@ -10,6 +10,7 @@ $ErrorActionPreference = "Stop"
 # 使用脚本所在目录定位项目文件，因此可从任意当前目录调用本脚本。
 $repositoryRoot = $PSScriptRoot
 $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api.csproj"
+$trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 $webDirectory = Join-Path $repositoryRoot "web"
 $deployScript = Join-Path $repositoryRoot "scripts\Deploy-RoomControl.ps1"
 $buildRequirements = Join-Path $repositoryRoot "scripts\BuildRequirements.ps1"
@@ -20,7 +21,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
-if (-not (Test-Path $apiProject) -or -not (Test-Path $webDirectory) -or
+if (-not (Test-Path $apiProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
     -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements)) {
     throw "请从项目根目录运行 install.ps1。"
 }
@@ -81,6 +82,11 @@ try {
     Write-Host "正在发布后端..."
     & dotnet publish $apiProject -c Release -o $publishDirectory
     if ($LASTEXITCODE -ne 0) { throw "后端发布失败。" }
+
+    # 托盘程序与 API 部署在同一目录，供开始菜单快捷方式和托盘发现平台进程使用。
+    Write-Host "正在发布托盘管理器..."
+    & dotnet publish $trayProject -c Release -o $publishDirectory
+    if ($LASTEXITCODE -ne 0) { throw "托盘管理器发布失败。" }
 
     # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和 SignalR。
     $webRoot = Join-Path $publishDirectory "wwwroot"

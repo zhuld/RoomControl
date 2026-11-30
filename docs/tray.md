@@ -1,0 +1,131 @@
+# RoomControl 托盘管理器
+
+`RoomControl.Tray.exe` 是随安装包部署的 Windows 通知区域程序，用于在无人值守的教室现场启动、停止、重启 RoomControl 平台，以及调整监听端口、安装目录和开机自启动。程序常驻通知区域，不显示主窗口。
+
+程序声明 PerMonitorV2 DPI 感知，设置窗口按 96 DPI 设计并由 WinForms 随显示器缩放，通知区域图标也按系统小图标尺寸生成，适配 100%–200% 缩放和不同 DPI 的多显示器环境。
+
+## 环境要求
+
+- Windows 10/11，系统自带 .NET Framework 4.8。
+- 平台本体所需的 .NET 10 ASP.NET Core 运行时。
+- 安装或升级时仍需管理员权限；托盘程序本身以当前用户权限运行，不需要管理员权限。
+
+## 安装位置
+
+`install.ps1` 或离线包中的 `Install-RoomControl.ps1` 会把托盘程序发布到安装目录，例如：
+
+```text
+C:\Program Files\RoomControl\
+  RoomControl.Api.dll
+  RoomControl.Tray.exe
+  RoomControl.Tray.exe.config
+  Start-RoomControl.ps1
+  Stop-RoomControl.ps1
+```
+
+部署脚本还会：
+
+- 在公共开始菜单创建 `RoomControl\RoomControl 托盘管理器` 快捷方式；
+- 写入 `C:\ProgramData\RoomControl\launcher.json`；安装目录、数据目录、端口和管理员用户名以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
+
+安装进程以管理员身份运行，因此不会直接启动托盘程序，避免通知区域出现提权实例。安装完成后从开始菜单启动即可；托盘程序会识别安装脚本已经启动的平台进程。
+
+## 使用
+
+启动后通知区域出现 RoomControl 图标。右键菜单包括：
+
+| 菜单项 | 行为 |
+| --- | --- |
+| 状态 | 显示运行中、已停止、健康检查失败或未配置；运行时附带进程 PID |
+| 打开管理界面 | 在默认浏览器打开 `http://127.0.0.1:<端口>` |
+| 启动平台 | 启动当前安装目录中的 API |
+| 停止平台 | 终止当前安装目录对应的 API 进程树 |
+| 重启平台 | 先停止再启动 |
+| 开机自动启动 | 切换当前用户登录时是否自动运行托盘程序 |
+| 设置... | 修改安装目录、数据目录、端口、监听地址和管理员用户名 |
+| 打开日志目录 | 打开 `<数据目录>\logs` |
+| 退出（停止平台） | 确认后停止平台并退出托盘程序 |
+
+双击图标时：平台运行中则打开管理界面，否则打开设置窗口。重复启动托盘程序不会创建第二个实例，而是唤醒已有实例并打开设置窗口。
+
+托盘每 5 秒刷新一次状态，通过 `/health` 判断进程是否真正可用。进程存在但健康检查失败时，图标显示红色，菜单会提示查看日志。
+
+## 设置
+
+| 设置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| 安装目录 | 安装目录本身 | 必须包含 `RoomControl.Api.dll` |
+| 数据目录 | `C:\ProgramData\RoomControl` | SQLite 数据库和 API 日志所在目录 |
+| 监听端口 | `5000` | 1–65535；保存后需要重启平台 |
+| 监听地址 | `0.0.0.0` | `0.0.0.0` 允许局域网访问，`127.0.0.1` 仅本机访问 |
+| 管理员用户名 | 安装时设置的用户名 | 启动 API 时作为 `Authentication__AdminUser`，不会写入密码 |
+| 开机时自动启动托盘程序 | 关闭 | 写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
+| 托盘启动时自动启动平台 | 开启 | 托盘启动后若平台未运行则自动启动 |
+
+修改安装目录、数据目录或监听设置时，如果平台正在运行，托盘会提示是否立即重启：选择“是”会先用旧配置停止平台，再应用新配置并启动；选择“否”会停止平台，让新配置在下次启动时生效。
+
+如果数据库不存在，启动会失败并提示先运行安装脚本完成首次启动。托盘不保存管理员密码，也不会在启动时重置已有账号密码。
+
+## 配置文件
+
+默认在以下两个位置中选择较新的文件：
+
+1. `C:\ProgramData\RoomControl\launcher.json`（安装脚本写入，所有用户共享）
+2. `%LocalAppData%\RoomControl\launcher.json`（普通用户无法写入公共目录时的回退位置）
+
+升级安装会重写公共配置，使新的安装目录和监听参数生效；用户之后保存设置会写入用户目录并重新优先生效。
+
+测试或便携运行时可用 `--config <路径>` 指定其他配置文件：
+
+```powershell
+.\RoomControl.Tray.exe --config .\launcher.json
+```
+
+示例：
+
+```json
+{
+  "installDir": "C:\\Program Files\\RoomControl",
+  "dataDir": "C:\\ProgramData\\RoomControl",
+  "port": 5000,
+  "listenHost": "0.0.0.0",
+  "adminUser": "admin",
+  "autoStartWithWindows": false,
+  "startPlatformOnTrayLaunch": true
+}
+```
+
+配置文件不存在时，托盘会尝试从同目录的 `Start-RoomControl.ps1` 推断安装目录、数据目录、监听地址和管理员用户名。无法推断时保持默认值并提示完成设置。
+
+## 进程与日志
+
+- 托盘只管理命令行中引用了当前安装目录 `RoomControl.Api.dll` 或 `RoomControl.Api.exe` 的进程，避免误停机器上的其他 `dotnet` 进程。
+- 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`Database__Provider=Sqlite`、`ConnectionStrings__RoomControl`、`Authentication__AdminUser` 和 `ASPNETCORE_URLS`。一键安装和离线包使用 SQLite；如果部署使用 PostgreSQL，请用 `Start-RoomControl.ps1` 或自行配置的服务启动平台，不要用托盘的“启动/重启平台”（托盘的停止和状态检查仍可用）。
+- API 输出追加到 `<数据目录>\logs\api-out.log` 和 `api-error.log`。
+- 托盘自身日志位于 `%LocalAppData%\RoomControl\logs\tray.log`，超过 1 MB 时轮转为 `tray.log.1`。
+
+## 命令行参数
+
+| 参数 | 用途 |
+| --- | --- |
+| `--autostart` | 由开机自启动注册表项传入；不阻止 `startPlatformOnTrayLaunch` 行为 |
+| `--start` | 托盘启动后立即尝试启动平台 |
+| `--settings` | 托盘启动后打开设置窗口 |
+| `--config <路径>` | 使用指定配置文件 |
+
+## 故障排查
+
+1. 图标灰色且状态为“未配置”：右键“设置”，选择包含 `RoomControl.Api.dll` 的安装目录。
+2. 图标红色且提示健康检查失败：打开日志目录查看 `api-error.log`；常见原因是数据库不存在、端口被占用或数据库文件权限不足。
+3. 启动提示端口被占用：在设置中更换端口，或停止占用该端口的程序；修改后重启平台。
+4. 开机没有自动启动：确认“开机自动启动”已勾选，并检查 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 中是否存在 `RoomControl.Tray`；组策略或安全软件可能阻止该注册表项。
+5. 安装后没有出现托盘图标：安装程序不会从提权进程启动托盘，请从开始菜单手动启动一次。
+6. 需要完全停止：右键托盘图标选择“退出（停止平台）”，或在安装目录运行 `Stop-RoomControl.ps1`。
+
+## 开发验证
+
+```powershell
+dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release
+```
+
+托盘项目目标框架为 `net48`，使用 `Microsoft.NETFramework.ReferenceAssemblies` 在未安装 Visual Studio 的构建机上也能够编译。发布命令与 API 一起由 `install.ps1` / `publish.ps1` 调用，不需要单独打包。
