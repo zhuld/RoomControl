@@ -26,7 +26,6 @@ import { copyText } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { showToast } from '../lib/toast'
 import type { AuditLog } from '../types'
-import ActionMenu from './ui/ActionMenu.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -494,9 +493,7 @@ onBeforeUnmount(() => {
               </span>
               <span v-else class="log-status is-pending">—</span>
             </div>
-            <div class="table-actions">
-              <ActionMenu :items="logMenuItems(log)" :label="`操作记录 ${log.id} 快捷操作`" />
-            </div>
+
           </div>
         </ContextMenu>
       </div>

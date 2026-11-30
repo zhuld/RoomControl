@@ -1204,7 +1204,7 @@
 }
 
 .audit-table {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 4fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) 26px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 4fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 
 .auto-task-title {

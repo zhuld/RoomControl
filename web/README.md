@@ -20,7 +20,7 @@ npm run build  # 类型检查并生成 dist/
 - `src/components/SettingsPage.vue`：按「站点 → 位置 → 教室 → 中控 → 自动任务 → 手动任务 → 权限 → 外观」的步骤组织配置；添加楼栋时可指定楼层数，自动创建楼层（沿用站点现有命名，默认 `1楼`…`N楼`）。「教室设备」步骤里除中控与控制点外，还可为每间教室选择性地接入海康网络摄像头（主机、端口、通道、主/子码流、账号密码；主机留空即不接入，密码留空表示不修改）。外观步骤对三种角色开放，操作员还可维护「自动任务」与「手动任务」，其余步骤与接入检查仅管理员可见。
 - `src/components/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器，分页由 Reka `Pagination` 渲染页码与首尾跳转。页面使用 `workspace-scroll.is-fill` 占满可视高度：工具栏、表头与分页页脚固定，只有记录列表内部滚动。行右键菜单可复制对象/操作、按操作者或分类筛选，并打开日志详情弹窗。
 - `src/components/ui/`：状态标签、空状态、确认对话框、日期选择、三级教室选择、提示队列与图标等共享原语；其中对话框、树、选择器、日期与提示的行为层由 Reka UI 提供，视觉仍由本项目的组件样式决定。
-- `src/components/ui/ContextMenu.vue` / `ActionMenu.vue`：统一的右键菜单与行内「⋯」菜单。两者共享 `lib/menu.ts` 的条目定义；页面必须同时提供可见的⋯入口，右键菜单只作为加速操作，不替代按钮。
+- `src/components/ui/ContextMenu.vue` ：统一的右键菜单菜单。两者共享 `lib/menu.ts` 的条目定义；页面必须同时提供可见的⋯入口，右键菜单只作为加速操作，不替代按钮。
 
 ## 设计系统
 
@@ -38,7 +38,7 @@ npm run build  # 类型检查并生成 dist/
 - 状态色限定为 success / warning / danger / info / neutral 五类语义。
 - 视觉语言为「桌面控制台」：控件 34px、表格行 36px、面板头 46px；小圆角体系为控件 5px、卡片 6px、浮层 8px。面板只用 1px 发丝线与极短投影分层，面板/配置页标题前使用 4px 竖条刻度，读数统一用 `font-variant-numeric: tabular-nums`。登录页保留低透明度粒子背景，卡片按桌面窗口处理。
 - 桌面外壳：56px 顶栏（品牌、面包屑、全局教室搜索与实时状态）、可收起导航、28px 底部状态栏（实时通道 / 在线中控 / 最近事件）。`Ctrl+K` 聚焦顶栏教室搜索。
-- 右键菜单与⋯菜单统一使用 `ActionMenu`/`ContextMenu`，并遵循角色权限：观看员与非管理员不会看到不可用动作。右键命中行会以 `is-context-target` 高亮。教室树节点的右键菜单由 `RoomTree` 自绘（固定定位在光标处），因为 `TreeItem` 必须直接包住节点按钮才能保留点击与键盘选择。
+- 右键菜单与⋯菜单统一使用 `ContextMenu`，并遵循角色权限：观看员与非管理员不会看到不可用动作。右键命中行会以 `is-context-target` 高亮。教室树节点的右键菜单由 `RoomTree` 自绘（固定定位在光标处），因为 `TreeItem` 必须直接包住节点按钮才能保留点击与键盘选择。
 - 复制类操作统一走 `lib/clipboard.ts`：先尝试异步剪贴板 API；内网常见的普通 HTTP 部署（非安全上下文）下自动回退到隐藏 textarea + `execCommand('copy')`，仅当两者都失败时才提示手动复制。
 - 字体不引外部字体：`--font-sans` 优先系统无衬线（Segoe UI Variable / 苹方 / 微软雅黑），`--font-data` 只用于序号、计数等机器读数，零号优先选无斜线的字面（Consolas / SF Mono）。
 - 显示密度（「配置与接入 · 外观与显示」）主要改变密度令牌；紧凑模式会压缩面板头、内边距与正文，并隐藏 `panel-sub`、`rail-note` 等说明文字。自动任务、手动任务、站点配置与操作记录页通过 `Teleport` 把 `.workspace-actions` 放进顶部栏槽位（`lib/layout.ts` 的 `actionSlotKey`）。偏好保存在当前浏览器。
