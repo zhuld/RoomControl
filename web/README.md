@@ -3,10 +3,12 @@
 Vue 3 + TypeScript + Vite 前端。界面按操作员任务流组织：系统总览、教室操作、配置与接入（含自动任务与手动任务）、操作记录。
 
 ```powershell
-npm install
+npm ci         # 按 package-lock.json 还原依赖
 npm run dev    # 开发服务器，代理 /api、/health 与 /hubs 到 http://localhost:5000
 npm run build  # 类型检查并生成 dist/
 ```
+
+如果 VS Code 报 `找不到文件“@vue/tsconfig/tsconfig.dom.json”`，请先在 `web` 目录执行 `npm ci`，然后在命令面板运行 `TypeScript: Restart TS Server`（或重新加载窗口）。`tsconfig.app.json` 已改为显式相对路径引用该预设，避免 TypeScript Server 在依赖重建后解析不到包名。
 
 ## 目录结构
 

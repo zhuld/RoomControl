@@ -1,5 +1,6 @@
 {
-  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  // 显式相对路径，避免 TypeScript Server 在依赖重建后解析不到包名。
+  "extends": "./node_modules/@vue/tsconfig/tsconfig.dom.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["vite/client"],
