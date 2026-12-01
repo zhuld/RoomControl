@@ -576,8 +576,12 @@
   padding: 6px;
 }
 
-/* 楼栋 → 楼层 → 教室三级风箱：Reka Tree 用扁平节点 + data-indent 表达层级，
+/* 楼栋 → 楼层 → 教室三级风箱：data-indent 表示层级缩进，
    层级标题可折叠，教室沿用 .room-item 的选中样式。 */
+.room-tree {
+  position: relative;
+}
+
 .room-tree [data-indent='2'] {
   padding-left: 18px;
 }
@@ -587,6 +591,7 @@
 }
 
 .room-tree-toggle {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -642,6 +647,7 @@
 }
 
 .room-item {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -660,9 +666,9 @@
   background: var(--surface-hover);
 }
 
-.room-item.active {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+/* 选中态由滑块承担；悬停底色不再覆盖滑块。 */
+.room-item.active:hover {
+  background: transparent;
 }
 
 .room-item-copy {
@@ -1449,6 +1455,7 @@
 }
 
 .setup-step {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1467,10 +1474,13 @@
   color: var(--text-secondary);
 }
 
+/* 选中态由滑块承担；悬停底色不再覆盖滑块，避免滑动时闪烁。 */
 .setup-step.active {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
   color: var(--accent-strong);
+}
+
+.setup-step.active:hover {
+  background: transparent;
 }
 
 .setup-step-copy {
@@ -1967,7 +1977,8 @@ grid-template-columns:  minmax(0, 36px) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 
   }
 
   .setup-nav {
-    position: static;
+    /* 窄屏改为横向滚动条后仍是定位元素：滑块要以它为包含块，才能随页面滚动一起移动。 */
+    position: relative;
     flex-direction: row;
     overflow-x: auto;
     padding: 6px;
@@ -2085,13 +2096,6 @@ grid-template-columns:  minmax(0, 36px) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 
 .audit-page-size .select {
   width: 76px;
   height: 30px;
-  font-size: var(--text-xs);
-}
-
-.audit-page-size-trigger {
-  width: 76px;
-  height: 30px;
-  padding: 0 8px;
   font-size: var(--text-xs);
 }
 
@@ -2318,7 +2322,7 @@ grid-template-columns:  minmax(0, 36px) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 
   }
 
   .setup-nav {
-    position: static;
+    position: relative;
     max-height: none;
     flex-direction: row;
     overflow-x: auto;
@@ -2327,7 +2331,7 @@ grid-template-columns:  minmax(0, 36px) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 
 
   .setup-step {
     width: auto;
-    min-width: 180px;
+    min-width: auto;
     flex: 0 0 auto;
   }
 }

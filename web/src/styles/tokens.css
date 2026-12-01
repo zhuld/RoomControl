@@ -64,6 +64,8 @@
 
   --motion-fast: 120ms ease;
   --motion-base: 180ms ease;
+  /* 导航滑块要跨过整段菜单：拉长行程时间并带轻微回弹，位移才看得出来。 */
+  --motion-slow: 240ms ease;
 
   /* 松绿（默认主题） */
   --canvas: #eef1f4;

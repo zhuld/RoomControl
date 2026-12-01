@@ -9,7 +9,6 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vendor-vue': ['vue'],
-          'vendor-reka': ['reka-ui', '@internationalized/date'],
           'vendor-signalr': ['@microsoft/signalr'],
         },
       },

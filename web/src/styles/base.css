@@ -175,6 +175,7 @@ a:hover {
   height: 100dvh;
   overflow: hidden;
   background: var(--canvas);
+  transition: grid-template-columns var(--motion-base);
 }
 
 .rail-scrim {
@@ -206,6 +207,7 @@ a:hover {
   height: 100%;
   border-right: 1px solid var(--border);
   margin-right: var(--space-1);
+  transition: width var(--motion-base), flex-basis var(--motion-base), padding var(--motion-base);
 }
 
 .brand-logo {
@@ -406,29 +408,27 @@ a:hover {
   background: var(--rail);
   color: var(--rail-text);
   border-right: 1px solid var(--rail-line);
+  transition: width var(--motion-base);
 }
 
 .rail-head {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: 26px;
-  padding: 10px var(--space-3) 0;
+  padding: var(--space-2) var(--space-2) 0;
 }
 
 .rail-collapse {
-  flex: 1 0 auto;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--rail-muted);
-  margin: 0 2px;
+  font-size: var(--text-sm);
+  transition: background var(--motion-fast), color var(--motion-fast);
 }
 
 .rail-collapse:hover {
@@ -436,10 +436,36 @@ a:hover {
   color: var(--rail-text);
 }
 
+.rail-collapse-icon {
+  flex: 0 0 auto;
+}
+
+.rail-collapse-copy {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .rail-scroll {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-3) var(--space-2) var(--space-4);
+}
+
+/* 指示器随选中项滑动：滑块绝对定位在内容轨道内，滚动时跟随内容一起移动。 */
+.rail-track {
+  position: relative;
+}
+
+/* 深色侧栏里的滑块：叠一点主题强调色，并用左侧强调条保持选中感。 */
+.slide-indicator.is-rail {
+  border: 0;
+  background: var(--rail-active);
+  background: color-mix(in srgb, var(--accent) 16%, var(--rail-active));
+  box-shadow: inset 1px 0 0 var(--accent);
 }
 
 .rail-section {
@@ -485,20 +511,15 @@ a:hover {
 }
 
 .rail-link.active {
-  background: var(--rail-active);
   color: var(--rail-text);
   font-weight: 600;
+  /* 文字颜色跟着滑块一起过渡，避免点击瞬间就跳到选中态。 */
+  transition: color var(--motion-slow);
 }
 
-.rail-link.active::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
+/* 选中项的高亮由滑块承担；避免悬停底色盖住滑块与左侧强调条。 */
+.rail-link.active:hover {
+  background: transparent;
 }
 
 .rail-link .rail-icon {
@@ -640,8 +661,17 @@ a:hover {
   }
 
   .app-shell.is-rail-collapsed .rail-head {
+    padding: var(--space-2) 6px 0;
+  }
+
+  .app-shell.is-rail-collapsed .rail-collapse {
     justify-content: center;
-    padding: var(--space-3) 0 0;
+    gap: 0;
+    padding: 0;
+  }
+
+  .app-shell.is-rail-collapsed .rail-collapse-copy {
+    display: none;
   }
 
   .app-shell.is-rail-collapsed .rail-scroll {
@@ -996,21 +1026,4 @@ a:hover {
     align-items: flex-end;
   }
 
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  /* 加载圆环是"仍在处理"的必要提示，减弱为慢速旋转而不是完全静止。 */
-  .spinner {
-    animation: spin 1.6s linear infinite !important;
-  }
 }

@@ -3,6 +3,7 @@ import { computed, inject, ref, watch } from 'vue'
 import { readJson, toErrorMessage } from '../api'
 import { actionSlotKey } from '../lib/layout'
 import { canAccessSettingsSection } from '../lib/settings'
+import { useSlidingIndicator } from '../lib/sliding-indicator'
 import {
   settingsSectionMeta,
   settingsSections,
@@ -174,6 +175,19 @@ const activeSection = computed<SettingsSection>(() =>
 
 const meta = computed(() => settingsSectionMeta[activeSection.value])
 
+// 步骤导航的选中滑块与主侧栏共用同一套测量逻辑。
+const {
+  trackEl: navTrackEl,
+  indicatorStyle: navIndicatorStyle,
+  indicatorReady: navIndicatorReady,
+  indicatorVisible: navIndicatorVisible,
+  setItemRef: setStepRef,
+} = useSlidingIndicator(() => activeSection.value)
+
+function setNavTrackRef(el: unknown) {
+  navTrackEl.value = el instanceof HTMLElement ? el : null
+}
+
 const healthItems = computed<HealthItem[]>(() => {
   const items: HealthItem[] = []
   if (!buildings.value.length) {
@@ -300,9 +314,12 @@ function jumpTo(section: SettingsSection, roomId?: string) {
     </Teleport>
 
     <div class="settings-layout">
-      <nav class="panel setup-nav" aria-label="设置步骤">
-        <button v-for="(step) in visibleSteps" :key="step.value" type="button" class="setup-step"
-          :class="{ active: activeSection === step.value }"
+      <nav :ref="setNavTrackRef" class="panel setup-nav" aria-label="设置步骤">
+        <span class="slide-indicator"
+          :class="{ 'is-ready': navIndicatorReady, 'is-visible': navIndicatorVisible }" :style="navIndicatorStyle"
+          aria-hidden="true"></span>
+        <button v-for="(step) in visibleSteps" :key="step.value" :ref="(el) => setStepRef(step.value, el)" type="button"
+          class="setup-step" :class="{ active: activeSection === step.value }"
           :aria-current="activeSection === step.value ? 'step' : undefined" @click="jumpTo(step.value)">
           <span class="setup-step-icon" aria-hidden="true">
             <UiIcon :name="step.icon" :size="16" />

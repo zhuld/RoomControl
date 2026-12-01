@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogOverlay,
-  AlertDialogPortal,
-  AlertDialogRoot,
-  AlertDialogTitle,
-} from 'reka-ui'
-import { ref, watch } from 'vue'
+import { nextTick, ref, useId, watch } from 'vue'
 import UiIcon from './UiIcon.vue'
 
 // 所有需要二次确认的操作共用同一对话框，避免各页面出现不同的确认行为。
@@ -38,78 +29,105 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-// 确认按钮由调用方关闭对话框；记录来源，避免关闭事件再次发出 cancel。
-const confirmed = ref(false)
-const cancelled = ref(false)
+const titleId = useId()
+const descriptionId = useId()
+const dialogEl = ref<HTMLElement | null>(null)
+const cancelButton = ref<HTMLButtonElement | null>(null)
 let lastFocused: HTMLElement | null = null
+// 同一次打开只发出一次 cancel：Esc、点击遮罩与取消按钮可能同时触发。
+let cancelled = false
 
 watch(
   () => props.open,
-  (open) => {
-    if (!open) return
-    confirmed.value = false
-    cancelled.value = false
+  async (open) => {
+    if (!open) {
+      lastFocused?.focus()
+      lastFocused = null
+      return
+    }
+    cancelled = false
     lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    await nextTick()
+    // 默认聚焦"取消"，误触回车不会直接执行危险操作。
+    cancelButton.value?.focus()
   },
   { immediate: true },
 )
 
-function handleOpenChange(open: boolean) {
-  if (open) return
-  if (confirmed.value) {
-    confirmed.value = false
-    return
-  }
-  handleCancel()
-}
-
 function handleCancel() {
-  if (cancelled.value) return
-  cancelled.value = true
+  if (cancelled) return
+  cancelled = true
   emit('cancel')
 }
 
 function handleConfirm() {
   if (props.confirmDisabled) return
-  confirmed.value = true
   emit('confirm')
 }
 
-function restoreFocus(event: Event) {
-  event.preventDefault()
-  lastFocused?.focus()
+function focusableElements() {
+  const root = dialogEl.value
+  if (!root) return []
+  const selector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  return [...root.querySelectorAll<HTMLElement>(selector)].filter(
+    (el) => el.offsetWidth > 0 || el.offsetHeight > 0 || el === document.activeElement,
+  )
+}
+
+// 对话框渲染在 body 末尾，Tab 需要在对话框内部循环，不能跑回底层页面。
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    handleCancel()
+    return
+  }
+  if (event.key !== 'Tab') return
+  const items = focusableElements()
+  if (!items.length) return
+  const first = items[0]
+  const last = items[items.length - 1]
+  const active = document.activeElement
+  const inside = active instanceof Node && dialogEl.value?.contains(active)
+  if (event.shiftKey) {
+    if (!inside || active === first) {
+      event.preventDefault()
+      last.focus()
+    }
+    return
+  }
+  if (!inside || active === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 </script>
 
 <template>
-  <AlertDialogRoot :open="open" @update:open="handleOpenChange">
-    <AlertDialogPortal>
-      <AlertDialogOverlay class="dialog-overlay" @click="handleCancel" />
-      <AlertDialogContent class="dialog reka-dialog" aria-modal="true"
-        :class="{ 'is-danger': tone === 'danger' }" @close-auto-focus="restoreFocus"
-        @keydown.esc.stop.prevent="handleCancel">
+  <Teleport to="body">
+    <div v-if="open" class="dialog-overlay" @click.self="handleCancel">
+      <section ref="dialogEl" class="dialog" role="alertdialog" aria-modal="true" :aria-labelledby="titleId"
+        :aria-describedby="descriptionId" :class="{ 'is-danger': tone === 'danger' }" @keydown="handleKeydown">
         <div class="dialog-head">
           <span class="dialog-icon"><UiIcon :name="icon" :size="34" /></span>
           <div class="dialog-head-copy">
-            <AlertDialogTitle>{{ title }}</AlertDialogTitle>
-            <AlertDialogDescription as="span" :class="{ 'sr-only': !message }">
+            <h2 :id="titleId">{{ title }}</h2>
+            <span :id="descriptionId" :class="{ 'sr-only': !message }">
               {{ message || '请确认是否继续操作。' }}
-            </AlertDialogDescription>
+            </span>
           </div>
         </div>
         <div v-if="$slots.default" class="dialog-body">
           <slot />
         </div>
         <div class="dialog-actions">
-          <AlertDialogCancel as-child>
-            <button type="button" class="btn btn-quiet">{{ cancelLabel }}</button>
-          </AlertDialogCancel>
+          <button ref="cancelButton" type="button" class="btn btn-quiet" @click="handleCancel">{{ cancelLabel }}</button>
           <button type="button" class="btn" :class="tone === 'danger' ? 'btn-danger-quiet' : 'btn-primary'"
             :disabled="confirmDisabled" @click="handleConfirm">
             {{ confirmLabel }}
           </button>
         </div>
-      </AlertDialogContent>
-    </AlertDialogPortal>
-  </AlertDialogRoot>
+      </section>
+    </div>
+  </Teleport>
 </template>

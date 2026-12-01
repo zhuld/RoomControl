@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import UiIcon from './UiIcon.vue'
+
+// 轻量下拉选择：触发器沿用 .select 外观，浮层按触发器定位并按视口收回。
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    options: { value: string; label: string }[]
+    label: string
+    placeholder?: string
+    disabled?: boolean
+  }>(),
+  { placeholder: '请选择', disabled: false },
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+}>()
+
+const triggerEl = ref<HTMLButtonElement | null>(null)
+const popoverEl = ref<HTMLElement | null>(null)
+const open = ref(false)
+const position = ref({ x: 0, y: 0, width: 160 })
+
+const selectedIndex = computed(() => props.options.findIndex((option) => option.value === props.modelValue))
+const selectedLabel = computed(() => props.options.find((option) => option.value === props.modelValue)?.label ?? '')
+const positionStyle = computed(() => ({
+  left: `${position.value.x}px`,
+  top: `${position.value.y}px`,
+  minWidth: `${position.value.width}px`,
+}))
+
+function optionButtons() {
+  return popoverEl.value ? [...popoverEl.value.querySelectorAll<HTMLButtonElement>('.select-option')] : []
+}
+
+function clampPosition() {
+  const trigger = triggerEl.value
+  const popover = popoverEl.value
+  if (!trigger || !popover) return
+  const rect = trigger.getBoundingClientRect()
+  const size = popover.getBoundingClientRect()
+  const margin = 8
+  const x = Math.max(margin, Math.min(rect.left, window.innerWidth - size.width - margin))
+  const maxY = window.innerHeight - size.height - margin
+  const y = rect.bottom + 4 > maxY ? Math.max(margin, rect.top - size.height - 4) : rect.bottom + 4
+  position.value = { x, y, width: rect.width }
+}
+
+async function openPopover() {
+  if (props.disabled || open.value) return
+  const rect = triggerEl.value?.getBoundingClientRect()
+  position.value = { x: rect?.left ?? 0, y: (rect?.bottom ?? 0) + 4, width: rect?.width ?? 160 }
+  open.value = true
+  attachListeners()
+  await nextTick()
+  clampPosition()
+  optionButtons()[Math.max(0, selectedIndex.value)]?.focus()
+}
+
+function closePopover(restoreFocus = true) {
+  if (!open.value) return
+  open.value = false
+  detachListeners()
+  if (restoreFocus) triggerEl.value?.focus()
+}
+
+function choose(value: string) {
+  closePopover()
+  if (value !== props.modelValue) emit('update:modelValue', value)
+}
+
+function toggle() {
+  if (open.value) closePopover()
+  else void openPopover()
+}
+
+function handleTriggerKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    void openPopover()
+  } else if (event.key === 'Escape' && open.value) {
+    event.preventDefault()
+    closePopover()
+  }
+}
+
+function handleListKeydown(event: KeyboardEvent) {
+  const buttons = optionButtons()
+  if (!buttons.length) return
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    buttons[(index + 1) % buttons.length]?.focus()
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    buttons[(index - 1 + buttons.length) % buttons.length]?.focus()
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    buttons[0]?.focus()
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    buttons[buttons.length - 1]?.focus()
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closePopover()
+  } else if (event.key === 'Tab') {
+    closePopover(false)
+  }
+}
+
+function handlePointerDown(event: PointerEvent) {
+  const target = event.target as Node | null
+  if (!target) return
+  if (popoverEl.value?.contains(target) || triggerEl.value?.contains(target)) return
+  closePopover(false)
+}
+
+function handleGlobalClose() {
+  closePopover(false)
+}
+
+function attachListeners() {
+  window.addEventListener('pointerdown', handlePointerDown, true)
+  window.addEventListener('scroll', handleGlobalClose, true)
+  window.addEventListener('resize', handleGlobalClose)
+}
+
+function detachListeners() {
+  window.removeEventListener('pointerdown', handlePointerDown, true)
+  window.removeEventListener('scroll', handleGlobalClose, true)
+  window.removeEventListener('resize', handleGlobalClose)
+}
+
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (disabled) closePopover(false)
+  },
+)
+
+onBeforeUnmount(() => {
+  detachListeners()
+})
+</script>
+
+<template>
+  <span class="select-field">
+    <button ref="triggerEl" type="button" class="select select-trigger" :class="{ 'is-open': open }"
+      :disabled="disabled" :aria-label="label" aria-haspopup="listbox" :aria-expanded="open"
+      @click="toggle" @keydown="handleTriggerKeydown">
+      <span class="select-label" :class="{ 'is-placeholder': !selectedLabel }">
+        {{ selectedLabel || placeholder }}
+      </span>
+      <UiIcon class="select-chevron" name="chevron-right" :size="12" />
+    </button>
+
+    <Teleport to="body">
+      <div v-if="open" ref="popoverEl" class="select-popover is-floating" role="listbox" :aria-label="label"
+        :style="positionStyle" @keydown="handleListKeydown">
+        <button v-for="option in options" :key="option.value" type="button" class="select-option"
+          :class="{ 'is-selected': option.value === modelValue }" role="option"
+          :aria-selected="option.value === modelValue" @click="choose(option.value)">
+          {{ option.label }}
+        </button>
+      </div>
+    </Teleport>
+  </span>
+</template>

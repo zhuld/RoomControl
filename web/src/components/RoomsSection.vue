@@ -260,7 +260,7 @@ async function deleteRoom(room: Room) {
                 <div>
                   <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />
                 </div>
-                <div class="room-row-actions">
+                <div class="table-actions">
                   <button class="btn btn-quiet btn-sm" @click="startEditRoom(room)">编辑</button>
                   <button class="btn btn-danger-quiet btn-sm" @click="deleteRoom(room)">删除</button>
                 </div>

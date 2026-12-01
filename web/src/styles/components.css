@@ -715,22 +715,7 @@
   width: min(640px, 100%);
 }
 
-/* Reka 把遮罩与内容渲染为同级节点，内容需要自行固定居中。 */
-.reka-dialog {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
-  z-index: 101;
-  /* Reka 会锁定 body 的 pointer-events，对话框自身需要恢复接收点击。 */
-  pointer-events: auto;
-  width: min(500px, calc(100vw - 32px));
-}
-
-.reka-dialog.is-wide {
-  width: min(640px, calc(100vw - 32px));
-}
-
+/* 对话框内容由遮罩层 flex 居中；这里只保留卡片尺寸与外观。 */
 .dialog-head {
   display: flex;
   align-items: flex-start;
@@ -1031,6 +1016,7 @@
 .setup-step.active .setup-step-icon {
   background: var(--accent-border);
   color: var(--accent-strong);
+  transition: background var(--motion-slow), color var(--motion-slow);
 }
 
 .setup-step-state {
@@ -1120,7 +1106,19 @@ kbd {
   min-width: 0;
 }
 
-/* Reka Select：触发器沿用 .select 的尺寸与配色，下拉层使用面板样式。 */
+/* 选择器：触发器沿用 .select 的尺寸与配色，下拉层使用面板样式。 */
+.select-field {
+  /* 让触发器保持为父级 flex/grid 的直接成员，不额外占一层盒子。 */
+  display: contents;
+}
+
+/* 下拉、日历与右键菜单都挂到 body 上，用 fixed 定位跟随触发器或光标。 */
+.select-popover.is-floating,
+.date-popover.is-floating,
+.action-menu-content.is-floating {
+  position: fixed;
+}
+
 .select-trigger {
   display: inline-flex;
   align-items: center;
@@ -1152,7 +1150,7 @@ kbd {
   transition: transform var(--motion-fast);
 }
 
-.select-trigger[data-state='open'] .select-chevron {
+.select-trigger.is-open .select-chevron {
   transform: rotate(-90deg);
 }
 
@@ -1172,27 +1170,33 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 6px 8px;
+  border: 0;
   border-radius: var(--radius-xs);
+  background: transparent;
   color: var(--text-secondary);
   font-size: var(--text-sm);
+  text-align: left;
   cursor: pointer;
   outline: none;
   user-select: none;
 }
 
-.select-option[data-highlighted] {
+.select-option:hover,
+.select-option:focus {
   background: var(--surface-hover);
   color: var(--text);
+  outline: none;
 }
 
-.select-option[data-state='checked'] {
+.select-option.is-selected {
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-weight: 600;
 }
 
-.select-option[data-disabled] {
+.select-option:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
@@ -1288,26 +1292,20 @@ kbd {
   color: var(--text);
 }
 
-.date-cell[data-selected] {
+.date-cell.is-selected {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
   font-weight: 650;
 }
 
-.date-cell[data-today]:not([data-selected]) {
+.date-cell.is-today:not(.is-selected) {
   border-color: var(--accent-border);
   color: var(--accent-strong);
   font-weight: 600;
 }
 
-.date-cell[data-outside-view] {
-  color: var(--text-faint);
-  opacity: 0.6;
-}
-
-.date-cell[data-disabled],
-.date-cell[data-unavailable] {
+.date-cell:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -1332,7 +1330,7 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.pagination-page[data-selected='true'] {
+.pagination-page.is-selected {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent-strong);
@@ -1410,12 +1408,14 @@ kbd {
   user-select: none;
 }
 
-.action-menu-item[data-highlighted] {
+.action-menu-item:hover:not(:disabled),
+.action-menu-item:focus {
   background: var(--accent-soft);
   color: var(--accent-strong);
+  outline: none;
 }
 
-.action-menu-item[data-disabled] {
+.action-menu-item:disabled {
   color: var(--text-faint);
   opacity: 0.55;
   pointer-events: none;
@@ -1425,7 +1425,8 @@ kbd {
   color: var(--danger-text);
 }
 
-.action-menu-item.is-danger[data-highlighted] {
+.action-menu-item.is-danger:hover:not(:disabled),
+.action-menu-item.is-danger:focus {
   background: var(--danger-soft);
   color: var(--danger-text);
 }
@@ -1493,6 +1494,29 @@ kbd {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+
+/* 选中滑块：位置与高度由 lib/sliding-indicator.ts 写入，这里只负责外观。 */
+.slide-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+
+/* 首次测量完成后再启用过渡，避免挂载瞬间从 0 高度滑出。 */
+.slide-indicator.is-ready {
+  transition: transform var(--motion-slow), width var(--motion-slow), height var(--motion-slow),
+    opacity var(--motion-fast);
+}
+
+.slide-indicator.is-visible {
+  opacity: 1;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .action-menu-content {

@@ -1,24 +1,5 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  PaginationEllipsis,
-  PaginationFirst,
-  PaginationLast,
-  PaginationList,
-  PaginationListItem,
-  PaginationNext,
-  PaginationPrev,
-  PaginationRoot,
-  SelectContent,
-  SelectIcon,
-  SelectItem,
-  SelectItemText,
-  SelectPortal,
-  SelectRoot,
-  SelectTrigger,
-  SelectValue,
-  SelectViewport,
-} from 'reka-ui'
 import { describeStatusLabel, readJson, toErrorMessage } from '../api'
 import { formatClock, formatDateTime, formatRelative } from '../lib/format'
 import { actionSlotKey } from '../lib/layout'
@@ -29,6 +10,7 @@ import type { AuditLog } from '../types'
 import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
+import SelectField from './ui/SelectField.vue'
 import UiIcon from './ui/UiIcon.vue'
 
 const categories = [
@@ -256,6 +238,23 @@ const totalPages = computed(
   () => Math.max(1, Math.ceil(filteredLogs.value.length / pageSize.value)),
 )
 
+// 页码序列：首尾常驻，当前页两侧各留一页，间距过大时折叠为省略号。
+const pageItems = computed<(number | 'ellipsis')[]>(() => {
+  const total = totalPages.value
+  const current = currentPage.value
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+  const items: (number | 'ellipsis')[] = [1]
+  if (start > 2) items.push('ellipsis')
+  for (let page = start; page <= end; page += 1) items.push(page)
+  if (end < total - 1) items.push('ellipsis')
+  items.push(total)
+  return items
+})
+
+const pageSizeOptions = PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))
+
 const pagedLogs = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return filteredLogs.value.slice(start, start + pageSize.value)
@@ -273,7 +272,7 @@ watch(totalPages, (pages) => {
   if (currentPage.value > pages) currentPage.value = pages
 })
 
-function onPageSizeSelect(value: unknown) {
+function onPageSizeSelect(value: string) {
   const next = Number(value)
   if (PAGE_SIZE_OPTIONS.includes(next)) pageSize.value = next
 }
@@ -507,49 +506,32 @@ onBeforeUnmount(() => {
         <div class="audit-pagination">
           <label class="audit-page-size">
             每页
-            <SelectRoot :model-value="String(pageSize)" @update:model-value="onPageSizeSelect">
-              <SelectTrigger as-child>
-                <button type="button" class="select select-trigger audit-page-size-trigger" aria-label="每页行数">
-                  <SelectValue as-child>
-                    <span class="select-label">{{ pageSize }}</span>
-                  </SelectValue>
-                  <SelectIcon as-child>
-                    <UiIcon class="select-chevron" name="chevron-right" :size="12" />
-                  </SelectIcon>
-                </button>
-              </SelectTrigger>
-              <SelectPortal>
-                <SelectContent class="select-popover" position="popper" :side-offset="4" align="start">
-                  <SelectViewport>
-                    <SelectItem v-for="size in PAGE_SIZE_OPTIONS" :key="size" :value="String(size)" class="select-option">
-                      <SelectItemText>{{ size }}</SelectItemText>
-                    </SelectItem>
-                  </SelectViewport>
-                </SelectContent>
-              </SelectPortal>
-            </SelectRoot>
+            <SelectField :model-value="String(pageSize)" :options="pageSizeOptions" label="每页行数"
+              @update:model-value="onPageSizeSelect" />
             条
           </label>
-          <PaginationRoot v-model:page="currentPage" :items-per-page="pageSize" :total="filteredLogs.length"
-            :sibling-count="1" show-edges>
-            <PaginationList v-slot="{ items }" class="pagination-list">
-              <PaginationFirst class="btn btn-quiet btn-sm pagination-edge" aria-label="第一页">
-                <UiIcon name="chevrons-left" :size="14" />
-              </PaginationFirst>
-              <PaginationPrev class="btn btn-quiet btn-sm">上一页</PaginationPrev>
-              <template v-for="(item, index) in items" :key="index">
-                <PaginationListItem v-if="item.type === 'page'" :value="item.value!" class="btn btn-quiet btn-sm
-                  pagination-page">
-                  {{ item.value }}
-                </PaginationListItem>
-                <PaginationEllipsis v-else class="pagination-ellipsis">…</PaginationEllipsis>
-              </template>
-              <PaginationNext class="btn btn-quiet btn-sm">下一页</PaginationNext>
-              <PaginationLast class="btn btn-quiet btn-sm pagination-edge" aria-label="最后一页">
-                <UiIcon name="chevrons-right" :size="14" />
-              </PaginationLast>
-            </PaginationList>
-          </PaginationRoot>
+          <nav class="pagination-list" aria-label="分页">
+            <button type="button" class="btn btn-quiet btn-sm pagination-edge" aria-label="第一页"
+              :disabled="currentPage <= 1" @click="currentPage = 1">
+              <UiIcon name="chevrons-left" :size="14" />
+            </button>
+            <button type="button" class="btn btn-quiet btn-sm" :disabled="currentPage <= 1"
+              @click="currentPage -= 1">上一页</button>
+            <template v-for="(item, index) in pageItems" :key="index">
+              <button v-if="item !== 'ellipsis'" type="button" class="btn btn-quiet btn-sm pagination-page"
+                :class="{ 'is-selected': item === currentPage }"
+                :aria-current="item === currentPage ? 'page' : undefined" @click="currentPage = item">
+                {{ item }}
+              </button>
+              <span v-else class="pagination-ellipsis">…</span>
+            </template>
+            <button type="button" class="btn btn-quiet btn-sm" :disabled="currentPage >= totalPages"
+              @click="currentPage += 1">下一页</button>
+            <button type="button" class="btn btn-quiet btn-sm pagination-edge" aria-label="最后一页"
+              :disabled="currentPage >= totalPages" @click="currentPage = totalPages">
+              <UiIcon name="chevrons-right" :size="14" />
+            </button>
+          </nav>
         </div>
         <span>
           {{ autoRefresh ? '每 5 秒自动刷新' : '自动刷新已暂停' }} · 最近刷新

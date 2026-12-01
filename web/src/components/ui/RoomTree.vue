@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { TreeItem, TreeRoot } from 'reka-ui'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { MenuItem } from '../../lib/menu'
 import type { RoomBuildingGroup } from '../../lib/rooms'
+import { useSlidingIndicator } from '../../lib/sliding-indicator'
 import type { Room } from '../../types'
 import UiIcon from './UiIcon.vue'
 
@@ -84,15 +84,6 @@ const tree = computed<TreeNode[]>(() =>
   })),
 )
 
-function getKey(node: TreeNode) {
-  return node.key
-}
-
-function getChildren(node: TreeNode) {
-  // 叶子节点返回 undefined，避免 Reka 给教室标记 aria-expanded。
-  return node.children.length ? node.children : undefined
-}
-
 const expandedKeys = computed(() => {
   if (!openBuilding.value) return []
   const keys = [buildingKey(openBuilding.value)]
@@ -111,18 +102,6 @@ const visibleNodes = computed<TreeNode[]>(() => {
     }
   }
   return nodes
-})
-
-const selectedNode = computed<TreeNode | undefined>(() => {
-  if (!props.selectedId) return undefined
-  for (const building of tree.value) {
-    for (const floor of building.children) {
-      for (const room of floor.children) {
-        if (room.room?.id === props.selectedId) return room
-      }
-    }
-  }
-  return undefined
 })
 
 function expand(building: string, floor?: string) {
@@ -145,6 +124,10 @@ function toggleFloor(building: string, floor: string) {
   openFloor.value = openFloor.value === floorKey(building, floor) ? null : floorKey(building, floor)
 }
 
+function isExpanded(node: TreeNode) {
+  return node.kind === 'building' ? openBuilding.value === node.building : expandedKeys.value.includes(node.key)
+}
+
 function toggleNode(node: TreeNode) {
   if (node.kind === 'building' && node.building) {
     toggleBuilding(node.building)
@@ -153,46 +136,87 @@ function toggleNode(node: TreeNode) {
   }
 }
 
-function handleNodeSelect(node: TreeNode, event: Event) {
-  if (node.kind === 'room') return
-  // 分支节点只负责展开/收起，不写入 Reka 的选中值。
-  event.preventDefault()
-  if (event instanceof KeyboardEvent) toggleNode(node)
-}
-
-function handleSelection(value: unknown) {
-  const node = value as TreeNode | undefined
-  if (node?.kind === 'room' && node.room) emit('select', node.room.id)
-}
-
-function handleExpandedChange(keys: string[]) {
-  const current = new Set(expandedKeys.value)
-  const next = new Set(keys)
-  const added = keys.find((key) => !current.has(key))
-  const removed = [...current].find((key) => !next.has(key))
-
-  if (added) {
-    if (added.startsWith('b:')) {
-      const building = added.slice(2)
-      const first = props.groups.find((group) => group.building === building)?.floors[0]
-      openBuilding.value = building
-      openFloor.value = first ? floorKey(building, first.floor) : null
-    } else if (added.startsWith('f:')) {
-      const [building, floor] = added.slice(2).split('\u0000')
-      if (building && floor) {
-        openBuilding.value = building
-        openFloor.value = added
-      }
-    }
+function activateNode(node: TreeNode) {
+  if (node.kind === 'room' && node.room) {
+    emit('select', node.room.id)
     return
   }
+  toggleNode(node)
+}
 
-  if (!removed) return
-  if (removed.startsWith('b:')) {
-    openBuilding.value = null
-    openFloor.value = null
-  } else if (removed.startsWith('f:')) {
-    openFloor.value = null
+// 树用游标式焦点：只有一项进入 Tab 序列，方向键在可见节点之间移动。
+const nodeEls = new Map<string, HTMLElement>()
+const focusedKey = ref('')
+
+// 选中教室的高亮同样用滑动滑块表示，与侧栏、配置步骤保持一致。
+const {
+  trackEl: listTrackEl,
+  indicatorStyle,
+  indicatorReady,
+  indicatorVisible,
+  setItemRef: setRoomRef,
+} = useSlidingIndicator(() => (props.selectedId ? roomKey(props.selectedId) : ''))
+
+function setListTrackRef(el: unknown) {
+  listTrackEl.value = el instanceof HTMLElement ? el : null
+}
+
+const tabbableKey = computed(() =>
+  visibleNodes.value.some((node) => node.key === focusedKey.value) ? focusedKey.value : visibleNodes.value[0]?.key ?? '',
+)
+
+function setNodeRef(node: TreeNode, el: unknown) {
+  if (el instanceof HTMLElement) nodeEls.set(node.key, el)
+  else nodeEls.delete(node.key)
+  if (node.kind === 'room') setRoomRef(node.key, el)
+}
+
+function focusKey(key: string) {
+  focusedKey.value = key
+  void nextTick(() => nodeEls.get(key)?.focus())
+}
+
+function handleKeydown(event: KeyboardEvent, node: TreeNode) {
+  const nodes = visibleNodes.value
+  const index = nodes.findIndex((item) => item.key === node.key)
+  if (index < 0) return
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    focusKey(nodes[Math.min(index + 1, nodes.length - 1)].key)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    focusKey(nodes[Math.max(index - 1, 0)].key)
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    focusKey(nodes[0].key)
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    focusKey(nodes[nodes.length - 1].key)
+  } else if (event.key === 'ArrowRight') {
+    if (node.kind === 'room') return
+    event.preventDefault()
+    if (!isExpanded(node)) toggleNode(node)
+    else if (node.children.length) focusKey(node.children[0].key)
+  } else if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    if (node.kind !== 'room' && isExpanded(node)) {
+      toggleNode(node)
+      return
+    }
+    // 回到最近的上级：教室 → 楼层，楼层 → 楼栋。
+    if (node.kind === 'room') {
+      const floorNode = nodes.find(
+        (item) => item.kind === 'floor' && item.children.some((child) => child.key === node.key),
+      )
+      if (floorNode) focusKey(floorNode.key)
+    } else if (node.kind === 'floor') {
+      const buildingNode = nodes.find((item) => item.key === buildingKey(node.building ?? ''))
+      if (buildingNode) focusKey(buildingNode.key)
+    }
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    activateNode(node)
   }
 }
 
@@ -213,8 +237,7 @@ function expandFirstGroup() {
   expand(first.building, first.floors[0]?.floor)
 }
 
-// 右键菜单按光标定位：TreeItem 必须直接包住节点按钮（as-child），
-// 用 Reka 的 ContextMenu 包一层会顶掉 TreeItem 的点击与键盘处理，因此自绘浮层。
+// 右键菜单按光标定位，浮层自绘；节点按钮保持原有 DOM 结构，不额外包一层。
 interface CursorMenuState {
   x: number
   y: number
@@ -304,19 +327,23 @@ watch(
     if (props.selectedId && props.selectedId !== lastSelection && expandToSelection()) {
       lastSelection = props.selectedId
     }
+    if (props.selectedId) focusedKey.value = roomKey(props.selectedId)
   },
   { immediate: true },
 )
 </script>
 
 <template>
-  <TreeRoot v-if="groups.length" as="div" class="room-list room-tree" :aria-label="label" :items="tree"
-    :get-key="getKey" :get-children="getChildren" :expanded="expandedKeys" :model-value="selectedNode"
-    @update:expanded="handleExpandedChange" @update:model-value="handleSelection">
-    <TreeItem v-for="node in visibleNodes" :key="node.key" :value="node" :level="node.level" as-child
-      @select="(event: Event) => handleNodeSelect(node, event)">
-      <button v-if="node.kind === 'room'" type="button" class="room-item"
-        :class="{ active: node.room?.id === selectedId }"
+  <div v-if="groups.length" :ref="setListTrackRef" class="room-list room-tree" role="tree" :aria-label="label">
+    <span class="slide-indicator"
+      :class="{ 'is-ready': indicatorReady, 'is-visible': indicatorVisible }" :style="indicatorStyle"
+      aria-hidden="true"></span>
+    <template v-for="node in visibleNodes" :key="node.key">
+      <button v-if="node.kind === 'room'" :ref="(el) => setNodeRef(node, el)" type="button" class="room-item"
+        role="treeitem" :aria-selected="node.room?.id === selectedId" :aria-level="node.level"
+        :data-indent="node.level" :tabindex="tabbableKey === node.key ? 0 : -1"
+        :class="{ active: node.room?.id === selectedId }" @focus="focusedKey = node.key"
+        @keydown="handleKeydown($event, node)" @click="node.room && emit('select', node.room.id)"
         @contextmenu="openRoomMenu($event, node.room!)">
         <slot name="status" :room="node.room!" />
         <span class="room-item-copy">
@@ -326,19 +353,19 @@ watch(
           <slot name="meta" :room="node.room!" />
         </span>
       </button>
-      <button v-else type="button" class="room-tree-toggle"
-        :class="node.kind === 'building' ? 'is-building' : 'is-floor'">
-        <UiIcon class="room-tree-chevron" :class="{ 'is-open': expandedKeys.includes(node.key) }" name="chevron-right"
-          :size="12" />
+      <button v-else :ref="(el) => setNodeRef(node, el)" type="button" class="room-tree-toggle"
+        :class="node.kind === 'building' ? 'is-building' : 'is-floor'" role="treeitem" :data-indent="node.level"
+        :aria-expanded="isExpanded(node)" :aria-level="node.level" :tabindex="tabbableKey === node.key ? 0 : -1"
+        @focus="focusedKey = node.key" @keydown="handleKeydown($event, node)" @click="toggleNode(node)">
+        <UiIcon class="room-tree-chevron" :class="{ 'is-open': isExpanded(node) }" name="chevron-right" :size="12" />
         <span class="room-tree-label">{{ node.label }}</span>
         <span class="room-tree-count">{{ node.count }}</span>
       </button>
-    </TreeItem>
-  </TreeRoot>
+    </template>
+  </div>
 
   <p v-else class="panel-body text-xs muted">没有符合条件的教室。</p>
 
-  <!-- 树节点必须保持为 TreeItem 的直接子元素，右键菜单因此改为按光标定位的自绘浮层。 -->
   <div v-if="cursorMenu" ref="cursorMenuEl" class="action-menu-content room-tree-menu"
     :style="{ left: `${cursorMenu.x}px`, top: `${cursorMenu.y}px` }" role="menu"
     :aria-label="menuLabelOf(cursorMenu.room)">
