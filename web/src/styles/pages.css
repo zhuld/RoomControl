@@ -427,8 +427,7 @@
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
 }
 
-.room-card:hover,
-.command-card:hover:not(.is-disabled) {
+.room-card:hover{
   border-color: var(--border-strong);
   background: var(--surface-hover);
   box-shadow: var(--shadow-md);
@@ -908,10 +907,16 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+}
+
+
+.command-card:hover:not(.is-disabled) {
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong);
 }
 
 .command-menu {

@@ -77,7 +77,7 @@ public sealed class CrestronCipAdapterTests
         var signOn = await ReadRawMessageAsync(stream, cancellationToken);
         Assert.Equal(0x0A, signOn[0]);
         Assert.Equal(3, signOn[4]);
-        await stream.WriteAsync(new byte[] { 0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x1F }, cancellationToken);
+        await stream.WriteAsync(new byte[] { 0x02, 0x00, 0x03, 0x00, 0x00, 0x00 }, cancellationToken);
         Assert.Equal(CipProtocolCodec.BuildUpdateRequest(), await ReadRawMessageAsync(stream, cancellationToken));
         Assert.Equal(new byte[] { 0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x27, 0x04, 0x00 },
             await ReadRawMessageAsync(stream, cancellationToken));

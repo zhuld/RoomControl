@@ -27,7 +27,7 @@
 2. 等待服务器的设备查询消息（Type `0x0F`）。
 3. 客户端发送 Sign-On 消息（Type `0x0A`，Payload 长 11 字节）；IPID 放在 Payload 第 2 字节。
 4. 等待注册结果：
-   - 接受：Type `0x02`，Payload 为 `00 00 00 1F`。
+   - 接受：Type `0x02`，Payload 为 `00 00 00`；同时兼容扩展格式 `00 00 00 1F`。
    - 拒绝：Type `0x02`，Payload 为 `FF FF 02`。
 5. 注册成功后发送 Join 状态请求。
 
