@@ -35,7 +35,7 @@ public sealed class ControllerConnectionServiceTests
         await harness.Service.SendDigitalPulseAsync(harness.MappingId, enforceEnableJoin: false, CancellationToken.None);
 
         Assert.Equal(new[] { 5 }, harness.Adapter.Pulses);
-        Assert.Equal(1, harness.Adapter.StateRequestCount);
+        Assert.Equal(0, harness.Adapter.StateRequestCount);
     }
 
     [Fact]

@@ -60,12 +60,11 @@ public sealed class ControllerConnectionService(
         try
         {
             await adapter.SendDigitalPulseAsync(mapping.SendJoinNumber, cancellationToken);
-            await adapter.RequestStateAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
         {
             throw new ControllerUnavailableException(
-                "发送指令或刷新状态时中控连接已断开，请以设备实际状态为准。",
+                "发送指令时中控连接已断开，请以设备实际状态为准。",
                 exception);
         }
     }

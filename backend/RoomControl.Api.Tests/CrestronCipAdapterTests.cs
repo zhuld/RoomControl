@@ -9,7 +9,7 @@ namespace RoomControl.Api.Tests;
 public sealed class CrestronCipAdapterTests
 {
     [Fact]
-    public async Task RawSession_RegistersSendsCommandsAndRefreshesJoinState()
+    public async Task RawSession_RegistersSendsCommandsWithoutRefreshingJoinState()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -33,7 +33,6 @@ public sealed class CrestronCipAdapterTests
         await adapter.ConnectAsync(timeout.Token);
         var receiveTask = adapter.RunAsync(timeout.Token);
         await adapter.SendDigitalPulseAsync(5, timeout.Token);
-        await adapter.RequestStateAsync(timeout.Token);
 
         var update = await receivedUpdate.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(new AdapterJoinUpdate(5, true), update);
@@ -77,13 +76,12 @@ public sealed class CrestronCipAdapterTests
         var signOn = await ReadRawMessageAsync(stream, cancellationToken);
         Assert.Equal(0x0A, signOn[0]);
         Assert.Equal(3, signOn[4]);
-        await stream.WriteAsync(new byte[] { 0x02, 0x00, 0x03, 0x00, 0x00, 0x00 }, cancellationToken);
+        await stream.WriteAsync(new byte[] { 0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x03 }, cancellationToken);
         Assert.Equal(CipProtocolCodec.BuildUpdateRequest(), await ReadRawMessageAsync(stream, cancellationToken));
         Assert.Equal(new byte[] { 0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x27, 0x04, 0x00 },
             await ReadRawMessageAsync(stream, cancellationToken));
         Assert.Equal(new byte[] { 0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x27, 0x04, 0x80 },
             await ReadRawMessageAsync(stream, cancellationToken));
-        Assert.Equal(CipProtocolCodec.BuildUpdateRequest(), await ReadRawMessageAsync(stream, cancellationToken));
         await stream.WriteAsync(new byte[] { 0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x00, 0x04, 0x00 },
             cancellationToken);
         await stream.WriteAsync(new byte[] { 0x05, 0x00, 0x05, 0x00, 0x00, 0x02, 0x03, 0x16 },
