@@ -532,7 +532,7 @@
 .operate-layout,
 .controller-layout {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 }
