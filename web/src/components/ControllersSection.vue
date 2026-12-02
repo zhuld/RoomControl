@@ -544,7 +544,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
         <div class="camera-config">
           <div class="join-config-heading">
             <div>
-              <h3>网络摄像头<span class="camera-optional">可选</span></h3>
+              <h3>网络摄像头<span class="optional">可选</span></h3>
               <p class="panel-sub">接入后，「教室操作」的视频区显示服务端转发的 MJPEG 画面；主机地址留空即不接入。</p>
             </div>
             <span class="text-xs muted">
@@ -605,6 +605,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
               <h3>控制点</h3>
               <p class="panel-sub">拖动左侧手柄可调整操作台中的按钮顺序。</p>
             </div>
+            <span class="optional">拖拽排序</span>
             <div class="row">
               <span class="text-xs muted">{{ configuredRoom.controller?.joins.length ?? 0 }} 个</span>
               <button v-if="configuredRoom.controller && joinRows.length" type="button"

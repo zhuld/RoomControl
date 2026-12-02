@@ -236,21 +236,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* 中等宽度下指标卡改为三列，避免第五张孤独换行。 */
-@media (max-width: 1100px) {
-  .kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .overview-grid[data-panels='3'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .overview-grid[data-panels='3']>#overview-manual-panel {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 760px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -900,6 +885,10 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   }
+
+  .audit-table-wrap {
+    max-height: none;
+  }
 }
 
 .command-card {
@@ -996,9 +985,9 @@
 
 .command-foot {
   display: flex;
-      justify-content: space-between;
+  justify-content: space-between;
   align-items: flex-start;
-  gap: 6px;  
+  gap: 6px;
 }
 
 .command-plan {
@@ -1135,13 +1124,6 @@
   }
 }
 
-@media (max-width: 1040px) {
-
-  .room-finder {
-    position: static;
-    max-height: none;
-  }
-}
 
 /* 自动任务 */
 .automation-layout {
@@ -1880,7 +1862,7 @@
   border-top: 1px solid var(--border);
 }
 
-.camera-optional {
+.optional {
   margin-left: var(--space-2);
   padding: 1px 8px;
   border: 1px solid var(--border);
@@ -1930,8 +1912,6 @@
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-xs);
-  background: var(--surface-inset);
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
@@ -1979,12 +1959,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .room-finder {
+    position: static;
+    max-height: none;
+  }
+
   .setup-nav {
-    /* 窄屏改为横向滚动条后仍是定位元素：滑块要以它为包含块，才能随页面滚动一起移动。 */
     position: relative;
+    max-height: none;
     flex-direction: row;
     overflow-x: auto;
-    padding: 6px;
+    padding: 4px;
   }
 
   .setup-step .setup-step-icon {
@@ -2000,8 +1985,9 @@
   }
 
   .setup-step {
-    flex: 0 0 auto;
     width: auto;
+    min-width: auto;
+    flex: 0 0 auto;
   }
 
   .room-row {
@@ -2012,7 +1998,20 @@
   .room-row-actions {
     justify-content: flex-start;
   }
+
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .overview-grid[data-panels='3'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-grid[data-panels='3']>#overview-manual-panel {
+    grid-column: 1 / -1;
+  }
 }
+
 
 /* 窄屏下设置表单统一降为单列，避免固定列宽撑出横向滚动。 */
 @media (max-width: 720px) {
@@ -2319,31 +2318,7 @@
   }
 }
 
-@media (max-width: 1100px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
-  .setup-nav {
-    position: relative;
-    max-height: none;
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 4px;
-  }
-
-  .setup-step {
-    width: auto;
-    min-width: auto;
-    flex: 0 0 auto;
-  }
-}
-
-@media (max-width: 900px) {
-  .audit-table-wrap {
-    max-height: none;
-  }
-}
 
 /* 登录页桌面化：窗口式卡片、收敛的背景动效、更紧凑的字段。 */
 .login-screen .canvas-nest {

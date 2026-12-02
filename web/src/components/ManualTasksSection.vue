@@ -443,7 +443,9 @@ function executionLabel(status: string) {
             <option value="">全部教室</option>
             <option v-for="room in roomOptions" :key="room" :value="room">{{ room }}</option>
           </select>
+          <span class="optional">拖拽排序</span>
         </div>
+
         <div class="auto-toolbar-right">
           <span class="text-xs muted">{{ filteredTasks.length }} / {{ manualTasks.length }}</span>
           <button type="button" class="btn btn-primary btn-sm" @click="openCreate">
@@ -466,70 +468,70 @@ function executionLabel(status: string) {
             :class="{ 'is-dragging': draggingTaskId === task.id, 'is-drag-over': dragOverTaskId === task.id }"
             @dragover="dragTaskOver($event, task)" @dragleave="clearTaskDragOver(task)" @drop="dropTask($event, task)">
             <div class="main-table-body manual-task">
-            <div class="auto-task-title" :class="{ 'is-sortable': canOperate }" :draggable="canOperate"
-              :title="canOperate ? '拖动调整总览按钮顺序' : undefined" @dragstart="startTaskDrag($event, task)"
-              @dragend="endTaskDrag">
-              <span v-if="canOperate" class="auto-task-grip" aria-hidden="true">
-                <UiIcon name="drag" :size="14" />
-              </span>
-              <strong>{{ task.name }}</strong>
-              <span>手动按钮 · {{ task.joinName }}</span>
-            </div>
-            <div class="auto-task-cell">
-              {{ taskRoomsLabel(task) }}
-              <span>{{ task.targets.length }} 间教室</span>
-            </div>
-            <div class="auto-task-cell">
-              {{ task.joinName }}
-            </div>
-            <div>
-              <StatusPill :tone="task.confirmBeforeRun ? 'info' : 'neutral'"
-                :label="task.confirmBeforeRun ? '需确认' : '直接执行'" />
-            </div>
-            <div class="auto-task-actions">
-              <button type="button" class="btn btn-quiet btn-sm" title="查看执行记录" @click="toggleHistory(task)">
-                {{ openTaskId === task.id ? '收起' : '记录' }}
-              </button>
-              <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="修改教室范围与确认设置"
-                @click="startEdit(task)">
-                编辑
-              </button>
-              <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
-                @click="requestDelete(task)">
-                删除
-              </button>
-            </div>
-          </div>
-
-          <section v-if="openTaskId === task.id" class="execution-panel">
-            <div class="execution-head">
-              <span>执行记录</span>
-              <button type="button" class="btn btn-ghost btn-sm" :disabled="historyLoadingId === task.id"
-                @click="loadHistory(task, true)">
-                <UiIcon name="refresh" :size="13" />刷新
-              </button>
-            </div>
-            <div v-if="historyLoadingId === task.id" class="loading-inline">
-              <span class="spinner"></span>正在读取执行记录…
-            </div>
-            <p v-else-if="historyError" class="execution-error" role="alert">{{ historyError }}</p>
-            <template v-else-if="historyCache[task.id]?.length">
-              <div v-for="execution in historyCache[task.id]" :key="execution.id" class="execution-row">
-                <StatusPill :tone="executionTone(execution.status)" :label="executionLabel(execution.status)" />
-                <span class="tabular">{{ formatDateTime(execution.startedAtUtc) }}</span>
-                <span>
-                  <span v-if="execution.error" class="execution-error">{{ execution.error }}</span>
-                  <template v-else>
-                    成功 {{ execution.succeededCount }} 间 · 失败 {{ execution.failedCount }} 间
-                  </template>
+              <div class="auto-task-title" :class="{ 'is-sortable': canOperate }" :draggable="canOperate"
+                :title="canOperate ? '拖动调整总览按钮顺序' : undefined" @dragstart="startTaskDrag($event, task)"
+                @dragend="endTaskDrag">
+                <span v-if="canOperate" class="auto-task-grip" aria-hidden="true">
+                  <UiIcon name="drag" :size="14" />
                 </span>
-                <span class="text-xs muted tabular">
-                  {{ execution.completedAtUtc ? formatDateTime(execution.completedAtUtc) : '—' }}
-                </span>
+                <strong>{{ task.name }}</strong>
+                <span>手动按钮 · {{ task.joinName }}</span>
               </div>
-            </template>
-            <p v-else class="execution-empty">暂无执行记录。点击系统总览上的按钮后，这里会显示结果。</p>
-          </section>
+              <div class="auto-task-cell">
+                {{ taskRoomsLabel(task) }}
+                <span>{{ task.targets.length }} 间教室</span>
+              </div>
+              <div class="auto-task-cell">
+                {{ task.joinName }}
+              </div>
+              <div>
+                <StatusPill :tone="task.confirmBeforeRun ? 'info' : 'neutral'"
+                  :label="task.confirmBeforeRun ? '需确认' : '直接执行'" />
+              </div>
+              <div class="auto-task-actions">
+                <button type="button" class="btn btn-quiet btn-sm" title="查看执行记录" @click="toggleHistory(task)">
+                  {{ openTaskId === task.id ? '收起' : '记录' }}
+                </button>
+                <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="修改教室范围与确认设置"
+                  @click="startEdit(task)">
+                  编辑
+                </button>
+                <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
+                  @click="requestDelete(task)">
+                  删除
+                </button>
+              </div>
+            </div>
+
+            <section v-if="openTaskId === task.id" class="execution-panel">
+              <div class="execution-head">
+                <span>执行记录</span>
+                <button type="button" class="btn btn-ghost btn-sm" :disabled="historyLoadingId === task.id"
+                  @click="loadHistory(task, true)">
+                  <UiIcon name="refresh" :size="13" />刷新
+                </button>
+              </div>
+              <div v-if="historyLoadingId === task.id" class="loading-inline">
+                <span class="spinner"></span>正在读取执行记录…
+              </div>
+              <p v-else-if="historyError" class="execution-error" role="alert">{{ historyError }}</p>
+              <template v-else-if="historyCache[task.id]?.length">
+                <div v-for="execution in historyCache[task.id]" :key="execution.id" class="execution-row">
+                  <StatusPill :tone="executionTone(execution.status)" :label="executionLabel(execution.status)" />
+                  <span class="tabular">{{ formatDateTime(execution.startedAtUtc) }}</span>
+                  <span>
+                    <span v-if="execution.error" class="execution-error">{{ execution.error }}</span>
+                    <template v-else>
+                      成功 {{ execution.succeededCount }} 间 · 失败 {{ execution.failedCount }} 间
+                    </template>
+                  </span>
+                  <span class="text-xs muted tabular">
+                    {{ execution.completedAtUtc ? formatDateTime(execution.completedAtUtc) : '—' }}
+                  </span>
+                </div>
+              </template>
+              <p v-else class="execution-empty">暂无执行记录。点击系统总览上的按钮后，这里会显示结果。</p>
+            </section>
           </article>
         </ContextMenu>
       </div>
