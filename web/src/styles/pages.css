@@ -512,7 +512,7 @@
 .operate-layout,
 .controller-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: 204px minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 }
@@ -681,6 +681,10 @@
   flex-direction: column;
   gap: var(--gap);
   min-width: 0;
+}
+
+.setup-main {
+  padding-left: 216px;
 }
 
 .room-hero {
@@ -1412,20 +1416,20 @@
 /* 配置与接入 */
 .settings-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 }
 
 .setup-nav {
-  position: sticky;
-  top: var(--space-4);
+  position: fixed;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 6px;
   max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 48px);
   overflow-y: auto;
+  min-width: 204px;
 }
 
 .setup-step {
@@ -1955,8 +1959,8 @@
 }
 
 @media (max-width: 1100px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
+  .setup-main {
+    padding-left: 0;
   }
 
   .room-finder {
