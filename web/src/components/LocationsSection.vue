@@ -210,13 +210,12 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
 <template>
   <div class="panel-body">
     <form class="location-add" @submit.prevent="createBuilding">
-      <input name="buildingName" v-model="buildingForm.name" class="input" placeholder="新增楼栋，如：A 栋"
-        maxlength="60" required />
+      <input name="buildingName" v-model="buildingForm.name" class="input" placeholder="新增楼栋，如：A 栋" maxlength="60"
+        required />
       <label class="floor-count-field" title="添加楼栋时自动创建楼层，沿用站点现有命名；0 表示稍后手动添加">
         楼层数
-        <input name="buildingFloorCount" v-model.number="buildingForm.floorCount"
-          class="input floor-count-input" type="number" min="0" :max="MAX_AUTO_FLOORS" step="1"
-          aria-label="自动创建的楼层数" />
+        <input name="buildingFloorCount" v-model.number="buildingForm.floorCount" class="input floor-count-input"
+          type="number" min="0" :max="MAX_AUTO_FLOORS" step="1" aria-label="自动创建的楼层数" />
       </label>
       <button class="btn btn-primary" :disabled="busy || duplicateBuildingName || floorCountInvalid">
         添加楼栋
@@ -233,12 +232,13 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
         @drop.prevent="dropBuilding(building.id)">
         <header class="location-head">
           <template v-if="editingBuildingId === building.id">
-            <input name="buildingEditName" v-model="buildingEditName" class="input location-name-input"
-              maxlength="60" required />
+            <input name="buildingEditName" v-model="buildingEditName" class="input location-name-input" maxlength="60"
+              required />
             <button class="btn btn-primary btn-sm" :disabled="busy" @click="saveBuilding(building)">保存</button>
             <button class="btn btn-quiet btn-sm" @click="editingBuildingId = ''">取消</button>
           </template>
           <template v-else>
+            <UiIcon name="drag" :size="14" />
             <strong>{{ building.name }}</strong>
             <span class="location-count">{{ building.floors.length }} 层</span>
             <div class="location-actions">
@@ -261,8 +261,7 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
               <button type="button" class="chip-action" title="重命名楼层" @click="startEditFloor(floor)">
                 <UiIcon name="edit" :size="12" />
               </button>
-              <button type="button" class="chip-action is-danger" title="删除楼层"
-                @click="deleteFloor(building, floor)">
+              <button type="button" class="chip-action is-danger" title="删除楼层" @click="deleteFloor(building, floor)">
                 <UiIcon name="x" :size="12" />
               </button>
             </template>

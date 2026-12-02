@@ -1517,11 +1517,6 @@ kbd {
   opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .action-menu-content {
-    animation: none;
-  }
-}
 
 /* 教室树右键菜单：固定在光标位置，样式复用 action-menu。 */
 .room-tree-menu {
