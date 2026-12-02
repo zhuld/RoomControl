@@ -506,9 +506,9 @@ function roomMenuLabel(room: Room) {
           <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
             <span class="dot receipt-dot" :class="`is-${receiptTone(receipt.status)}`"></span>
             <div class="receipt-copy">
-              <strong>{{ receipt.joinName }}</strong>
-              <span>{{ receipt.roomName }}</span>
+              <strong>{{ receipt.roomName }}</strong>
               <div class="receipt-meta">
+                <span>{{ receipt.joinName }}</span>
                 <StatusPill :tone="receiptTone(receipt.status)" :label="receiptLabel(receipt.status)" />
                 <span class="tabular">{{ formatClock(receipt.at) }}</span>
               </div>

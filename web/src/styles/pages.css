@@ -534,7 +534,7 @@
 
 /* 回执默认收起，展开后才占用第三列。 */
 .operate-layout.is-rail-open {
-  grid-template-columns: 236px minmax(0, 1fr) 286px;
+  grid-template-columns: 236px minmax(0, 1fr) 236px;
 }
 
 .room-finder,
@@ -1127,7 +1127,7 @@
 
   .receipt-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   }
 
   .receipt {
