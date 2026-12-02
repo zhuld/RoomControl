@@ -407,8 +407,8 @@ function roomMenuLabel(room: Room) {
                 <div class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
                   <span class="control-video-caption">{{ selectedRoom.name }}</span>
                   <img v-if="camera" :key="cameraStreamKey" class="control-video-stream" :src="cameraStreamSrc"
-                    :alt="`${selectedRoom.name} 摄像头画面`" referrerpolicy="no-referrer"
-                    @error="cameraError = true" @load="cameraError = false" />
+                    :alt="`${selectedRoom.name} 摄像头画面`" referrerpolicy="no-referrer" @error="cameraError = true"
+                    @load="cameraError = false" />
                   <span v-if="!camera || cameraError" class="control-video-empty">
                     <UiIcon name="video" :size="26" />
                     <strong>{{ cameraError ? '摄像头画面无法显示' : '视频窗口' }}</strong>
@@ -423,8 +423,8 @@ function roomMenuLabel(room: Room) {
                       重新连接
                     </button>
                   </span>
-                  <button v-else type="button" class="control-video-retry" title="重新连接摄像头"
-                    aria-label="重新连接摄像头" @click="reloadCamera">
+                  <button v-else type="button" class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头"
+                    @click="reloadCamera">
                     <UiIcon name="refresh" :size="14" />
                   </button>
                 </div>
@@ -434,8 +434,7 @@ function roomMenuLabel(room: Room) {
               <div class="control-buttons">
                 <div class="command-list">
                   <ContextMenu v-for="join in joins" :key="join.id" :items="joinMenuItems(join)"
-                    :label="`控制点 ${join.name} 快捷操作`"
-                    @open-change="contextKey = $event ? `join-${join.id}` : ''">
+                    :label="`控制点 ${join.name} 快捷操作`" @open-change="contextKey = $event ? `join-${join.id}` : ''">
                     <article class="command-card" :class="{
                       'is-on': join.stateSnapshot.digitalValue,
                       'is-disabled': gatingReason(join) !== null,
@@ -447,26 +446,27 @@ function roomMenuLabel(room: Room) {
                         @click="emit('sendCommand', selectedRoom, join)">
                         <div class="command-top">
                           <span class="command-name">{{ join.name }}</span>
-                          <span class="command-top-right">
+                          <span class="command-right">
                             <span v-if="join.showConfirmationPopup" class="command-guard" title="下发前需二次确认"
                               aria-label="下发前需二次确认">
                               <UiIcon name="alert" :size="13" />
                             </span>
                           </span>
                         </div>
+                        <div class="command-foot">
+                          <span v-if="planFor(join)" class="command-plan"
+                            :title="`${planFor(join)?.name} · ${planFor(join)?.countdown}`">
+                            <span class="command-plan-time">{{ planFor(join)?.countdown }}</span>
+                            <span class="command-plan-name">{{ planFor(join)?.name }}</span>
+                          </span>
+                          <span v-else class="command-plan is-empty">无自动任务</span>
+
+                          <span v-if="planFor(join)" class="command-schedule">
+                            <UiIcon name="clock" :size="12" />
+                          </span>
+                        </div>
                       </button>
 
-                      <footer class="command-foot">
-                        <span v-if="planFor(join)" class="command-plan"
-                          :title="`${planFor(join)?.name} · ${planFor(join)?.countdown}`">
-                          <span class="command-plan-time">{{ planFor(join)?.countdown }}</span>
-                          <span class="command-plan-name">{{ planFor(join)?.name }}</span>
-                        </span>
-                        <span v-else class="command-plan is-empty">无自动任务</span>
-                        <span v-if="planFor(join)" class="command-schedule">
-                          <UiIcon name="clock" :size="12" />
-                        </span>
-                      </footer>
                     </article>
                   </ContextMenu>
                 </div>

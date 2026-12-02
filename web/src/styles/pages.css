@@ -267,7 +267,6 @@
 
 }
 
-
 .attention-list {
   /* 待处理项较多时限制高度，避免总览首屏被无限拉长；超出后内部滚动。 */
   max-height: min(40dvh, 320px);
@@ -285,6 +284,7 @@
   max-height: min(40dvh, 420px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding-bottom: var(--space-3);
 }
 
 .manual-task-button {
@@ -294,19 +294,19 @@
   gap: 3px;
   min-width: 0;
   padding: 10px 12px;
-  margin: 2px;
+  margin: 0px 0px 4px 0px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: inherit;
   text-align: left;
-  cursor: pointer;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .manual-task-button:hover:not(:disabled) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-md);
 }
 
 .manual-task-button:disabled {
@@ -427,7 +427,7 @@
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
 }
 
-.room-card:hover{
+.room-card:hover {
   border-color: var(--border-strong);
   background: var(--surface-hover);
   box-shadow: var(--shadow-md);
@@ -475,11 +475,6 @@
   padding-left: 8px;
   background: linear-gradient(90deg, transparent, var(--surface) 26%);
 }
-
-.room-card:hover .room-card-tools {
-  background: linear-gradient(90deg, transparent, var(--surface-hover) 26%);
-}
-
 
 .room-card-head {
   display: flex;
@@ -935,7 +930,7 @@
 .command-card.is-on {
   border-color: var(--success-border);
   /* 起点取负值，让顶部直接以 accent 与 surface 的混合色开始，得到比 soft 令牌更明显的“已开启”底色。 */
-  background: linear-gradient(180deg, var(--accent) -50%, var(--surface) 58%);
+  background: linear-gradient(0deg, var(--accent) -50%, var(--surface) 58%);
 }
 
 .command-card.is-disabled {
@@ -976,7 +971,7 @@
   gap: 6px;
 }
 
-.command-top-right {
+.command-right {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1001,11 +996,9 @@
 
 .command-foot {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-subtle);
+      justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;  
 }
 
 .command-plan {
@@ -1041,8 +1034,7 @@
   align-items: center;
   gap: 3px;
   margin-left: auto;
-  padding: 2px 4px;
-  border: 0;
+  padding: 2px 0px;
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
@@ -1910,7 +1902,7 @@
 }
 
 .join-config-row {
-grid-template-columns:  minmax(0, 36px) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 4fr);
+  grid-template-columns: minmax(0, 36px) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 4fr);
 }
 
 .join-config-row.is-dragging {

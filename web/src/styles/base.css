@@ -451,8 +451,9 @@ a:hover {
 
 .rail-scroll {
   flex: 1;
-  overflow-y: auto;
+  overflow: auto;
   padding: var(--space-3) var(--space-2) var(--space-4);
+  scrollbar-width: none;  
 }
 
 /* 指示器随选中项滑动：滑块绝对定位在内容轨道内，滚动时跟随内容一起移动。 */
