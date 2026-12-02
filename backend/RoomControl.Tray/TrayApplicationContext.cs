@@ -305,11 +305,8 @@ namespace RoomControl.Tray
                             TrayLog.Error("托盘操作失败。", task.Exception);
                             if (!silent)
                             {
-                                MessageBox.Show(
-                                    "操作失败：" + (task.Exception == null ? "未知错误" : task.Exception.GetBaseException().Message),
-                                    TrayConstants.TrayDisplayName,
-                                    MessageBoxButtons.OK,
-                                    MessageBoxIcon.Error);
+                                ShowError(
+                                    "操作失败：" + (task.Exception == null ? "未知错误" : task.Exception.GetBaseException().Message));
                             }
                         }
                         else if (!task.Result.Success)
@@ -321,11 +318,7 @@ namespace RoomControl.Tray
                             }
                             else
                             {
-                                MessageBox.Show(
-                                    task.Result.Message,
-                                    TrayConstants.TrayDisplayName,
-                                    MessageBoxButtons.OK,
-                                    MessageBoxIcon.Warning);
+                                ShowWarning(task.Result.Message);
                             }
                         }
                         else if (!silent)
@@ -341,13 +334,8 @@ namespace RoomControl.Tray
         private void OnAutoStartClicked(object? sender, EventArgs e)
         {
             var enabled = !_settings.AutoStartWithWindows;
-            if (!AutoStartManager.SetEnabled(enabled, GetPreferredTrayPath()))
+            if (!ApplyAutoStart(enabled))
             {
-                MessageBox.Show(
-                    "无法更新开机自动启动设置，请检查当前用户的注册表权限。",
-                    TrayConstants.TrayDisplayName,
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
                 _autoStartItem.Checked = _settings.AutoStartWithWindows;
                 return;
             }
@@ -406,11 +394,8 @@ namespace RoomControl.Tray
                     var restart = false;
                     if (changedForRunningProcess)
                     {
-                        restart = MessageBox.Show(
-                            "安装目录、数据目录或监听设置已更改，需要重启平台才能生效。\n\n是否立即重启平台？选择“否”将停止平台，新配置在下次启动时生效。",
-                            TrayConstants.TrayDisplayName,
-                            MessageBoxButtons.YesNo,
-                            MessageBoxIcon.Question) == DialogResult.Yes;
+                        restart = ConfirmQuestion(
+                            "安装目录、数据目录或监听设置已更改，需要重启平台才能生效。\n\n是否立即重启平台？选择“否”将停止平台，新配置在下次启动时生效。");
                     }
 
                     if (changedForRunningProcess && _lastStatus.IsRunning)
@@ -418,7 +403,7 @@ namespace RoomControl.Tray
                         var stopResult = _controller.Stop();
                         if (!stopResult.Success)
                         {
-                            MessageBox.Show(stopResult.Message, TrayConstants.TrayDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            ShowWarning(stopResult.Message);
                             return;
                         }
                     }
@@ -427,24 +412,13 @@ namespace RoomControl.Tray
                     _controller.UpdateSettings(_settings);
                     if (!_store.Save(_settings))
                     {
-                        MessageBox.Show(
-                            "配置已应用到当前会话，但无法保存到配置文件：" + _store.ConfigPath,
-                            TrayConstants.TrayDisplayName,
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Warning);
+                        ShowWarning("配置已应用到当前会话，但无法保存到配置文件：" + _store.ConfigPath);
                     }
 
                     if (_settings.AutoStartWithWindows != before.AutoStartWithWindows
                         || (_settings.AutoStartWithWindows && !AutoStartManager.IsEnabled()))
                     {
-                        if (!AutoStartManager.SetEnabled(_settings.AutoStartWithWindows, GetPreferredTrayPath()))
-                        {
-                            MessageBox.Show(
-                                "无法更新开机自动启动设置，请检查当前用户的注册表权限。",
-                                TrayConstants.TrayDisplayName,
-                                MessageBoxButtons.OK,
-                                MessageBoxIcon.Warning);
-                        }
+                        ApplyAutoStart(_settings.AutoStartWithWindows);
                     }
 
                     if (restart)
@@ -497,12 +471,7 @@ namespace RoomControl.Tray
 
             if (status.IsRunning)
             {
-                var answer = MessageBox.Show(
-                    "退出托盘程序会同时停止 RoomControl 平台，是否继续？",
-                    TrayConstants.TrayDisplayName,
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Question);
-                if (answer != DialogResult.Yes)
+                if (!ConfirmQuestion("退出托盘程序会同时停止 RoomControl 平台，是否继续？"))
                 {
                     return;
                 }
@@ -513,7 +482,7 @@ namespace RoomControl.Tray
                     var result = Task.Run(() => _controller.Stop()).GetAwaiter().GetResult();
                     if (!result.Success)
                     {
-                        MessageBox.Show(result.Message, TrayConstants.TrayDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        ShowWarning(result.Message);
                         _operationRunning = false;
                         return;
                     }
@@ -521,7 +490,7 @@ namespace RoomControl.Tray
                 catch (Exception ex)
                 {
                     TrayLog.Error("退出时停止平台失败。", ex);
-                    MessageBox.Show("退出时停止平台失败：" + ex.Message, TrayConstants.TrayDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ShowWarning("退出时停止平台失败：" + ex.Message);
                     _operationRunning = false;
                     return;
                 }
@@ -577,6 +546,38 @@ namespace RoomControl.Tray
             {
                 TrayLog.Warn("显示托盘通知失败：" + ex.Message);
             }
+        }
+
+        private static void ShowWarning(string message) =>
+            MessageBox.Show(
+                message,
+                TrayConstants.TrayDisplayName,
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+
+        private static void ShowError(string message) =>
+            MessageBox.Show(
+                message,
+                TrayConstants.TrayDisplayName,
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+
+        private static bool ConfirmQuestion(string message) =>
+            MessageBox.Show(
+                message,
+                TrayConstants.TrayDisplayName,
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) == DialogResult.Yes;
+
+        private bool ApplyAutoStart(bool enabled)
+        {
+            if (AutoStartManager.SetEnabled(enabled, GetPreferredTrayPath()))
+            {
+                return true;
+            }
+
+            ShowWarning("无法更新开机自动启动设置，请检查当前用户的注册表权限。");
+            return false;
         }
 
         private void SyncAutoStart()

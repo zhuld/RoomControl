@@ -8,7 +8,6 @@ namespace RoomControl.Tray
     {
         public const string SingleInstanceMutexName = @"Local\RoomControl.Tray";
         public const string ActivatePipeName = "RoomControl.Tray.Activate";
-        public const string ProductName = "RoomControl";
         public const string TrayDisplayName = "RoomControl 托盘管理器";
         public const string AutoStartRegistryValueName = "RoomControl.Tray";
         public const string AutoStartRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

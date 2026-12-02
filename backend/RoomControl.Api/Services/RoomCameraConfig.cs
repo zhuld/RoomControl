@@ -39,15 +39,13 @@ public static class RoomCameraConfig
             throw new ArgumentException($"{subject}的摄像头主机地址格式非法，仅允许主机名或 IP 地址。");
         }
 
-        // 防止 SSRF：直接指定的 IP 地址不能是回环、私有、链路本地或多播地址，
-        // 避免服务器被用作跳板访问内网资源或云服务元数据。主机名由连接时 DNS 解析，
+        // 摄像头通常部署在同一局域网，因此允许私有网段（10/8、172.16/12、192.168/16）。
+        // 仍拒绝回环、链路本地（含云元数据 169.254.169.254）、多播与未指定地址，
+        // 避免把服务端自身或元数据端点当作摄像头。主机名由连接时 DNS 解析，
         // 部署环境应通过网络隔离或防火墙限制服务器出站访问。
-        if (IPAddress.TryParse(trimmedHost, out var address))
+        if (IPAddress.TryParse(trimmedHost, out var address) && IsBlockedCameraAddress(address))
         {
-            if (IsPrivateOrLoopbackAddress(address))
-            {
-                throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或内网地址。");
-            }
+            throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或链路本地地址。");
         }
         if (port is < 1 or > 65535)
         {
@@ -123,77 +121,22 @@ public static class RoomCameraConfig
         return true;
     }
 
-    /// <summary>判断 IP 地址是否为回环、私有（RFC 1918）、链路本地或多播地址。</summary>
-    private static bool IsPrivateOrLoopbackAddress(IPAddress address)
+    /// <summary>
+    /// 判断 IPv4 是否为回环、链路本地、多播、广播或未指定地址；
+    /// 私有网段是局域网摄像头的正常部署位置，予以放行。
+    /// </summary>
+    private static bool IsBlockedCameraAddress(IPAddress address)
     {
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            // IPv6：回环 ::1、链路本地 fe80::/10、独占本地 fc00::/7、多播 ff00::/8 等均视为受限。
-            var bytes = address.GetAddressBytes();
-            if (bytes.Length == 16 && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0 && bytes[3] == 0 &&
-                bytes[4] == 0 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0 &&
-                bytes[8] == 0 && bytes[9] == 0 && bytes[10] == 0 && bytes[11] == 0 &&
-                bytes[12] == 0 && bytes[13] == 0 && bytes[14] == 0 && bytes[15] == 1)
-            {
-                return true; // ::1
-            }
-            if (bytes.Length >= 2 && (bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xC0) == 0x80)
-            {
-                return true; // fe80::/10 链路本地
-            }
-            if (bytes.Length >= 1 && (bytes[0] & 0xFE) == 0xFC)
-            {
-                return true; // fc00::/7 独占本地
-            }
-            if (bytes.Length >= 1 && (bytes[0] & 0xFF) == 0xFF)
-            {
-                return true; // ff00::/8 多播
-            }
-            return false;
-        }
-
+        // 主机格式校验已排除含冒号的 IPv6 写法，这里对其他地址族保守地拒绝。
         if (address.AddressFamily != AddressFamily.InterNetwork)
         {
-            return true; // 未知地址族，保守地视为受限
+            return true;
         }
 
         var ipv4 = address.GetAddressBytes();
-        // 回环 127.0.0.0/8
-        if (ipv4[0] == 127)
-        {
-            return true;
-        }
-        // 私有 10.0.0.0/8
-        if (ipv4[0] == 10)
-        {
-            return true;
-        }
-        // 私有 172.16.0.0/12
-        if (ipv4[0] == 172 && ipv4[1] >= 16 && ipv4[1] <= 31)
-        {
-            return true;
-        }
-        // 私有 192.168.0.0/16
-        if (ipv4[0] == 192 && ipv4[1] == 168)
-        {
-            return true;
-        }
-        // 链路本地 169.254.0.0/16（云服务元数据常见地址）
-        if (ipv4[0] == 169 && ipv4[1] == 254)
-        {
-            return true;
-        }
-        // 多播 224.0.0.0/4
-        if (ipv4[0] >= 224 && ipv4[0] <= 239)
-        {
-            return true;
-        }
-        // 限制广播 255.255.255.255
-        if (ipv4[0] == 255 && ipv4[1] == 255 && ipv4[2] == 255 && ipv4[3] == 255)
-        {
-            return true;
-        }
-
-        return false;
+        return IPAddress.IsLoopback(address)         // 127.0.0.0/8
+            || ipv4[0] == 0                          // 0.0.0.0/8 未指定
+            || (ipv4[0] == 169 && ipv4[1] == 254)    // 169.254.0.0/16 链路本地（含云元数据）
+            || ipv4[0] >= 224;                        // 224.0.0.0/4 多播与广播
     }
 }

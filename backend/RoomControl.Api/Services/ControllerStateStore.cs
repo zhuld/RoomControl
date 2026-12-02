@@ -105,31 +105,23 @@ public sealed class ControllerStateStore(
         {
             var room = await db.Rooms.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == controller.RoomId, cancellationToken);
-            db.AuditLogs.Add(new AuditLog
-            {
-                Category = AuditLogCategories.State,
-                Action = $"状态变更 Join {update.JoinNumber}：{AuditLogFormatting.FormatLevel(previousValue)} → {AuditLogFormatting.FormatLevel(update.Value)}",
-                Target = AuditLogFormatting.FormatJoinTarget(
-                    room,
-                    mappings.Select(join => join.Name).Distinct().ToArray(),
-                    update.JoinNumber),
-                Actor = "设备",
-            });
+            AddStateAuditLog(
+                db,
+                room,
+                mappings.Select(join => join.Name),
+                update.JoinNumber,
+                $"状态变更 Join {update.JoinNumber}：{AuditLogFormatting.FormatLevel(previousValue)} → {AuditLogFormatting.FormatLevel(update.Value)}");
         }
 
         await db.SaveChangesAsync(cancellationToken);
         var mappingIds = mappings.Select(join => join.Id).ToArray();
-        await BroadcastAsync(
+        await BroadcastJoinStateAsync(
             controller.RoomId,
-            "joinStateChanged",
-            new
-            {
-                controllerId,
-                mappingIds,
-                update.JoinNumber,
-                update.Value,
-                snapshot.LastReportedAtUtc
-            });
+            controllerId,
+            mappingIds,
+            update.JoinNumber,
+            update.Value,
+            snapshot.LastReportedAtUtc);
     }
 
     /// <summary>
@@ -190,20 +182,14 @@ public sealed class ControllerStateStore(
             .SingleOrDefaultAsync(item => item.Id == controller.RoomId, cancellationToken);
         foreach (var snapshot in staleSnapshots)
         {
-            db.AuditLogs.Add(new AuditLog
-            {
-                Category = AuditLogCategories.State,
-                Action = $"状态变更 Join {snapshot.JoinNumber}：高电平 → 低电平",
-                Target = AuditLogFormatting.FormatJoinTarget(
-                    room,
-                    mappings
-                        .Where(join => join.StateJoinNumber == snapshot.JoinNumber || join.EnableJoinNumber == snapshot.JoinNumber)
-                        .Select(join => join.Name)
-                        .Distinct()
-                        .ToArray(),
-                    snapshot.JoinNumber),
-                Actor = "设备",
-            });
+            AddStateAuditLog(
+                db,
+                room,
+                mappings
+                    .Where(join => join.StateJoinNumber == snapshot.JoinNumber || join.EnableJoinNumber == snapshot.JoinNumber)
+                    .Select(join => join.Name),
+                snapshot.JoinNumber,
+                $"状态变更 Join {snapshot.JoinNumber}：高电平 → 低电平");
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -214,17 +200,13 @@ public sealed class ControllerStateStore(
                 .Where(join => join.StateJoinNumber == snapshot.JoinNumber || join.EnableJoinNumber == snapshot.JoinNumber)
                 .Select(join => join.Id)
                 .ToArray();
-            await BroadcastAsync(
+            await BroadcastJoinStateAsync(
                 controller.RoomId,
-                "joinStateChanged",
-                new
-                {
-                    controllerId,
-                    mappingIds,
-                    snapshot.JoinNumber,
-                    snapshot.DigitalValue,
-                    snapshot.LastReportedAtUtc
-                });
+                controllerId,
+                mappingIds,
+                snapshot.JoinNumber,
+                snapshot.DigitalValue,
+                snapshot.LastReportedAtUtc);
         }
     }
 
@@ -265,6 +247,43 @@ public sealed class ControllerStateStore(
             Target = $"{AuditLogFormatting.FormatRoom(controller.Room)}· 中控「{controller.Name}」",
             Actor = "系统",
         });
+
+    // 设备上报与回放纠偏共用同一套状态日志格式。
+    private static void AddStateAuditLog(
+        ControlDbContext db,
+        Room? room,
+        IEnumerable<string> joinNames,
+        int joinNumber,
+        string action) =>
+        db.AuditLogs.Add(new AuditLog
+        {
+            Category = AuditLogCategories.State,
+            Action = action,
+            Target = AuditLogFormatting.FormatJoinTarget(
+                room,
+                joinNames.Distinct().ToArray(),
+                joinNumber),
+            Actor = "设备",
+        });
+
+    private Task BroadcastJoinStateAsync(
+        Guid roomId,
+        Guid controllerId,
+        Guid[] mappingIds,
+        int joinNumber,
+        bool value,
+        DateTimeOffset? lastReportedAtUtc) =>
+        BroadcastAsync(
+            roomId,
+            "joinStateChanged",
+            new
+            {
+                controllerId,
+                mappingIds,
+                joinNumber,
+                value,
+                lastReportedAtUtc
+            });
 
     public void LogUpdateFailure(Guid controllerId, Exception exception) =>
         logger.LogError(exception, "Failed to persist CIP state update for controller {ControllerId}", controllerId);

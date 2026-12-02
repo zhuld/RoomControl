@@ -377,12 +377,6 @@
   color: var(--info-text);
 }
 
-.pill-accent {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-strong);
-}
-
 /* 指示灯：6px 方形色块，比圆点更像设备面板上的 LED。 */
 .dot {
   width: 6px;
@@ -1380,15 +1374,6 @@ kbd {
   animation: action-menu-in var(--motion-fast);
 }
 
-.action-menu-label {
-  padding: 5px 8px 3px;
-  color: var(--text-faint);
-  font-size: var(--text-2xs);
-  font-weight: 650;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
 .action-menu-item {
   display: flex;
   align-items: center;
@@ -1461,38 +1446,11 @@ kbd {
   }
 }
 
-/* 悬停显形的⋯按钮：鼠标用户可发现，键盘聚焦时同样显示。 */
-.row-menu-trigger {
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-  /* 清掉按钮默认内边距，否则内容盒比图标还窄，图标会被挤到一侧而不是居中。 */
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  line-height: 1;
-  opacity: 1;
-
-}
-
-.row-menu-trigger:hover,
-.row-menu-trigger[aria-expanded='true'] {
-  border: 1px solid var(--border);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-
 /* 右键打开菜单时给目标加一圈强调描边，避免不知道操作的是哪一行。 */
 .is-context-target {
   background: var(--accent-soft) !important;
   box-shadow: inset 2px 0 0 var(--accent);
 }
-
 
 /* 选中滑块：位置与高度由 lib/sliding-indicator.ts 写入，这里只负责外观。 */
 .slide-indicator {
@@ -1516,7 +1474,6 @@ kbd {
 .slide-indicator.is-visible {
   opacity: 1;
 }
-
 
 /* 教室树右键菜单：固定在光标位置，样式复用 action-menu。 */
 .room-tree-menu {

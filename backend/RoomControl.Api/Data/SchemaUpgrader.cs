@@ -27,18 +27,8 @@ public static class SchemaUpgrader
                 return;
             }
 
-            if (!columns.Contains("Building"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"Building\" TEXT NOT NULL DEFAULT ''",
-                    cancellationToken);
-            }
-            if (!columns.Contains("Floor"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"Floor\" TEXT NOT NULL DEFAULT ''",
-                    cancellationToken);
-            }
+            await AddSqliteColumnAsync(db, columns, "Rooms", "Building", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+            await AddSqliteColumnAsync(db, columns, "Rooms", "Floor", "TEXT NOT NULL DEFAULT ''", cancellationToken);
             // 时区配置已移除：教室统一按服务器本地时间执行，删除遗留列。
             if (columns.Contains("TimeZoneId"))
             {
@@ -48,42 +38,12 @@ public static class SchemaUpgrader
             }
 
             // 网络摄像头（海康 ISAPI）：旧库补齐字段并默认为未接入（主机地址为空）。
-            if (!columns.Contains("CameraHost"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraHost\" TEXT NOT NULL DEFAULT ''",
-                    cancellationToken);
-            }
-            if (!columns.Contains("CameraPort"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraPort\" INTEGER NOT NULL DEFAULT 80",
-                    cancellationToken);
-            }
-            if (!columns.Contains("CameraChannel"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraChannel\" INTEGER NOT NULL DEFAULT 1",
-                    cancellationToken);
-            }
-            if (!columns.Contains("CameraStream"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraStream\" INTEGER NOT NULL DEFAULT 2",
-                    cancellationToken);
-            }
-            if (!columns.Contains("CameraUsername"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraUsername\" TEXT NOT NULL DEFAULT ''",
-                    cancellationToken);
-            }
-            if (!columns.Contains("CameraPassword"))
-            {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Rooms\" ADD COLUMN \"CameraPassword\" TEXT NOT NULL DEFAULT ''",
-                    cancellationToken);
-            }
+            await AddSqliteColumnAsync(db, columns, "Rooms", "CameraHost", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+            await AddSqliteColumnAsync(db, columns, "Rooms", "CameraPort", "INTEGER NOT NULL DEFAULT 80", cancellationToken);
+            await AddSqliteColumnAsync(db, columns, "Rooms", "CameraChannel", "INTEGER NOT NULL DEFAULT 1", cancellationToken);
+            await AddSqliteColumnAsync(db, columns, "Rooms", "CameraStream", "INTEGER NOT NULL DEFAULT 2", cancellationToken);
+            await AddSqliteColumnAsync(db, columns, "Rooms", "CameraUsername", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+            await AddSqliteColumnAsync(db, columns, "Rooms", "CameraPassword", "TEXT NOT NULL DEFAULT ''", cancellationToken);
 
             // 旧版本把发送 Join 与状态 Join 共用一个字段，升级时复制旧值保持既有行为。
             var joinMappingColumns = await ReadSqliteColumnsAsync(db, "JoinMappings", cancellationToken);
@@ -96,31 +56,28 @@ public static class SchemaUpgrader
                     """,
                     cancellationToken);
             }
-            if (joinMappingColumns.Count > 0 && !joinMappingColumns.Contains("EnableJoinNumber"))
+            if (joinMappingColumns.Count > 0)
             {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"JoinMappings\" ADD COLUMN \"EnableJoinNumber\" INTEGER NOT NULL DEFAULT 0",
-                    cancellationToken);
-            }
-            else if (joinMappingColumns.Count > 0)
-            {
+                if (!joinMappingColumns.Contains("EnableJoinNumber"))
+                {
+                    await AddSqliteColumnAsync(
+                        db, joinMappingColumns, "JoinMappings", "EnableJoinNumber", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
+                }
                 await db.Database.ExecuteSqlRawAsync(
                     "UPDATE \"JoinMappings\" SET \"EnableJoinNumber\" = 0 WHERE \"EnableJoinNumber\" IS NULL",
                     cancellationToken);
             }
             // 旧库没有确认弹窗开关，补齐字段并默认开启以保留删除前的确认行为。
-            if (joinMappingColumns.Count > 0 && !joinMappingColumns.Contains("ShowConfirmationPopup"))
+            if (joinMappingColumns.Count > 0)
             {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"JoinMappings\" ADD COLUMN \"ShowConfirmationPopup\" INTEGER NOT NULL DEFAULT 1",
-                    cancellationToken);
+                await AddSqliteColumnAsync(
+                    db, joinMappingColumns, "JoinMappings", "ShowConfirmationPopup", "INTEGER NOT NULL DEFAULT 1", cancellationToken);
             }
             // 旧库没有排序字段，统一为 0 后仍按名称排序；拖拽排序后才会写入具体序号。
-            if (joinMappingColumns.Count > 0 && !joinMappingColumns.Contains("SortOrder"))
+            if (joinMappingColumns.Count > 0)
             {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"JoinMappings\" ADD COLUMN \"SortOrder\" INTEGER NOT NULL DEFAULT 0",
-                    cancellationToken);
+                await AddSqliteColumnAsync(
+                    db, joinMappingColumns, "JoinMappings", "SortOrder", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
             }
 
             // 状态快照只有高低两态：旧库把未上报的使能 Join 存为 NULL，升级时统一迁移为低电平。
@@ -146,11 +103,10 @@ public static class SchemaUpgrader
 
             // 旧版站点设置没有日志保留天数，补齐为默认的 60 天。
             var siteSettingsColumns = await ReadSqliteColumnsAsync(db, "SiteSettings", cancellationToken);
-            if (siteSettingsColumns.Count > 0 && !siteSettingsColumns.Contains("LogRetentionDays"))
+            if (siteSettingsColumns.Count > 0)
             {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"SiteSettings\" ADD COLUMN \"LogRetentionDays\" INTEGER NOT NULL DEFAULT 60",
-                    cancellationToken);
+                await AddSqliteColumnAsync(
+                    db, siteSettingsColumns, "SiteSettings", "LogRetentionDays", "INTEGER NOT NULL DEFAULT 60", cancellationToken);
             }
 
             // 使用 IF NOT EXISTS 使启动升级可重复执行，不依赖单独维护迁移历史。
@@ -174,6 +130,7 @@ public static class SchemaUpgrader
                     "Username" TEXT NOT NULL,
                     "PasswordHash" BLOB NOT NULL,
                     "PasswordSalt" BLOB NOT NULL,
+                    "SecurityStamp" TEXT NOT NULL DEFAULT '',
                     "Role" INTEGER NOT NULL DEFAULT 2,
                     "IsActive" INTEGER NOT NULL DEFAULT 1,
                     -- DateTimeOffset 在 SQLite 中由 ValueConverter 存为 UTC ticks。
@@ -197,21 +154,25 @@ public static class SchemaUpgrader
                 """,
                 cancellationToken);
 
-            var buildingColumns = await ReadSqliteColumnsAsync(db, "Buildings", cancellationToken);
-            if (buildingColumns.Count > 0 && !buildingColumns.Contains("SortOrder"))
+            // 旧版账号没有安全戳；补空值后现有 Cookie 仍可继续使用，密码变更时会写入新戳并吊销旧会话。
+            var userColumns = await ReadSqliteColumnsAsync(db, "Users", cancellationToken);
+            if (userColumns.Count > 0)
             {
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Buildings\" ADD COLUMN \"SortOrder\" INTEGER NOT NULL DEFAULT 0",
-                    cancellationToken);
+                await AddSqliteColumnAsync(db, userColumns, "Users", "SecurityStamp", "TEXT NOT NULL DEFAULT ''", cancellationToken);
+            }
+
+            var buildingColumns = await ReadSqliteColumnsAsync(db, "Buildings", cancellationToken);
+            if (buildingColumns.Count > 0)
+            {
+                await AddSqliteColumnAsync(db, buildingColumns, "Buildings", "SortOrder", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
             }
 
             var auditLogColumns = await ReadSqliteColumnsAsync(db, "AuditLogs", cancellationToken);
-            if (auditLogColumns.Count > 0 && !auditLogColumns.Contains("Target"))
+            // 旧日志没有对象列，补空值；新记录写入时解析具体名称。
+            if (auditLogColumns.Count > 0)
             {
-                // 旧日志没有对象列，补空值；新记录写入时解析具体名称。
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"AuditLogs\" ADD COLUMN \"Target\" TEXT NOT NULL DEFAULT ''",
-                    cancellationToken);
+                await AddSqliteColumnAsync(
+                    db, auditLogColumns, "AuditLogs", "Target", "TEXT NOT NULL DEFAULT ''", cancellationToken);
             }
             // 早期版本把设备状态变化记在「控制」分类，统一归入新的「状态」分类。
             if (auditLogColumns.Count > 0)
@@ -236,12 +197,10 @@ public static class SchemaUpgrader
             }
 
             var scheduleColumns = await ReadSqliteColumnsAsync(db, "Schedules", cancellationToken);
-            if (scheduleColumns.Count > 0 && !scheduleColumns.Contains("GroupId"))
+            if (scheduleColumns.Count > 0)
             {
                 // 多教室计划任务：同一次创建的目标共享 GroupId。
-                await db.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE \"Schedules\" ADD COLUMN \"GroupId\" TEXT NULL",
-                    cancellationToken);
+                await AddSqliteColumnAsync(db, scheduleColumns, "Schedules", "GroupId", "TEXT NULL", cancellationToken);
             }
             if (scheduleColumns.Contains("TargetValue"))
             {
@@ -389,12 +348,14 @@ public static class SchemaUpgrader
                 "Username" character varying(60) NOT NULL,
                 "PasswordHash" bytea NOT NULL,
                 "PasswordSalt" bytea NOT NULL,
+                "SecurityStamp" character varying(64) NOT NULL DEFAULT '',
                 "Role" integer NOT NULL DEFAULT 2,
                 "IsActive" boolean NOT NULL DEFAULT 1,
                 "CreatedAt" timestamp with time zone NOT NULL,
                 "UpdatedAt" timestamp with time zone NULL
             );
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_Username" ON "Users" ("Username");
+            ALTER TABLE IF EXISTS "Users" ADD COLUMN IF NOT EXISTS "SecurityStamp" character varying(64) NOT NULL DEFAULT '';
             CREATE TABLE IF NOT EXISTS "AuditLogs" (
                 "Id" uuid NOT NULL CONSTRAINT "PK_AuditLogs" PRIMARY KEY,
                 "Category" character varying(32) NOT NULL,
@@ -482,6 +443,24 @@ public static class SchemaUpgrader
             db, logger, "Rooms", ["Building", "Floor", "Name"], "IX_Rooms_Building_Floor_Name", cancellationToken);
         await EnsureUniqueIndexAsync(
             db, logger, "ManualTasks", ["Name"], "IX_ManualTasks_Name", cancellationToken);
+    }
+
+    private static Task AddSqliteColumnAsync(
+        ControlDbContext db,
+        HashSet<string> columns,
+        string table,
+        string column,
+        string definition,
+        CancellationToken cancellationToken)
+    {
+        if (columns.Contains(column))
+        {
+            return Task.CompletedTask;
+        }
+
+        // 表名、列名与类型均来自代码常量；拼接后以非插值字符串传入，避免 EF 的 SQL 注入分析告警。
+        var sql = "ALTER TABLE \"" + table + "\" ADD COLUMN \"" + column + "\" " + definition;
+        return db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
     }
 
     /// <summary>

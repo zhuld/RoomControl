@@ -1,4 +1,4 @@
-﻿/*
+/*
  * RoomControl 设计令牌
  * 1. 主题只覆写语义色板，组件不得直接引用十六进制颜色。
  * 2. 间距、字号、圆角、密度在此集中定义，页面不自定义魔法数字。
@@ -35,8 +35,6 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  --space-9: 48px;
-  --space-10: 64px;
 
   /* 桌面软件的小圆角体系：控件 5px、卡片 6px、浮层 8px。 */
   --radius-xs: 3px;
@@ -455,11 +453,9 @@
 
   .panel-sub,
   .rail-note,
-  .login-footnote {
-    display: none;
-  }
-
+  .login-footnote,
   p {
     display: none;
   }
+
 }

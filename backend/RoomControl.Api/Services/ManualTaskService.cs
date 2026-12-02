@@ -167,12 +167,7 @@ public sealed class ManualTaskService(
         {
             if (target.JoinMappingId is not { } mappingId)
             {
-                results.Add(new ManualTaskRunTargetResult(
-                    target.Id,
-                    target.RoomName,
-                    target.JoinName,
-                    "Failed",
-                    "控制点已删除。"));
+                results.Add(RunTargetResult(target, "Failed", "控制点已删除。"));
                 await TryWriteCommandAuditAsync(
                     task,
                     target,
@@ -188,12 +183,7 @@ public sealed class ManualTaskService(
             {
                 // 手动任务由总览按钮触发，与自动任务一致，不受使能 Join 限制。
                 await connectionService.SendDigitalPulseAsync(mappingId, enforceEnableJoin: false, cancellationToken);
-                results.Add(new ManualTaskRunTargetResult(
-                    target.Id,
-                    target.RoomName,
-                    target.JoinName,
-                    "Succeeded",
-                    null));
+                results.Add(RunTargetResult(target, "Succeeded", null));
                 await TryWriteCommandAuditAsync(
                     task,
                     target,
@@ -205,12 +195,7 @@ public sealed class ManualTaskService(
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 logger.LogWarning(exception, "Manual task {TaskId} failed for target {TargetId}.", task.Id, target.Id);
-                results.Add(new ManualTaskRunTargetResult(
-                    target.Id,
-                    target.RoomName,
-                    target.JoinName,
-                    "Failed",
-                    exception.Message));
+                results.Add(RunTargetResult(target, "Failed", exception.Message));
                 await TryWriteCommandAuditAsync(
                     task,
                     target,
@@ -370,6 +355,9 @@ public sealed class ManualTaskService(
 
         return mappings;
     }
+
+    private static ManualTaskRunTargetResult RunTargetResult(ManualTaskTarget target, string status, string? error) =>
+        new(target.Id, target.RoomName, target.JoinName, status, error);
 
     private static ManualTaskTarget NewTarget(Guid taskId, JoinMapping mapping) =>
         new()

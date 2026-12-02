@@ -54,9 +54,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.Name = "RoomControl.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
-        // 开发环境通过 HTTP 访问时允许非 Secure Cookie；生产环境应通过 TLS 并始终标记 Secure，防止明文传输。
-        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-            ? CookieSecurePolicy.SameAsRequest
+        // 局域网 HTTP 部署必须保留 SameAsRequest，否则浏览器不会回传 Cookie；
+        // 反向代理终止 TLS 时，已启用的 ForwardedHeaders 会让请求显示为 HTTPS，从而自动带上 Secure。
+        // 需要强制会话仅经 HTTPS 传输时设置 Authentication__RequireHttps=true。
+        options.Cookie.SecurePolicy = builder.Configuration.GetValue("Authentication:RequireHttps", false)
+            ? CookieSecurePolicy.Always
             : CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
@@ -73,10 +75,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Events.OnValidatePrincipal = async context =>
         {
             var username = context.Principal?.Identity?.Name;
-            var activeRole = string.IsNullOrWhiteSpace(username)
+            var session = string.IsNullOrWhiteSpace(username)
                 ? null
-                : context.HttpContext.RequestServices.GetRequiredService<UserService>().GetActiveRole(username);
-            if (activeRole is null)
+                : context.HttpContext.RequestServices.GetRequiredService<UserService>().GetActiveSession(username);
+            if (session is null)
             {
                 // 账号被删除或禁用后立即失效，不再等待 Cookie 自然过期。
                 context.RejectPrincipal();
@@ -84,8 +86,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 return;
             }
 
-            var roleName = activeRole.Value.ToName();
-            if (context.Principal?.FindFirst(ClaimTypes.Role)?.Value == roleName)
+            var roleName = session.Value.Role.ToName();
+            var cookieStamp = context.Principal?.FindFirst(UserService.SecurityStampClaimType)?.Value;
+            // 密码被修改或重置后安全戳会变化，旧 Cookie 立即失效，避免被盗会话继续使用。
+            if (!string.IsNullOrEmpty(session.Value.SecurityStamp) &&
+                !string.Equals(cookieStamp, session.Value.SecurityStamp, StringComparison.Ordinal))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+
+            if (context.Principal?.FindFirst(ClaimTypes.Role)?.Value == roleName && cookieStamp is not null)
             {
                 return;
             }
@@ -95,6 +107,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 [
                     new Claim(ClaimTypes.Name, username!),
                     new Claim(ClaimTypes.Role, roleName),
+                    new Claim(UserService.SecurityStampClaimType, session.Value.SecurityStamp),
                 ],
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 ClaimTypes.Name,
@@ -326,13 +339,14 @@ app.MapPost("/api/auth/login", async (
     }
 
     loginThrottle.Reset(request.Username);
-    var (role, username) = authResult.Value;
+    var (role, username, securityStamp) = authResult.Value;
     // 登录成功后当前请求尚未带上身份，把账号交给审计日志记录到对象栏。
     context.Items[AuditLogAuthTarget.UsernameItemKey] = username;
     var claims = new List<Claim>
     {
         new(ClaimTypes.Name, username),
         new(ClaimTypes.Role, role.ToName()),
+        new(UserService.SecurityStampClaimType, securityStamp),
     };
     var identity = new ClaimsIdentity(
         claims,
@@ -1066,24 +1080,10 @@ api.MapPost("/controllers/{controllerId:guid}/joins", async (
         throw new KeyNotFoundException("中控不存在，可能已被删除。");
     }
     var trimmedName = request.Name.Trim();
-    if (await db.JoinMappings.AnyAsync(item =>
-            item.ControllerId == controllerId &&
-            item.Kind == JoinKind.Digital &&
-            item.Name == trimmedName,
-            cancellationToken))
+    if (await FindJoinConflictAsync(
+            db, controllerId, null, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
     {
-        return JoinNameConflict(trimmedName);
-    }
-    var conflictingJoinName = await db.JoinMappings.AsNoTracking()
-        .Where(item =>
-            item.ControllerId == controllerId &&
-            item.Kind == JoinKind.Digital &&
-            item.SendJoinNumber == request.SendJoinNumber)
-        .Select(item => item.Name)
-        .FirstOrDefaultAsync(cancellationToken);
-    if (conflictingJoinName is not null)
-    {
-        return SendJoinConflict(request.SendJoinNumber, conflictingJoinName);
+        return conflict;
     }
 
     var mapping = new JoinMapping
@@ -1130,27 +1130,10 @@ api.MapPut("/joins/{mappingId:guid}", async (
     }
 
     var trimmedName = request.Name.Trim();
-    if (await db.JoinMappings.AnyAsync(item =>
-            item.Id != mappingId &&
-            item.ControllerId == mapping.ControllerId &&
-            item.Kind == JoinKind.Digital &&
-            item.Name == trimmedName,
-            cancellationToken))
+    if (await FindJoinConflictAsync(
+            db, mapping.ControllerId, mappingId, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
     {
-        return JoinNameConflict(trimmedName);
-    }
-
-    var conflictingJoinName = await db.JoinMappings.AsNoTracking()
-        .Where(item =>
-            item.Id != mappingId &&
-            item.ControllerId == mapping.ControllerId &&
-            item.Kind == JoinKind.Digital &&
-            item.SendJoinNumber == request.SendJoinNumber)
-        .Select(item => item.Name)
-        .FirstOrDefaultAsync(cancellationToken);
-    if (conflictingJoinName is not null)
-    {
-        return SendJoinConflict(request.SendJoinNumber, conflictingJoinName);
+        return conflict;
     }
 
     mapping.Name = trimmedName;
@@ -1189,12 +1172,7 @@ api.MapPost("/joins/{mappingId:guid}/copy", async (
                 item.Kind == JoinKind.Digital &&
                 item.SendJoinNumber == source.SendJoinNumber)
             .ToListAsync(cancellationToken);
-        foreach (var conflict in conflicts)
-        {
-            await scheduleService.DeleteForJoinMappingAsync(conflict.Id, cancellationToken);
-            await manualTaskService.DeleteForJoinMappingAsync(conflict.Id, cancellationToken);
-            db.JoinMappings.Remove(conflict);
-        }
+        await RemoveJoinMappingsAsync(db, scheduleService, manualTaskService, conflicts, cancellationToken);
 
         var sortOrder = (await db.JoinMappings
             .Where(item => item.ControllerId == target.Id)
@@ -1238,12 +1216,7 @@ api.MapPost("/controllers/{controllerId:guid}/joins/copy-all", async (
         var existingMappings = await db.JoinMappings
             .Where(item => item.ControllerId == target.Id)
             .ToListAsync(cancellationToken);
-        foreach (var existing in existingMappings)
-        {
-            await scheduleService.DeleteForJoinMappingAsync(existing.Id, cancellationToken);
-            await manualTaskService.DeleteForJoinMappingAsync(existing.Id, cancellationToken);
-            db.JoinMappings.Remove(existing);
-        }
+        await RemoveJoinMappingsAsync(db, scheduleService, manualTaskService, existingMappings, cancellationToken);
 
         for (var index = 0; index < sourceMappings.Count; index++)
         {
@@ -1645,6 +1618,42 @@ static ControllerAdapterOption ValidateControllerDefinition(
     return adapterType;
 }
 
+// 创建与更新控制点共用同一套名称和发送 Join 冲突检查。
+static async Task<IResult?> FindJoinConflictAsync(
+    ControlDbContext db,
+    Guid controllerId,
+    Guid? excludeMappingId,
+    string name,
+    int sendJoinNumber,
+    CancellationToken cancellationToken)
+{
+    IQueryable<JoinMapping> nameQuery = db.JoinMappings.Where(item =>
+        item.ControllerId == controllerId &&
+        item.Kind == JoinKind.Digital &&
+        item.Name == name);
+    if (excludeMappingId is { } nameExcludeId)
+    {
+        nameQuery = nameQuery.Where(item => item.Id != nameExcludeId);
+    }
+    if (await nameQuery.AnyAsync(cancellationToken))
+    {
+        return JoinNameConflict(name);
+    }
+
+    IQueryable<JoinMapping> sendQuery = db.JoinMappings.AsNoTracking().Where(item =>
+        item.ControllerId == controllerId &&
+        item.Kind == JoinKind.Digital &&
+        item.SendJoinNumber == sendJoinNumber);
+    if (excludeMappingId is { } sendExcludeId)
+    {
+        sendQuery = sendQuery.Where(item => item.Id != sendExcludeId);
+    }
+    var conflictingName = await sendQuery
+        .Select(item => item.Name)
+        .FirstOrDefaultAsync(cancellationToken);
+    return conflictingName is null ? null : SendJoinConflict(sendJoinNumber, conflictingName);
+}
+
 // 创建与更新控制点共用同一套名称和 Join 编号校验。
 static void ValidateJoinDefinition(JoinMappingDefinitionRequest request)
 {
@@ -1680,6 +1689,22 @@ static IResult UserNotFound() =>
         statusCode: StatusCodes.Status404NotFound,
         title: "Not found",
         detail: "用户不存在，可能已被删除。");
+
+// 复制控制点前先清理目标教室中被覆盖的控制点及其任务，单点与整组复制共用。
+static async Task RemoveJoinMappingsAsync(
+    ControlDbContext db,
+    ScheduleService scheduleService,
+    ManualTaskService manualTaskService,
+    IReadOnlyCollection<JoinMapping> mappings,
+    CancellationToken cancellationToken)
+{
+    foreach (var mapping in mappings)
+    {
+        await scheduleService.DeleteForJoinMappingAsync(mapping.Id, cancellationToken);
+        await manualTaskService.DeleteForJoinMappingAsync(mapping.Id, cancellationToken);
+        db.JoinMappings.Remove(mapping);
+    }
+}
 
 static JoinMapping CloneMapping(JoinMapping source, Guid targetControllerId, int sortOrder) =>
     new()

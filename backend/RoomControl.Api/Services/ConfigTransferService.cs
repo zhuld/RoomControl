@@ -188,22 +188,22 @@ public sealed class ConfigTransferService(
             logger.LogError(exception, "Failed to rebuild schedule jobs after configuration import.");
         }
 
+        var summary = new ConfigImportSummary(
+            plan.Buildings.Count,
+            plan.Rooms.Count,
+            plan.Controllers.Count,
+            plan.Joins.Count,
+            plan.Schedules.Count,
+            plan.ManualTasks.Count);
         logger.LogInformation(
             "Configuration imported: {Buildings} buildings, {Rooms} rooms, {Controllers} controllers, {Joins} joins, {Schedules} schedules, {ManualTasks} manual tasks.",
-            plan.Buildings.Count,
-            plan.Rooms.Count,
-            plan.Controllers.Count,
-            plan.Joins.Count,
-            plan.Schedules.Count,
-            plan.ManualTasks.Count);
-
-        return new ConfigImportSummary(
-            plan.Buildings.Count,
-            plan.Rooms.Count,
-            plan.Controllers.Count,
-            plan.Joins.Count,
-            plan.Schedules.Count,
-            plan.ManualTasks.Count);
+            summary.BuildingCount,
+            summary.RoomCount,
+            summary.ControllerCount,
+            summary.JoinCount,
+            summary.ScheduleCount,
+            summary.ManualTaskCount);
+        return summary;
     }
 
     private static IReadOnlyList<ConfigSchedule> ExportSchedules(IReadOnlyList<ControlSchedule> schedules)

@@ -346,6 +346,48 @@ public sealed class SchemaUpgraderTests
         Assert.Contains("StartedAtUtc", executionColumns);
     }
 
+    [Fact]
+    public async Task UpgradeAddsEmptySecurityStampToLegacyUsers()
+    {
+        // 旧库账号没有安全戳：升级补空值，既不影响现有 Cookie，也允许之后轮换安全戳吊销会话。
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                """
+                CREATE TABLE "Rooms" ("Id" TEXT NOT NULL, "Building" TEXT NOT NULL, "Floor" TEXT NOT NULL);
+                CREATE TABLE "Users" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_Users" PRIMARY KEY,
+                    "Username" TEXT NOT NULL,
+                    "PasswordHash" BLOB NOT NULL,
+                    "PasswordSalt" BLOB NOT NULL,
+                    "Role" INTEGER NOT NULL DEFAULT 2,
+                    "IsActive" INTEGER NOT NULL DEFAULT 1,
+                    "CreatedAt" INTEGER NOT NULL,
+                    "UpdatedAt" INTEGER NULL
+                );
+                INSERT INTO "Users" ("Id", "Username", "PasswordHash", "PasswordSalt", "Role", "IsActive", "CreatedAt")
+                VALUES ('u1', 'admin', X'00', X'00', 0, 1, 0);
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ControlDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var db = new ControlDbContext(options);
+        await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None);
+
+        Assert.Contains("SecurityStamp", await ReadColumnsAsync(connection, "Users"));
+        await using var verify = connection.CreateCommand();
+        verify.CommandText = "SELECT \"SecurityStamp\" FROM \"Users\" WHERE \"Id\" = 'u1'";
+        Assert.Equal(string.Empty, (string)(await verify.ExecuteScalarAsync())!);
+
+        // 重复升级应保持幂等。
+        await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None);
+    }
+
     private static async Task<HashSet<string>> ReadColumnsAsync(SqliteConnection connection, string table)
     {
         await using var command = connection.CreateCommand();

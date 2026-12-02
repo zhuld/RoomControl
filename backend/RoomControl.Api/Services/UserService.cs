@@ -10,6 +10,9 @@ namespace RoomControl.Api.Services;
 /// <summary>负责用户认证、密码哈希、角色维护和账号生命周期校验。</summary>
 public sealed class UserService
 {
+    /// <summary>认证 Cookie 中的安全戳声明；密码变更后与服务端不一致即拒绝旧会话。</summary>
+    public const string SecurityStampClaimType = "security_stamp";
+
     private const int Iterations = 210_000;
     private const int MinPasswordLength = 6;
     // 上限同时约束密码设置与登录校验，避免超长输入驱动 PBKDF2 消耗大量 CPU。
@@ -25,10 +28,10 @@ public sealed class UserService
     }
 
     /// <summary>校验凭据；成功返回当前角色与规范化用户名，失败或账号停用返回 <c>null</c>。</summary>
-    public (UserRole Role, string Username)? Authenticate(string? username, string? password)
+    public (UserRole Role, string Username, string SecurityStamp)? Authenticate(string? username, string? password)
     {
         var user = FindActiveUser(username, password);
-        return user is null ? null : (user.Role, user.Username);
+        return user is null ? null : (user.Role, user.Username, user.SecurityStamp);
     }
 
     /// <summary>用于 Cookie 校验：返回账号当前生效的角色，账号被删除或禁用时返回 null。</summary>
@@ -37,6 +40,16 @@ public sealed class UserService
             .Where(u => u.Username == username && u.IsActive)
             .Select(u => (UserRole?)u.Role)
             .SingleOrDefault();
+
+    /// <summary>Cookie 校验读取角色与安全戳；账号被删除或禁用时返回 null。</summary>
+    public (UserRole Role, string SecurityStamp)? GetActiveSession(string username)
+    {
+        var session = _db.Users.AsNoTracking()
+            .Where(u => u.Username == username && u.IsActive)
+            .Select(u => new { u.Role, u.SecurityStamp })
+            .SingleOrDefault();
+        return session is null ? null : (session.Role, session.SecurityStamp);
+    }
 
     /// <summary>按用户名升序返回账号的安全字段，不包含密码哈希或盐。</summary>
     public IEnumerable<UserDto> GetUsers()
@@ -75,27 +88,19 @@ public sealed class UserService
             throw new ConflictException($"用户「{username}」已存在。");
         }
 
-        var salt = RandomNumberGenerator.GetBytes(16);
         var user = new User
         {
             Username = username,
-            PasswordHash = HashPassword(password, salt),
-            PasswordSalt = salt,
             Role = role,
             IsActive = request.IsActive,
             CreatedAt = DateTimeOffset.UtcNow,
         };
+        SetPassword(user, password);
 
         _db.Users.Add(user);
         _db.SaveChanges();
 
-        return new UserDto(
-            user.Id,
-            user.Username,
-            user.Role.ToName(),
-            user.Role.DisplayName(),
-            user.IsActive,
-            user.CreatedAt);
+        return ToDto(user);
     }
 
     /// <summary>
@@ -137,9 +142,7 @@ public sealed class UserService
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
             EnsurePasswordLength(request.Password);
-            var salt = RandomNumberGenerator.GetBytes(16);
-            user.PasswordHash = HashPassword(request.Password, salt);
-            user.PasswordSalt = salt;
+            SetPassword(user, request.Password);
         }
 
         if (newRole is not null)
@@ -155,13 +158,7 @@ public sealed class UserService
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
 
-        return new UserDto(
-            user.Id,
-            user.Username,
-            user.Role.ToName(),
-            user.Role.DisplayName(),
-            user.IsActive,
-            user.CreatedAt);
+        return ToDto(user);
     }
 
     /// <summary>删除账号；拒绝删除自己或最后一名启用的管理员。账号不存在时返回 <c>false</c>。</summary>
@@ -202,9 +199,8 @@ public sealed class UserService
             return false;
         }
 
-        var salt = RandomNumberGenerator.GetBytes(16);
-        user.PasswordHash = HashPassword(password, salt);
-        user.PasswordSalt = salt;
+        // 修改密码即轮换安全戳，使此前签发的所有会话立即失效。
+        SetPassword(user, password);
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
         return true;
@@ -230,16 +226,15 @@ public sealed class UserService
                 $"默认管理员密码长度需在 {MinPasswordLength}–{MaxPasswordLength} 个字符之间。");
         }
 
-        var salt = RandomNumberGenerator.GetBytes(16);
-        _db.Users.Add(new User
+        var user = new User
         {
             Username = NormalizeUsername(adminUsername),
-            PasswordHash = HashPassword(adminPassword, salt),
-            PasswordSalt = salt,
             Role = UserRole.Admin,
             IsActive = true,
             CreatedAt = DateTimeOffset.UtcNow,
-        });
+        };
+        SetPassword(user, adminPassword);
+        _db.Users.Add(user);
         _db.SaveChanges();
     }
 
@@ -287,6 +282,23 @@ public sealed class UserService
     private static byte[] HashPassword(string password, byte[] salt) =>
         Rfc2898DeriveBytes.Pbkdf2(
             Encoding.UTF8.GetBytes(password), salt, Iterations, HashAlgorithmName.SHA256, 32);
+
+    private static void SetPassword(User user, string password)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        user.PasswordHash = HashPassword(password, salt);
+        user.PasswordSalt = salt;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+    }
+
+    private static UserDto ToDto(User user) =>
+        new(
+            user.Id,
+            user.Username,
+            user.Role.ToName(),
+            user.Role.DisplayName(),
+            user.IsActive,
+            user.CreatedAt);
 
     private static string NormalizeUsername(string? username)
     {

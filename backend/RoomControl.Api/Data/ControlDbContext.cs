@@ -56,6 +56,7 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         modelBuilder.Entity<Building>().HasIndex(building => building.Name).IsUnique();
         modelBuilder.Entity<Floor>().HasIndex(floor => new { floor.BuildingId, floor.Name }).IsUnique();
         modelBuilder.Entity<User>().HasIndex(user => user.Username).IsUnique();
+        modelBuilder.Entity<User>().Property(user => user.SecurityStamp).HasMaxLength(64);
         // 名称唯一性除服务层预检外，再由唯一索引兜底并发写入。
         modelBuilder.Entity<Room>()
             .HasIndex(room => new { room.Building, room.Floor, room.Name })

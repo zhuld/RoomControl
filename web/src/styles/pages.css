@@ -903,17 +903,9 @@
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
 }
 
-
 .command-card:hover:not(.is-disabled) {
   box-shadow: var(--shadow-md);
   border-color: var(--border-strong);
-}
-
-.command-menu {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  z-index: 1;
 }
 
 .command-card.is-on {
@@ -1124,7 +1116,6 @@
   }
 }
 
-
 /* 自动任务 */
 .automation-layout {
   border: 1px solid var(--border);
@@ -1231,6 +1222,12 @@
   display: block;
   font-size: var(--text-2xs);
   color: var(--text-faint);
+}
+
+/* 已过计划时间仍未执行的任务：时间列用危险色提醒。 */
+.auto-task-cell.is-overdue,
+.auto-task-cell.is-overdue span {
+  color: var(--danger-text);
 }
 
 /* 表格行操作按钮：右对齐并允许换行。 */
@@ -1886,14 +1883,6 @@
   font-size: var(--text-md);
 }
 
-.join-config-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow-y: auto;
-  max-height: 40vh;
-}
-
 .join-config-row {
   grid-template-columns: minmax(0, 36px) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 4fr);
 }
@@ -2012,10 +2001,8 @@
   }
 }
 
-
 /* 窄屏下设置表单统一降为单列，避免固定列宽撑出横向滚动。 */
 @media (max-width: 720px) {
-
   .branding-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2313,8 +2300,6 @@
     max-height: none;
   }
 }
-
-
 
 /* 登录页桌面化：窗口式卡片、收敛的背景动效、更紧凑的字段。 */
 .login-screen .canvas-nest {

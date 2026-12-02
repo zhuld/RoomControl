@@ -289,50 +289,6 @@ a:hover {
   flex: 0 0 auto;
 }
 
-.status-cluster {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.status-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.status-item.is-success {
-  color: var(--success-text);
-  background: var(--success-soft);
-  border-color: var(--success-border);
-}
-
-.status-item.is-warning {
-  color: var(--warning-text);
-  background: var(--warning-soft);
-  border-color: var(--warning-border);
-}
-
-.status-item.is-danger {
-  color: var(--danger-text);
-  background: var(--danger-soft);
-  border-color: var(--danger-border);
-}
-
-.status-item.is-info {
-  color: var(--info-text);
-  background: var(--info-soft);
-  border-color: var(--info-border);
-}
-
 .topbar-clock {
   display: flex;
   flex-direction: column;
@@ -453,7 +409,7 @@ a:hover {
   flex: 1;
   overflow: auto;
   padding: var(--space-3) var(--space-2) var(--space-4);
-  scrollbar-width: none;  
+  scrollbar-width: none;
 }
 
 /* 指示器随选中项滑动：滑块绝对定位在内容轨道内，滚动时跟随内容一起移动。 */
@@ -464,7 +420,6 @@ a:hover {
 /* 深色侧栏里的滑块：叠一点主题强调色，并用左侧强调条保持选中感。 */
 .slide-indicator.is-rail {
   border: 0;
-  background: var(--rail-active);
   background: color-mix(in srgb, var(--accent) 16%, var(--rail-active));
   box-shadow: inset 1px 0 0 var(--accent);
 }
@@ -580,8 +535,6 @@ a:hover {
   padding: 4px 6px;
   border-radius: var(--radius-sm);
 }
-
-
 
 .rail-avatar {
   width: 28px;
@@ -1014,10 +967,6 @@ a:hover {
 }
 
 @media (max-width: 720px) {
-  .status-cluster .status-item {
-    display: none;
-  }
-
   /* 在窄屏幕上也确保时钟显示，但调整布局 */
   .topbar-clock {
     display: flex;

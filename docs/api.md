@@ -45,9 +45,10 @@
 
 ### 2.1 会话
 
-- 登录成功后服务端下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时；HTTPS 请求下附带 `Secure`。
+- 登录成功后服务端下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时；HTTPS 请求下附带 `Secure`。设置 `Authentication:RequireHttps=true` 可强制始终附带 `Secure`（要求部署在 HTTPS 之后）。
 - 除标注 **匿名** 的端点外，所有 `/api` 端点与 `/hubs/control` 都要求有效会话。
 - 每次请求都会重新校验账号是否仍然存在且启用：账号被禁用或删除后会话立即失效（返回 `401`），角色被调整后新权限立即生效。
+- 密码修改或管理员重置密码会轮换账号安全戳，此前签发的 Cookie 立即失效（返回 `401`），需要重新登录。
 - 未认证返回 `401`，已认证但角色不足返回 `403`，两者均为*空响应体*（Cookie 认证不重定向到登录页）。
 
 ### 2.2 角色

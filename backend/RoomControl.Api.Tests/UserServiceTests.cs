@@ -96,6 +96,37 @@ public sealed class UserServiceTests
     }
 
     [Fact]
+    public async Task ChangePassword_RotatesSecurityStamp()
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+        fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
+        var before = fixture.Service.GetActiveSession("ops");
+        Assert.NotNull(before);
+        Assert.False(string.IsNullOrEmpty(before.Value.SecurityStamp));
+
+        Assert.True(fixture.Service.ChangePassword("ops", "secret1", "secret2"));
+
+        var after = fixture.Service.GetActiveSession("ops");
+        Assert.NotNull(after);
+        Assert.NotEqual(before.Value.SecurityStamp, after.Value.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task UpdateUser_PasswordResetRotatesSecurityStamp()
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
+        var before = fixture.Service.Authenticate("ops", "secret1");
+        Assert.NotNull(before);
+
+        fixture.Service.UpdateUser(user.Id, new UpdateUserRequest("reset-password", null, null), "admin");
+
+        var after = fixture.Service.Authenticate("ops", "reset-password");
+        Assert.NotNull(after);
+        Assert.NotEqual(before.Value.SecurityStamp, after.Value.SecurityStamp);
+    }
+
+    [Fact]
     public async Task GetLoginAccounts_ReturnsOnlyActiveAccountsOrderedByUsername()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
