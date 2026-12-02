@@ -581,9 +581,7 @@ a:hover {
   border-radius: var(--radius-sm);
 }
 
-.rail-user:hover {
-  background: var(--rail-hover);
-}
+
 
 .rail-avatar {
   width: 28px;
