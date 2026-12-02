@@ -203,24 +203,30 @@ watch([dateFrom, dateTo], () => {
   void loadLogs()
 })
 
+// 分类计数跟随关键词筛选，但不套用已选分类，这样每个分类显示点击后能看到的条数。
+const searchedLogs = computed(() => {
+  const search = searchText.value.trim().toLocaleLowerCase()
+  if (!search) return logs.value
+  return logs.value.filter((log) =>
+    `${log.action} ${actionLabel(log.action)} ${log.target} ${log.actor}`
+      .toLocaleLowerCase()
+      .includes(search),
+  )
+})
+
 const categoryCounts = computed(() => {
   const counts = new Map<string, number>()
-  for (const log of logs.value) {
+  for (const log of searchedLogs.value) {
     counts.set(log.category, (counts.get(log.category) ?? 0) + 1)
   }
   return counts
 })
 
-const filteredLogs = computed(() => {
-  const search = searchText.value.trim().toLocaleLowerCase()
-  return logs.value.filter((log) => {
-    if (selectedCategory.value && log.category !== selectedCategory.value) return false
-    if (!search) return true
-    return `${log.action} ${actionLabel(log.action)} ${log.target} ${log.actor}`
-      .toLocaleLowerCase()
-      .includes(search)
-  })
-})
+const filteredLogs = computed(() =>
+  selectedCategory.value
+    ? searchedLogs.value.filter((log) => log.category === selectedCategory.value)
+    : searchedLogs.value,
+)
 
 const failureCount = computed(
   () => filteredLogs.value.filter((log) => log.statusCode >= 400).length,
@@ -377,7 +383,7 @@ function categoryLabel(category: string) {
 }
 
 function countForCategory(category: string) {
-  if (!category) return logs.value.length
+  if (!category) return searchedLogs.value.length
   return categoryCounts.value.get(category) ?? 0
 }
 
