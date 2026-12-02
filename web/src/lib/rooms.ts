@@ -49,10 +49,15 @@ export function roomStatusTone(room: Room): FeedbackTone {
 export function sortRoomsByLocation(rooms: Room[]): Room[] {
   return [...rooms].sort(
     (left, right) =>
+      (left.buildingSortOrder ?? intMaxSortOrder()) - (right.buildingSortOrder ?? intMaxSortOrder()) ||
       collator.compare(buildingOf(left), buildingOf(right)) ||
       collator.compare(floorOf(left), floorOf(right)) ||
       collator.compare(left.name, right.name),
   )
+}
+
+function intMaxSortOrder(): number {
+  return 2_147_483_647
 }
 
 export interface RoomFloorGroup {
@@ -68,9 +73,13 @@ export interface RoomBuildingGroup {
 // 按楼栋 → 楼层分组；组内教室保持调用方传入的顺序。
 export function groupRoomsByBuilding(rooms: Room[]): RoomBuildingGroup[] {
   const grouped = new Map<string, Map<string, Room[]>>()
+  const buildingSortOrders = new Map<string, number>()
   for (const room of rooms) {
     const building = buildingOf(room)
     const floor = floorOf(room)
+    if (!buildingSortOrders.has(building)) {
+      buildingSortOrders.set(building, room.buildingSortOrder ?? intMaxSortOrder())
+    }
     const floors = grouped.get(building) ?? new Map<string, Room[]>()
     grouped.set(building, floors)
     const floorRooms = floors.get(floor) ?? []
@@ -79,7 +88,10 @@ export function groupRoomsByBuilding(rooms: Room[]): RoomBuildingGroup[] {
   }
 
   return [...grouped.entries()]
-    .sort(([left], [right]) => collator.compare(left, right))
+    .sort(([left], [right]) =>
+      (buildingSortOrders.get(left) ?? intMaxSortOrder()) - (buildingSortOrders.get(right) ?? intMaxSortOrder()) ||
+      collator.compare(left, right),
+    )
     .map(([building, floors]) => ({
       building,
       floors: [...floors.entries()]

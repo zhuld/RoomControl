@@ -540,12 +540,14 @@ api.MapGet("/buildings", async (ControlDbContext db, CancellationToken cancellat
 {
     var buildings = await db.Buildings.AsNoTracking()
         .Include(building => building.Floors)
-        .OrderBy(building => building.Name)
+        .OrderBy(building => building.SortOrder)
+        .ThenBy(building => building.Name)
         .ToListAsync(cancellationToken);
     return Results.Ok(buildings.Select(building => new
     {
         building.Id,
         building.Name,
+        building.SortOrder,
         Floors = building.Floors
             .OrderBy(floor => floor.Name)
             .Select(floor => new { floor.Id, floor.Name })
@@ -568,7 +570,10 @@ api.MapPost("/buildings", async (
         throw new ConflictException($"楼栋「{name}」已存在。");
     }
 
-    var building = new Building { Name = name };
+    var nextSortOrder = await db.Buildings.AnyAsync(cancellationToken)
+        ? await db.Buildings.MaxAsync(building => building.SortOrder, cancellationToken) + 1
+        : 0;
+    var building = new Building { Name = name, SortOrder = nextSortOrder };
     if (request.FloorCount > 0)
     {
         // 沿用站点已有楼层的命名习惯；新站点默认使用「1楼…N楼」。
@@ -641,6 +646,30 @@ api.MapDelete("/buildings/{buildingId:guid}", async (
     }
 
     db.Buildings.Remove(building);
+    await db.SaveChangesAsync(cancellationToken);
+    return Results.NoContent();
+}).RequireAuthorization("AdminOnly");
+
+api.MapPut("/buildings/order", async (
+    ReorderBuildingsRequest request,
+    ControlDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var buildings = await db.Buildings
+        .Where(building => request.BuildingIds.Contains(building.Id))
+        .ToListAsync(cancellationToken);
+    if (buildings.Count != request.BuildingIds.Count ||
+        buildings.Count != await db.Buildings.CountAsync(cancellationToken))
+    {
+        throw new ArgumentException("楼栋排序列表必须包含全部楼栋且不得重复。");
+    }
+
+    var buildingById = buildings.ToDictionary(building => building.Id);
+    for (var index = 0; index < request.BuildingIds.Count; index++)
+    {
+        buildingById[request.BuildingIds[index]].SortOrder = index;
+    }
+
     await db.SaveChangesAsync(cancellationToken);
     return Results.NoContent();
 }).RequireAuthorization("AdminOnly");
@@ -730,6 +759,8 @@ api.MapGet("/rooms", async (ControlDbContext db, CancellationToken cancellationT
         .ThenInclude(controller => controller!.JoinMappings)
         .OrderBy(room => room.Name)
         .ToListAsync(cancellationToken);
+    var buildingSortOrders = await db.Buildings.AsNoTracking()
+        .ToDictionaryAsync(building => building.Name, building => building.SortOrder, cancellationToken);
     var controllerIds = rooms.Where(room => room.Controller is not null)
         .Select(room => room.Controller!.Id)
         .ToArray();
@@ -752,6 +783,7 @@ api.MapGet("/rooms", async (ControlDbContext db, CancellationToken cancellationT
         room.Id,
         room.Name,
         room.Building,
+        BuildingSortOrder = buildingSortOrders.GetValueOrDefault(room.Building, int.MaxValue),
         room.Floor,
         // 摄像头只返回连接参数，密码不出网；是否接入由 host 是否为空判断。
         Camera = room.CameraHost.Length == 0
@@ -1738,11 +1770,12 @@ static async Task SeedLocationsAsync(ControlDbContext db, CancellationToken canc
     }
 
     var buildings = new Dictionary<string, Building>();
+    var sortIndex = 0;
     foreach (var pair in pairs.OrderBy(item => item.Building).ThenBy(item => item.Floor))
     {
         if (!buildings.TryGetValue(pair.Building, out var building))
         {
-            building = new Building { Name = pair.Building };
+            building = new Building { Name = pair.Building, SortOrder = sortIndex++ };
             buildings[pair.Building] = building;
             db.Buildings.Add(building);
         }

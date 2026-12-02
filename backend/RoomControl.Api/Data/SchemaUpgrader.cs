@@ -158,7 +158,8 @@ public static class SchemaUpgrader
                 """
                 CREATE TABLE IF NOT EXISTS "Buildings" (
                     "Id" TEXT NOT NULL CONSTRAINT "PK_Buildings" PRIMARY KEY,
-                    "Name" TEXT NOT NULL
+                    "Name" TEXT NOT NULL,
+                    "SortOrder" INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS "IX_Buildings_Name" ON "Buildings" ("Name");
                 CREATE TABLE IF NOT EXISTS "Floors" (
@@ -195,6 +196,14 @@ public static class SchemaUpgrader
                     ON "AuditLogs" ("OccurredAtUtc");
                 """,
                 cancellationToken);
+
+            var buildingColumns = await ReadSqliteColumnsAsync(db, "Buildings", cancellationToken);
+            if (buildingColumns.Count > 0 && !buildingColumns.Contains("SortOrder"))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE \"Buildings\" ADD COLUMN \"SortOrder\" INTEGER NOT NULL DEFAULT 0",
+                    cancellationToken);
+            }
 
             var auditLogColumns = await ReadSqliteColumnsAsync(db, "AuditLogs", cancellationToken);
             if (auditLogColumns.Count > 0 && !auditLogColumns.Contains("Target"))
@@ -362,9 +371,12 @@ public static class SchemaUpgrader
                 ADD COLUMN IF NOT EXISTS "LogRetentionDays" integer NOT NULL DEFAULT 60;
             CREATE TABLE IF NOT EXISTS "Buildings" (
                 "Id" uuid NOT NULL CONSTRAINT "PK_Buildings" PRIMARY KEY,
-                "Name" character varying(60) NOT NULL
+                "Name" character varying(60) NOT NULL,
+                "SortOrder" integer NOT NULL DEFAULT 0
             );
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_Buildings_Name" ON "Buildings" ("Name");
+            ALTER TABLE IF EXISTS "Buildings"
+                ADD COLUMN IF NOT EXISTS "SortOrder" integer NOT NULL DEFAULT 0;
             CREATE TABLE IF NOT EXISTS "Floors" (
                 "Id" uuid NOT NULL CONSTRAINT "PK_Floors" PRIMARY KEY,
                 "BuildingId" uuid NOT NULL,

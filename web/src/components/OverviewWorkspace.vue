@@ -5,14 +5,13 @@ import { useConfirmDialog } from '../lib/confirm'
 import { formatClock, formatRelative } from '../lib/format'
 import {
   buildingOf,
-  collator,
   countRooms,
   floorOf,
   roomStatus,
   roomStatusFilters,
   roomStatusLabel,
   roomStatusTone,
-  type RoomStatus,
+  sortRoomsByLocation,
   type StatusFilter,
 } from '../lib/rooms'
 import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
@@ -212,16 +211,7 @@ const floorCount = computed(
   () => new Set(props.rooms.map((room) => `${buildingOf(room)}/${floorOf(room)}`)).size,
 )
 
-const sortedRooms = computed(() => {
-  const priority: Record<RoomStatus, number> = { offline: 0, unconfigured: 1, online: 2 }
-  return [...props.rooms].sort(
-    (left, right) =>
-      priority[roomStatus(left)] - priority[roomStatus(right)] ||
-      collator.compare(buildingOf(left), buildingOf(right)) ||
-      collator.compare(floorOf(left), floorOf(right)) ||
-      collator.compare(left.name, right.name),
-  )
-})
+const sortedRooms = computed(() => sortRoomsByLocation(props.rooms))
 
 // 三级选择同时决定楼栋/楼层范围与单间教室范围，状态筛选只在此基础上收窄。
 const locationRooms = computed(() => {

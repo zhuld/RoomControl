@@ -23,7 +23,16 @@ const emit = defineEmits<{
 const selectedBuilding = ref('')
 const selectedFloor = ref('')
 
-const buildingNames = computed(() => [...new Set(props.rooms.map(buildingOf))].sort(collator.compare))
+const buildingNames = computed(() =>
+  [...new Set(props.rooms.map(buildingOf))].sort((left, right) => {
+    const leftRoom = props.rooms.find((room) => buildingOf(room) === left)
+    const rightRoom = props.rooms.find((room) => buildingOf(room) === right)
+    return (
+      (leftRoom?.buildingSortOrder ?? 2_147_483_647) - (rightRoom?.buildingSortOrder ?? 2_147_483_647) ||
+      collator.compare(left, right)
+    )
+  }),
+)
 
 const floorNames = computed(() =>
   selectedBuilding.value

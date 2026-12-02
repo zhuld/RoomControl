@@ -249,6 +249,7 @@ export interface Room {
   id: string
   name: string
   building: string
+  buildingSortOrder: number
   floor: string
   camera: RoomCamera | null
   controller: ControllerInfo | null
@@ -342,6 +343,7 @@ export interface FloorOption {
 export interface BuildingOption {
   id: string
   name: string
+  sortOrder: number
   floors: FloorOption[]
 }
 

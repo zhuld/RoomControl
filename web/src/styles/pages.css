@@ -1721,6 +1721,17 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
+  cursor: grab;
+  transition: opacity 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.location-card.is-building-dragging {
+  opacity: 0.55;
+}
+
+.location-card.is-building-drag-over {
+  border-color: var(--accent);
+  background: var(--surface-raised);
 }
 
 .location-head strong {

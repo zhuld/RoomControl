@@ -22,7 +22,7 @@ public sealed record ConfigDocument(
 public sealed record ConfigBranding(string? DisplayName, string? Subtitle, string? LogoDataUrl);
 
 /// <summary>楼栋及其楼层名称；教室通过名称引用位置。</summary>
-public sealed record ConfigBuilding(string? Name, IReadOnlyList<string?>? Floors);
+public sealed record ConfigBuilding(string? Name, IReadOnlyList<string?>? Floors, int? SortOrder = null);
 
 /// <summary>教室及其可选的中控与网络摄像头配置。</summary>
 public sealed record ConfigRoom(

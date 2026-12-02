@@ -26,6 +26,9 @@ public sealed record CreateBuildingRequest(string Name, int FloorCount = 0);
 /// <summary>创建或重命名楼栋/楼层的请求。</summary>
 public sealed record LocationNameRequest(string Name);
 
+/// <summary>按给定顺序重排全部楼栋，教室选择和教室列表按此顺序排列楼栋。</summary>
+public sealed record ReorderBuildingsRequest(IReadOnlyList<Guid> BuildingIds);
+
 /// <summary>创建中控连接的网络地址和 CIP 标识。</summary>
 public sealed record CreateControllerRequest(
     string AdapterType,

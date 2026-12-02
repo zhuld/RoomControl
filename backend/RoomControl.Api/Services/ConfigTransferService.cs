@@ -26,7 +26,8 @@ public sealed class ConfigTransferService(
 
         var buildings = await db.Buildings.AsNoTracking()
             .Include(building => building.Floors)
-            .OrderBy(building => building.Name)
+            .OrderBy(building => building.SortOrder)
+            .ThenBy(building => building.Name)
             .ToListAsync(cancellationToken);
 
         var rooms = await db.Rooms.AsNoTracking()
@@ -67,7 +68,8 @@ public sealed class ConfigTransferService(
                     building.Floors
                         .OrderBy(floor => floor.Name)
                         .Select(floor => floor.Name)
-                        .ToList()))
+                        .ToList(),
+                    building.SortOrder))
                 .ToList(),
             rooms
                 .Select(room => new ConfigRoom(
@@ -264,7 +266,11 @@ public sealed class ConfigTransferService(
                 throw new ArgumentException($"楼栋「{buildingName}」重复出现。");
             }
 
-            var building = new Building { Name = buildingName };
+            var building = new Building
+            {
+                Name = buildingName,
+                SortOrder = entry?.SortOrder ?? buildings.Count
+            };
             buildings.Add(building);
             var floorNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var floorEntry in entry?.Floors ?? [])

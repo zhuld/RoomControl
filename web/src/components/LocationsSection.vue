@@ -33,6 +33,8 @@ const buildingEditName = ref('')
 const floorDrafts = reactive<Record<string, string>>({})
 const editingFloorId = ref('')
 const floorEditName = ref('')
+const draggingBuildingId = ref('')
+const dragOverBuildingId = ref('')
 
 // 新增楼栋、楼层时先本地判重，避免提交后才收到 409。
 const duplicateBuildingName = computed(() => {
@@ -119,6 +121,42 @@ async function deleteBuilding(building: BuildingOption) {
   }, `楼栋「${building.name}」已删除`)
 }
 
+function startBuildingDrag(buildingId: string) {
+  draggingBuildingId.value = buildingId
+}
+
+function endBuildingDrag() {
+  draggingBuildingId.value = ''
+  dragOverBuildingId.value = ''
+}
+
+async function dropBuilding(targetBuildingId: string) {
+  const sourceId = draggingBuildingId.value
+  if (!sourceId || sourceId === targetBuildingId) {
+    endBuildingDrag()
+    return
+  }
+
+  const orderedIds = props.buildings.map((item) => item.id)
+  const sourceIndex = orderedIds.indexOf(sourceId)
+  const targetIndex = orderedIds.indexOf(targetBuildingId)
+  if (sourceIndex < 0 || targetIndex < 0) {
+    endBuildingDrag()
+    return
+  }
+  orderedIds.splice(sourceIndex, 1)
+  orderedIds.splice(targetIndex, 0, sourceId)
+
+  await run(async () => {
+    await request('/api/buildings/order', {
+      method: 'PUT',
+      body: JSON.stringify({ buildingIds: orderedIds }),
+    })
+    await props.reloadBuildings()
+  }, `楼栋顺序已调整`)
+  endBuildingDrag()
+}
+
 async function createFloor(building: BuildingOption) {
   const name = (floorDrafts[building.id] ?? '').trim()
   if (!name) return
@@ -188,7 +226,11 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
     </form>
 
     <div v-if="buildings.length" class="location-list">
-      <article v-for="building in buildings" :key="building.id" class="location-card">
+      <article v-for="building in buildings" :key="building.id" class="location-card"
+        :class="{ 'is-building-dragging': draggingBuildingId === building.id, 'is-building-drag-over': dragOverBuildingId === building.id }"
+        draggable="true" @dragstart="startBuildingDrag(building.id)" @dragend="endBuildingDrag"
+        @dragover.prevent="dragOverBuildingId = building.id" @dragleave="dragOverBuildingId = ''"
+        @drop.prevent="dropBuilding(building.id)">
         <header class="location-head">
           <template v-if="editingBuildingId === building.id">
             <input name="buildingEditName" v-model="buildingEditName" class="input location-name-input"
