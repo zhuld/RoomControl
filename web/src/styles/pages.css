@@ -525,7 +525,7 @@
 .room-finder,
 .receipt-rail {
   position: sticky;
-  top: 0;
+  top: var(--space-4);
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 64px);
@@ -1419,7 +1419,7 @@
 
 .setup-nav {
   position: sticky;
-  top: var(--space-2);
+  top: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2311,10 +2311,6 @@
     grid-column: 1 / -1;
     position: static;
     max-height: none;
-  }
-
-  .room-finder {
-    top: 0;
   }
 }
 
