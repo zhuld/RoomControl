@@ -16,15 +16,7 @@ function writeWithTextArea(value: string): boolean {
   textarea.value = value
   // 只读 + 屏幕外定位：不打断滚动，也不会在移动端弹出键盘。
   textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.top = '0'
-  textarea.style.left = '0'
-  textarea.style.width = '1px'
-  textarea.style.height = '1px'
-  textarea.style.padding = '0'
-  textarea.style.border = '0'
-  textarea.style.opacity = '0'
-  textarea.style.pointerEvents = 'none'
+  textarea.classList.add('clipboard-textarea')
 
   let copied = false
   try {

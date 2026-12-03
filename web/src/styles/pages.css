@@ -31,59 +31,52 @@
   background: var(--canvas);
 }
 
+.login-screen .canvas-nest {
+  opacity: 0.55;
+}
+
 .login-shell {
   position: relative;
-  width: min(960px, 100%);
+  width: min(920px, 100%);
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-lg);
 }
 
 .login-intro {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  padding: var(--space-8);
+  padding: var(--space-8) var(--space-7);
   background: var(--rail);
   color: var(--rail-text);
 }
 
 .login-intro .brand-copy strong {
   color: var(--rail-text);
-  font-size: var(--text-2xl);
-  padding-bottom: var(--space-3);
+  font-size: var(--text-xl);
+  padding-bottom: var(--space-1);
 }
 
 .login-intro .brand-copy span {
   color: var(--rail-muted);
-  font-size: var(--text-xl);
+  font-size: var(--text-md);
 }
 
 /* BrandLogo 把外部 class 合并到根元素上，故用同元素复合选择器而非后代选择器。 */
 .login-brand.brand-logo,
 .login-brand.brand-mark {
-  width: 72px;
-  height: 72px;
+  width: 56px;
+  height: 56px;
   border-radius: var(--radius-lg);
 }
 
 .login-brand.brand-mark {
-  font-size: var(--text-2xl);
-}
-
-.login-intro h1 {
-  font-size: var(--text-3xl);
-  letter-spacing: -0.02em;
-}
-
-.login-intro>p {
-  max-width: 36ch;
-  color: var(--rail-muted);
-  font-size: var(--text-md);
-  line-height: 1.65;
+  font-size: var(--text-xl);
 }
 
 .login-features {
@@ -120,32 +113,32 @@
   flex-direction: column;
   justify-content: center;
   gap: var(--space-4);
-  padding: var(--space-8);
+  padding: var(--space-7);
 }
 
 .login-card h2 {
-  font-size: var(--text-2xl);
+  font-size: var(--text-xl);
 }
 
 .login-card .panel-sub {
   margin-top: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 
 .login-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .login-role {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 9px 11px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--surface-inset);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
@@ -181,10 +174,6 @@
     padding: var(--space-6);
   }
 
-  .login-intro h1 {
-    font-size: var(--text-2xl);
-  }
-
   .login-features {
     display: none;
   }
@@ -195,10 +184,6 @@
 
   .controller-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .controller-room-list {
-    max-height: 220px;
   }
 
   .join-config-actions {
@@ -529,7 +514,7 @@
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 64px);
-  min-height: 0;
+  min-height: 300px;
 }
 
 .room-finder-head {
@@ -776,7 +761,7 @@
 .control-video-frame.has-camera {
   border-style: solid;
   border-color: var(--border);
-  background: #0b0f10;
+  background: var(--video-bg);
 }
 
 .control-video-stream {
@@ -784,7 +769,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  background: #0b0f10;
+  background: var(--video-bg);
   object-fit: contain;
 }
 
@@ -884,10 +869,6 @@
     overflow: visible;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  }
-
-  .audit-table-wrap {
-    max-height: none;
   }
 }
 
@@ -1121,6 +1102,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
+  box-shadow: var(--shadow-sm);
 }
 
 .auto-task {
@@ -1554,7 +1536,7 @@
   height: 18px;
   flex: 0 0 auto;
   border-radius: var(--radius-xs);
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--swatch-border);
 }
 
 .controller-search {
@@ -1563,10 +1545,6 @@
 
 .controller-search .room-cascader {
   width: 100%;
-}
-
-.controller-room-list .room-list {
-  max-height: none;
 }
 
 .health-list {
@@ -1824,15 +1802,6 @@
 
 .room-row-split .select {
   min-width: 0;
-}
-
-.controller-room-list {
-  max-height: 500px;
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
 }
 
 .controller-panel {
@@ -2232,19 +2201,9 @@
   margin: var(--space-3) var(--card-pad);
 }
 
-.user-table th:last-child,
-.user-table td:last-child {
-  width: 150px;
-  text-align: right;
-}
-
 /* ---------------------------------------------------------------------------
  * 桌面数据网格与详情浮层
  * ------------------------------------------------------------------------- */
-.automation-layout {
-  box-shadow: var(--shadow-sm);
-}
-
 .main-table-body {
   transition: background var(--motion-fast);
 }
@@ -2305,58 +2264,3 @@
   }
 }
 
-/* 登录页桌面化：窗口式卡片、收敛的背景动效、更紧凑的字段。 */
-.login-screen .canvas-nest {
-  opacity: 0.55;
-}
-
-.login-shell {
-  width: min(920px, 100%);
-  border-color: var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-
-.login-intro {
-  padding: var(--space-8) var(--space-7);
-}
-
-.login-intro .brand-copy strong {
-  font-size: var(--text-xl);
-  padding-bottom: var(--space-1);
-}
-
-.login-intro .brand-copy span {
-  font-size: var(--text-md);
-}
-
-.login-brand.brand-logo,
-.login-brand.brand-mark {
-  width: 56px;
-  height: 56px;
-}
-
-.login-brand.brand-mark {
-  font-size: var(--text-xl);
-}
-
-.login-card {
-  padding: var(--space-7);
-}
-
-.login-card h2 {
-  font-size: var(--text-xl);
-}
-
-.login-card .panel-sub {
-  font-size: var(--text-sm);
-}
-
-.login-role {
-  padding: 8px 10px;
-  background: var(--surface-inset);
-}
-
-.login-form {
-  gap: var(--space-3);
-}

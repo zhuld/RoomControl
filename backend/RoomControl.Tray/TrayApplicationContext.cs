@@ -189,16 +189,6 @@ namespace RoomControl.Tray
 
         public void OnRestartClicked() => RunOperation("正在重启平台...", PlatformState.Starting, _controller.Restart, false);
 
-        public void OnAutoStartClicked()
-        {
-            var enabled = !_settings.AutoStartWithWindows;
-            if (!ApplyAutoStart(enabled)) return;
-
-            _settings.AutoStartWithWindows = enabled;
-            _store.Save(_settings);
-            UpdateMenuItemState();
-        }
-
         public void OnSettingsClicked() => ShowSettings();
 
         public void OnLogsClicked() => _controller.OpenLogs();

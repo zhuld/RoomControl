@@ -15,13 +15,13 @@
                 <ContextMenu>
                     <MenuItem x:Name="StatusItem" Header="状态：正在检查..." IsEnabled="False"/>
                     <MenuItem x:Name="DetailItem" Header="" IsEnabled="False" Visibility="Collapsed"/>
+                    <MenuItem x:Name="VersionItem" Header="" IsEnabled="False"/>
                     <Separator/>
                     <MenuItem x:Name="OpenItem" Header="打开管理界面" Click="OnOpenClicked"/>
                     <MenuItem x:Name="StartItem" Header="启动平台" Click="OnStartClicked"/>
                     <MenuItem x:Name="StopItem" Header="停止平台" Click="OnStopClicked"/>
                     <MenuItem x:Name="RestartItem" Header="重启平台" Click="OnRestartClicked"/>
                     <Separator/>
-                    <MenuItem x:Name="AutoStartItem" Header="开机自动启动" Click="OnAutoStartClicked"/>
                     <MenuItem x:Name="SettingsItem" Header="设置..." Click="OnSettingsClicked"/>
                     <MenuItem x:Name="LogsItem" Header="打开日志目录" Click="OnLogsClicked"/>
                     <Separator/>

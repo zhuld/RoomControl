@@ -28,13 +28,13 @@ let width = 0
 let height = 0
 let frameHandle = 0
 let resizeObserver: ResizeObserver | undefined
-let strokeColor = '#2f6f55'
+let strokeColor = ''
 const pointer = { x: Number.NaN, y: Number.NaN }
 
 // 未指定颜色时跟随主题强调色；主题切换后由下一次尺寸变化重新读取。
 function resolveColor() {
   if (props.color) return props.color
-  return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f6f55'
+  return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
 }
 
 function particleCount() {
@@ -112,6 +112,7 @@ function render() {
   ctx.clearRect(0, 0, width, height)
 
   const color = strokeColor
+  if (!color) return
   const linkDistanceSq = props.maxDistance * props.maxDistance
   const hasPointer = Number.isFinite(pointer.x) && Number.isFinite(pointer.y)
   ctx.strokeStyle = color

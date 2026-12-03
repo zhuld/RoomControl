@@ -459,7 +459,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
 <template>
   <div class="panel-body">
     <div class="controller-layout">
-      <div v-if="sortedRooms.length" class="controller-room-list">
+      <div v-if="sortedRooms.length" class="panel room-finder">
         <strong class="panel-head">选择教室</strong>
         <div class="controller-search">
           <RoomCascader v-model="configuredRoomId" stacked :rooms="rooms" />

@@ -16,13 +16,13 @@ namespace RoomControl.Tray
         {
             _context = context;
             InitializeComponent();
+            VersionItem.Header = "版本：v" + typeof(TrayHost).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         }
 
         private void OnOpenClicked(object sender, RoutedEventArgs e) => _context.OnOpenClicked();
         private void OnStartClicked(object sender, RoutedEventArgs e) => _context.OnStartClicked();
         private void OnStopClicked(object sender, RoutedEventArgs e) => _context.OnStopClicked();
         private void OnRestartClicked(object sender, RoutedEventArgs e) => _context.OnRestartClicked();
-        private void OnAutoStartClicked(object sender, RoutedEventArgs e) => _context.OnAutoStartClicked();
         private void OnSettingsClicked(object sender, RoutedEventArgs e) => _context.OnSettingsClicked();
         private void OnLogsClicked(object sender, RoutedEventArgs e) => _context.OnLogsClicked();
         private void OnExitClicked(object sender, RoutedEventArgs e) => _context.OnExitClicked();
@@ -53,8 +53,6 @@ namespace RoomControl.Tray
             StopItem.IsEnabled = running && !operationRunning;
             RestartItem.IsEnabled = running && !operationRunning;
             SettingsItem.IsEnabled = !operationRunning;
-            AutoStartItem.IsEnabled = !operationRunning;
-            AutoStartItem.IsChecked = autoStart;
             ExitItem.IsEnabled = !operationRunning;
         }
 

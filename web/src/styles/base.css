@@ -497,7 +497,7 @@ a:hover {
   height: 17px;
   padding: 0 6px;
   border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--rail-badge-bg);
   color: var(--rail-text);
   font-family: var(--font-data);
   font-size: var(--text-2xs);
@@ -510,7 +510,7 @@ a:hover {
 
 .rail-badge.is-alert {
   background: var(--danger);
-  color: #fff;
+  color: var(--danger-contrast);
 }
 
 .rail-note {
@@ -861,15 +861,8 @@ a:hover {
 }
 
 @media (max-width: 1440px) {
-
-
   .workspace-inner {
     padding: 14px;
-  }
-
-  /* 确保在较宽屏幕上始终显示日期 */
-  .topbar-clock span {
-    display: inline;
   }
 }
 
@@ -954,14 +947,4 @@ a:hover {
   .statusbar .statusbar-optional {
     display: none;
   }
-}
-
-@media (max-width: 720px) {
-  /* 在窄屏幕上也确保时钟显示，但调整布局 */
-  .topbar-clock {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-
 }

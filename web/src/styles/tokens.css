@@ -66,6 +66,10 @@
   --shadow-md: 0 10px 28px -18px rgba(15, 23, 32, 0.35);
   --shadow-lg: 0 24px 56px -30px rgba(15, 23, 32, 0.45);
 
+  /* 主按钮的压边与按下内阴影：内嵌而非浮起，故不并入上面的浮层投影。 */
+  --btn-edge-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+  --btn-pressed-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+
   --motion-fast: 120ms ease;
   --motion-base: 180ms ease;
   /* 导航滑块要跨过整段菜单：拉长行程时间并带轻微回弹，位移才看得出来。 */
@@ -107,6 +111,7 @@
   --danger-soft: #faece9;
   --danger-text: #963a30;
   --danger-border: #eac7c2;
+  --danger-contrast: #ffffff;
 
   --info: #3b6f9e;
   --info-soft: #eaf1f7;
@@ -119,6 +124,15 @@
   --neutral-border: #d8e0e7;
 
   --overlay: rgba(9, 15, 20, 0.48);
+
+  /* 视频画面统一使用深色底，避免浅色主题下画面发灰。 */
+  --video-bg: #0b0f10;
+
+  /* 主题预览色块的描边，跟随文字色派生。 */
+  --swatch-border: color-mix(in srgb, var(--text) 18%, transparent);
+
+  /* 侧栏计数徽标底色：叠在深色导航上的一层浅色。 */
+  --rail-badge-bg: color-mix(in srgb, var(--rail-text) 10%, transparent);
 
   --rail: #111a17;
   --rail-text: #e9f1ec;
@@ -174,6 +188,7 @@
   --danger-soft: #f7eae5;
   --danger-text: #893f33;
   --danger-border: #e5c5bd;
+  --danger-contrast: #ffffff;
 
   --info: #4b6f91;
   --info-soft: #ecf1f5;
@@ -233,6 +248,7 @@
   --danger-soft: #f8ebe9;
   --danger-text: #8d403a;
   --danger-border: #e7c6c2;
+  --danger-contrast: #ffffff;
 
   --info: #356f9e;
   --info-soft: #e8f0f7;
@@ -292,6 +308,7 @@
   --danger-soft: #f8eaea;
   --danger-text: #8c3e3e;
   --danger-border: #e6c6c6;
+  --danger-contrast: #ffffff;
 
   --info: #4d6c9a;
   --info-soft: #ecf0f7;
@@ -351,6 +368,7 @@
   --danger-soft: #f8eae9;
   --danger-text: #8f3a36;
   --danger-border: #e6c4c2;
+  --danger-contrast: #ffffff;
 
   --info: #4d6b95;
   --info-soft: #edf0f6;
@@ -412,6 +430,7 @@
   --danger-soft: #32211f;
   --danger-text: #eda597;
   --danger-border: #573732;
+  --danger-contrast: #081410;
 
   --info: #71a9d4;
   --info-soft: #1b2832;
