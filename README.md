@@ -82,7 +82,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1
 ```
 
-首次安装时按提示设置管理员用户名和至少 12 位密码；检测到 `$DataDir\roomcontrol.db` 已存在时视为升级安装，不再提示凭据。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库并启动服务；完成后会自动打开浏览器。默认监听 `http://0.0.0.0:5000`，可用参数指定其他监听地址：
+首次安装时按提示设置管理员用户名和至少 12 位密码；检测到 `$DataDir\roomcontrol.db` 已存在时视为升级安装，不再提示凭据。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库；安装完成后**不会自动启动 API**，也不会自动打开浏览器。默认监听 `http://0.0.0.0:5000`，可用参数指定其他监听地址：
 
 ```powershell
 .\install.ps1 -ListenUrl "http://0.0.0.0:5000"
@@ -92,7 +92,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作；使用 PostgreSQL 时请通过 `Start-RoomControl.ps1` 或自行配置的服务启动平台。详细说明见 [docs/tray.md](./docs/tray.md)。
 
-如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db`。目前一键脚本会启动应用进程，但不会注册 Windows 服务或自动配置防火墙。
+如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db`。目前一键脚本不会启动应用进程，也不会注册 Windows 服务或自动配置防火墙。
 
 `EnsureCreated` 仅用于首期原型初始化；生产环境升级前应补齐并应用 EF Core migrations、HTTPS 反向代理、数据保护密钥持久化、备份与访问策略。
 
@@ -120,7 +120,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\Install-RoomControl.ps1
 ```
 
-安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式，启动服务并打开浏览器；同样支持 `-InstallDir`、`-DataDir`、`-ListenUrl` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据，托盘配置的安装目录、数据目录和监听设置会同步为本次安装参数。托盘程序详见 [docs/tray.md](./docs/tray.md)。
+安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式；安装完成后**不会自动启动 API**，也不会自动打开浏览器；同样支持 `-InstallDir`、`-DataDir`、`-ListenUrl` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据，托盘配置的安装目录、数据目录和监听设置会同步为本次安装参数。托盘程序详见 [docs/tray.md](./docs/tray.md)。
 
 ## 功能与 API
 
@@ -197,6 +197,6 @@ npm run build
 ## 说明
 
 - IIS 托管方案与 `Deploy-RoomControl-IIS.ps1` 已移除，部署请使用一键脚本或离线部署包；如需由 IIS 反向代理，按常规反向代理转发页面、`/api` 与 `/hubs` 即可。
-- 托盘管理器目标框架为 .NET Framework 4.8（Windows 10/11 内置），平台本体仍要求 .NET 10 ASP.NET Core 运行时。
+- 托盘管理器目标框架为 .NET 10-windows，平台本体仍要求 .NET 10 ASP.NET Core 运行时。
 
 代码由AI辅助编写
