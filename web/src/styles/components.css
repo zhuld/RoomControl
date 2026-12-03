@@ -46,6 +46,8 @@
   background: var(--surface);
   border-color: var(--border-strong);
   color: var(--text-secondary);
+  user-select: none;
+  cursor: pointer;
 }
 
 .btn-outline:hover:not(:disabled) {

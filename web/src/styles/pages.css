@@ -1587,6 +1587,7 @@
   width: 66px;
   height: 66px;
   border-radius: var(--radius-md);
+  font-size: var(--text-2xl);
 }
 
 .logo-actions {
