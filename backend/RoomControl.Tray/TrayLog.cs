@@ -10,31 +10,11 @@ namespace RoomControl.Tray
         private static readonly object SyncRoot = new object();
         private static string _logPath = string.Empty;
 
-        public static string LogPath
-        {
-            get { return _logPath; }
-        }
-
-        public static string LogDirectory
-        {
-            get
-            {
-                return string.IsNullOrEmpty(_logPath)
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RoomControl", "logs")
-                    : Path.GetDirectoryName(_logPath);
-            }
-        }
-
         public static void Initialize(string? logDirectory = null)
         {
             lock (SyncRoot)
             {
-                var directory = string.IsNullOrWhiteSpace(logDirectory)
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RoomControl", "logs")
-                    : logDirectory;
-                Directory.CreateDirectory(directory);
-                _logPath = Path.Combine(directory, "tray.log");
-                RotateIfNeeded();
+                EnsureInitialized(logDirectory);
             }
         }
 
@@ -61,7 +41,7 @@ namespace RoomControl.Tray
                 {
                     if (string.IsNullOrEmpty(_logPath))
                     {
-                        Initialize();
+                        EnsureInitialized(null);
                     }
 
                     RotateIfNeeded();
@@ -85,6 +65,16 @@ namespace RoomControl.Tray
                     // 日志失败不能影响托盘主流程。
                 }
             }
+        }
+
+        private static void EnsureInitialized(string? logDirectory)
+        {
+            var directory = string.IsNullOrWhiteSpace(logDirectory)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RoomControl", "logs")
+                : logDirectory;
+            Directory.CreateDirectory(directory);
+            _logPath = Path.Combine(directory, "tray.log");
+            RotateIfNeeded();
         }
 
         private static void RotateIfNeeded()
