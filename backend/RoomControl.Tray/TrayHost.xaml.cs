@@ -57,5 +57,20 @@ namespace RoomControl.Tray
             AutoStartItem.IsChecked = autoStart;
             ExitItem.IsEnabled = !operationRunning;
         }
+
+        public void UpdateStatusText(string statusText, string? detailText)
+        {
+            StatusItem.Header = statusText;
+            if (string.IsNullOrEmpty(detailText))
+            {
+                DetailItem.Header = string.Empty;
+                DetailItem.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                DetailItem.Header = detailText;
+                DetailItem.Visibility = Visibility.Visible;
+            }
+        }
     }
 }

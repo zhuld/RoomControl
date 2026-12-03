@@ -134,6 +134,9 @@ namespace RoomControl.Tray
             var tooltip = "RoomControl - " + display;
             _host.SetTooltipText(tooltip.Length > 63 ? tooltip.Substring(0, 63) : tooltip);
             UpdateMenuItemState();
+
+            var detail = GetDetailDisplay(status);
+            _host.UpdateStatusText("状态：" + display, string.IsNullOrEmpty(detail) ? null : detail);
         }
 
         private static string GetStatusDisplay(PlatformStatus status)
