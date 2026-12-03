@@ -257,7 +257,7 @@ public sealed class ScheduledControlJobTests
         private static JobDataMap CreateDataMap(Guid scheduleId)
         {
             var map = new JobDataMap();
-            map.Put("scheduleId", scheduleId.ToString());
+            map["scheduleId"] = scheduleId.ToString();
             return map;
         }
     }
