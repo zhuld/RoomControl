@@ -5,32 +5,21 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 
 namespace RoomControl.Tray
 {
     internal static class TrayIconFactory
     {
-        private static readonly Dictionary<PlatformState, Icon> Cache = new Dictionary<PlatformState, Icon>();
-        private static Icon? _baseIcon;
-        private static bool _initialized;
+        private static readonly Dictionary<PlatformState, System.Windows.Media.ImageSource> Cache = new Dictionary<PlatformState, System.Windows.Media.ImageSource>();
 
-        public static Icon BaseIcon
+        public static System.Windows.Media.ImageSource Get(PlatformState state)
         {
-            get
-            {
-                EnsureInitialized();
-                return _baseIcon ?? SystemIcons.Application;
-            }
-        }
-
-        public static Icon Get(PlatformState state)
-        {
-            EnsureInitialized();
             lock (Cache)
             {
-                Icon? icon;
-                if (Cache.TryGetValue(state, out icon))
+                if (Cache.TryGetValue(state, out var icon))
                 {
                     return icon;
                 }
@@ -45,33 +34,58 @@ namespace RoomControl.Tray
         {
             lock (Cache)
             {
-                foreach (var icon in Cache.Values)
+                foreach (var image in Cache.Values)
                 {
-                    icon.Dispose();
+                    if (image is BitmapSource bs && bs.CanFreeze)
+                    {
+                        bs.Freeze();
+                    }
                 }
-
                 Cache.Clear();
-                if (_baseIcon != null)
-                {
-                    _baseIcon.Dispose();
-                    _baseIcon = null;
-                }
-
-                _initialized = false;
             }
         }
 
-        private static void EnsureInitialized()
+        private static System.Windows.Media.ImageSource CreateStatusIcon(PlatformState state)
         {
-            lock (Cache)
+            // 通知区域图标尺寸随系统 DPI 变化（100% 为 16px，150% 为 24px，200% 为 32px）。
+            var size = Math.Max(16, (int)System.Windows.Forms.SystemInformation.SmallIconSize.Width);
+            var badgeSize = Math.Max(6, (int)Math.Round(size * 14f / 32f));
+            var badgeOffset = size - badgeSize - 1;
+            var borderWidth = Math.Max(1f, size / 16f);
+
+            using (var baseIcon = LoadBaseIcon())
+            using (var bitmap = new Bitmap((int)size, (int)size))
+            using (var graphics = Graphics.FromImage(bitmap))
             {
-                if (_initialized)
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.Clear(Color.Transparent);
+
+                using (var baseBitmap = baseIcon.ToBitmap())
                 {
-                    return;
+                    graphics.DrawImage(baseBitmap, 0, 0, (int)size, (int)size);
                 }
 
-                _baseIcon = LoadBaseIcon();
-                _initialized = true;
+                var badgeColor = GetBadgeColor(state);
+                using (var brush = new SolidBrush(badgeColor))
+                using (var border = new Pen(Color.White, borderWidth))
+                {
+                    graphics.FillEllipse(brush, (float)badgeOffset, (float)badgeOffset, badgeSize, badgeSize);
+                    graphics.DrawEllipse(border, (float)badgeOffset, (float)badgeOffset, badgeSize, badgeSize);
+                }
+
+                var hIcon = bitmap.GetHicon();
+                try
+                {
+                    using (var icon = Icon.FromHandle(hIcon))
+                    {
+                        return IconToImageSource(icon);
+                    }
+                }
+                finally
+                {
+                    DestroyIcon(hIcon);
+                }
             }
         }
 
@@ -96,46 +110,21 @@ namespace RoomControl.Tray
             return (Icon)SystemIcons.Application.Clone();
         }
 
-        private static Icon CreateStatusIcon(PlatformState state)
+        private static System.Windows.Media.ImageSource IconToImageSource(Icon icon)
         {
-            // 通知区域图标尺寸随系统 DPI 变化（100% 为 16px，150% 为 24px，200% 为 32px）。
-            var size = Math.Max(16, SystemInformation.SmallIconSize.Width);
-            var badgeSize = Math.Max(6, (int)Math.Round(size * 14f / 32f));
-            var badgeOffset = size - badgeSize - 1;
-            var borderWidth = Math.Max(1f, size / 16f);
-
-            using (var bitmap = new Bitmap(size, size))
-            using (var graphics = Graphics.FromImage(bitmap))
+            using var bitmap = icon.ToBitmap();
+            var hBitmap = bitmap.GetHbitmap();
+            try
             {
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.Clear(Color.Transparent);
-
-                using (var baseBitmap = BaseIcon.ToBitmap())
-                {
-                    graphics.DrawImage(baseBitmap, 0, 0, size, size);
-                }
-
-                var badgeColor = GetBadgeColor(state);
-                using (var brush = new SolidBrush(badgeColor))
-                using (var border = new Pen(Color.White, borderWidth))
-                {
-                    graphics.FillEllipse(brush, badgeOffset, badgeOffset, badgeSize, badgeSize);
-                    graphics.DrawEllipse(border, badgeOffset, badgeOffset, badgeSize, badgeSize);
-                }
-
-                var handle = bitmap.GetHicon();
-                try
-                {
-                    using (var icon = Icon.FromHandle(handle))
-                    {
-                        return (Icon)icon.Clone();
-                    }
-                }
-                finally
-                {
-                    DestroyIcon(handle);
-                }
+                return Imaging.CreateBitmapSourceFromHBitmap(
+                    hBitmap,
+                    IntPtr.Zero,
+                    Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+            }
+            finally
+            {
+                DeleteObject(hBitmap);
             }
         }
 
@@ -157,5 +146,8 @@ namespace RoomControl.Tray
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr handle);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern bool DeleteObject(IntPtr hObject);
     }
 }

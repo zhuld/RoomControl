@@ -1,29 +1,21 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Threading;
+using Hardcodet.Wpf.TaskbarNotification;
 
 namespace RoomControl.Tray
 {
-    internal sealed class TrayApplicationContext : ApplicationContext
+    internal sealed class TrayApplicationContext : IDisposable
     {
         private readonly TraySettingsStore _store;
         private readonly PlatformController _controller;
-        private readonly NotifyIcon _notifyIcon;
-        private readonly ContextMenuStrip _menu;
-        private readonly ToolStripMenuItem _statusItem;
-        private readonly ToolStripMenuItem _detailItem;
-        private readonly ToolStripMenuItem _openItem;
-        private readonly ToolStripMenuItem _startItem;
-        private readonly ToolStripMenuItem _stopItem;
-        private readonly ToolStripMenuItem _restartItem;
-        private readonly ToolStripMenuItem _autoStartItem;
-        private readonly ToolStripMenuItem _settingsItem;
-        private readonly ToolStripMenuItem _logsItem;
-        private readonly ToolStripMenuItem _exitItem;
-        private readonly Timer _timer;
+        private readonly TrayHost _host;
+        private readonly DispatcherTimer _timer;
         private readonly ActivationServer _activationServer;
-        private readonly Control _dispatcher = new Control();
+        private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
         private TraySettings _settings;
         private PlatformStatus _lastStatus = new PlatformStatus { State = PlatformState.Stopped };
@@ -42,52 +34,16 @@ namespace RoomControl.Tray
             TrayLog.Info("配置文件：" + _store.ConfigPath);
 
             _controller = new PlatformController(_settings);
-            _dispatcher.CreateControl();
-            // 强制创建句柄，确保后台状态刷新可以安全地调度回 UI 线程。
-            _ = _dispatcher.Handle;
 
-            _statusItem = new ToolStripMenuItem("状态：正在检查...") { Enabled = false };
-            _detailItem = new ToolStripMenuItem(string.Empty) { Enabled = false, Visible = false };
-            _openItem = new ToolStripMenuItem("打开管理界面", null, OnOpenClicked);
-            _startItem = new ToolStripMenuItem("启动平台", null, OnStartClicked);
-            _stopItem = new ToolStripMenuItem("停止平台", null, OnStopClicked);
-            _restartItem = new ToolStripMenuItem("重启平台", null, OnRestartClicked);
-            _autoStartItem = new ToolStripMenuItem("开机自动启动", null, OnAutoStartClicked);
-            _settingsItem = new ToolStripMenuItem("设置...", null, OnSettingsClicked);
-            _logsItem = new ToolStripMenuItem("打开日志目录", null, OnLogsClicked);
-            _exitItem = new ToolStripMenuItem("退出（停止平台）", null, OnExitClicked);
-
-            _menu = new ContextMenuStrip();
-            _menu.Items.Add(_statusItem);
-            _menu.Items.Add(_detailItem);
-            _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(_openItem);
-            _menu.Items.Add(_startItem);
-            _menu.Items.Add(_stopItem);
-            _menu.Items.Add(_restartItem);
-            _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(_autoStartItem);
-            _menu.Items.Add(_settingsItem);
-            _menu.Items.Add(_logsItem);
-            _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(_exitItem);
-            _menu.Opening += OnMenuOpening;
-
-            _notifyIcon = new NotifyIcon
-            {
-                Icon = TrayIconFactory.Get(PlatformState.Stopped),
-                Text = "RoomControl",
-                ContextMenuStrip = _menu,
-                Visible = true
-            };
-            _notifyIcon.DoubleClick += OnNotifyIconDoubleClick;
+            _host = new TrayHost(this);
+            _host.Show();
 
             _activationServer = new ActivationServer(OnActivated);
             _activationServer.Start();
 
             SyncAutoStart();
 
-            _timer = new Timer { Interval = 5000 };
+            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5000) };
             _timer.Tick += OnTimerTick;
             _timer.Start();
 
@@ -104,39 +60,31 @@ namespace RoomControl.Tray
             }
             else if (!_settings.IsConfigured && !options.AutoStart)
             {
-                ShowBalloon("需要完成设置", "请右键托盘图标，选择“设置”指定 RoomControl 安装目录。", ToolTipIcon.Warning);
+                ShowBalloon("需要完成设置", "请右键托盘图标，选择“设置”指定 RoomControl 安装目录。", BalloonIcon.Warning);
             }
         }
 
-        protected override void Dispose(bool disposing)
+        public void Dispose()
         {
-            if (disposing && !_disposed)
-            {
-                _disposed = true;
-                _timer.Stop();
-                _timer.Dispose();
-                _activationServer.Dispose();
-                _notifyIcon.Visible = false;
-                _notifyIcon.Dispose();
-                _menu.Dispose();
-                _controller.Dispose();
-                _dispatcher.Dispose();
-                TrayIconFactory.DisposeAll();
-            }
+            if (_disposed) return;
+            _disposed = true;
 
-            base.Dispose(disposing);
+            _timer.Stop();
+            _timer.Tick -= OnTimerTick;
+            _activationServer.Dispose();
+            _host.SetIconSource(null);
+            _host.Close();
+            _controller.Dispose();
+            TrayIconFactory.DisposeAll();
         }
 
         private void BeginInvoke(Action action)
         {
-            if (_disposed)
-            {
-                return;
-            }
+            if (_disposed) return;
 
             try
             {
-                if (_dispatcher.IsHandleCreated && !_dispatcher.IsDisposed)
+                if (!_dispatcher.HasShutdownStarted && !_dispatcher.HasShutdownFinished)
                 {
                     _dispatcher.BeginInvoke(action);
                 }
@@ -154,10 +102,7 @@ namespace RoomControl.Tray
 
         private void RefreshStatusAsync()
         {
-            if (_refreshingStatus || _disposed)
-            {
-                return;
-            }
+            if (_refreshingStatus || _disposed) return;
 
             _refreshingStatus = true;
             Task.Run(() => _controller.GetStatus())
@@ -181,19 +126,13 @@ namespace RoomControl.Tray
 
         private void ApplyStatus(PlatformStatus status)
         {
-            if (_disposed)
-            {
-                return;
-            }
+            if (_disposed) return;
 
             _lastStatus = status;
             var display = GetStatusDisplay(status);
-            _statusItem.Text = "状态：" + display;
-            _detailItem.Text = GetDetailDisplay(status);
-            _detailItem.Visible = !string.IsNullOrWhiteSpace(_detailItem.Text);
-            _notifyIcon.Icon = TrayIconFactory.Get(status.State);
+            _host.SetIconSource(TrayIconFactory.Get(status.State));
             var tooltip = "RoomControl - " + display;
-            _notifyIcon.Text = tooltip.Length > 63 ? tooltip.Substring(0, 63) : tooltip;
+            _host.SetTooltipText(tooltip.Length > 63 ? tooltip.Substring(0, 63) : tooltip);
             UpdateMenuItemState();
         }
 
@@ -233,59 +172,44 @@ namespace RoomControl.Tray
             }
         }
 
-        private void OnMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
-        {
-            UpdateMenuItemState();
-        }
-
         private void UpdateMenuItemState()
         {
             var running = _lastStatus.IsRunning;
-            _openItem.Enabled = running && !_operationRunning;
-            _startItem.Enabled = !running && !_operationRunning && _settings.IsConfigured;
-            _stopItem.Enabled = running && !_operationRunning;
-            _restartItem.Enabled = running && !_operationRunning;
-            _settingsItem.Enabled = !_operationRunning;
-            _autoStartItem.Enabled = !_operationRunning;
-            _autoStartItem.Checked = _settings.AutoStartWithWindows;
-            _exitItem.Enabled = !_operationRunning;
+            _host.UpdateMenuState(running, _operationRunning, _settings.AutoStartWithWindows);
         }
 
-        private void OnOpenClicked(object? sender, EventArgs e)
+        public void OnOpenClicked() => _controller.OpenBrowser();
+
+        public void OnStartClicked() => StartPlatform(false);
+
+        public void OnStopClicked() => RunOperation("正在停止平台...", PlatformState.Stopped, _controller.Stop, false);
+
+        public void OnRestartClicked() => RunOperation("正在重启平台...", PlatformState.Starting, _controller.Restart, false);
+
+        public void OnAutoStartClicked()
         {
-            _controller.OpenBrowser();
+            var enabled = !_settings.AutoStartWithWindows;
+            if (!ApplyAutoStart(enabled)) return;
+
+            _settings.AutoStartWithWindows = enabled;
+            _store.Save(_settings);
+            UpdateMenuItemState();
         }
 
-        private void OnStartClicked(object? sender, EventArgs e)
-        {
-            StartPlatform(false);
-        }
+        public void OnSettingsClicked() => ShowSettings();
+
+        public void OnLogsClicked() => _controller.OpenLogs();
+
+        public void OnExitClicked() => ExitApplication();
 
         private void StartPlatform(bool silent)
         {
-            RunOperation(
-                "正在启动平台...",
-                PlatformState.Starting,
-                _controller.Start,
-                silent);
-        }
-
-        private void OnStopClicked(object? sender, EventArgs e)
-        {
-            RunOperation("正在停止平台...", PlatformState.Stopped, _controller.Stop, false);
-        }
-
-        private void OnRestartClicked(object? sender, EventArgs e)
-        {
-            RunOperation("正在重启平台...", PlatformState.Starting, _controller.Restart, false);
+            RunOperation("正在启动平台...", PlatformState.Starting, _controller.Start, silent);
         }
 
         private void RunOperation(string progressText, PlatformState progressState, Func<PlatformOperationResult> operation, bool silent)
         {
-            if (_operationRunning || _disposed)
-            {
-                return;
-            }
+            if (_operationRunning || _disposed) return;
 
             _operationRunning = true;
             ApplyStatus(new PlatformStatus
@@ -305,8 +229,7 @@ namespace RoomControl.Tray
                             TrayLog.Error("托盘操作失败。", task.Exception);
                             if (!silent)
                             {
-                                ShowError(
-                                    "操作失败：" + (task.Exception == null ? "未知错误" : task.Exception.GetBaseException().Message));
+                                ShowError("操作失败：" + (task.Exception == null ? "未知错误" : task.Exception.GetBaseException().Message));
                             }
                         }
                         else if (!task.Result.Success)
@@ -314,7 +237,7 @@ namespace RoomControl.Tray
                             TrayLog.Warn(task.Result.Message);
                             if (silent)
                             {
-                                ShowBalloon("RoomControl", task.Result.Message, ToolTipIcon.Warning);
+                                ShowBalloon("RoomControl", task.Result.Message, BalloonIcon.Warning);
                             }
                             else
                             {
@@ -323,7 +246,7 @@ namespace RoomControl.Tray
                         }
                         else if (!silent)
                         {
-                            ShowBalloon("RoomControl", task.Result.Message, ToolTipIcon.Info);
+                            ShowBalloon("RoomControl", task.Result.Message, BalloonIcon.Info);
                         }
 
                         RefreshStatusAsync();
@@ -331,36 +254,13 @@ namespace RoomControl.Tray
                 });
         }
 
-        private void OnAutoStartClicked(object? sender, EventArgs e)
-        {
-            var enabled = !_settings.AutoStartWithWindows;
-            if (!ApplyAutoStart(enabled))
-            {
-                _autoStartItem.Checked = _settings.AutoStartWithWindows;
-                return;
-            }
-
-            _settings.AutoStartWithWindows = enabled;
-            _store.Save(_settings);
-            UpdateMenuItemState();
-        }
-
-        private void OnSettingsClicked(object? sender, EventArgs e)
-        {
-            ShowSettings();
-        }
-
         private void ShowSettings()
         {
-            if (_disposed || _operationRunning || _settingsOpen)
-            {
-                return;
-            }
+            if (_disposed || _operationRunning || _settingsOpen) return;
 
             _settingsOpen = true;
             try
             {
-                // 防止定时刷新尚未发现外部启动的进程，导致修改安装目录后遗留旧进程。
                 if (_settings.IsConfigured && !_lastStatus.IsRunning)
                 {
                     try
@@ -378,18 +278,14 @@ namespace RoomControl.Tray
                 }
 
                 var before = _settings.Clone();
-                using (var form = new SettingsForm(_settings.Clone(), _store.ConfigPath))
-                {
-                    if (form.ShowDialog() != DialogResult.OK)
-                    {
-                        return;
-                    }
+                var window = new SettingsWindow(_settings.Clone(), _store.ConfigPath);
+                if (window.ShowDialog() != true) return;
 
                     var changedForRunningProcess = _lastStatus.IsRunning
-                        && (!string.Equals(before.InstallDir, form.Settings.InstallDir, StringComparison.OrdinalIgnoreCase)
-                            || !string.Equals(before.DataDir, form.Settings.DataDir, StringComparison.OrdinalIgnoreCase)
-                            || before.Port != form.Settings.Port
-                            || !string.Equals(before.ListenHost, form.Settings.ListenHost, StringComparison.OrdinalIgnoreCase));
+                        && (!string.Equals(before.InstallDir, window.Settings.InstallDir, StringComparison.OrdinalIgnoreCase)
+                            || !string.Equals(before.DataDir, window.Settings.DataDir, StringComparison.OrdinalIgnoreCase)
+                            || before.Port != window.Settings.Port
+                            || !string.Equals(before.ListenHost, window.Settings.ListenHost, StringComparison.OrdinalIgnoreCase));
 
                     var restart = false;
                     if (changedForRunningProcess)
@@ -408,7 +304,7 @@ namespace RoomControl.Tray
                         }
                     }
 
-                    _settings = form.Settings;
+                    _settings = window.Settings;
                     _controller.UpdateSettings(_settings);
                     if (!_store.Save(_settings))
                     {
@@ -430,7 +326,6 @@ namespace RoomControl.Tray
                         UpdateMenuItemState();
                         RefreshStatusAsync();
                     }
-                }
             }
             finally
             {
@@ -438,24 +333,10 @@ namespace RoomControl.Tray
             }
         }
 
-        private void OnLogsClicked(object? sender, EventArgs e)
-        {
-            _controller.OpenLogs();
-        }
-
-        private void OnExitClicked(object? sender, EventArgs e)
-        {
-            ExitApplication();
-        }
-
         private void ExitApplication()
         {
-            if (_operationRunning || _disposed)
-            {
-                return;
-            }
+            if (_operationRunning || _disposed) return;
 
-            // 退出前重新确认一次，避免刚启动的外部进程因状态尚未刷新而被遗漏。
             var status = _lastStatus;
             if (_settings.IsConfigured)
             {
@@ -471,10 +352,7 @@ namespace RoomControl.Tray
 
             if (status.IsRunning)
             {
-                if (!ConfirmQuestion("退出托盘程序会同时停止 RoomControl 平台，是否继续？"))
-                {
-                    return;
-                }
+                if (!ConfirmQuestion("退出托盘程序会同时停止 RoomControl 平台，是否继续？")) return;
 
                 _operationRunning = true;
                 try
@@ -500,20 +378,7 @@ namespace RoomControl.Tray
 
             _timer.Stop();
             _activationServer.Dispose();
-            _notifyIcon.Visible = false;
-            ExitThread();
-        }
-
-        private void OnNotifyIconDoubleClick(object? sender, EventArgs e)
-        {
-            if (_lastStatus.IsRunning)
-            {
-                _controller.OpenBrowser();
-            }
-            else
-            {
-                ShowSettings();
-            }
+            Application.Current.Shutdown();
         }
 
         private void OnActivated()
@@ -521,26 +386,15 @@ namespace RoomControl.Tray
             BeginInvoke(ShowSettings);
         }
 
-        private void ShowBalloon(string title, string text, ToolTipIcon icon)
+        private void ShowBalloon(string title, string text, BalloonIcon icon)
         {
-            if (_disposed)
-            {
-                return;
-            }
+            if (_disposed) return;
 
             try
             {
-                if (text.Length > 255)
-                {
-                    text = text.Substring(0, 255);
-                }
-
-                if (title.Length > 63)
-                {
-                    title = title.Substring(0, 63);
-                }
-
-                _notifyIcon.ShowBalloonTip(4000, title, text, icon);
+                if (text.Length > 255) text = text.Substring(0, 255);
+                if (title.Length > 63) title = title.Substring(0, 63);
+                _host.ShowBalloon(title, text, icon);
             }
             catch (Exception ex)
             {
@@ -549,32 +403,29 @@ namespace RoomControl.Tray
         }
 
         private static void ShowWarning(string message) =>
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 message,
                 TrayConstants.TrayDisplayName,
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
 
         private static void ShowError(string message) =>
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 message,
                 TrayConstants.TrayDisplayName,
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
 
         private static bool ConfirmQuestion(string message) =>
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 message,
                 TrayConstants.TrayDisplayName,
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) == DialogResult.Yes;
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) == MessageBoxResult.Yes;
 
         private bool ApplyAutoStart(bool enabled)
         {
-            if (AutoStartManager.SetEnabled(enabled, GetPreferredTrayPath()))
-            {
-                return true;
-            }
+            if (AutoStartManager.SetEnabled(enabled, GetPreferredTrayPath())) return true;
 
             ShowWarning("无法更新开机自动启动设置，请检查当前用户的注册表权限。");
             return false;
@@ -614,8 +465,7 @@ namespace RoomControl.Tray
                 }
             }
 
-            return Application.ExecutablePath;
+            return Process.GetCurrentProcess().MainModule?.FileName ?? AppContext.BaseDirectory;
         }
-
     }
 }

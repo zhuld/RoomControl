@@ -1,0 +1,33 @@
+<Window x:Class="RoomControl.Tray.TrayHost"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:tb="clr-namespace:Hardcodet.Wpf.TaskbarNotification;assembly=Hardcodet.NotifyIcon.Wpf"
+        x:ClassModifier="internal"
+        Title="RoomControl"
+        Visibility="Hidden"
+        ShowInTaskbar="False"
+        Width="0" Height="0">
+    <Grid>
+        <tb:TaskbarIcon x:Name="TrayIconControl"
+                        ToolTipText="RoomControl"
+                        MenuActivation="LeftOrRightClick">
+            <tb:TaskbarIcon.ContextMenu>
+                <ContextMenu>
+                    <MenuItem x:Name="StatusItem" Header="状态：正在检查..." IsEnabled="False"/>
+                    <MenuItem x:Name="DetailItem" Header="" IsEnabled="False" Visibility="Collapsed"/>
+                    <Separator/>
+                    <MenuItem x:Name="OpenItem" Header="打开管理界面" Click="OnOpenClicked"/>
+                    <MenuItem x:Name="StartItem" Header="启动平台" Click="OnStartClicked"/>
+                    <MenuItem x:Name="StopItem" Header="停止平台" Click="OnStopClicked"/>
+                    <MenuItem x:Name="RestartItem" Header="重启平台" Click="OnRestartClicked"/>
+                    <Separator/>
+                    <MenuItem x:Name="AutoStartItem" Header="开机自动启动" Click="OnAutoStartClicked"/>
+                    <MenuItem x:Name="SettingsItem" Header="设置..." Click="OnSettingsClicked"/>
+                    <MenuItem x:Name="LogsItem" Header="打开日志目录" Click="OnLogsClicked"/>
+                    <Separator/>
+                    <MenuItem x:Name="ExitItem" Header="退出（停止平台）" Click="OnExitClicked"/>
+                </ContextMenu>
+            </tb:TaskbarIcon.ContextMenu>
+        </tb:TaskbarIcon>
+    </Grid>
+</Window>

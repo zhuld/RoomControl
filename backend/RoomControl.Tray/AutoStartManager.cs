@@ -1,6 +1,6 @@
 using System;
+using System.Diagnostics;
 using System.IO;
-using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace RoomControl.Tray
@@ -37,9 +37,9 @@ namespace RoomControl.Tray
                     if (enabled)
                     {
                         var executable = string.IsNullOrWhiteSpace(trayExecutablePath)
-                            ? Application.ExecutablePath
+                            ? Process.GetCurrentProcess().MainModule?.FileName
                             : trayExecutablePath;
-                        if (!File.Exists(executable))
+                        if (string.IsNullOrEmpty(executable) || !File.Exists(executable))
                         {
                             return false;
                         }
