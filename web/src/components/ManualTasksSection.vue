@@ -120,8 +120,8 @@ const selectedTargets = computed(() =>
 
 function taskRoomsLabel(task: ManualTask) {
   const names = task.targets.map((target) => target.roomName)
-  if (names.length <= 2) return names.join('、')
-  return `${names.slice(0, 2).join('、')} 等 ${names.length} 间`
+  if (names.length <= 3) return names.join('、')
+  return `${names.slice(0, 3).join('、')} 等`
 }
 
 function ensureRoomSelection() {
@@ -443,7 +443,6 @@ function executionLabel(status: string) {
             <option value="">全部教室</option>
             <option v-for="room in roomOptions" :key="room" :value="room">{{ room }}</option>
           </select>
-          <span class="optional">拖拽排序</span>
         </div>
 
         <div class="auto-toolbar-right">
@@ -579,9 +578,9 @@ function executionLabel(status: string) {
                   <option v-for="name in commonJoinNames" :key="name" :value="name">{{ name }}</option>
                 </select>
               </label>
-              <p v-if="form.roomIds.length && !commonJoinNames.length" class="form-note is-warning">
+              <span v-if="form.roomIds.length && !commonJoinNames.length" class="form-note is-warning">
                 所选教室没有同名控制点，请调整教室范围。
-              </p>
+              </span>
 
               <label class="field">
                 任务名称

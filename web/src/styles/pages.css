@@ -1965,6 +1965,10 @@
     display: none;
   }
 
+  .setup-step.active .setup-step-icon {
+    display: grid;
+  }
+
   .setup-step .setup-step-state {
     display: none;
   }

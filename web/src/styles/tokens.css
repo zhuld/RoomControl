@@ -10,11 +10,14 @@
   color-scheme: light;
 
   /* 内网部署不引外部字体：拉丁字母优先取系统里更"设备感"的字面，中文用系统无衬线；
-     数字与编号统一走等宽字体，避免读数跳动。 */
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei',
-    'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Source Han Sans SC', system-ui, sans-serif;
-  --font-mono: 'SF Mono', Consolas, 'Cascadia Mono', 'JetBrains Mono', 'Liberation Mono',
-    'DejaVu Sans Mono', monospace;
+     数字与编号统一走等宽字体，避免读数跳动。
+     等宽字体普遍不含中文字形，若不显式接中文族名，Windows 会回落到宋体导致中文发虚，
+     因此在 monospace 之前统一挂上 --font-cjk。 */
+  --font-cjk: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB',
+    'Noto Sans SC', 'Source Han Sans SC', 'Noto Sans CJK SC';
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', var(--font-cjk), system-ui, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Cascadia Mono',
+    'JetBrains Mono', 'Liberation Mono', 'DejaVu Sans Mono', var(--font-cjk), monospace;
   --font-data: var(--font-mono);
   --tracking-label: 0.12em;
 

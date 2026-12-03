@@ -220,8 +220,6 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
       <button class="btn btn-primary" :disabled="busy || duplicateBuildingName || floorCountInvalid">
         添加楼栋
       </button>
-
-      <span class="optional">拖拽排序</span>
       <span v-if="duplicateBuildingName" class="form-note is-error">已存在同名楼栋，请换一个名称</span>
       <span v-else-if="floorCountInvalid" class="form-note is-error">楼层数需为 0–{{ MAX_AUTO_FLOORS }} 的整数</span>
     </form>

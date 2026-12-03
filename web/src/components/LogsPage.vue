@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
         <UiIcon name="alert" :size="16" />
         <div>
           <strong>读取记录失败</strong>
-          <p>{{ errorMessage }}</p>
+          <span>{{ errorMessage }}</span>
           <p v-if="logs.length">下方仍显示上一次成功读取的记录。</p>
         </div>
       </div>

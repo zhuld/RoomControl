@@ -21,6 +21,9 @@ using RoomControl.Api.Services;
 // 创建楼栋时批量生成楼层的上限，前端保持一致。
 const int MaxAutoFloors = 100;
 
+// 状态栏展示的 API 版本取自项目文件的 <Version>，与发布包的命名版本互不影响。
+var apiVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
 var builder = WebApplication.CreateBuilder(args);
 // 所有接口均为小体积 JSON；限制请求体大小，避免超长正文占用内存和 CPU。
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
@@ -309,6 +312,9 @@ app.MapGet("/api/branding", async (ControlDbContext db, CancellationToken cancel
         LogoDataUrl = settings?.LogoDataUrl
     });
 }).AllowAnonymous();
+
+// 前端状态栏分别显示 Web 与 API 版本，便于现场核对升级是否已生效。
+app.MapGet("/api/version", () => Results.Ok(new { version = apiVersion })).AllowAnonymous();
 
 // 健康检查用于安装脚本与反向代理探活，同时验证数据库连接。
 app.MapGet("/health", async (ControlDbContext db, CancellationToken cancellationToken) =>

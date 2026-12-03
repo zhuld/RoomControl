@@ -189,8 +189,8 @@ function localTimeValue() {
 }
 
 function taskRoomsLabel(task: ScheduleGroup) {
-  if (task.roomNames.length <= 2) return task.roomNames.join('、')
-  return `${task.roomNames.slice(0, 2).join('、')} 等 ${task.roomNames.length} 间`
+  if (task.roomNames.length <= 3) return task.roomNames.join('、')
+  return `${task.roomNames.slice(0, 3).join('、')} 等`
 }
 
 function ensureRoomSelection() {
@@ -736,9 +736,9 @@ watch(
                     <option v-for="name in commonJoinNames" :key="name" :value="name">{{ name }}</option>
                   </select>
                 </label>
-                <p v-if="form.roomIds.length && !commonJoinNames.length" class="form-note is-warning">
+                <span v-if="form.roomIds.length && !commonJoinNames.length" class="form-note is-warning">
                   所选教室没有同名控制点，请调整教室范围。
-                </p>
+                </span>
 
                 <label class="field">
                   任务名称

@@ -111,7 +111,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 - `artifacts\RoomControl-<版本>-win-x64\`：可直接复制的发布目录
 - `artifacts\RoomControl-<版本>-win-x64.zip`：发布压缩包，脚本同时打印 SHA256
 
-版本号默认取 `git describe --tags --always`，可用 `-Version` 指定，例如 `.\publish.ps1 -Version 1.0.0`。本机正在运行 Vite 开发服务器时会占用 `node_modules` 中的 esbuild 导致 `npm ci` 失败，此时加 `-SkipNpmInstall` 跳过依赖还原、直接用现有依赖构建。
+版本号默认取 `git describe --tags --always`，可用 `-Version` 指定，例如 `.\publish.ps1 -Version 1.0.0`。发布包名里的版本与界面显示的组件版本相互独立：Web 版本取 [web/package.json](web/package.json) 的 `version`，API 版本取 [RoomControl.Api.csproj](backend/RoomControl.Api/RoomControl.Api.csproj) 的 `<Version>`，升级组件时同步修改这两处即可。本机正在运行 Vite 开发服务器时会占用 `node_modules` 中的 esbuild 导致 `npm ci` 失败，此时加 `-SkipNpmInstall` 跳过依赖还原、直接用现有依赖构建。
 
 发布包内含 `Install-RoomControl.ps1`，目标机只需预装 **.NET 10 ASP.NET Core 运行时**（Windows 10/11 已内置托盘管理器所需的 .NET Framework 4.8），不需要 .NET SDK 或 Node.js。将压缩包解压到任意目录，以管理员身份运行：
 

@@ -3,6 +3,7 @@ import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from './api'
 import LoginScreen from './components/LoginScreen.vue'
+import CanvasNest from './components/ui/CanvasNest.vue'
 import LogsPage from './components/LogsPage.vue'
 import OperateWorkspace from './components/OperateWorkspace.vue'
 import OverviewWorkspace from './components/OverviewWorkspace.vue'
@@ -55,6 +56,8 @@ const settingsSection = ref<SettingsSection>('branding')
 const settingsFocusRoomId = ref('')
 const automationTarget = ref<AutomationTarget | null>(null)
 const branding = ref<Branding>({ ...defaultBranding })
+const webVersion = __APP_VERSION__
+const apiVersion = ref('…')
 const railOpen = ref(false)
 const railCollapsed = ref(localStorage.getItem('roomcontrol.rail.collapsed') === '1')
 const workspaceScroll = ref<HTMLElement | null>(null)
@@ -122,8 +125,8 @@ const clockDate = computed(() =>
 const clockTime = computed(() => currentDateTime.value.toLocaleTimeString('zh-CN', { hour12: false }))
 
 const hubStateLabel = computed(() => {
-  if (hubState.value === 'connected') return '实时通道已连接'
-  if (hubState.value === 'connecting') return '实时通道连接中'
+  if (hubState.value === 'connected') return '平台已连接'
+  if (hubState.value === 'connecting') return '平台连接中'
   return '实时通道已断开'
 })
 
@@ -345,6 +348,15 @@ function applyBrandingTitle() {
     : branding.value.displayName
 }
 
+// API 版本与前端版本独立维护，失败时保留占位符，不影响主流程。
+async function loadApiVersion() {
+  try {
+    apiVersion.value = (await readJson<{ version: string }>('/api/version')).version
+  } catch {
+    apiVersion.value = '未知'
+  }
+}
+
 async function loadRooms() {
   rooms.value = await readJson<Room[]>('/api/rooms')
   ensureSelectedRoom()
@@ -463,6 +475,7 @@ async function bootstrap() {
   }
 
   await loadBranding()
+  await loadApiVersion()
   try {
     await loadCurrentUser()
     authenticated.value = !!currentUser.value
@@ -774,10 +787,11 @@ onBeforeUnmount(() => {
         <UiIcon name="alert" :size="22" />
       </span>
       <h2>无法连接服务器</h2>
-      <p>请确认 RoomControl 服务已启动、网络可达，然后重试。启动后会自动完成数据库检查。</p>
+      <span>请确认 RoomControl 服务已启动、网络可达，然后重试。启动后会自动完成数据库检查。</span>
       <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
     </div>
     <template v-else>
+      <CanvasNest/>
       <span class="spinner"></span>
       <span>{{ apiReady ? '正在连接控制平台…' : '系统启动中…' }}</span>
     </template>
@@ -870,8 +884,8 @@ onBeforeUnmount(() => {
       <span class="statusbar-spacer"></span>
       <span class="statusbar-item">{{ currentUser?.username ?? '未登录'
       }}</span>
-      <span class="statusbar-item statusbar-optional">Web v1.1.0 / API v1.0.0</span>
       <span class="statusbar-item">{{ branding.displayName }}</span>
+      <span class="statusbar-item">Web v{{ webVersion }} / API v{{ apiVersion }}</span>
     </footer>
   </div>
 

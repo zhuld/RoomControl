@@ -124,6 +124,7 @@
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/health` | 匿名 | 数据库连通性检查 |
+| GET | `/api/version` | 匿名 | 后端版本号 |
 | GET | `/api/branding` | 匿名 | 读取站点名称、副标题与 Logo |
 | PUT | `/api/branding` | admin | 保存站点品牌 |
 | GET | `/api/auth/accounts` | 匿名（限流 60/分钟/IP） | 登录页账号列表 |
@@ -192,6 +193,14 @@
 ```
 
 数据库不可用时返回 `503` ProblemDetails。
+
+### `GET /api/version`
+
+匿名。返回后端版本号，取自 [RoomControl.Api.csproj](../backend/RoomControl.Api/RoomControl.Api.csproj) 的 `<Version>`；前端状态栏结合 `web/package.json` 的 `version` 一起展示 Web 与 API 版本。
+
+```json
+{ "version": "1.2.0" }
+```
 
 ### `GET /api/branding`
 

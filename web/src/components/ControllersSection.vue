@@ -605,7 +605,6 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
               <h3>控制点</h3>
               <p class="panel-sub">拖动左侧手柄可调整操作台中的按钮顺序。</p>
             </div>
-            <span class="optional">拖拽排序</span>
             <div class="row">
               <span class="text-xs muted">{{ configuredRoom.controller?.joins.length ?? 0 }} 个</span>
               <button v-if="configuredRoom.controller && joinRows.length" type="button"
