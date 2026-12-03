@@ -31,7 +31,7 @@
 
 | 表 | 实体 | 职责 |
 | --- | --- | --- |
-| `Buildings` | `Building` | 楼栋选项 |
+| `Buildings` | `Building` | 楼栋选项（含显示顺序） |
 | `Floors` | `Floor` | 楼层选项（归属楼栋） |
 | `Rooms` | `Room` | 教室 |
 | `Controllers` | `Controller` | 教室接入的中控设备与连接配置 |
@@ -56,6 +56,7 @@
 | --- | --- | --- |
 | `Id` | GUID / uuid | 主键 |
 | `Name` | string(60) | 楼栋名称，全局唯一（唯一索引 `IX_Buildings_Name`） |
+| `SortOrder` | int | 楼栋在列表中的显示顺序，默认 `0` |
 
 1 栋楼 → 多个楼层（`Floors.BuildingId`，级联删除）。
 
@@ -229,6 +230,7 @@
 | `Username` | string | 登录名，唯一索引 `IX_Users_Username`；长度与字符校验由 `UserService` 负责（≤60，不含控制字符） |
 | `PasswordHash` | BLOB / bytea | PBKDF2-SHA256 派生结果（210,000 次迭代，32 字节） |
 | `PasswordSalt` | BLOB / bytea | 每个账号独立的 16 字节随机盐 |
+| `SecurityStamp` | TEXT / varchar(64) | 密码变更时轮换，旧认证 Cookie 立即失效；默认空串，旧库升级时补齐 |
 | `Role` | int（枚举） | `0` admin、`1` operator、`2` viewer |
 | `IsActive` | bool | 是否启用；禁用或删除后现有 Cookie 立即失效 |
 | `CreatedAt` | 时间 | 创建时间 |
