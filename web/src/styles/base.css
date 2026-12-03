@@ -316,7 +316,7 @@ a:hover {
 
 .topbar-search {
   position: relative;
-  width: 236px;
+  width: 200px;
 }
 
 .topbar-search .input {
@@ -863,16 +863,8 @@ a:hover {
 @media (max-width: 1440px) {
 
 
-  .workspace-scroll {
-    padding: 10px;
-  }
-
   .workspace-inner {
     padding: 14px;
-  }
-
-  .topbar-search {
-    width: 190px;
   }
 
   /* 确保在较宽屏幕上始终显示日期 */

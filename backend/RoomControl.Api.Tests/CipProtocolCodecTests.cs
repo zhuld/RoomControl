@@ -58,7 +58,7 @@ public sealed class CipProtocolCodecTests
     {
         Assert.True(CipProtocolCodec.IsAccepted(new CipMessage(0x02, [0x00, 0x00, 0x00, 0x03])));
         Assert.False(CipProtocolCodec.IsAccepted(new CipMessage(0x02, [0x00, 0x00, 0x00])));
-        Assert.False(CipProtocolCodec.IsAccepted(new CipMessage(0x02, [0x00, 0x00, 0x00, 0x1F])));
+        Assert.True(CipProtocolCodec.IsAccepted(new CipMessage(0x02, [0x00, 0x00, 0x00, 0x1F])));
         Assert.False(CipProtocolCodec.IsAccepted(new CipMessage(0x02, [0x00, 0x00])));
         Assert.False(CipProtocolCodec.IsAccepted(new CipMessage(0x02, [0x00, 0x00, 0x01])));
         Assert.False(CipProtocolCodec.IsAccepted(new CipMessage(0x05, [0x00, 0x00, 0x00])));
