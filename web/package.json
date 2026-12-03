@@ -10,15 +10,15 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@microsoft/signalr": "^10.0.0",
-    "vue": "^3.5.44"
+    "@microsoft/signalr": "^11.0.0",
+    "vue": "^3.5.46"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vue/tsconfig": "^0.9.1",
     "typescript": "~6.0.3",
-    "vite": "^6.4.6",
+    "vite": "^8.4.1",
     "vue-tsc": "^3.3.14"
   }
 }
