@@ -21,6 +21,20 @@
       "script": "build",
       "path": "web",
       "problemMatcher": []
+    },
+    {
+      "label": "build: tray",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Tray/RoomControl.Tray.csproj"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
     }
   ]
 }
