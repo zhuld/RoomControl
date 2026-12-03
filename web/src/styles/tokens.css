@@ -45,7 +45,10 @@
   --radius-md: 6px;
   --radius-lg: 8px;
 
-  --rail-width: 208px;
+  /* 教室选择栏宽度 */
+  --room-finder-width: 200px;
+
+  --rail-width: 200px;
   --rail-compact-width: 60px;
   --topbar-height: 56px;
   --statusbar-height: 28px;

@@ -512,14 +512,14 @@
 .operate-layout,
 .controller-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 }
 
 /* 回执默认收起，展开后才占用第三列。 */
 .operate-layout.is-rail-open {
-  grid-template-columns: 236px minmax(0, 1fr) 236px;
+  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) var(--room-finder-width);
 }
 
 .room-finder,
@@ -1409,7 +1409,7 @@
 /* 配置与接入 */
 .settings-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 }
@@ -2295,11 +2295,11 @@
 /* 中小屏回退：操作台回执栏移到主区下方。 */
 @media (max-width: 1280px) {
   .operate-layout.is-rail-open {
-    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
   }
 
   .operate-layout.is-rail-open .receipt-rail {
-    grid-column: 1 / -1;
+    grid-column: 2 / -1;
     position: static;
     max-height: none;
   }

@@ -861,9 +861,7 @@ a:hover {
 }
 
 @media (max-width: 1440px) {
-  :root {
-    --rail-width: 190px;
-  }
+
 
   .workspace-scroll {
     padding: 10px;
