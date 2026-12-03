@@ -1,4 +1,4 @@
-# RoomControl 托盘管理器
+# RoomControl 管理器
 
 `RoomControl.Tray.exe` 是随安装包部署的 Windows 通知区域程序，用于在无人值守的教室现场启动、停止、重启 RoomControl 平台，以及调整监听端口、安装目录和开机自启动。程序常驻通知区域，不显示主窗口。
 
@@ -25,7 +25,7 @@ C:\Program Files\RoomControl\
 
 部署脚本还会：
 
-- 在公共开始菜单创建 `RoomControl\RoomControl 托盘管理器` 快捷方式；
+- 在公共开始菜单创建 `RoomControl\RoomControl 管理器` 快捷方式；
 - 写入 `C:\ProgramData\RoomControl\launcher.json`；安装目录、数据目录、端口和管理员用户名以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
 
 安装进程以管理员身份运行，因此不会直接启动托盘程序，避免通知区域出现提权实例。安装完成后从开始菜单启动即可；托盘程序会识别安装脚本已经启动的平台进程。

@@ -90,7 +90,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 默认安装目录为 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`。升级时再次运行脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码；初始管理员密码只在数据库首次创建管理员时生效。可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止服务。
 
-安装完成后可从开始菜单启动 `RoomControl 托盘管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作；使用 PostgreSQL 时请通过 `Start-RoomControl.ps1` 或自行配置的服务启动平台。详细说明见 [docs/tray.md](./docs/tray.md)。
+安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作；使用 PostgreSQL 时请通过 `Start-RoomControl.ps1` 或自行配置的服务启动平台。详细说明见 [docs/tray.md](./docs/tray.md)。
 
 如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db`。目前一键脚本会启动应用进程，但不会注册 Windows 服务或自动配置防火墙。
 

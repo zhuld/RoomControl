@@ -192,12 +192,12 @@ $startMenuPath = $null
 if (Test-Path -LiteralPath $trayPath) {
     $startMenuDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\RoomControl"
     New-Item -ItemType Directory -Force -Path $startMenuDirectory | Out-Null
-    $startMenuPath = Join-Path $startMenuDirectory "RoomControl 托盘管理器.lnk"
+    $startMenuPath = Join-Path $startMenuDirectory "RoomControl 管理器.lnk"
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($startMenuPath)
     $shortcut.TargetPath = $trayPath
     $shortcut.WorkingDirectory = $InstallDir
-    $shortcut.Description = "启动 RoomControl 托盘管理器"
+    $shortcut.Description = "启动 RoomControl 管理器"
     $shortcut.Save()
 }
 
@@ -238,73 +238,12 @@ Write-Host "RoomControl 已停止。"
 "@
 Set-Content -Path $stopScript -Value $stopScriptContent -Encoding UTF8
 
-$env:ASPNETCORE_ENVIRONMENT = "Production"
-$env:Database__Provider = "Sqlite"
-$env:ConnectionStrings__RoomControl = "Data Source=$databasePath"
-$env:Authentication__AdminUser = $adminUsername
-if ($null -ne $plainPassword) {
-    $env:Authentication__AdminPassword = $plainPassword
-}
-else {
-    Remove-Item Env:Authentication__AdminPassword -ErrorAction SilentlyContinue
-}
-$env:ASPNETCORE_URLS = $ListenUrl
-
-# 子进程继承 SQLite、管理员初始化和监听配置；重定向日志便于诊断启动问题。
-try {
-    $apiDll = Join-Path $InstallDir "RoomControl.Api.dll"
-    $stdoutLog = Join-Path $logDirectory "api-out.log"
-    $stderrLog = Join-Path $logDirectory "api-error.log"
-    $apiProcess = Start-Process -FilePath "dotnet" `
-        -ArgumentList @("`"$apiDll`"", "--urls", "`"$ListenUrl`"") `
-        -WorkingDirectory $InstallDir `
-        -RedirectStandardOutput $stdoutLog `
-        -RedirectStandardError $stderrLog `
-        -PassThru
-}
-finally {
-    # 无论进程是否成功启动，都清除安装进程中的临时配置和明文密码引用。
-    Remove-Item Env:ASPNETCORE_ENVIRONMENT -ErrorAction SilentlyContinue
-    Remove-Item Env:Database__Provider -ErrorAction SilentlyContinue
-    Remove-Item Env:ConnectionStrings__RoomControl -ErrorAction SilentlyContinue
-    Remove-Item Env:Authentication__AdminUser -ErrorAction SilentlyContinue
-    Remove-Item Env:Authentication__AdminPassword -ErrorAction SilentlyContinue
-    Remove-Item Env:ASPNETCORE_URLS -ErrorAction SilentlyContinue
-    $plainPassword = $null
-}
-
-$healthUrl = $ListenUrl.TrimEnd("/") -replace "^(https?://)(0\.0\.0\.0|\+|\*|\[::\]|::)", '$1localhost'
-$ready = $false
-# 0.0.0.0 等通配监听地址不能用于浏览器访问，健康检查和浏览器改用本机回环地址。
-for ($attempt = 0; $attempt -lt 30; $attempt++) {
-    if ($apiProcess.HasExited) {
-        throw "RoomControl 启动失败。请查看日志：$stderrLog"
-    }
-    try {
-        $health = Invoke-RestMethod -Uri "$healthUrl/health" -TimeoutSec 2
-        if ($health.status -eq "ok") {
-            $ready = $true
-            break
-        }
-    }
-    catch {
-        Start-Sleep -Seconds 1
-    }
-}
-if (-not $ready) {
-    throw "RoomControl 未能在预期时间内启动。请查看日志：$stderrLog"
-}
-
-# 服务通过数据库健康检查后再打开网页，避免浏览器先于应用启动。
-$browserUrl = $healthUrl
-Start-Process $browserUrl
+# 安装完成后不自动启动 API。用户可通过开始菜单托盘程序，或直接运行下方脚本手动启动。
 Write-Host ""
-Write-Host "RoomControl 已安装并启动：$browserUrl"
+Write-Host "RoomControl 已安装：$installPath"
 Write-Host "SQLite 数据库：$databasePath"
-Write-Host "标准输出日志：$stdoutLog"
-Write-Host "错误日志：$stderrLog"
-Write-Host "停止服务：powershell -ExecutionPolicy Bypass -File `"$stopScript`""
-Write-Host "再次启动：powershell -ExecutionPolicy Bypass -File `"$startScript`""
+Write-Host "启动命令：powershell -ExecutionPolicy Bypass -File `"$startScript`""
+Write-Host "停止命令：powershell -ExecutionPolicy Bypass -File `"$stopScript`""
 if (Test-Path -LiteralPath $trayPath) {
     Write-Host "托盘程序：$trayPath"
     if ($null -ne $startMenuPath) {
