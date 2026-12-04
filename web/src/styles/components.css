@@ -1238,6 +1238,21 @@ kbd {
   font-weight: 600;
 }
 
+/* 有记录的日期在数字下方加一个小圆点；选中时改用对比色。 */
+.date-cell.has-records::after {
+  content: '';
+  display: block;
+  width: 3px;
+  height: 3px;
+  margin: 1px auto 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.date-cell.has-records.is-selected::after {
+  background: var(--accent-contrast);
+}
+
 .date-cell:disabled {
   opacity: 0.4;
   cursor: not-allowed;

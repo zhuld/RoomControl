@@ -6,7 +6,7 @@ import { actionSlotKey } from '../lib/layout'
 import { copyText } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { showToast } from '../lib/toast'
-import type { AuditLog } from '../types'
+import type { AuditLog, AuditLogDayCount } from '../types'
 import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -301,6 +301,44 @@ function clearDateRange() {
   dateTo.value = ''
 }
 
+// 日历标记：按月份缓存有记录的日期；日期选择器每次打开或切换月份时重新读取当月标记。
+const monthMarks = ref<Record<string, string[]>>({})
+const monthMarkRequests = new Map<string, Promise<void>>()
+const markedDates = computed(() => Object.values(monthMarks.value).flat())
+
+function loadMonthMarks(year: number, month: number) {
+  // 先归一化月份，让上一年的 12 月与日历中的 12 月共用同一份缓存。
+  const start = new Date(year, month, 1)
+  const end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59, 999)
+  const key = `${start.getFullYear()}-${start.getMonth()}`
+  const pending = monthMarkRequests.get(key)
+  if (pending) return pending
+  const params = new URLSearchParams({
+    from: start.toISOString(),
+    to: end.toISOString(),
+    utcOffsetMinutes: String(-start.getTimezoneOffset()),
+  })
+  const request = (async () => {
+    try {
+      const days = await readJson<AuditLogDayCount[]>(`/api/logs/days?${params}`)
+      monthMarks.value = {
+        ...monthMarks.value,
+        [key]: days.filter((day) => day.count > 0).map((day) => day.date),
+      }
+    } catch {
+      // 标记只是辅助信息，读取失败时保持原样，不影响日志列表。
+    } finally {
+      monthMarkRequests.delete(key)
+    }
+  })()
+  monthMarkRequests.set(key, request)
+  return request
+}
+
+function handleDateViewMonth(year: number, month: number) {
+  void loadMonthMarks(year, month)
+}
+
 async function loadLogs(options: { silent?: boolean } = {}) {
   if (dateRangeInvalid.value) {
     errorMessage.value = '开始日期不能晚于结束日期，请调整筛选区间。'
@@ -389,6 +427,10 @@ function countForCategory(category: string) {
 
 onMounted(() => {
   void loadLogs()
+  // 预取当月与上月标记，首次打开日期选择器时即可看到圆点。
+  const now = new Date()
+  void loadMonthMarks(now.getFullYear(), now.getMonth())
+  void loadMonthMarks(now.getFullYear(), now.getMonth() - 1)
   refreshTimer = setInterval(refreshInBackground, AUTO_REFRESH_MS)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   document.addEventListener('pointerup', handlePointerUp)
@@ -433,10 +475,11 @@ onBeforeUnmount(() => {
         </div>
         <div class="audit-toolbar-right">
           <div class="audit-date-range" role="group" aria-label="按日期区间筛选">
-            <UiIcon name="calendar" :size="15" />
-            <DateField v-model="dateFrom" label="开始日期" placeholder="开始日期" class="audit-date-field" />
+            <DateField v-model="dateFrom" label="开始日期" placeholder="开始日期" class="audit-date-field"
+              :marked-dates="markedDates" @view-month-change="handleDateViewMonth" />
             <span class="muted">至</span>
-            <DateField v-model="dateTo" label="结束日期" placeholder="结束日期" class="audit-date-field" />
+            <DateField v-model="dateTo" label="结束日期" placeholder="结束日期" class="audit-date-field"
+              :marked-dates="markedDates" @view-month-change="handleDateViewMonth" />
             <button v-if="dateFrom || dateTo" type="button" class="btn btn-quiet btn-sm" @click="clearDateRange">
               清除
             </button>

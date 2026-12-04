@@ -444,6 +444,35 @@ api.MapGet("/logs", async (
     return Results.Ok(logs);
 });
 
+// 操作记录页的日期选择器用：按调用方时区汇总区间内有记录的日期。
+api.MapGet("/logs/days", async (
+    DateTimeOffset? from,
+    DateTimeOffset? to,
+    int? utcOffsetMinutes,
+    ControlDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    if (from is not { } fromValue || to is not { } toValue)
+    {
+        throw new ArgumentException("需要同时提供开始时间与结束时间。");
+    }
+    if (fromValue > toValue)
+    {
+        throw new ArgumentException("开始时间不能晚于结束时间。");
+    }
+    var offsetMinutes = utcOffsetMinutes ?? 0;
+    if (offsetMinutes is < -840 or > 840)
+    {
+        throw new ArgumentException("时区偏移需在 -840 到 840 分钟之间。");
+    }
+
+    var timestamps = await db.AuditLogs.AsNoTracking()
+        .Where(log => log.OccurredAtUtc >= fromValue && log.OccurredAtUtc <= toValue)
+        .Select(log => log.OccurredAtUtc)
+        .ToListAsync(cancellationToken);
+    return Results.Ok(AuditLogDaySummary.Build(timestamps, TimeSpan.FromMinutes(offsetMinutes)));
+});
+
 api.MapGet("/logs/settings", async (
     AuditLogRetentionService retentionService,
     CancellationToken cancellationToken) =>

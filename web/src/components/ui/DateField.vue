@@ -12,12 +12,15 @@ const props = withDefaults(
     min?: string
     max?: string
     clearable?: boolean
+    // 需要额外标记的日期（yyyy-MM-dd），例如操作记录页中「有记录」的日期。
+    markedDates?: string[]
   }>(),
-  { placeholder: '选择日期', disabled: false, min: '', max: '', clearable: true },
+  { placeholder: '选择日期', disabled: false, min: '', max: '', clearable: true, markedDates: () => [] },
 )
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  'view-month-change': [year: number, month: number]
 }>()
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
@@ -48,11 +51,20 @@ const selectedDate = computed(() => parseIso(props.modelValue))
 const minDate = computed(() => parseIso(props.min))
 const maxDate = computed(() => parseIso(props.max))
 const displayText = computed(() => props.modelValue.replaceAll('-', '/'))
+const markedSet = computed(() => new Set(props.markedDates))
 
 const today = startOfDay(new Date())
 const viewMonth = ref(new Date(today.getFullYear(), today.getMonth(), 1))
 
 const heading = computed(() => `${viewMonth.value.getFullYear()}年${viewMonth.value.getMonth() + 1}月`)
+
+// 当前显示的月份变化后由父级按需加载标记数据。
+watch(viewMonth, (value) => emit('view-month-change', value.getFullYear(), value.getMonth()))
+
+function cellLabel(date: Date) {
+  const text = `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`
+  return markedSet.value.has(toIso(date)) ? `${text}，有记录` : text
+}
 
 // 以周一为首列生成整月网格，月外位置留空，避免跨月按钮干扰读屏与键盘顺序。
 const weeks = computed(() => {
@@ -265,10 +277,13 @@ onBeforeUnmount(() => {
               <tr v-for="(week, weekIndex) in weeks" :key="weekIndex">
                 <td v-for="(date, dayIndex) in week" :key="dayIndex">
                   <button v-if="date" type="button" class="date-cell"
-                    :class="{ 'is-selected': isSameDay(date, selectedDate), 'is-today': isSameDay(date, today) }"
+                    :class="{
+                      'is-selected': isSameDay(date, selectedDate),
+                      'is-today': isSameDay(date, today),
+                      'has-records': markedSet.has(toIso(date)),
+                    }"
                     :data-date="toIso(date)" :disabled="isDateDisabled(date)" :aria-pressed="isSameDay(date, selectedDate)"
-                    :aria-label="`${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`"
-                    @click="selectDate(date)">
+                    :aria-label="cellLabel(date)" @click="selectDate(date)">
                     {{ date.getDate() }}
                   </button>
                 </td>

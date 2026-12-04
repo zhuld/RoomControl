@@ -9,15 +9,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch }
 export function useSlidingIndicator(activeKey: () => string) {
   const trackEl = ref<HTMLElement | null>(null)
   const items = new Map<string, HTMLElement>()
-  // ready 只在首次测量后置位，用于开启过渡；visible 跟随激活项是否存在。
-  const state = ref({ left: 0, top: 0, width: 0, height: 0, visible: false, ready: false })
+  // ready 只在首次测量后置位，用于开启过渡；visible 跟随激活项是否存在；
+  // snapping 表示本次从隐藏恢复显示，需直接落位而不播放过渡。
+  const state = ref({ left: 0, top: 0, width: 0, height: 0, visible: false, ready: false, snapping: false })
   let observer: ResizeObserver | undefined
   let readyScheduled = false
+  let snapScheduled = false
 
   const indicatorStyle = computed(() => ({
     transform: `translate(${state.value.left}px, ${state.value.top}px)`,
     width: `${state.value.width}px`,
     height: `${state.value.height}px`,
+    transition: state.value.snapping ? 'none' : undefined,
   }))
   const indicatorReady = computed(() => state.value.ready)
   const indicatorVisible = computed(() => state.value.visible)
@@ -40,25 +43,52 @@ export function useSlidingIndicator(activeKey: () => string) {
     setTimeout(apply, 80)
   }
 
+  // 关闭过渡的样式先行落盘，再恢复过渡；否则恢复时会按旧位置补一次滑动。
+  // 后台标签页会节流 rAF，因此同样补一个超时兜底。
+  function releaseSnap() {
+    if (snapScheduled) return
+    snapScheduled = true
+    const apply = () => {
+      snapScheduled = false
+      trackEl.value?.querySelector<HTMLElement>('.slide-indicator')?.offsetHeight
+      if (state.value.snapping) state.value = { ...state.value, snapping: false }
+    }
+    requestAnimationFrame(apply)
+    setTimeout(apply, 80)
+  }
+
   function measure() {
     const item = items.get(activeKey())
     if (!item) {
-      if (state.value.visible) state.value = { ...state.value, visible: false }
+      // 没有可测量的激活项时把位置收回到顶部，避免隐藏后仍停留在上一项的位置。
+      if (state.value.visible) {
+        state.value = { ...state.value, visible: false, top: 0 }
+      }
       return
     }
     const left = item.offsetLeft
     const top = item.offsetTop
     const width = item.offsetWidth
     const height = item.offsetHeight
+    const wasVisible = state.value.visible
     if (
       left !== state.value.left ||
       top !== state.value.top ||
       width !== state.value.width ||
       height !== state.value.height ||
-      !state.value.visible
+      !wasVisible
     ) {
-      state.value = { ...state.value, left, top, width, height, visible: true }
+      state.value = {
+        ...state.value,
+        left,
+        top,
+        width,
+        height,
+        visible: true,
+        snapping: wasVisible ? state.value.snapping : true,
+      }
     }
+    if (!wasVisible) releaseSnap()
     if (!state.value.ready) markReady()
   }
 

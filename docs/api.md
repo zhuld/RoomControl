@@ -176,6 +176,7 @@
 | POST | `/api/manual-tasks/{taskId}/run` | operator / admin | 立即向全部目标教室下发 |
 | GET | `/api/manual-tasks/{taskId}/executions` | 已登录 | 手动任务执行记录 |
 | GET | `/api/logs` | 已登录 | 操作日志 |
+| GET | `/api/logs/days` | 已登录 | 有记录的日期汇总（日期选择器标记） |
 | GET | `/api/logs/settings` | admin | 读取日志保留天数 |
 | PUT | `/api/logs/settings` | admin | 更新日志保留天数并立即清理 |
 | GET | `/api/config/export` | admin | 导出全部业务配置（不含账号与日志） |
@@ -983,6 +984,25 @@
     "statusCode": 202,
     "occurredAtUtc": "2026-11-23T12:00:00+00:00"
   }
+]
+```
+
+### `GET /api/logs/days`
+
+任意已登录角色。按调用方时区汇总指定区间内有记录的日期，供操作记录页的日期选择器在日历上标记。
+
+| 查询参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `from` | ISO 8601 时间 | 必填，起始时间（含） |
+| `to` | ISO 8601 时间 | 必填，结束时间（含）；早于 `from` 时返回 `400` |
+| `utcOffsetMinutes` | int | 可选，调用方时区相对 UTC 的偏移分钟数（东八区为 `480`），范围 `-840–840`，默认 `0` |
+
+只返回有记录的日期，按日期倒序：
+
+```json
+[
+  { "date": "2026-11-23", "count": 12 },
+  { "date": "2026-11-21", "count": 3 }
 ]
 ```
 

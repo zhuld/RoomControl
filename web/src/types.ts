@@ -54,6 +54,11 @@ export interface AuditLog {
   occurredAtUtc: string
 }
 
+export interface AuditLogDayCount {
+  date: string
+  count: number
+}
+
 export interface LoginAccount {
   username: string
   role: UserRole

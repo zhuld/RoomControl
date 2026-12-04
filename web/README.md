@@ -44,7 +44,7 @@ src/
 - `src/components/UsersSection.vue`：账号列表、创建/编辑与删除；编辑当前账号时锁定角色与启用开关，删除自己或最后一名启用管理员会被服务端拒绝。
 - `src/components/ConfigTransferSection.vue`：导出全部配置为 JSON、选择文件导入并预览计数，确认后整体替换；账号、操作日志与执行记录不参与导入导出。
 - `src/components/AppearanceSection.vue`：主题与显示密度，管理员、操作员和观看员均可修改，偏好保存在当前浏览器。
-- `src/components/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器，分页用本地页码列表渲染页码与首尾跳转。页面使用 `workspace-scroll.is-fill` 占满可视高度：工具栏、表头与分页页脚固定，只有记录列表内部滚动。行右键菜单可复制对象/操作、按操作者或分类筛选，并打开日志详情弹窗。
+- `src/components/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器（有记录的日期在日历中带圆点标记），分页用本地页码列表渲染页码与首尾跳转。页面使用 `workspace-scroll.is-fill` 占满可视高度：工具栏、表头与分页页脚固定，只有记录列表内部滚动。行右键菜单可复制对象/操作、按操作者或分类筛选，并打开日志详情弹窗。
 - `src/components/ui/`：`ConfirmDialog`、`ContextMenu`、`RoomTree`、`RoomCascader`、`SelectField`、`DateField`、`ToastHost`、`StatusPill`、`EmptyState`、`UiIcon`、`BrandLogo`、`CanvasNest` 等共享原语；对话框、树、选择器、日期与提示的键盘行为和 ARIA 都由本项目实现，不依赖第三方 UI 库。
 - `src/components/ui/ContextMenu.vue`：统一的右键菜单，条目定义来自 `lib/menu.ts`；页面同时保留可见的行操作按钮，右键只作为加速入口。
 - `src/lib/`：`action.ts`（分区统一 busy 与提示）、`confirm.ts`（确认框状态）、`menu.ts`（菜单条目）、`rooms.ts`（位置分组/排序）、`clipboard.ts`、`toast.ts`（模块级提示队列）、`format.ts`、`layout.ts`、`settings.ts`、`schedules.ts`。
@@ -72,7 +72,7 @@ src/
 - 总览、操作台与配置页的教室定位统一使用 `RoomCascader`（楼栋 → 楼层 → 教室）；筛选场景通过 `allow-all` 暴露「全部楼栋/楼层/教室」。
 - 顶栏搜索框不显示候选下拉：输入教室名称或「楼栋 / 楼层 / 教室」后回车跳转，按完整路径、教室名精确匹配优先，再做包含匹配；`Ctrl+K`（macOS 为 `Cmd+K`）可随时聚焦搜索框。
 - 左侧任务栏桌面端宽 208px，可手动收起为 60px 图标栏，偏好保存在当前浏览器；窄屏（≤900px）使用抽屉式导航。
-- 选中指示器统一由 `lib/sliding-indicator.ts` 提供：侧栏菜单、配置步骤与教室列表的选中块都按激活项的实际布局定位并滑动，配置步骤在窄屏改成横向排列后同样会横向滑动。
+- 选中指示器统一由 `lib/sliding-indicator.ts` 提供：侧栏菜单、配置步骤与教室列表的选中块都按激活项的实际布局定位并滑动，配置步骤在窄屏改成横向排列后同样会横向滑动；由隐藏恢复显示时直接出现在目标位置，不播放滑动动画。
 
 ### 交互原语（自实现）
 
