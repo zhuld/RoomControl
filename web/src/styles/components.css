@@ -1209,7 +1209,7 @@ kbd {
 
 .date-cell {
   width: 32px;
-  height: 30px;
+  height: 32px;
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -1218,6 +1218,7 @@ kbd {
   font-variant-numeric: tabular-nums;
   text-align: center;
   outline: none;
+  position: relative;
 }
 
 .date-cell:hover {
@@ -1238,14 +1239,16 @@ kbd {
   font-weight: 600;
 }
 
-/* 有记录的日期在数字下方加一个小圆点；选中时改用对比色。 */
+/* 有记录的日期在右上角加一个小三角形标记；选中时改用对比色。 */
 .date-cell.has-records::after {
   content: '';
-  display: block;
-  width: 3px;
-  height: 3px;
+  position: absolute;
+  bottom: 3px;
+  right: 8px;
+  width: 14px;
+  height: 2px;
   margin: 1px auto 0;
-  border-radius: 50%;
+  border-radius: 1px;
   background: var(--accent);
 }
 
