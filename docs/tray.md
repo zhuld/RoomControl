@@ -6,7 +6,7 @@
 
 ## 环境要求
 
-- Windows 10/11，系统自带 .NET Framework 4.8。
+- Windows 10/11，已安装 .NET 10 Desktop Runtime（托盘管理器使用 WPF）。
 - 平台本体所需的 .NET 10 ASP.NET Core 运行时。
 - 安装或升级时仍需管理员权限；托盘程序本身以当前用户权限运行，不需要管理员权限。
 
@@ -128,4 +128,4 @@ C:\Program Files\RoomControl\
 dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release
 ```
 
-托盘项目目标框架为 `net48`，使用 `Microsoft.NETFramework.ReferenceAssemblies` 在未安装 Visual Studio 的构建机上也能够编译。发布命令与 API 一起由 `install.ps1` / `publish.ps1` 调用，不需要单独打包。
+托盘项目目标框架为 `net10.0-windows`，使用 WPF。发布命令与 API 一起由 `install.ps1` / `publish.ps1` 调用，不需要单独打包。

@@ -69,7 +69,7 @@ try {
     & dotnet publish $apiProject -c Release -r $Runtime --self-contained false -o $stagingDirectory
     if ($LASTEXITCODE -ne 0) { throw "后端发布失败。" }
 
-    # 托盘管理器面向 .NET Framework 4.8，Windows 10/11 已内置该运行时。
+    # 托盘管理器面向 .NET 10-windows，随 Windows 桌面运行时部署。
     Write-Host "正在发布托盘管理器..."
     & dotnet publish $trayProject -c Release -o $stagingDirectory
     if ($LASTEXITCODE -ne 0) { throw "托盘管理器发布失败。" }

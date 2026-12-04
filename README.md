@@ -8,10 +8,10 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 
 - **API / 后台服务**：.NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR。
 - **网页控制台**：Vue 3、TypeScript、Vite。
-- **托盘管理器**：.NET Framework 4.8 WinForms，随安装包部署，用于通知区域启停平台和维护端口等本机设置；设置窗口支持 PerMonitorV2 DPI 缩放。
+- **托盘管理器**：.NET 10 WPF，随安装包部署，用于通知区域启停平台和维护端口等本机设置；设置窗口支持 PerMonitorV2 DPI 缩放。
 - **状态链路**：CIP 中控 → 后端适配器 → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页。
 - **状态持久化**：数据库保存 Join 最新快照、最后上报时间、自动任务和执行记录；在线连接保存在后端进程内。中控断开后状态会标记离线，界面保留最近一次状态及时间。API 完全启动（开始监听并完成数据库初始化）后才建立中控连接，避免启动阶段的连接失败记录干扰排查。
-- **数据库**：默认 SQLite，适合单站点内网部署，无需单独安装数据库服务；也支持 PostgreSQL（设置 `Database:Provider=PostgreSQL` 与 `ConnectionStrings:RoomControl`，仓库根目录的 `compose.yaml` 可拉起 PostgreSQL 17）。两种 Provider 共用同一套模型与启动升级逻辑。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
+- **数据库**：默认 SQLite，适合单站点内网部署，无需单独安装数据库服务；也支持 PostgreSQL（设置 `Database:Provider=PostgreSQL` 与 `ConnectionStrings:RoomControl`）。两种 Provider 共用同一套模型与启动升级逻辑。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
 - **CIP 首期**：TCP 客户端仅支持 CIP Raw，对接现有 CIP 模拟器。协议实现以模拟器代码为互操作性依据，不代表通过真实设备认证。
 - **协议与接口文档**：中控协议说明集中维护在 [docs/controller-protocols/](./docs/controller-protocols/)，新增协议时请同时登记索引并添加对应 Markdown 文件；REST 与 SignalR 契约、字段约束和错误码见 [docs/api.md](./docs/api.md)；数据库表结构、索引与删除行为见 [docs/database.md](./docs/database.md)。
 
@@ -23,9 +23,9 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 
 1. 将仓库根目录的 `.env.example` 复制为 `.env`，并将管理员密码替换为至少 12 个字符的本地强密码。`.env` 已加入忽略规则，不会提交到仓库。
 2. 安装 VS Code 的 C# Dev Kit 扩展，并在仓库根目录打开工作区。
-3. 打开“运行和调试”，选择 **RoomControl Full Stack** 启动前后端；首次运行前端需先执行一次 `npm install`（在 `web` 目录）。
+3. 打开“运行和调试”，选择 **RoomControl Full Stack (LAN)** 启动前后端；首次运行前端需先在 `web` 目录执行 `npm ci`。
 
-也可单独启动 **RoomControl API** 或 **RoomControl Web**。API 使用 Development 配置（默认 SQLite），监听 `http://localhost:5000`；前端 Vite 使用本机地址并代理 API 与 SignalR 请求。需要从其他电脑访问调试页面时，改用下方「让其他电脑访问开发环境」中的 **(LAN)** 配置。
+也可单独启动 **RoomControl API (LAN)** 或 **RoomControl Web (LAN)**。API 使用 Development 配置（默认 SQLite），监听 `http://0.0.0.0:5000`；前端 Vite 监听 `0.0.0.0:5173` 并代理 API 与 SignalR 请求到本机 `http://localhost:5000`。仅在本机调试时可在后端改用 `http://localhost:5000`，前端仍可执行 `npm run dev`。
 
 ### 命令行运行
 
@@ -38,7 +38,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
    dotnet run --urls http://localhost:5000
    ```
 
-   Development 环境默认使用 `backend\RoomControl.Api\roomcontrol.db`。数据库首次启动时由 EF Core 创建。如需改用 PostgreSQL，按 `.env.example` 设置 `Database__Provider=PostgreSQL` 与 `ConnectionStrings__RoomControl`，并可用 `docker compose up -d postgres` 启动仓库自带的 PostgreSQL 17。
+   Development 环境默认使用 `backend\RoomControl.Api\roomcontrol.db`。数据库首次启动时由 EF Core 创建。如需改用 PostgreSQL，按 `.env.example` 设置 `Database__Provider=PostgreSQL` 与 `ConnectionStrings__RoomControl`，并准备可访问的 PostgreSQL 数据库。
 
 2. 另开 PowerShell 启动网页：
 
@@ -106,14 +106,14 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\publish.ps1
 ```
 
-脚本会构建前端、以框架依赖方式发布后端（默认 `win-x64`）、把网页产物放入 `wwwroot`，同时发布基于 .NET Framework 4.8 的托盘管理器，并输出：
+脚本会构建前端、以框架依赖方式发布后端（默认 `win-x64`）、把网页产物放入 `wwwroot`，同时发布基于 .NET 10-windows 的托盘管理器，并输出：
 
 - `artifacts\RoomControl-<版本>-win-x64\`：可直接复制的发布目录
 - `artifacts\RoomControl-<版本>-win-x64.zip`：发布压缩包，脚本同时打印 SHA256
 
 版本号默认取 `git describe --tags --always`，可用 `-Version` 指定，例如 `.\publish.ps1 -Version 1.0.0`。发布包名里的版本与界面显示的组件版本相互独立：Web 版本取 [web/package.json](web/package.json) 的 `version`，API 版本取 [RoomControl.Api.csproj](backend/RoomControl.Api/RoomControl.Api.csproj) 的 `<Version>`，升级组件时同步修改这两处即可。本机正在运行 Vite 开发服务器时会占用 `node_modules` 中的 esbuild 导致 `npm ci` 失败，此时加 `-SkipNpmInstall` 跳过依赖还原、直接用现有依赖构建。
 
-发布包内含 `Install-RoomControl.ps1`，目标机只需预装 **.NET 10 ASP.NET Core 运行时**（Windows 10/11 已内置托盘管理器所需的 .NET Framework 4.8），不需要 .NET SDK 或 Node.js。将压缩包解压到任意目录，以管理员身份运行：
+发布包内含 `Install-RoomControl.ps1`，目标机只需预装 **.NET 10 ASP.NET Core 运行时**和对应的 .NET 10 桌面运行时，不需要 .NET SDK 或 Node.js。将压缩包解压到任意目录，以管理员身份运行：
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
