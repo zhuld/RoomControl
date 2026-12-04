@@ -507,7 +507,6 @@ onBeforeUnmount(() => {
         <div>操作</div>
         <div>操作者</div>
         <div>结果</div>
-        <div aria-hidden="true"></div>
       </div>
       <div v-if="loading && !logs.length" class="audit-message" role="status">
         <span class="loading-inline"><span class="spinner"></span>正在加载操作记录…</span>
