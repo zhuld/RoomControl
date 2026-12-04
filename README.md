@@ -11,7 +11,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 - **托盘管理器**：.NET 10 WPF，随安装包部署，用于通知区域启停平台和维护端口等本机设置；设置窗口支持 PerMonitorV2 DPI 缩放。
 - **状态链路**：CIP 中控 → 后端适配器 → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页。
 - **状态持久化**：数据库保存 Join 最新快照、最后上报时间、自动任务和执行记录；在线连接保存在后端进程内。中控断开后状态会标记离线，界面保留最近一次状态及时间。API 完全启动（开始监听并完成数据库初始化）后才建立中控连接，避免启动阶段的连接失败记录干扰排查。
-- **数据库**：默认 SQLite，适合单站点内网部署，无需单独安装数据库服务；也支持 PostgreSQL（设置 `Database:Provider=PostgreSQL` 与 `ConnectionStrings:RoomControl`）。两种 Provider 共用同一套模型与启动升级逻辑。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
+- **数据库**：默认 SQLite，适合单站点内网部署，无需单独安装数据库服务；也支持 PostgreSQL（设置 `Database:Provider=PostgreSQL` 与 `ConnectionStrings:RoomControl` ，仓库根目录的 `compose.yaml` 可拉起 PostgreSQL 17）。两种 Provider 共用同一套模型与启动升级逻辑。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
 - **CIP 首期**：TCP 客户端仅支持 CIP Raw，对接现有 CIP 模拟器。协议实现以模拟器代码为互操作性依据，不代表通过真实设备认证。
 - **协议与接口文档**：中控协议说明集中维护在 [docs/controller-protocols/](./docs/controller-protocols/)，新增协议时请同时登记索引并添加对应 Markdown 文件；REST 与 SignalR 契约、字段约束和错误码见 [docs/api.md](./docs/api.md)；数据库表结构、索引与删除行为见 [docs/database.md](./docs/database.md)。
 
