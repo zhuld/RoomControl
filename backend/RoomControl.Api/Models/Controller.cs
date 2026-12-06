@@ -7,11 +7,11 @@ public sealed class Controller
     public Guid RoomId { get; set; }
     public Room Room { get; set; } = null!;
     public string Name { get; set; } = string.Empty;
-    public string AdapterType { get; set; } = "crestron-cip";
+    public string AdapterType { get; set; } = ControllerDefaults.AdapterType;
     public string Host { get; set; } = string.Empty;
-    public int Port { get; set; } = 41794;
+    public int Port { get; set; } = ControllerDefaults.Port;
     public CipFraming Framing { get; set; } = CipFraming.Raw;
-    public int Ipid { get; set; } = 3;
+    public int Ipid { get; set; } = ControllerDefaults.Ipid;
     public bool Enabled { get; set; } = true;
     // 由后台连接管理器维护；服务启动时统一重置为离线。
     public bool IsOnline { get; set; }

@@ -11,9 +11,9 @@ public sealed record CreateRoomRequest(string Name, string? Building, string? Fl
 /// <summary>配置教室网络摄像头（海康威视 ISAPI）；主机地址留空表示不接入，密码留空表示沿用已保存的密码。</summary>
 public sealed record SaveRoomCameraRequest(
     string? Host,
-    int Port = 80,
-    int Channel = 1,
-    int Stream = 2,
+    int Port = RoomCameraDefaults.Port,
+    int Channel = RoomCameraDefaults.Channel,
+    int Stream = RoomCameraDefaults.Stream,
     string? Username = null,
     string? Password = null);
 

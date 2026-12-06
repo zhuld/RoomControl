@@ -14,6 +14,8 @@ export const roomStatusFilters = [
 
 const UNASSIGNED_BUILDING = '未分配楼栋'
 const UNASSIGNED_FLOOR = '未分配楼层'
+/** 未设置排序的楼栋排在最后，与后端 int.MaxValue 语义一致。 */
+export const MAX_SORT_ORDER = 2_147_483_647
 
 // 带数字感知的中文排序，保证「2F」排在「10F」之前。
 export const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
@@ -35,29 +37,56 @@ export function countRooms(rooms: Room[], status: StatusFilter): number {
   return status === 'all' ? rooms.length : rooms.filter((room) => roomStatus(room) === status).length
 }
 
-export function roomStatusLabel(room: Room): string {
+function statusFilterOf(room: Room) {
   const status = roomStatus(room)
-  return roomStatusFilters.find((filter) => filter.value === status)?.label ?? status
+  return roomStatusFilters.find((filter) => filter.value === status)
+}
+
+export function roomStatusLabel(room: Room): string {
+  return statusFilterOf(room)?.label ?? roomStatus(room)
 }
 
 export function roomStatusTone(room: Room): FeedbackTone {
-  const status = roomStatus(room)
-  const filter = roomStatusFilters.find((item) => item.value === status)
+  const filter = statusFilterOf(room)
   return filter && 'tone' in filter ? filter.tone : 'neutral'
+}
+
+/** 教室完整位置，例如「A楼 · 3F · A301」；未分配的楼栋/楼层显示占位文案。 */
+export function roomLocationLabel(room: Room, separator = ' · '): string {
+  return [buildingOf(room), floorOf(room), room.name].join(separator)
+}
+
+/** 教室名称的紧凑列表，超过上限时以「等」收尾。 */
+export function roomNameListLabel(names: string[], limit = 3): string {
+  return names.length <= limit
+    ? names.join('、')
+    : `${names.slice(0, limit).join('、')} 等`
+}
+
+/** 按楼栋排序号聚合并排序楼栋名称，楼栋选择器与分组共用。 */
+export function sortBuildingNames(rooms: Room[]): string[] {
+  const sortOrders = new Map<string, number>()
+  for (const room of rooms) {
+    const building = buildingOf(room)
+    if (!sortOrders.has(building)) {
+      sortOrders.set(building, room.buildingSortOrder ?? MAX_SORT_ORDER)
+    }
+  }
+  return [...sortOrders.keys()].sort(
+    (left, right) =>
+      (sortOrders.get(left) ?? MAX_SORT_ORDER) - (sortOrders.get(right) ?? MAX_SORT_ORDER) ||
+      collator.compare(left, right),
+  )
 }
 
 export function sortRoomsByLocation(rooms: Room[]): Room[] {
   return [...rooms].sort(
     (left, right) =>
-      (left.buildingSortOrder ?? intMaxSortOrder()) - (right.buildingSortOrder ?? intMaxSortOrder()) ||
+      (left.buildingSortOrder ?? MAX_SORT_ORDER) - (right.buildingSortOrder ?? MAX_SORT_ORDER) ||
       collator.compare(buildingOf(left), buildingOf(right)) ||
       collator.compare(floorOf(left), floorOf(right)) ||
       collator.compare(left.name, right.name),
   )
-}
-
-function intMaxSortOrder(): number {
-  return 2_147_483_647
 }
 
 export interface RoomFloorGroup {
@@ -78,7 +107,7 @@ export function groupRoomsByBuilding(rooms: Room[]): RoomBuildingGroup[] {
     const building = buildingOf(room)
     const floor = floorOf(room)
     if (!buildingSortOrders.has(building)) {
-      buildingSortOrders.set(building, room.buildingSortOrder ?? intMaxSortOrder())
+      buildingSortOrders.set(building, room.buildingSortOrder ?? MAX_SORT_ORDER)
     }
     const floors = grouped.get(building) ?? new Map<string, Room[]>()
     grouped.set(building, floors)
@@ -89,7 +118,7 @@ export function groupRoomsByBuilding(rooms: Room[]): RoomBuildingGroup[] {
 
   return [...grouped.entries()]
     .sort(([left], [right]) =>
-      (buildingSortOrders.get(left) ?? intMaxSortOrder()) - (buildingSortOrders.get(right) ?? intMaxSortOrder()) ||
+      (buildingSortOrders.get(left) ?? MAX_SORT_ORDER) - (buildingSortOrders.get(right) ?? MAX_SORT_ORDER) ||
       collator.compare(left, right),
     )
     .map(([building, floors]) => ({

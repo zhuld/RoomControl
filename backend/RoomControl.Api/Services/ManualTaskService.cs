@@ -140,7 +140,7 @@ public sealed class ManualTaskService(
         return await db.ManualTaskExecutions.AsNoTracking()
             .Where(item => item.ManualTaskId == taskId)
             .OrderByDescending(item => item.StartedAtUtc)
-            .Take(100)
+            .Take(Limits.RecentExecutionLimit)
             .ToListAsync(cancellationToken);
     }
 
@@ -239,19 +239,7 @@ public sealed class ManualTaskService(
         var targets = await db.ManualTaskTargets
             .Where(item => item.JoinMappingId == mappingId)
             .ToListAsync(cancellationToken);
-        if (targets.Count == 0)
-        {
-            return;
-        }
-
-        var taskIds = targets.Select(item => item.ManualTaskId).Distinct().ToArray();
-        db.ManualTaskTargets.RemoveRange(targets);
-        await db.SaveChangesAsync(cancellationToken);
-
-        var emptyTasks = await db.ManualTasks
-            .Where(item => taskIds.Contains(item.Id) && !item.Targets.Any())
-            .ToListAsync(cancellationToken);
-        await DeleteTasksAsync(db, emptyTasks, cancellationToken);
+        await RemoveTargetsAsync(db, targets, cancellationToken);
     }
 
     /// <summary>中控或教室被删除时移除其控制点上的目标，并清理不再覆盖任何教室的任务。</summary>
@@ -270,19 +258,7 @@ public sealed class ManualTaskService(
         var targets = await db.ManualTaskTargets
             .Where(item => item.JoinMappingId != null && mappingIds.Contains(item.JoinMappingId.Value))
             .ToListAsync(cancellationToken);
-        if (targets.Count == 0)
-        {
-            return;
-        }
-
-        var taskIds = targets.Select(item => item.ManualTaskId).Distinct().ToArray();
-        db.ManualTaskTargets.RemoveRange(targets);
-        await db.SaveChangesAsync(cancellationToken);
-
-        var emptyTasks = await db.ManualTasks
-            .Where(item => taskIds.Contains(item.Id) && !item.Targets.Any())
-            .ToListAsync(cancellationToken);
-        await DeleteTasksAsync(db, emptyTasks, cancellationToken);
+        await RemoveTargetsAsync(db, targets, cancellationToken);
     }
 
     /// <summary>操作记录是旁路留痕：写入失败只记服务端日志，不影响其余教室继续下发。</summary>
@@ -392,6 +368,27 @@ public sealed class ManualTaskService(
 
         var summary = string.Join("；", failures);
         return summary.Length <= 2000 ? summary : $"{summary[..1997]}…";
+    }
+
+    // 删除目标后清理不再覆盖任何教室的任务；控制点删除与中控删除共用。
+    private static async Task RemoveTargetsAsync(
+        ControlDbContext db,
+        IReadOnlyCollection<ManualTaskTarget> targets,
+        CancellationToken cancellationToken)
+    {
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var taskIds = targets.Select(item => item.ManualTaskId).Distinct().ToArray();
+        db.ManualTaskTargets.RemoveRange(targets);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var emptyTasks = await db.ManualTasks
+            .Where(item => taskIds.Contains(item.Id) && !item.Targets.Any())
+            .ToListAsync(cancellationToken);
+        await DeleteTasksAsync(db, emptyTasks, cancellationToken);
     }
 
     private static async Task DeleteTasksAsync(

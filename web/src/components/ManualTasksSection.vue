@@ -4,13 +4,14 @@ import { readJson, request, toErrorMessage } from '../api'
 import { copyText } from '../lib/clipboard'
 import { formatDateTime } from '../lib/format'
 import { menuSeparator, type MenuItem } from '../lib/menu'
-import { collator } from '../lib/rooms'
-import type {
-  CurrentUser,
-  JoinMapping,
-  ManualTask,
-  ManualTaskExecution,
-  Room,
+import { buildingOf, floorOf, roomNameListLabel } from '../lib/rooms'
+import { useRoomSelection } from '../lib/roomSelection'
+import {
+  MAX_NAME_LENGTH,
+  type CurrentUser,
+  type ManualTask,
+  type ManualTaskExecution,
+  type Room,
 } from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
@@ -75,14 +76,12 @@ const duplicateTaskName = computed(() => {
   return props.manualTasks.find((task) => task.id !== form.editingId && task.name === name) ?? null
 })
 
-const schedulableRooms = computed(() =>
-  props.rooms.filter((room) => room.controller && room.controller.joins.length > 0),
-)
-
-const roomOptions = computed(() =>
-  [...new Set(props.manualTasks.flatMap((task) => task.targets.map((target) => target.roomName)))]
-    .sort(collator.compare),
-)
+const { schedulableRooms, roomOptions, commonJoinNames, selectedTargets, toggleRoom, selectAllRooms, clearRooms } =
+  useRoomSelection(
+    props,
+    form,
+    computed(() => props.manualTasks.flatMap((task) => task.targets.map((target) => target.roomName))),
+  )
 
 const filteredTasks = computed(() => {
   const query = taskQuery.value.trim().toLocaleLowerCase()
@@ -97,74 +96,9 @@ const filteredTasks = computed(() => {
   })
 })
 
-const selectedRooms = computed(() =>
-  schedulableRooms.value.filter((room) => form.roomIds.includes(room.id)),
-)
-
-// 控制点按名称对齐：只有所选教室都具备的名称才能作为一个手动任务的目标。
-const commonJoinNames = computed(() => {
-  const rooms = selectedRooms.value
-  if (!rooms.length) return []
-  const [first, ...rest] = rooms
-  const names = (first.controller?.joins ?? []).map((join) => join.name)
-  return names
-    .filter((name) => rest.every((room) => room.controller?.joins.some((join) => join.name === name)))
-    .sort(collator.compare)
-})
-
-const selectedTargets = computed(() =>
-  selectedRooms.value
-    .map((room) => room.controller?.joins.find((join) => join.name === form.joinName))
-    .filter((join): join is JoinMapping => Boolean(join)),
-)
-
 function taskRoomsLabel(task: ManualTask) {
-  const names = task.targets.map((target) => target.roomName)
-  if (names.length <= 3) return names.join('、')
-  return `${names.slice(0, 3).join('、')} 等`
+  return roomNameListLabel(task.targets.map((target) => target.roomName))
 }
-
-function ensureRoomSelection() {
-  const available = schedulableRooms.value
-  form.roomIds = form.roomIds.filter((roomId) => available.some((room) => room.id === roomId))
-  if (form.roomIds.length) return
-  const preferred = available.find((room) => room.id === props.selectedRoomId)
-  const initial = preferred ?? available[0]
-  form.roomIds = initial ? [initial.id] : []
-}
-
-function toggleRoom(roomId: string) {
-  form.roomIds = form.roomIds.includes(roomId)
-    ? form.roomIds.filter((value) => value !== roomId)
-    : [...form.roomIds, roomId]
-}
-
-function selectAllRooms() {
-  form.roomIds = schedulableRooms.value.map((room) => room.id)
-}
-
-function clearRooms() {
-  form.roomIds = []
-}
-
-watch(
-  () => props.selectedRoomId,
-  (roomId) => {
-    if (form.mode === 'edit' || !roomId) return
-    if (schedulableRooms.value.some((room) => room.id === roomId)) form.roomIds = [roomId]
-  },
-  { immediate: true },
-)
-
-watch(schedulableRooms, () => ensureRoomSelection(), { immediate: true })
-
-watch(
-  commonJoinNames,
-  (names) => {
-    if (!names.includes(form.joinName)) form.joinName = names[0] ?? ''
-  },
-  { immediate: true },
-)
 
 function resetForm() {
   form.mode = 'create'
@@ -562,7 +496,7 @@ function executionLabel(status: string) {
                     @change="toggleRoom(room.id)" />
                   <span class="room-option-copy">
                     <strong>{{ room.name }}</strong>
-                    <span>{{ room.building || '未分配楼栋' }} · {{ room.floor || '未分配楼层' }}</span>
+                    <span>{{ buildingOf(room) }} · {{ floorOf(room) }}</span>
                   </span>
                 </label>
               </div>
@@ -584,7 +518,8 @@ function executionLabel(status: string) {
 
               <label class="field">
                 任务名称
-                <input name="manualTaskName" v-model="form.name" class="input" maxlength="120" placeholder="例如：全场上课"
+                <input name="manualTaskName" v-model="form.name" class="input" :maxlength="MAX_NAME_LENGTH"
+                  placeholder="例如：全场上课"
                   required />
                 <span v-if="duplicateTaskName" class="form-note is-error">已存在同名任务，请换一个名称</span>
               </label>

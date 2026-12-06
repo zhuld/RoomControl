@@ -129,7 +129,7 @@ namespace RoomControl.Tray
         private static TraySettings InferFromInstallScript()
         {
             var settings = TraySettings.CreateDefault();
-            var startScript = Path.Combine(TrayConstants.ExeDirectory, "Start-RoomControl.ps1");
+            var startScript = Path.Combine(TrayConstants.ExeDirectory, TrayConstants.StartScriptFileName);
             if (!File.Exists(startScript))
             {
                 return settings;
@@ -142,7 +142,8 @@ namespace RoomControl.Tray
 
                 var databaseMatch = Regex.Match(
                     content,
-                    @"ConnectionStrings__RoomControl\s*=\s*'Data Source=(?<path>[^']+?)\\roomcontrol\.db'",
+                    @"ConnectionStrings__RoomControl\s*=\s*'Data Source=(?<path>[^']+?)\\"
+                        + Regex.Escape(TrayConstants.DatabaseFileName) + "'",
                     RegexOptions.IgnoreCase);
                 if (databaseMatch.Success)
                 {

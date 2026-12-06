@@ -28,9 +28,9 @@ public static class RoomCameraConfig
             return;
         }
 
-        if (trimmedHost.Length > 255)
+        if (trimmedHost.Length > Limits.MaxHostLength)
         {
-            throw new ArgumentException($"{subject}的摄像头主机地址不能超过 255 个字符。");
+            throw new ArgumentException($"{subject}的摄像头主机地址不能超过 {Limits.MaxHostLength} 个字符。");
         }
 
         // 防止 SSRF：主机地址只允许合法的主机名或 IP 地址字符，禁止嵌入凭据、路径等 URL 注入片段。
@@ -47,13 +47,13 @@ public static class RoomCameraConfig
         {
             throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或链路本地地址。");
         }
-        if (port is < 1 or > 65535)
+        if (port is < 1 or > Limits.MaxCameraPort)
         {
-            throw new ArgumentException($"{subject}的摄像头端口需在 1–65535 之间。");
+            throw new ArgumentException($"{subject}的摄像头端口需在 1–{Limits.MaxCameraPort} 之间。");
         }
-        if (channel is < 1 or > 99)
+        if (channel is < 1 or > Limits.MaxCameraChannel)
         {
-            throw new ArgumentException($"{subject}的摄像头通道号需在 1–99 之间。");
+            throw new ArgumentException($"{subject}的摄像头通道号需在 1–{Limits.MaxCameraChannel} 之间。");
         }
         if (stream is not (1 or 2))
         {
@@ -61,14 +61,16 @@ public static class RoomCameraConfig
         }
 
         var trimmedUsername = username?.Trim() ?? string.Empty;
-        if (trimmedUsername.Length > 120)
+        if (trimmedUsername.Length > Limits.MaxCameraUsernameLength)
         {
-            throw new ArgumentException($"{subject}的摄像头用户名不能超过 120 个字符。");
+            throw new ArgumentException(
+                $"{subject}的摄像头用户名不能超过 {Limits.MaxCameraUsernameLength} 个字符。");
         }
         var trimmedPassword = password ?? string.Empty;
-        if (trimmedPassword.Length > 200)
+        if (trimmedPassword.Length > Limits.MaxCameraPasswordLength)
         {
-            throw new ArgumentException($"{subject}的摄像头密码不能超过 200 个字符。");
+            throw new ArgumentException(
+                $"{subject}的摄像头密码不能超过 {Limits.MaxCameraPasswordLength} 个字符。");
         }
 
         room.CameraHost = trimmedHost;
@@ -87,9 +89,9 @@ public static class RoomCameraConfig
     public static void Clear(Room room)
     {
         room.CameraHost = string.Empty;
-        room.CameraPort = 80;
-        room.CameraChannel = 1;
-        room.CameraStream = 2;
+        room.CameraPort = RoomCameraDefaults.Port;
+        room.CameraChannel = RoomCameraDefaults.Channel;
+        room.CameraStream = RoomCameraDefaults.Stream;
         room.CameraUsername = string.Empty;
         room.CameraPassword = string.Empty;
     }

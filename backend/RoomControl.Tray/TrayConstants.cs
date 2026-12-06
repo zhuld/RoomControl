@@ -15,6 +15,15 @@ namespace RoomControl.Tray
         public const int DefaultPort = 5000;
         public const string DefaultListenHost = "0.0.0.0";
         public const string ApiDllFileName = "RoomControl.Api.dll";
+        public const string ApiExeFileName = "RoomControl.Api.exe";
+        public const string TrayExeFileName = "RoomControl.Tray.exe";
+        public const string DatabaseFileName = "roomcontrol.db";
+        public const string StartScriptFileName = "Start-RoomControl.ps1";
+        public const string ApiOutLogFileName = "api-out.log";
+        public const string ApiErrorLogFileName = "api-error.log";
+        public const string DotnetCommand = "dotnet";
+        public const string DotnetProcessName = "dotnet.exe";
+        public const string TaskkillFileName = "taskkill.exe";
 
         public static string ExeDirectory
         {

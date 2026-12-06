@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { request, toErrorMessage } from '../api'
 import { useConfirmDialog } from '../lib/confirm'
-import { formatClock, formatRelative } from '../lib/format'
+import { formatClock, formatRelative, isOverdue } from '../lib/format'
 import {
   buildingOf,
   countRooms,
@@ -126,9 +126,7 @@ const scheduleGroups = computed(() =>
 )
 
 const overdueGroups = computed(() =>
-  scheduleGroups.value.filter(
-    (group) => new Date(group.nextRunAtUtc).getTime() < props.now.getTime() - 60_000,
-  ),
+  scheduleGroups.value.filter((group) => isOverdue(group.nextRunAtUtc, props.now.getTime())),
 )
 
 const upcomingGroups = computed(() =>

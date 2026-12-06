@@ -260,7 +260,7 @@ public sealed class ConfigTransferService(
         var locationKeys = new HashSet<(string Building, string Floor)>();
         foreach (var entry in document.Buildings ?? [])
         {
-            var buildingName = ValidateName(entry?.Name, 60, "楼栋");
+            var buildingName = ValidateName(entry?.Name, Limits.MaxLocationNameLength, "楼栋");
             if (!buildingNames.Add(buildingName))
             {
                 throw new ArgumentException($"楼栋「{buildingName}」重复出现。");
@@ -275,7 +275,7 @@ public sealed class ConfigTransferService(
             var floorNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var floorEntry in entry?.Floors ?? [])
             {
-                var floorName = ValidateName(floorEntry, 60, "楼层");
+                var floorName = ValidateName(floorEntry, Limits.MaxLocationNameLength, "楼层");
                 if (!floorNames.Add(floorName))
                 {
                     throw new ArgumentException($"楼栋「{buildingName}」下的楼层「{floorName}」重复出现。");
@@ -295,12 +295,13 @@ public sealed class ConfigTransferService(
         var roomKeys = new HashSet<(string Building, string Floor, string Room)>();
         foreach (var entry in document.Rooms ?? [])
         {
-            var roomName = ValidateName(entry?.Name, 120, "教室");
+            var roomName = ValidateName(entry?.Name, Limits.MaxNameLength, "教室");
             var buildingName = entry?.Building?.Trim() ?? string.Empty;
             var floorName = entry?.Floor?.Trim() ?? string.Empty;
-            if (buildingName.Length > 60 || floorName.Length > 60)
+            if (buildingName.Length > Limits.MaxLocationNameLength || floorName.Length > Limits.MaxLocationNameLength)
             {
-                throw new ArgumentException($"教室「{roomName}」的楼栋与楼层不能超过 60 个字符。");
+                throw new ArgumentException(
+                    $"教室「{roomName}」的楼栋与楼层不能超过 {Limits.MaxLocationNameLength} 个字符。");
             }
             if ((buildingName.Length == 0) != (floorName.Length == 0))
             {
@@ -343,13 +344,16 @@ public sealed class ConfigTransferService(
             {
                 throw new ArgumentException($"教室「{roomName}」的中控主机地址必填。");
             }
-            if (host.Length > 255)
+            if (host.Length > Limits.MaxHostLength)
             {
-                throw new ArgumentException($"教室「{roomName}」的中控主机地址不能超过 255 个字符。");
+                throw new ArgumentException(
+                    $"教室「{roomName}」的中控主机地址不能超过 {Limits.MaxHostLength} 个字符。");
             }
-            if (controllerEntry.Port is < 1 or > 65535 || controllerEntry.Ipid is < 0 or > 255)
+            if (controllerEntry.Port is < 1 or > Limits.MaxTcpPort ||
+                controllerEntry.Ipid is < 0 or > Limits.MaxIpid)
             {
-                throw new ArgumentException($"教室「{roomName}」的中控端口需在 1–65535 之间，IPID 需在 0–255 之间。");
+                throw new ArgumentException(
+                    $"教室「{roomName}」的中控端口需在 1–{Limits.MaxTcpPort} 之间，IPID 需在 0–{Limits.MaxIpid} 之间。");
             }
 
             var controller = new Controller
@@ -370,17 +374,17 @@ public sealed class ConfigTransferService(
             var sortOrder = 0;
             foreach (var joinEntry in controllerEntry.Joins ?? [])
             {
-                var joinName = ValidateName(joinEntry?.Name, 120, "控制点");
+                var joinName = ValidateName(joinEntry?.Name, Limits.MaxNameLength, "控制点");
                 if (!joinNames.Add(joinName))
                 {
                     throw new ArgumentException($"教室「{roomName}」的控制点「{joinName}」重复出现。");
                 }
-                if (joinEntry!.SendJoinNumber is < 1 or > 32768 ||
-                    joinEntry.StateJoinNumber is < 1 or > 32768 ||
-                    joinEntry.EnableJoinNumber is < 0 or > 32768)
+                if (joinEntry!.SendJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
+                    joinEntry.StateJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
+                    joinEntry.EnableJoinNumber is < 0 or > Limits.MaxJoinNumber)
                 {
                     throw new ArgumentException(
-                        $"控制点「{joinName}」的发送与状态 Join 需在 1–32768 之间，使能 Join 可为 0 或 1–32768。");
+                        $"控制点「{joinName}」的发送与状态 Join 需在 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber} 之间，使能 Join 可为 0 或 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber}。");
                 }
                 if (!sendJoinNumbers.Add(joinEntry.SendJoinNumber))
                 {
@@ -410,7 +414,7 @@ public sealed class ConfigTransferService(
         var scheduleNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.Schedules ?? [])
         {
-            var name = ValidateName(entry?.Name, 120, "自动任务");
+            var name = ValidateName(entry?.Name, Limits.MaxNameLength, "自动任务");
             if (!scheduleNames.Add(name))
             {
                 throw new ArgumentException($"自动任务「{name}」重复出现。");
@@ -439,24 +443,24 @@ public sealed class ConfigTransferService(
             var groupId = Guid.NewGuid();
             foreach (var target in targets)
             {
-                schedules.Add(new ControlSchedule
+                var schedule = new ControlSchedule
                 {
                     GroupId = groupId,
                     JoinMappingId = target.Mapping.Id,
                     RoomName = target.RoomName,
                     JoinName = target.Mapping.Name,
-                    Name = name,
                     Enabled = enabled,
-                    Kind = entry.Kind,
-                    RunAtUtc = entry.Kind == ScheduleKind.Once ? runAtUtc : null,
-                    WeekdayMask = entry.Kind == ScheduleKind.Weekly ? entry.WeekdayMask : 0,
-                    LocalTime = entry.Kind == ScheduleKind.Weekly ? entry.LocalTime : TimeSpan.Zero,
-                    NextRunAtUtc = !enabled
-                        ? null
-                        : entry.Kind == ScheduleKind.Once
-                            ? runAtUtc
-                            : WeeklyScheduleCalculator.GetNextOccurrence(now, entry.WeekdayMask, entry.LocalTime),
-                });
+                };
+                ScheduleService.ApplyDefinition(
+                    schedule,
+                    name,
+                    entry.Kind,
+                    runAtUtc,
+                    entry.WeekdayMask,
+                    entry.LocalTime,
+                    now,
+                    enabled);
+                schedules.Add(schedule);
             }
         }
 
@@ -465,7 +469,7 @@ public sealed class ConfigTransferService(
         var manualTaskNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.ManualTasks ?? [])
         {
-            var name = ValidateName(entry?.Name, 120, "手动任务");
+            var name = ValidateName(entry?.Name, Limits.MaxNameLength, "手动任务");
             if (!manualTaskNames.Add(name))
             {
                 throw new ArgumentException($"手动任务「{name}」重复出现。");
@@ -513,22 +517,23 @@ public sealed class ConfigTransferService(
     private static SiteSettings BuildSettings(ConfigBranding? branding)
     {
         var displayName = branding?.DisplayName?.Trim() ?? string.Empty;
-        if (displayName.Length == 0 || displayName.Length > 60)
+        if (displayName.Length == 0 || displayName.Length > Limits.MaxDisplayNameLength)
         {
-            throw new ArgumentException("站点名称必填且不能超过 60 个字符。");
+            throw new ArgumentException($"站点名称必填且不能超过 {Limits.MaxDisplayNameLength} 个字符。");
         }
 
         var subtitle = branding?.Subtitle?.Trim() ?? string.Empty;
-        if (subtitle.Length > 80)
+        if (subtitle.Length > Limits.MaxSubtitleLength)
         {
-            throw new ArgumentException("副标题不能超过 80 个字符。");
+            throw new ArgumentException($"副标题不能超过 {Limits.MaxSubtitleLength} 个字符。");
         }
 
         var logo = string.IsNullOrWhiteSpace(branding?.LogoDataUrl) ? null : branding.LogoDataUrl;
         if (logo is not null &&
-            (logo.Length > 300_000 || !logo.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
+            (logo.Length > Limits.MaxLogoLength || !logo.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ArgumentException("Logo 必须是上传的图片且不能超过 200 KB。");
+            throw new ArgumentException(
+                $"Logo 必须是上传的图片且不能超过 {Limits.MaxLogoImageKilobytes} KB。");
         }
 
         return new SiteSettings

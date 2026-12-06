@@ -4,7 +4,15 @@ import { readJson, request, toErrorMessage } from '../api'
 import { copyText } from '../lib/clipboard'
 import { formatDateTime } from '../lib/format'
 import { menuSeparator, type MenuItem } from '../lib/menu'
-import { type CurrentUser, type User, type UserRole, userRoles } from '../types'
+import {
+  MAX_PASSWORD_LENGTH,
+  MAX_USERNAME_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  type CurrentUser,
+  type User,
+  type UserRole,
+  userRoles,
+} from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -361,13 +369,15 @@ onMounted(() => {
             <label class="field">
               用户名
               <input name="username" autocomplete="off" v-model="editingUsername" class="input"
-                placeholder="例如：operator01" maxlength="60" :disabled="Boolean(editingId)" required />
+                placeholder="例如：operator01" :maxlength="MAX_USERNAME_LENGTH"
+                :disabled="Boolean(editingId)" required />
               <span v-if="duplicateUsername" class="form-note is-error">该用户名已存在，请换一个名称</span>
             </label>
             <label class="field">
               密码
               <input name="password" v-model="editingPassword" class="input" type="password"
-                :placeholder="editingId ? '留空表示不修改密码' : '设置初始密码'" minlength="6" maxlength="128" />
+                :placeholder="editingId ? '留空表示不修改密码' : '设置初始密码'"
+                :minlength="MIN_PASSWORD_LENGTH" :maxlength="MAX_PASSWORD_LENGTH" />
             </label>
             <label class="field">
               角色

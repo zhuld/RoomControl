@@ -8,11 +8,18 @@ import { menuSeparator, type MenuItem } from '../lib/menu'
 import {
   buildingOf,
   floorOf,
+  roomLocationLabel,
   roomStatusLabel,
   roomStatusTone,
   sortRoomsByLocation,
 } from '../lib/rooms'
-import type { BuildingOption, FloorOption, Room, SettingsSection } from '../types'
+import {
+  MAX_NAME_LENGTH,
+  type BuildingOption,
+  type FloorOption,
+  type Room,
+  type SettingsSection,
+} from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -135,7 +142,7 @@ function roomMenuItems(room: Room): MenuItem[] {
       key: 'copy',
       label: '复制完整位置',
       icon: 'copy',
-      onSelect: () => copyValue(`${buildingOf(room)} / ${floorOf(room)} / ${room.name}`, '教室位置'),
+      onSelect: () => copyValue(roomLocationLabel(room, ' / '), '教室位置'),
     },
     menuSeparator('sep-delete'),
     {
@@ -187,7 +194,8 @@ async function deleteRoom(room: Room) {
         <div class="auto-toolbar-left">
           <label class="field">
             教室名称
-            <input name="roomName" v-model="roomForm.name" class="input" placeholder="例如：A101" maxlength="120"
+            <input name="roomName" v-model="roomForm.name" class="input" placeholder="例如：A101"
+              :maxlength="MAX_NAME_LENGTH"
               required />
             <span v-if="duplicateRoomName" class="form-note is-error">该楼栋楼层已存在同名教室</span>
           </label>
@@ -223,7 +231,7 @@ async function deleteRoom(room: Room) {
         <div class="table-wrap room-table-wrap">
           <template v-for="room in sortedRooms" :key="room.id">
             <div v-if="editingRoomId === room.id" class="room-row is-editing">
-              <input name="roomName" v-model="roomEdit.name" class="input" maxlength="120" required />
+              <input name="roomName" v-model="roomEdit.name" class="input" :maxlength="MAX_NAME_LENGTH" required />
               <div class="room-row-split">
                 <select name="building" v-model="roomEdit.building" class="select" required>
                   <option v-if="!buildings.some((building) => building.name === roomEdit.building)" disabled

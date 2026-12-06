@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Services;
 
@@ -100,7 +101,9 @@ public sealed class LoginThrottle
     {
         var trimmed = username?.Trim() ?? string.Empty;
         // 词典键来自请求体，限制长度避免超长用户名占用内存。
-        return trimmed.Length > 60 ? trimmed[..60] : trimmed;
+        return trimmed.Length > Limits.MaxUsernameLength
+            ? trimmed[..Limits.MaxUsernameLength]
+            : trimmed;
     }
 
     private sealed class Attempts

@@ -35,12 +35,12 @@ namespace RoomControl.Tray
 
         public string ApiExecutablePath
         {
-            get { return Path.Combine(InstallDir, "RoomControl.Api.exe"); }
+            get { return Path.Combine(InstallDir, TrayConstants.ApiExeFileName); }
         }
 
         public string DatabasePath
         {
-            get { return Path.Combine(DataDir, "roomcontrol.db"); }
+            get { return Path.Combine(DataDir, TrayConstants.DatabaseFileName); }
         }
 
         public string ListenUrl

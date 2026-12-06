@@ -451,7 +451,7 @@ namespace RoomControl.Tray
         {
             if (!string.IsNullOrWhiteSpace(_settings.InstallDir))
             {
-                var installed = Path.Combine(_settings.InstallDir, "RoomControl.Tray.exe");
+                var installed = Path.Combine(_settings.InstallDir, TrayConstants.TrayExeFileName);
                 if (Path.IsPathRooted(installed) && File.Exists(installed))
                 {
                     return installed;

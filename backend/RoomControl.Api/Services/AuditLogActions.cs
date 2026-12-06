@@ -58,6 +58,21 @@ public static partial class AuditLogActions
         return string.IsNullOrWhiteSpace(detail) ? label : $"{label} {detail}";
     }
 
+    /// <summary>旧记录保存的是「方法 + 路由」模板；读取时翻译为可读动作，新记录已直接保存为可读文案。</summary>
+    public static string Localize(string action)
+    {
+        var separator = action.IndexOf(' ');
+        if (separator <= 0)
+        {
+            return action;
+        }
+
+        var route = action[(separator + 1)..];
+        return route.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+            ? Resolve(action[..separator], route, null)
+            : action;
+    }
+
     // 去掉路由约束后缀，动作列显示 {mappingId} 而不是 {mappingId:guid}。
     [GeneratedRegex(@"\{(\w+):[^}]+\}")]
     private static partial Regex RouteConstraint();

@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ApiError, readJson, request, toErrorMessage } from '../api'
-import { userRoles, type Branding, type CurrentUser, type LoginAccount } from '../types'
+import {
+  MAX_PASSWORD_LENGTH,
+  MAX_USERNAME_LENGTH,
+  userRoles,
+  type Branding,
+  type CurrentUser,
+  type LoginAccount,
+} from '../types'
 import BrandLogo from './ui/BrandLogo.vue'
 import CanvasNest from './ui/CanvasNest.vue'
 import UiIcon from './ui/UiIcon.vue'
@@ -113,7 +120,8 @@ onMounted(() => {
                 {{ account.username }}
               </option>
             </select>
-            <input name="username" v-else v-model="username" class="input" maxlength="60" autocomplete="username" required />
+            <input name="username" v-else v-model="username" class="input" :maxlength="MAX_USERNAME_LENGTH"
+              autocomplete="username" required />
           </label>
           <div v-if="selectedLoginRole" class="login-role">
             <strong>{{ selectedLoginRole.label }}</strong>
@@ -125,7 +133,8 @@ onMounted(() => {
           </div>
           <label class="field">
             密码
-            <input name="password" placeholder="输入密码" v-model="password" class="input" type="password" maxlength="128" autocomplete="current-password" required />
+            <input name="password" placeholder="输入密码" v-model="password" class="input" type="password"
+              :maxlength="MAX_PASSWORD_LENGTH" autocomplete="current-password" required />
           </label>
           <span v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</span>
           <button class="btn btn-primary btn-block" :disabled="busy">

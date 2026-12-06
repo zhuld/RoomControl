@@ -14,10 +14,6 @@ public sealed class UserService
     public const string SecurityStampClaimType = "security_stamp";
 
     private const int Iterations = 210_000;
-    private const int MinPasswordLength = 6;
-    // 上限同时约束密码设置与登录校验，避免超长输入驱动 PBKDF2 消耗大量 CPU。
-    private const int MaxPasswordLength = 128;
-    private const int MaxUsernameLength = 60;
     private static readonly byte[] PlaceholderSalt = RandomNumberGenerator.GetBytes(16);
     private static readonly byte[] PlaceholderHash = RandomNumberGenerator.GetBytes(32);
     private readonly ControlDbContext _db;
@@ -220,10 +216,10 @@ public sealed class UserService
             return;
         }
 
-        if (adminPassword.Length is < MinPasswordLength or > MaxPasswordLength)
+        if (adminPassword.Length is < Limits.MinPasswordLength or > Limits.MaxPasswordLength)
         {
             throw new InvalidOperationException(
-                $"默认管理员密码长度需在 {MinPasswordLength}–{MaxPasswordLength} 个字符之间。");
+                $"默认管理员密码长度需在 {Limits.MinPasswordLength}–{Limits.MaxPasswordLength} 个字符之间。");
         }
 
         var user = new User
@@ -243,7 +239,7 @@ public sealed class UserService
     {
         if (string.IsNullOrWhiteSpace(username) ||
             string.IsNullOrEmpty(password) ||
-            username.Trim().Length > MaxUsernameLength)
+            username.Trim().Length > Limits.MaxUsernameLength)
         {
             return null;
         }
@@ -255,7 +251,7 @@ public sealed class UserService
     private static bool IsPasswordMatch(User? user, string? password)
     {
         // 超长密码直接拒绝，避免无效凭据驱动代价高昂的 KDF。
-        if (password is { Length: > MaxPasswordLength })
+        if (password is { Length: > Limits.MaxPasswordLength })
         {
             return false;
         }
@@ -269,13 +265,13 @@ public sealed class UserService
 
     private static void EnsurePasswordLength(string password)
     {
-        if (password.Length < MinPasswordLength)
+        if (password.Length < Limits.MinPasswordLength)
         {
-            throw new ArgumentException($"密码长度至少需要 {MinPasswordLength} 个字符。");
+            throw new ArgumentException($"密码长度至少需要 {Limits.MinPasswordLength} 个字符。");
         }
-        if (password.Length > MaxPasswordLength)
+        if (password.Length > Limits.MaxPasswordLength)
         {
-            throw new ArgumentException($"密码长度不能超过 {MaxPasswordLength} 个字符。");
+            throw new ArgumentException($"密码长度不能超过 {Limits.MaxPasswordLength} 个字符。");
         }
     }
 
@@ -303,9 +299,9 @@ public sealed class UserService
     private static string NormalizeUsername(string? username)
     {
         var trimmed = username?.Trim() ?? string.Empty;
-        if (trimmed.Length == 0 || trimmed.Length > MaxUsernameLength)
+        if (trimmed.Length == 0 || trimmed.Length > Limits.MaxUsernameLength)
         {
-            throw new ArgumentException($"用户名必填且不能超过 {MaxUsernameLength} 个字符。");
+            throw new ArgumentException($"用户名必填且不能超过 {Limits.MaxUsernameLength} 个字符。");
         }
 
         if (trimmed.Any(char.IsControl))

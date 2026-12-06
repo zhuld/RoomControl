@@ -11,11 +11,20 @@ import {
   roomStatusTone,
   sortRoomsByLocation,
 } from '../lib/rooms'
-import type {
-  ControllerTypeOption,
-  JoinMapping,
-  Room,
-  SettingsSection,
+import {
+  CAMERA_DEFAULT_CHANNEL,
+  CAMERA_DEFAULT_PORT,
+  CAMERA_DEFAULT_STREAM,
+  MAX_CAMERA_PASSWORD_LENGTH,
+  MAX_CAMERA_USERNAME_LENGTH,
+  MAX_HOST_LENGTH,
+  MAX_JOIN_NUMBER,
+  MAX_NAME_LENGTH,
+  MIN_JOIN_NUMBER,
+  type ControllerTypeOption,
+  type JoinMapping,
+  type Room,
+  type SettingsSection,
 } from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -49,19 +58,19 @@ const configuredRoomId = computed({
 })
 
 const controllerForm = reactive({
-  adapterType: 'crestron-cip',
-  host: '127.0.0.1',
-  port: 41794,
-  ipid: 3,
+  adapterType: '',
+  host: '',
+  port: 0,
+  ipid: 0,
   enabled: true,
 })
 
 // 摄像头为可选设备：主机地址留空表示不接入；密码不回显，留空即沿用已保存的密码。
 const cameraForm = reactive({
   host: '',
-  port: 80,
-  channel: 1,
-  stream: 2,
+  port: CAMERA_DEFAULT_PORT,
+  channel: CAMERA_DEFAULT_CHANNEL,
+  stream: CAMERA_DEFAULT_STREAM,
   username: '',
   password: '',
 })
@@ -122,6 +131,15 @@ watch(
   { immediate: true },
 )
 
+// 中控类型晚于组件加载时补一次默认地址，避免表单停留在空值。
+watch(
+  () => props.controllerTypes,
+  () => {
+    if (!controllerForm.adapterType) fillControllerForm()
+  },
+  { immediate: true },
+)
+
 watch(
   () => configuredRoom.value?.controller?.joins,
   (joins) => {
@@ -132,10 +150,12 @@ watch(
 
 function fillControllerForm() {
   const controller = configuredRoom.value?.controller
-  controllerForm.adapterType = controller?.adapterType ?? props.controllerTypes[0]?.key ?? 'crestron-cip'
-  controllerForm.host = controller?.host ?? '127.0.0.1'
-  controllerForm.port = controller?.port ?? 41794
-  controllerForm.ipid = controller?.ipid ?? 3
+  const adapterType =
+    props.controllerTypes.find((type) => type.key === controller?.adapterType) ?? props.controllerTypes[0]
+  controllerForm.adapterType = controller?.adapterType ?? adapterType?.key ?? ''
+  controllerForm.host = controller?.host ?? adapterType?.defaultHost ?? ''
+  controllerForm.port = controller?.port ?? adapterType?.defaultPort ?? 0
+  controllerForm.ipid = controller?.ipid ?? adapterType?.defaultIpid ?? 0
   controllerForm.enabled = controller?.enabled ?? true
 }
 
@@ -145,9 +165,9 @@ function fillCameraForm() {
 
 function applyCameraForm(camera: Room['camera']) {
   cameraForm.host = camera?.cameraHost ?? ''
-  cameraForm.port = camera?.cameraPort ?? 80
-  cameraForm.channel = camera?.cameraChannel ?? 1
-  cameraForm.stream = camera?.cameraStream ?? 2
+  cameraForm.port = camera?.cameraPort ?? CAMERA_DEFAULT_PORT
+  cameraForm.channel = camera?.cameraChannel ?? CAMERA_DEFAULT_CHANNEL
+  cameraForm.stream = camera?.cameraStream ?? CAMERA_DEFAULT_STREAM
   cameraForm.username = camera?.cameraUsername ?? ''
   // 密码不回显：切换教室或移除摄像头后清空，留空提交表示沿用已保存的密码。
   cameraForm.password = ''
@@ -227,8 +247,8 @@ async function deleteController() {
 
 function nextAvailableSendJoinNumber(): number {
   const used = new Set(joinRows.value.map((join) => join.sendJoinNumber))
-  let candidate = 1
-  while (used.has(candidate) && candidate < 32768) {
+  let candidate = MIN_JOIN_NUMBER
+  while (used.has(candidate) && candidate < MAX_JOIN_NUMBER) {
     candidate += 1
   }
   return candidate
@@ -239,7 +259,7 @@ function openCreateJoin() {
   joinForm.name = ''
   // 默认使用下一个未占用的发送 Join，状态 Join 顺延一位。
   joinForm.sendJoinNumber = nextAvailableSendJoinNumber()
-  joinForm.stateJoinNumber = Math.min(joinForm.sendJoinNumber + 1, 32768)
+  joinForm.stateJoinNumber = Math.min(joinForm.sendJoinNumber + 1, MAX_JOIN_NUMBER)
   joinForm.enableJoinNumber = 0
   joinForm.showConfirmationPopup = true
   joinDialogOpen.value = true
@@ -272,7 +292,7 @@ async function submitJoin() {
     !isValidOptionalJoinNumber(joinForm.enableJoinNumber)
   ) {
     emit('notify', {
-      message: '请填写控制点名称，并确保发送、状态 Join 在 1 到 32768 之间；使能 Join 可为 0 或 1 到 32768。',
+      message: `请填写控制点名称，并确保发送、状态 Join 在 ${MIN_JOIN_NUMBER} 到 ${MAX_JOIN_NUMBER} 之间；使能 Join 可为 0 或 ${MIN_JOIN_NUMBER} 到 ${MAX_JOIN_NUMBER}。`,
       isError: true,
     })
     return
@@ -447,7 +467,12 @@ async function copyJoin() {
 }
 
 function isValidJoinNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 32768
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= MIN_JOIN_NUMBER &&
+    value <= MAX_JOIN_NUMBER
+  )
 }
 
 // 0/空值表示不配置使能 Join，其他有效值须与发送、状态 Join 的范围一致。
@@ -556,7 +581,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <label class="field">
               主机地址
               <input name="cameraHost" v-model="cameraForm.host" class="input" placeholder="例如 192.168.1.64"
-                maxlength="255" autocomplete="off" />
+                :maxlength="MAX_HOST_LENGTH" autocomplete="off" />
             </label>
             <label class="field">
               HTTP 端口
@@ -577,13 +602,14 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </label>
             <label class="field">
               用户名
-              <input name="cameraUsername" v-model="cameraForm.username" class="input" maxlength="120"
+              <input name="cameraUsername" v-model="cameraForm.username" class="input"
+                :maxlength="MAX_CAMERA_USERNAME_LENGTH"
                 autocomplete="off" />
             </label>
             <label class="field">
               密码
               <input name="cameraPassword" v-model="cameraForm.password" class="input" type="password"
-                maxlength="200" autocomplete="new-password"
+                :maxlength="MAX_CAMERA_PASSWORD_LENGTH" autocomplete="new-password"
                 :placeholder="configuredRoom.camera ? '留空表示不修改' : '摄像头密码'" />
             </label>
             <div class="controller-form-actions">
@@ -680,25 +706,25 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <label class="field">
               命令名称
               <input name="join-name" autocomplete="off" v-model="joinForm.name" class="input" placeholder="例如：上课"
-                maxlength="120" required />
+                :maxlength="MAX_NAME_LENGTH" required />
               <span v-if="duplicateJoinName" class="form-note is-error">已存在同名控制点，请换一个名称</span>
             </label>
             <div class="join-number-fields">
               <label class="field">
                 发送 Join
                 <input name="sendJoinNumber" v-model.number="joinForm.sendJoinNumber" class="input" type="number"
-                  min="1" max="32768" required />
+                  :min="MIN_JOIN_NUMBER" :max="MAX_JOIN_NUMBER" required />
                 <span v-if="sendJoinConflict" class="form-note is-error">已被「{{ sendJoinConflict.name }}」占用</span>
               </label>
               <label class="field">
                 状态接收
                 <input name="stateJoinNumber" v-model.number="joinForm.stateJoinNumber" class="input" type="number"
-                  min="1" max="32768" required />
+                  :min="MIN_JOIN_NUMBER" :max="MAX_JOIN_NUMBER" required />
               </label>
               <label class="field">
                 使能接收
                 <input name="enableJoinNumber" v-model.number="joinForm.enableJoinNumber" class="input" type="number"
-                  min="0" max="32768" placeholder="0 = 不设置" />
+                  min="0" :max="MAX_JOIN_NUMBER" placeholder="0 = 不设置" />
               </label>
             </div>
             <label class="checkbox" title="发送指令或删除该控制点前显示确认弹窗">

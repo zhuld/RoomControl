@@ -13,7 +13,9 @@ import ConfirmDialog from './components/ui/ConfirmDialog.vue'
 import ToastHost from './components/ui/ToastHost.vue'
 import UiIcon from './components/ui/UiIcon.vue'
 import { useConfirmDialog } from './lib/confirm'
+import { isOverdue } from './lib/format'
 import { actionSlotKey } from './lib/layout'
+import { roomLocationLabel } from './lib/rooms'
 import { dismissToasts, showToast } from './lib/toast'
 import {
   canAccessSettingsSection,
@@ -105,11 +107,7 @@ const overdueScheduleCount = computed(() => {
   // 同一任务覆盖多间教室时，接口会返回多条目标记录；按 GroupId 合并后计数。
   const groups = new Set<string>()
   for (const schedule of schedules.value) {
-    if (
-      schedule.enabled &&
-      schedule.nextRunAtUtc !== null &&
-      new Date(schedule.nextRunAtUtc).getTime() < currentDateTime.value.getTime() - 60_000
-    ) {
+    if (schedule.enabled && isOverdue(schedule.nextRunAtUtc, currentDateTime.value.getTime())) {
       groups.add(schedule.groupId ?? schedule.id)
     }
   }
@@ -279,15 +277,11 @@ function handleSettingsSection(section: SettingsSection) {
   void nextTick(() => workspaceScroll.value?.scrollTo({ top: 0 }))
 }
 
-function roomJumpLabel(room: Room) {
-  return `${room.building || '未分配楼栋'} / ${room.floor || '未分配楼层'} / ${room.name}`
-}
-
 // 顶栏搜索框不提供候选列表：按完整路径、教室名精确匹配优先，再做包含匹配。
 function jumpToRoom() {
   const query = roomJumpQuery.value.trim().toLocaleLowerCase()
   if (!query) return
-  const text = (room: Room) => roomJumpLabel(room).toLocaleLowerCase()
+  const text = (room: Room) => roomLocationLabel(room, ' / ').toLocaleLowerCase()
   const room =
     rooms.value.find((item) => text(item) === query) ??
     rooms.value.find((item) => item.name.toLocaleLowerCase() === query) ??
@@ -299,10 +293,6 @@ function jumpToRoom() {
   }
   roomJumpQuery.value = ''
   openRoom(room.id)
-}
-
-function dismissToast() {
-  dismissToasts()
 }
 
 function showError(error: unknown) {
@@ -512,7 +502,7 @@ async function loadSnapshot() {
 async function handleAuthenticated(user: CurrentUser) {
   currentUser.value = user
   authenticated.value = true
-  dismissToast()
+  dismissToasts()
   try {
     await loadSnapshot()
   } catch (error) {
@@ -553,7 +543,7 @@ async function logout() {
     snapshotError.value = ''
     workspace.value = 'overview'
     clearReceipts()
-    dismissToast()
+    dismissToasts()
   }
 }
 

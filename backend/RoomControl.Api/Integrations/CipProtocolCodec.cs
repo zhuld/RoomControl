@@ -1,3 +1,5 @@
+using RoomControl.Api.Models;
+
 namespace RoomControl.Api.Integrations;
 
 /// <summary>已拆出的 CIP Raw 消息类型与负载；TCP 帧头在拆包时已移除。</summary>
@@ -15,9 +17,10 @@ internal static class CipProtocolCodec
     /// <summary>构造 Sign On 报文；IPID 写入负载第 2 字节。</summary>
     public static byte[] BuildSignOn(int ipid)
     {
-        if (ipid is < 0 or > 255)
+        if (ipid is < 0 or > Limits.MaxIpid)
         {
-            throw new ArgumentOutOfRangeException(nameof(ipid), "CIP IPID must be between 0 and 255.");
+            throw new ArgumentOutOfRangeException(
+                nameof(ipid), $"CIP IPID must be between 0 and {Limits.MaxIpid}.");
         }
 
         var payload = new byte[11];
@@ -47,9 +50,11 @@ internal static class CipProtocolCodec
     /// <summary>构造数字按钮脉冲：按下帧后紧跟释放帧，Join 编号在报文中从 0 开始。</summary>
     public static byte[] BuildDigitalPulseCommand(int joinNumber)
     {
-        if (joinNumber is < 1 or > 32768)
+        if (joinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber)
         {
-            throw new ArgumentOutOfRangeException(nameof(joinNumber), "Join number must be between 1 and 32768.");
+            throw new ArgumentOutOfRangeException(
+                nameof(joinNumber),
+                $"Join number must be between {Limits.MinJoinNumber} and {Limits.MaxJoinNumber}.");
         }
 
         // CIP 在报文中使用从 0 开始的 Join 索引，并以按下/释放两帧组成脉冲。

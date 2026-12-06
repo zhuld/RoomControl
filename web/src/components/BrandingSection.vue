@@ -2,7 +2,14 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
 import { useAsyncAction } from '../lib/action'
-import type { Branding } from '../types'
+import {
+  DEFAULT_LOG_RETENTION_DAYS,
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_LOG_RETENTION_DAYS,
+  MAX_LOGO_BYTES,
+  MAX_SUBTITLE_LENGTH,
+  type Branding,
+} from '../types'
 import BrandLogo from './ui/BrandLogo.vue'
 
 const props = defineProps<{
@@ -16,19 +23,14 @@ const emit = defineEmits<{
 
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
 
-// Logo 限制需与后端校验及存储上限保持一致。
-const maxLogoBytes = 200 * 1024
-
 const brandingForm = reactive({
   displayName: props.branding.displayName,
   subtitle: props.branding.subtitle,
   logoDataUrl: props.branding.logoDataUrl as string | null,
 })
 
-// 日志保留天数与后端校验保持一致；0 表示永久保留。
-const MAX_LOG_RETENTION_DAYS = 3650
 const logRetentionDays = ref<number | null>(null)
-const logRetentionInput = ref<number>(60)
+const logRetentionInput = ref<number>(DEFAULT_LOG_RETENTION_DAYS)
 const logRetentionError = ref('')
 
 watch(
@@ -54,7 +56,7 @@ function onLogoSelected(event: Event) {
     emit('notify', { message: '请选择 PNG、JPG、SVG 或 WebP 图片。', isError: true })
     return
   }
-  if (file.size > maxLogoBytes) {
+  if (file.size > MAX_LOGO_BYTES) {
     emit('notify', { message: 'Logo 文件不能超过 200 KB。', isError: true })
     return
   }
@@ -129,11 +131,12 @@ async function saveLogRetention() {
       <div class="branding-fields">
         <label class="field">
           显示名称
-          <input name="displayName" v-model="brandingForm.displayName" class="input" maxlength="60" required />
+          <input name="displayName" v-model="brandingForm.displayName" class="input"
+            :maxlength="MAX_DISPLAY_NAME_LENGTH" required />
         </label>
         <label class="field">
           副标题
-          <input name="subtitle" v-model="brandingForm.subtitle" class="input" maxlength="80"
+          <input name="subtitle" v-model="brandingForm.subtitle" class="input" :maxlength="MAX_SUBTITLE_LENGTH"
             placeholder="例如：教室中控平台" />
         </label>
         <div class="form-actions is-start">

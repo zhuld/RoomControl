@@ -26,7 +26,6 @@ namespace RoomControl.Tray
         public PlatformState State { get; set; }
         public int ProcessId { get; set; }
         public string Message { get; set; } = string.Empty;
-        public string Detail { get; set; } = string.Empty;
 
         public bool IsRunning
         {
@@ -110,8 +109,7 @@ namespace RoomControl.Tray
                 {
                     State = PlatformState.Running,
                     ProcessId = processInfo.ProcessId,
-                    Message = "平台运行中",
-                    Detail = settings.BrowserUrl
+                    Message = "平台运行中"
                 };
             }
 
@@ -119,8 +117,7 @@ namespace RoomControl.Tray
             {
                 State = PlatformState.Unhealthy,
                 ProcessId = processInfo.ProcessId,
-                Message = "进程存在，但健康检查未通过",
-                Detail = settings.LogDirectory
+                Message = "进程存在，但健康检查未通过"
             };
         }
 
@@ -161,8 +158,8 @@ namespace RoomControl.Tray
             {
                 var logDirectory = settings.LogDirectory;
                 Directory.CreateDirectory(logDirectory);
-                _stdoutWriter = CreateLogWriter(Path.Combine(logDirectory, "api-out.log"));
-                _stderrWriter = CreateLogWriter(Path.Combine(logDirectory, "api-error.log"));
+                _stdoutWriter = CreateLogWriter(Path.Combine(logDirectory, TrayConstants.ApiOutLogFileName));
+                _stderrWriter = CreateLogWriter(Path.Combine(logDirectory, TrayConstants.ApiErrorLogFileName));
 
                 lock (_syncRoot)
                 {
@@ -171,7 +168,7 @@ namespace RoomControl.Tray
 
                 var startInfo = new ProcessStartInfo
                 {
-                    FileName = "dotnet",
+                    FileName = TrayConstants.DotnetCommand,
                     Arguments = Quote(settings.ApiDllPath) + " --urls " + Quote(settings.ListenUrl),
                     WorkingDirectory = settings.InstallDir,
                     UseShellExecute = false,
@@ -309,7 +306,7 @@ namespace RoomControl.Tray
             {
                 var taskkill = new ProcessStartInfo
                 {
-                    FileName = Path.Combine(Environment.SystemDirectory, "taskkill.exe"),
+                    FileName = Path.Combine(Environment.SystemDirectory, TrayConstants.TaskkillFileName),
                     Arguments = "/PID " + processId.Value + " /T /F",
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -472,7 +469,7 @@ namespace RoomControl.Tray
         {
             var apiDllPath = settings.ApiDllPath;
             var apiExePath = settings.ApiExecutablePath;
-            foreach (var processName in new[] { "dotnet.exe", "RoomControl.Api.exe" })
+            foreach (var processName in new[] { TrayConstants.DotnetProcessName, TrayConstants.ApiExeFileName })
             {
                 try
                 {

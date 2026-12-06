@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { buildingOf, collator, floorOf } from '../../lib/rooms'
+import { buildingOf, collator, floorOf, sortBuildingNames } from '../../lib/rooms'
 import type { Room } from '../../types'
 import SelectField from './SelectField.vue'
 
@@ -23,16 +23,7 @@ const emit = defineEmits<{
 const selectedBuilding = ref('')
 const selectedFloor = ref('')
 
-const buildingNames = computed(() =>
-  [...new Set(props.rooms.map(buildingOf))].sort((left, right) => {
-    const leftRoom = props.rooms.find((room) => buildingOf(room) === left)
-    const rightRoom = props.rooms.find((room) => buildingOf(room) === right)
-    return (
-      (leftRoom?.buildingSortOrder ?? 2_147_483_647) - (rightRoom?.buildingSortOrder ?? 2_147_483_647) ||
-      collator.compare(left, right)
-    )
-  }),
-)
+const buildingNames = computed(() => sortBuildingNames(props.rooms))
 
 const floorNames = computed(() =>
   selectedBuilding.value

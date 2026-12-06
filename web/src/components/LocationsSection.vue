@@ -3,7 +3,13 @@ import { computed, reactive, ref } from 'vue'
 import { request } from '../api'
 import { useAsyncAction } from '../lib/action'
 import { useConfirmDialog } from '../lib/confirm'
-import type { BuildingOption, FloorOption, Room } from '../types'
+import {
+  MAX_AUTO_FLOORS,
+  MAX_LOCATION_NAME_LENGTH,
+  type BuildingOption,
+  type FloorOption,
+  type Room,
+} from '../types'
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import EmptyState from './ui/EmptyState.vue'
 import UiIcon from './ui/UiIcon.vue'
@@ -25,8 +31,6 @@ const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
   tone: 'danger',
 })
 
-// 与后端 Program.cs 的 MaxAutoFloors 保持一致。
-const MAX_AUTO_FLOORS = 100
 const buildingForm = reactive({ name: '', floorCount: 0 })
 const editingBuildingId = ref('')
 const buildingEditName = ref('')
@@ -210,7 +214,7 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
 <template>
   <div class="panel-body">
     <form class="location-add" @submit.prevent="createBuilding">
-      <input name="buildingName" v-model="buildingForm.name" class="input" placeholder="新增楼栋，如：A 栋" maxlength="60"
+      <input name="buildingName" v-model="buildingForm.name" class="input" placeholder="新增楼栋，如：A 栋" :maxlength="MAX_LOCATION_NAME_LENGTH"
         required />
       <label class="floor-count-field" title="添加楼栋时自动创建楼层，沿用站点现有命名；0 表示稍后手动添加">
         楼层数
@@ -232,7 +236,7 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
         @drop.prevent="dropBuilding(building.id)">
         <header class="location-head">
           <template v-if="editingBuildingId === building.id">
-            <input name="buildingEditName" v-model="buildingEditName" class="input location-name-input" maxlength="60"
+            <input name="buildingEditName" v-model="buildingEditName" class="input location-name-input" :maxlength="MAX_LOCATION_NAME_LENGTH"
               required />
             <button class="btn btn-primary btn-sm" :disabled="busy" @click="saveBuilding(building)">保存</button>
             <button class="btn btn-quiet btn-sm" @click="editingBuildingId = ''">取消</button>
@@ -251,7 +255,7 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
         <div class="floor-list">
           <div v-for="floor in building.floors" :key="floor.id" class="floor-chip">
             <template v-if="editingFloorId === floor.id">
-              <input name="floorEditName" v-model="floorEditName" class="input floor-chip-input" maxlength="60"
+              <input name="floorEditName" v-model="floorEditName" class="input floor-chip-input" :maxlength="MAX_LOCATION_NAME_LENGTH"
                 required />
               <button class="btn btn-primary btn-sm" :disabled="busy" @click="saveFloor(floor)">保存</button>
               <button class="btn btn-quiet btn-sm" @click="editingFloorId = ''">取消</button>
@@ -268,7 +272,7 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
           </div>
           <form class="floor-add" @submit.prevent="createFloor(building)">
             <input name="floorDraft" v-model="floorDrafts[building.id]" class="input" placeholder="新增楼层，如：5F"
-              maxlength="60" />
+              :maxlength="MAX_LOCATION_NAME_LENGTH" />
             <button class="btn btn-outline btn-sm"
               :disabled="busy || !floorDrafts[building.id] || hasDuplicateFloor(building)">添加</button>
           </form>

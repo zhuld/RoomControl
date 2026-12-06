@@ -23,54 +23,6 @@ const categories = [
   { value: 'schedule', label: '任务' },
 ]
 
-// 操作列显示可读动作；原始接口保留在悬停提示里，便于排查。
-const actionLabels: Record<string, string> = {
-  'POST /api/auth/login': '登录',
-  'POST /api/auth/logout': '退出登录',
-  'POST /api/auth/change-password': '修改密码',
-  'POST /api/users': '创建账号',
-  'PUT /api/users/{id}': '更新账号',
-  'DELETE /api/users/{id}': '删除账号',
-  'PUT /api/branding': '更新站点信息',
-  'PUT /api/logs/settings': '更新日志保留设置',
-  'POST /api/buildings': '创建楼栋',
-  'PUT /api/buildings/{buildingId}': '重命名楼栋',
-  'DELETE /api/buildings/{buildingId}': '删除楼栋',
-  'POST /api/buildings/{buildingId}/floors': '创建楼层',
-  'PUT /api/floors/{floorId}': '重命名楼层',
-  'DELETE /api/floors/{floorId}': '删除楼层',
-  'POST /api/rooms': '创建教室',
-  'PUT /api/rooms/{roomId}': '更新教室',
-  'DELETE /api/rooms/{roomId}': '删除教室',
-  'POST /api/rooms/{roomId}/controller': '配置中控',
-  'PUT /api/controllers/{controllerId}': '更新中控',
-  'DELETE /api/controllers/{controllerId}': '移除中控',
-  'POST /api/controllers/{controllerId}/joins': '创建控制点',
-  'PUT /api/controllers/{controllerId}/joins/order': '调整控制点顺序',
-  'POST /api/controllers/{controllerId}/joins/copy-all': '复制全部控制点到教室',
-  'PUT /api/joins/{mappingId}': '更新控制点',
-  'DELETE /api/joins/{mappingId}': '删除控制点',
-  'POST /api/joins/{mappingId}/copy': '复制控制点到教室',
-  'POST /api/joins/{mappingId}/pulse': '发送',
-  'POST /api/schedules': '创建自动任务',
-  'PUT /api/schedules/groups/{groupId}': '更新自动任务',
-  'DELETE /api/schedules/groups/{groupId}': '删除自动任务',
-  'DELETE /api/schedules/{scheduleId}': '删除自动任务',
-  'POST /api/schedules/groups/{groupId}/pause': '暂停自动任务',
-  'POST /api/schedules/groups/{groupId}/resume': '恢复自动任务',
-}
-
-function normalizeAction(action: string) {
-  return action.replace(/\{(\w+):[^}]+\}/g, '{$1}')
-}
-
-function actionLabel(action: string) {
-  // 新记录直接保存可读动作；旧记录仍是接口模板，按映射翻译。
-  if (!/^(GET|POST|PUT|PATCH|DELETE) \/api\//.test(action)) return action
-  const normalized = normalizeAction(action)
-  return actionLabels[normalized] ?? normalized
-}
-
 async function copyValue(value: string, label: string) {
   if (!value) {
     showToast(`没有可复制的${label}。`, true)
@@ -108,7 +60,7 @@ function logMenuItems(log: AuditLog): MenuItem[] {
       key: 'copy-action',
       label: '复制操作',
       icon: 'copy',
-      onSelect: () => void copyValue(actionLabel(log.action), '操作'),
+      onSelect: () => void copyValue(log.action, '操作'),
     },
     menuSeparator('sep-filter'),
     {
@@ -208,9 +160,7 @@ const searchedLogs = computed(() => {
   const search = searchText.value.trim().toLocaleLowerCase()
   if (!search) return logs.value
   return logs.value.filter((log) =>
-    `${log.action} ${actionLabel(log.action)} ${log.target} ${log.actor}`
-      .toLocaleLowerCase()
-      .includes(search),
+    `${log.action} ${log.target} ${log.actor}`.toLocaleLowerCase().includes(search),
   )
 })
 
@@ -530,7 +480,7 @@ onBeforeUnmount(() => {
               <span class="log-category" :class="`category-${log.category}`">{{ categoryLabel(log.category) }}</span>
             </div>
             <div><span class="log-target" :title="log.target">{{ log.target || '—' }}</span></div>
-            <div class="log-action" :title="log.action">{{ actionLabel(log.action) }}</div>
+            <div class="log-action" :title="log.action">{{ log.action }}</div>
             <div>{{ log.actor }}</div>
             <div>
               <span v-if="log.statusCode > 0" class="log-status" :class="{ 'is-failed': log.statusCode >= 400 }">
@@ -605,12 +555,7 @@ onBeforeUnmount(() => {
           <dt>对象</dt>
           <dd class="mono">{{ detailLog.target || '—' }}</dd>
           <dt>操作</dt>
-          <dd>
-            {{ actionLabel(detailLog.action) }}
-            <span v-if="actionLabel(detailLog.action) !== detailLog.action" class="block text-2xs muted mono">
-              {{ detailLog.action }}
-            </span>
-          </dd>
+          <dd>{{ detailLog.action }}</dd>
           <dt>操作者</dt>
           <dd>{{ detailLog.actor }}</dd>
           <dt>结果</dt>

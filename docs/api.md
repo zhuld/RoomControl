@@ -535,14 +535,17 @@
 
 ### `GET /api/controller-types`
 
-任意登录用户。返回可选的适配器类型；界面只允许从中选择，中控显示名称由类型决定：
+任意登录用户。返回可选的适配器类型及新建连接时的默认参数；界面只允许从中选择，中控显示名称由类型决定：
 
 ```json
 [
   {
     "key": "crestron-cip",
     "displayName": "Crestron 中控",
-    "description": "CIP 协议 · Crestron 中控"
+    "description": "CIP 协议 · Crestron 中控",
+    "defaultHost": "127.0.0.1",
+    "defaultPort": 41794,
+    "defaultIpid": 3
   }
 ]
 ```
@@ -960,7 +963,7 @@
 | `to` | ISO 8601 时间 | 可选，结束时间（含） |
 | `limit` | int | 可选，仅用于主动限制返回条数（取最新记录）；不传时返回全部保留记录，无 500 条上限 |
 
-未指定 `category`、`from`、`to` 时返回全部未过期记录。
+未指定 `category`、`from`、`to` 时返回全部未过期记录。`action` 统一返回可读文案；旧记录中的「方法 + 路由」模板会在服务端翻译。
 
 | 分类 | 说明 |
 | --- | --- |

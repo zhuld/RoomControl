@@ -119,30 +119,30 @@ public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options)
         modelBuilder.Entity<ManualTaskExecution>()
             .HasIndex(execution => new { execution.ManualTaskId, execution.StartedAtUtc });
 
-        modelBuilder.Entity<Room>().Property(room => room.Name).HasMaxLength(120);
-        modelBuilder.Entity<Room>().Property(room => room.Building).HasMaxLength(60);
-        modelBuilder.Entity<Room>().Property(room => room.Floor).HasMaxLength(60);
-        modelBuilder.Entity<Room>().Property(room => room.CameraHost).HasMaxLength(255);
-        modelBuilder.Entity<Room>().Property(room => room.CameraUsername).HasMaxLength(120);
-        modelBuilder.Entity<Room>().Property(room => room.CameraPassword).HasMaxLength(200);
-        modelBuilder.Entity<Building>().Property(building => building.Name).HasMaxLength(60);
-        modelBuilder.Entity<Floor>().Property(floor => floor.Name).HasMaxLength(60);
-        modelBuilder.Entity<SiteSettings>().Property(settings => settings.DisplayName).HasMaxLength(60);
-        modelBuilder.Entity<SiteSettings>().Property(settings => settings.Subtitle).HasMaxLength(80);
-        modelBuilder.Entity<SiteSettings>().Property(settings => settings.LogoDataUrl).HasMaxLength(300_000);
-        modelBuilder.Entity<Controller>().Property(controller => controller.Name).HasMaxLength(120);
-        modelBuilder.Entity<Controller>().Property(controller => controller.Host).HasMaxLength(255);
-        modelBuilder.Entity<JoinMapping>().Property(join => join.Name).HasMaxLength(120);
+        modelBuilder.Entity<Room>().Property(room => room.Name).HasMaxLength(Limits.MaxNameLength);
+        modelBuilder.Entity<Room>().Property(room => room.Building).HasMaxLength(Limits.MaxLocationNameLength);
+        modelBuilder.Entity<Room>().Property(room => room.Floor).HasMaxLength(Limits.MaxLocationNameLength);
+        modelBuilder.Entity<Room>().Property(room => room.CameraHost).HasMaxLength(Limits.MaxHostLength);
+        modelBuilder.Entity<Room>().Property(room => room.CameraUsername).HasMaxLength(Limits.MaxCameraUsernameLength);
+        modelBuilder.Entity<Room>().Property(room => room.CameraPassword).HasMaxLength(Limits.MaxCameraPasswordLength);
+        modelBuilder.Entity<Building>().Property(building => building.Name).HasMaxLength(Limits.MaxLocationNameLength);
+        modelBuilder.Entity<Floor>().Property(floor => floor.Name).HasMaxLength(Limits.MaxLocationNameLength);
+        modelBuilder.Entity<SiteSettings>().Property(settings => settings.DisplayName).HasMaxLength(Limits.MaxDisplayNameLength);
+        modelBuilder.Entity<SiteSettings>().Property(settings => settings.Subtitle).HasMaxLength(Limits.MaxSubtitleLength);
+        modelBuilder.Entity<SiteSettings>().Property(settings => settings.LogoDataUrl).HasMaxLength(Limits.MaxLogoLength);
+        modelBuilder.Entity<Controller>().Property(controller => controller.Name).HasMaxLength(Limits.MaxNameLength);
+        modelBuilder.Entity<Controller>().Property(controller => controller.Host).HasMaxLength(Limits.MaxHostLength);
+        modelBuilder.Entity<JoinMapping>().Property(join => join.Name).HasMaxLength(Limits.MaxNameLength);
         modelBuilder.Entity<JoinMapping>()
             .Property(join => join.SendJoinNumber)
             .HasColumnName("JoinNumber");
         modelBuilder.Entity<JoinMapping>().Property(join => join.StateJoinNumber).HasDefaultValue(1);
-        modelBuilder.Entity<ControlSchedule>().Property(schedule => schedule.Name).HasMaxLength(120);
+        modelBuilder.Entity<ControlSchedule>().Property(schedule => schedule.Name).HasMaxLength(Limits.MaxNameLength);
         modelBuilder.Entity<ScheduleExecution>().Property(execution => execution.Error).HasMaxLength(2000);
-        modelBuilder.Entity<ManualTask>().Property(task => task.Name).HasMaxLength(120);
-        modelBuilder.Entity<ManualTask>().Property(task => task.JoinName).HasMaxLength(120);
-        modelBuilder.Entity<ManualTaskTarget>().Property(target => target.RoomName).HasMaxLength(120);
-        modelBuilder.Entity<ManualTaskTarget>().Property(target => target.JoinName).HasMaxLength(120);
+        modelBuilder.Entity<ManualTask>().Property(task => task.Name).HasMaxLength(Limits.MaxNameLength);
+        modelBuilder.Entity<ManualTask>().Property(task => task.JoinName).HasMaxLength(Limits.MaxNameLength);
+        modelBuilder.Entity<ManualTaskTarget>().Property(target => target.RoomName).HasMaxLength(Limits.MaxNameLength);
+        modelBuilder.Entity<ManualTaskTarget>().Property(target => target.JoinName).HasMaxLength(Limits.MaxNameLength);
         modelBuilder.Entity<ManualTaskExecution>().Property(execution => execution.Status).HasMaxLength(16);
         modelBuilder.Entity<ManualTaskExecution>().Property(execution => execution.Error).HasMaxLength(2000);
         modelBuilder.Entity<AuditLog>().Property(log => log.Category).HasMaxLength(AuditLog.CategoryMaxLength);

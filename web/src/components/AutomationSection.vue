@@ -2,15 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
 import { copyText } from '../lib/clipboard'
-import { formatClock, formatDateTime, formatRelative } from '../lib/format'
+import { formatClock, formatDateTime, formatRelative, isOverdue } from '../lib/format'
 import { menuSeparator, type MenuItem } from '../lib/menu'
-import { collator } from '../lib/rooms'
+import { buildingOf, collator, floorOf, roomNameListLabel } from '../lib/rooms'
+import { useRoomSelection } from '../lib/roomSelection'
 import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
-import { scheduleKinds } from '../types'
+import { MAX_NAME_LENGTH, scheduleKinds } from '../types'
 import type {
   AutomationTarget,
   CurrentUser,
-  JoinMapping,
   Room,
   Schedule,
   ScheduleExecution,
@@ -98,10 +98,6 @@ const minuteOptions = Array.from({ length: 60 }, (_, minute) => minute)
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 
-const schedulableRooms = computed(() =>
-  props.rooms.filter((room) => room.controller && room.controller.joins.length > 0),
-)
-
 const tasks = computed(() => groupSchedules(props.schedules))
 
 // 自动任务名称唯一；编辑时排除当前任务组，避免未改动的名称被判为冲突。
@@ -111,9 +107,15 @@ const duplicateTaskName = computed(() => {
   return tasks.value.find((task) => task.key !== form.editingGroupId && task.name === name) ?? null
 })
 
-const roomOptions = computed(() =>
-  [...new Set(tasks.value.flatMap((task) => task.roomNames))].sort(collator.compare),
-)
+const {
+  schedulableRooms,
+  roomOptions,
+  commonJoinNames,
+  selectedTargets,
+  toggleRoom,
+  selectAllRooms,
+  clearRooms,
+} = useRoomSelection(props, form, computed(() => tasks.value.flatMap((task) => task.roomNames)))
 
 // 排列顺序只取决于任务定义：一次性任务按执行时刻在前，每周任务按本地执行时间在后。
 // 顺序与启用状态、下次执行时间无关，暂停或恢复后任务不会换位。
@@ -150,27 +152,6 @@ const filteredTasks = computed(() => {
     .sort(compareTaskOrder)
 })
 
-const selectedRooms = computed(() =>
-  schedulableRooms.value.filter((room) => form.roomIds.includes(room.id)),
-)
-
-// 控制点按名称对齐：只有所选教室都具备的名称才能一次覆盖多间教室。
-const commonJoinNames = computed(() => {
-  const rooms = selectedRooms.value
-  if (!rooms.length) return []
-  const [first, ...rest] = rooms
-  const names = (first.controller?.joins ?? []).map((join) => join.name)
-  return names
-    .filter((name) => rest.every((room) => room.controller?.joins.some((join) => join.name === name)))
-    .sort(collator.compare)
-})
-
-const selectedTargets = computed(() =>
-  selectedRooms.value
-    .map((room) => room.controller?.joins.find((join) => join.name === form.joinName))
-    .filter((join): join is JoinMapping => Boolean(join)),
-)
-
 function toLocalDateInput(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
@@ -188,56 +169,9 @@ function localTimeValue() {
   return `${pad2(form.localHour)}:${pad2(form.localMinute)}:00`
 }
 
-function taskRoomsLabel(task: ScheduleGroup) {
-  if (task.roomNames.length <= 3) return task.roomNames.join('、')
-  return `${task.roomNames.slice(0, 3).join('、')} 等`
+function isTaskOverdue(value: string | null) {
+  return isOverdue(value, props.now.getTime())
 }
-
-function ensureRoomSelection() {
-  const available = schedulableRooms.value
-  form.roomIds = form.roomIds.filter((roomId) => available.some((room) => room.id === roomId))
-  if (form.roomIds.length) return
-  const preferred = available.find((room) => room.id === props.selectedRoomId)
-  const initial = preferred ?? available[0]
-  form.roomIds = initial ? [initial.id] : []
-}
-
-function toggleRoom(roomId: string) {
-  form.roomIds = form.roomIds.includes(roomId)
-    ? form.roomIds.filter((value) => value !== roomId)
-    : [...form.roomIds, roomId]
-}
-
-function selectAllRooms() {
-  form.roomIds = schedulableRooms.value.map((room) => room.id)
-}
-
-function clearRooms() {
-  form.roomIds = []
-}
-
-watch(
-  () => props.selectedRoomId,
-  (roomId) => {
-    if (form.mode === 'edit' || !roomId) return
-    if (schedulableRooms.value.some((room) => room.id === roomId)) form.roomIds = [roomId]
-  },
-  { immediate: true },
-)
-
-watch(
-  schedulableRooms,
-  () => ensureRoomSelection(),
-  { immediate: true },
-)
-
-watch(
-  commonJoinNames,
-  (names) => {
-    if (!names.includes(form.joinName)) form.joinName = names[0] ?? ''
-  },
-  { immediate: true },
-)
 
 function toggleWeekday(day: number) {
   if (form.weekdays.includes(day)) {
@@ -267,10 +201,6 @@ function getWeekdayLabel(kind: ScheduleKind, weekdayMask: number) {
     if (dayOption) days.push(dayOption.label)
   }
   return days.length > 0 ? days.join('、') : '未知'
-}
-
-function isOverdue(value: string | null) {
-  return value !== null && new Date(value).getTime() < props.now.getTime() - 60_000
 }
 
 async function loadHistory(task: ScheduleGroup, force = false) {
@@ -620,10 +550,10 @@ watch(
               <span>{{ planLabel(task) }} · {{ task.joinName }}</span>
             </div>
             <div class="auto-task-cell">
-              {{ taskRoomsLabel(task) }}
+              {{ roomNameListLabel(task.roomNames) }}
               <span>{{ task.roomNames.length }} 间教室</span>
             </div>
-            <div class="auto-task-cell" :class="{ 'is-overdue': isOverdue(task.nextRunAtUtc) }">
+            <div class="auto-task-cell" :class="{ 'is-overdue': isTaskOverdue(task.nextRunAtUtc) }">
               {{ formatRelative(task.nextRunAtUtc, now.getTime()) }}
               <span>
                 {{ task.nextRunAtUtc ? formatDateTime(task.nextRunAtUtc) : '无计划时间' }}
@@ -720,7 +650,7 @@ watch(
                       @change="toggleRoom(room.id)" />
                     <span class="room-option-copy">
                       <strong>{{ room.name }}</strong>
-                      <span>{{ room.building || '未分配楼栋' }} · {{ room.floor || '未分配楼层' }}</span>
+                      <span>{{ buildingOf(room) }} · {{ floorOf(room) }}</span>
                     </span>
                   </label>
                 </div>
@@ -742,7 +672,8 @@ watch(
 
                 <label class="field">
                   任务名称
-                  <input name="taskName" v-model="form.name" class="input" maxlength="120" placeholder="例如：工作日上课"
+                  <input name="taskName" v-model="form.name" class="input" :maxlength="MAX_NAME_LENGTH"
+                    placeholder="例如：工作日上课"
                     required />
                   <span v-if="duplicateTaskName" class="form-note is-error">已存在同名任务，请换一个名称</span>
                 </label>

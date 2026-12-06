@@ -132,7 +132,9 @@ public sealed class ScheduleService(
         foreach (var schedule in kept)
         {
             schedule.GroupId = groupId;
-            ApplyDefinition(schedule, normalizedName, kind, runAtUtc, weekdayMask, localTime);
+            ApplyDefinition(
+                schedule, normalizedName, kind, runAtUtc, weekdayMask, localTime,
+                DateTimeOffset.UtcNow, schedule.Enabled);
         }
 
         var keptMappingIds = kept
@@ -313,32 +315,31 @@ public sealed class ScheduleService(
             RoomName = mapping.Controller.Room.Name,
             Enabled = true,
         };
-        ApplyDefinition(schedule, name, kind, runAtUtc, weekdayMask, localTime);
+        ApplyDefinition(schedule, name, kind, runAtUtc, weekdayMask, localTime, DateTimeOffset.UtcNow, enabled: true);
         return schedule;
     }
 
-    // 只更新任务定义；启停状态由暂停/恢复与新建流程决定。
-    private static void ApplyDefinition(
+    /// <summary>写入任务定义并按启停状态重算下一次执行时间；配置导入复用同一套规则。</summary>
+    internal static void ApplyDefinition(
         ControlSchedule schedule,
         string name,
         ScheduleKind kind,
         DateTimeOffset? runAtUtc,
         int weekdayMask,
-        TimeSpan localTime)
+        TimeSpan localTime,
+        DateTimeOffset now,
+        bool enabled)
     {
         schedule.Name = name;
         schedule.Kind = kind;
         schedule.RunAtUtc = kind == ScheduleKind.Once ? runAtUtc : null;
         schedule.WeekdayMask = kind == ScheduleKind.Weekly ? weekdayMask : 0;
         schedule.LocalTime = kind == ScheduleKind.Weekly ? localTime : TimeSpan.Zero;
-        schedule.NextRunAtUtc = !schedule.Enabled
+        schedule.NextRunAtUtc = !enabled
             ? null
             : kind == ScheduleKind.Once
                 ? runAtUtc
-                : WeeklyScheduleCalculator.GetNextOccurrence(
-                    DateTimeOffset.UtcNow,
-                    weekdayMask,
-                    localTime);
+                : WeeklyScheduleCalculator.GetNextOccurrence(now, weekdayMask, localTime);
     }
 
     private async Task ScheduleAsync(ControlSchedule schedule, CancellationToken cancellationToken)

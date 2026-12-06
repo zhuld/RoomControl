@@ -356,7 +356,31 @@ export interface ControllerTypeOption {
   key: string
   displayName: string
   description: string
+  defaultHost: string
+  defaultPort: number
+  defaultIpid: number
 }
+
+/** 与后端 Limits 对应的前端校验上限，避免各表单各写一份。 */
+export const MAX_AUTO_FLOORS = 100
+export const MIN_JOIN_NUMBER = 1
+export const MAX_JOIN_NUMBER = 32768
+export const CAMERA_DEFAULT_PORT = 80
+export const CAMERA_DEFAULT_CHANNEL = 1
+export const CAMERA_DEFAULT_STREAM = 2
+export const MAX_LOGO_BYTES = 200 * 1024
+export const MAX_LOG_RETENTION_DAYS = 3650
+export const DEFAULT_LOG_RETENTION_DAYS = 60
+export const MAX_NAME_LENGTH = 120
+export const MAX_LOCATION_NAME_LENGTH = 60
+export const MAX_HOST_LENGTH = 255
+export const MAX_DISPLAY_NAME_LENGTH = 60
+export const MAX_SUBTITLE_LENGTH = 80
+export const MAX_USERNAME_LENGTH = 60
+export const MIN_PASSWORD_LENGTH = 6
+export const MAX_PASSWORD_LENGTH = 128
+export const MAX_CAMERA_USERNAME_LENGTH = 120
+export const MAX_CAMERA_PASSWORD_LENGTH = 200
 
 export const defaultBranding: Branding = {
   displayName: 'RoomControl',

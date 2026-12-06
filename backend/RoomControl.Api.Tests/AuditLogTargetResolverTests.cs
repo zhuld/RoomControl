@@ -136,6 +136,14 @@ public sealed class AuditLogTargetResolverTests
         string expected) =>
         Assert.Equal(expected, AuditLogActions.Resolve(method, route, detail));
 
+    [Theory]
+    [InlineData("POST /api/auth/login", "登录")]
+    [InlineData("POST /api/joins/{mappingId:guid}/pulse", "发送")]
+    [InlineData("POST /api/unknown/{id:guid}", "POST /api/unknown/{id}")]
+    [InlineData("执行手动任务", "执行手动任务")]
+    public void Localize_TranslatesLegacyRouteTemplates(string action, string expected) =>
+        Assert.Equal(expected, AuditLogActions.Localize(action));
+
     private sealed class TestDbContextFactory(DbContextOptions<ControlDbContext> options)
         : IDbContextFactory<ControlDbContext>
     {

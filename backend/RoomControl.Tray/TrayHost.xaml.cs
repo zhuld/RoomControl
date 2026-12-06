@@ -10,8 +10,6 @@ namespace RoomControl.Tray
     {
         private readonly TrayApplicationContext _context;
 
-        public TaskbarIcon TrayIcon => TrayIconControl;
-
         internal TrayHost(TrayApplicationContext context)
         {
             _context = context;
