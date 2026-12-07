@@ -1099,6 +1099,37 @@ kbd {
   box-shadow: var(--shadow-md);
 }
 
+/* 下拉菜单展开/收缩动画 */
+.select-popover[data-state="open"] {
+   animation: popover-in var(--motion-base);
+}
+
+.select-popover[data-state="close"] {
+   animation: popover-out var(--motion-base);
+}
+
+@keyframes popover-in {
+   from {
+      opacity: 0;
+      transform: scale(0.96) translateY(4px);
+   }
+   to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+   }
+}
+
+@keyframes popover-out {
+   from {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+   }
+   to {
+      opacity: 0;
+      transform: scale(0.96) translateY(-4px);
+   }
+}
+
 .select-option {
   display: flex;
   align-items: center;

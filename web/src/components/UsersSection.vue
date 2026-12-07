@@ -16,6 +16,7 @@ import {
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
+import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -52,6 +53,9 @@ const editForm = reactive({
 })
 
 const roleOptions = computed(() => userRoles)
+const roleSelectOptions = computed(() =>
+  roleOptions.value.map((role) => ({ value: role.value, label: role.label })),
+)
 const canManageUsers = computed(() => props.currentUser.role === 'admin')
 // 服务端禁止修改当前账号的角色或禁用自己，编辑弹窗同样锁定这两项。
 const editingSelf = computed(
@@ -375,14 +379,10 @@ onMounted(() => {
                 :placeholder="editingId ? '留空表示不修改密码' : '设置初始密码'"
                 :minlength="MIN_PASSWORD_LENGTH" :maxlength="MAX_PASSWORD_LENGTH" />
             </label>
-            <label class="field">
+            <div class="field">
               角色
-              <select name="role" v-model="editingRole" class="select" :disabled="editingSelf">
-                <option v-for="role in roleOptions" :key="role.value" :value="role.value">
-                  {{ role.label }}
-                </option>
-              </select>
-            </label>
+              <SelectField v-model="editingRole" :options="roleSelectOptions" label="角色" :disabled="editingSelf" />
+            </div>
             <label class="checkbox">
               <input name="isActive" v-model="editingIsActive" type="checkbox" :disabled="editingSelf" />
               账号启用

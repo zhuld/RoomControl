@@ -11,6 +11,7 @@ import {
 } from '../types'
 import BrandLogo from './ui/BrandLogo.vue'
 import CanvasNest from './ui/CanvasNest.vue'
+import SelectField from './ui/SelectField.vue'
 import UiIcon from './ui/UiIcon.vue'
 
 // 登录页自行管理表单与请求，成功后把会话身份交给根组件继续加载站点数据。
@@ -31,6 +32,10 @@ const selectedLoginRole = computed(() => {
   return userRoles.find((role) => role.value === account?.role) ?? null
 })
 
+const accountOptions = computed(() =>
+  loginAccounts.value.map((account) => ({ value: account.username, label: account.username })),
+)
+
 // 账号列表只用于提示可登录的账号与角色；接口不可用时回退为手工输入。
 async function loadAccounts() {
   try {
@@ -48,6 +53,11 @@ function loginFailureMessage(error: unknown) {
 }
 
 async function login() {
+  // 账号下拉不再是原生控件，required 由这里补上。
+  if (loginAccounts.value.length && !username.value) {
+    errorMessage.value = '请选择账号。'
+    return
+  }
   busy.value = true
   errorMessage.value = ''
   try {
@@ -112,15 +122,13 @@ onMounted(() => {
           <p class="panel-sub">使用管理员分配的账号进入。</p>
         </div>
         <form class="login-form" @submit.prevent="login">
-          <label class="field">
+          <div v-if="loginAccounts.length" class="field">
             用户名
-            <select name="username" v-if="loginAccounts.length" v-model="username" class="select" autocomplete="username" required>
-              <option value="" disabled>请选择账号</option>
-              <option v-for="account in loginAccounts" :key="account.username" :value="account.username">
-                {{ account.username }}
-              </option>
-            </select>
-            <input name="username" v-else v-model="username" class="input" :maxlength="MAX_USERNAME_LENGTH"
+            <SelectField v-model="username" :options="accountOptions" label="用户名" placeholder="请选择账号" />
+          </div>
+          <label v-else class="field">
+            用户名
+            <input name="username" v-model="username" class="input" :maxlength="MAX_USERNAME_LENGTH"
               autocomplete="username" required />
           </label>
           <div v-if="selectedLoginRole" class="login-role">

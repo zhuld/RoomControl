@@ -1115,7 +1115,8 @@
   background: var(--accent-soft);
 }
 
-.auto-room-filter {
+.auto-room-filter,
+.auto-room-filter .select {
   width: 100px;
 }
 

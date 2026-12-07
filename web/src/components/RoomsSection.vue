@@ -23,6 +23,7 @@ import {
 import ConfirmHost from './ui/ConfirmHost.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
+import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 
 const props = defineProps<{
@@ -68,6 +69,16 @@ function floorOptionsFor(buildingName: string): FloorOption[] {
 
 const createFloorOptions = computed(() => floorOptionsFor(roomForm.building))
 const editFloorOptions = computed(() => floorOptionsFor(roomEdit.building))
+
+const buildingSelectOptions = computed(() =>
+  props.buildings.map((building) => ({ value: building.name, label: building.name })),
+)
+const createFloorSelectOptions = computed(() =>
+  createFloorOptions.value.map((floor) => ({ value: floor.name, label: floor.name })),
+)
+const editFloorSelectOptions = computed(() =>
+  editFloorOptions.value.map((floor) => ({ value: floor.name, label: floor.name })),
+)
 
 function ensureFormFloor(form: { building: string; floor: string }, options: FloorOption[]) {
   // 楼栋变化后保留有效楼层，否则自动选择新楼栋的首个可用楼层。
@@ -195,26 +206,16 @@ async function deleteRoom(room: Room) {
               required />
             <span v-if="duplicateRoomName" class="form-note is-error">该楼栋楼层已存在同名教室</span>
           </label>
-          <label class="field">
+          <div class="field">
             楼栋
-            <select name="building" v-model="roomForm.building" class="select" :disabled="!buildings.length"
-              required>
-              <option v-if="!buildings.length" value="">请先添加楼栋</option>
-              <option v-for="building in buildings" :key="building.id" :value="building.name">
-                {{ building.name }}
-              </option>
-            </select>
-          </label>
-          <label class="field">
+            <SelectField v-model="roomForm.building" :options="buildingSelectOptions" label="楼栋"
+              placeholder="请先添加楼栋" :disabled="!buildings.length" />
+          </div>
+          <div class="field">
             楼层
-            <select name="floor" v-model="roomForm.floor" class="select" :disabled="!createFloorOptions.length"
-              required>
-              <option v-if="!createFloorOptions.length" value="">请先添加楼层</option>
-              <option v-for="floor in createFloorOptions" :key="floor.id" :value="floor.name">
-                {{ floor.name }}
-              </option>
-            </select>
-          </label>
+            <SelectField v-model="roomForm.floor" :options="createFloorSelectOptions" label="楼层"
+              placeholder="请先添加楼层" :disabled="!createFloorOptions.length" />
+          </div>
         </div>
         <button class="btn btn-primary" :disabled="busy || !createFloorOptions.length || duplicateRoomName"
           @click="createRoom">添加教室</button>
@@ -229,24 +230,10 @@ async function deleteRoom(room: Room) {
             <div v-if="editingRoomId === room.id" class="room-row is-editing">
               <input name="roomName" v-model="roomEdit.name" class="input" :maxlength="MAX_NAME_LENGTH" required />
               <div class="room-row-split">
-                <select name="building" v-model="roomEdit.building" class="select" required>
-                  <option v-if="!buildings.some((building) => building.name === roomEdit.building)" disabled
-                    :value="roomEdit.building">
-                    {{ roomEdit.building || '请选择楼栋' }}
-                  </option>
-                  <option v-for="building in buildings" :key="building.id" :value="building.name">
-                    {{ building.name }}
-                  </option>
-                </select>
-                <select name="floor" v-model="roomEdit.floor" class="select" required>
-                  <option v-if="!editFloorOptions.some((floor) => floor.name === roomEdit.floor)" disabled
-                    :value="roomEdit.floor">
-                    {{ roomEdit.floor || '请选择楼层' }}
-                  </option>
-                  <option v-for="floor in editFloorOptions" :key="floor.id" :value="floor.name">
-                    {{ floor.name }}
-                  </option>
-                </select>
+                <SelectField v-model="roomEdit.building" :options="buildingSelectOptions" label="楼栋"
+                  :placeholder="roomEdit.building || '请选择楼栋'" />
+                <SelectField v-model="roomEdit.floor" :options="editFloorSelectOptions" label="楼层"
+                  :placeholder="roomEdit.floor || '请选择楼层'" />
               </div>
               <span class="text-xs" :class="duplicateRoomEditName ? 'text-error' : 'muted'">
                 {{ duplicateRoomEditName ? '该楼栋楼层已存在同名教室' : '保存立即生效' }}

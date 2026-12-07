@@ -30,6 +30,7 @@ import ConfirmHost from './ui/ConfirmHost.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
 import RoomTree from './ui/RoomTree.vue'
+import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -74,6 +75,15 @@ const cameraForm = reactive({
   username: '',
   password: '',
 })
+
+const adapterTypeOptions = computed(() =>
+  props.controllerTypes.map((type) => ({ value: type.key, label: type.displayName })),
+)
+// 海康 ISAPI 只有主/子两路码流，值以字符串交给通用选择器。
+const cameraStreamOptions = [
+  { value: '2', label: '子码流（推荐）' },
+  { value: '1', label: '主码流' },
+]
 
 // 添加与编辑共用同一份表单状态，joinDialogTargetId 为空表示新建。
 const joinForm = reactive({
@@ -176,6 +186,11 @@ function applyCameraForm(camera: Room['camera']) {
 async function saveController() {
   const room = configuredRoom.value
   if (!room) return
+  // 中控类型来自服务端能力列表，为空时不再由原生 required 拦截，这里对齐同样的提示。
+  if (!controllerForm.adapterType) {
+    emit('notify', { message: '请选择中控类型。', isError: true })
+    return
+  }
   const controller = room.controller
   await run(async () => {
     // 已有连接使用 PUT 更新；首次接入则通过房间子资源创建。
@@ -527,14 +542,10 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
         </div>
 
         <form class="controller-form-grid" @submit.prevent="saveController">
-          <label class="field">
+          <div class="field">
             中控类型
-            <select name="adapterType" v-model="controllerForm.adapterType" class="select" required>
-              <option v-for="type in controllerTypes" :key="type.key" :value="type.key">
-                {{ type.displayName }}
-              </option>
-            </select>
-          </label>
+            <SelectField v-model="controllerForm.adapterType" :options="adapterTypeOptions" label="中控类型" />
+          </div>
           <label class="field">
             主机地址
             <input name="host" v-model="controllerForm.host" class="input" required />
@@ -593,13 +604,11 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
               <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number"
                 min="1" max="99" />
             </label>
-            <label class="field">
+            <div class="field">
               码流
-              <select name="cameraStream" v-model.number="cameraForm.stream" class="select">
-                <option :value="2">子码流（推荐）</option>
-                <option :value="1">主码流</option>
-              </select>
-            </label>
+              <SelectField :model-value="String(cameraForm.stream)" :options="cameraStreamOptions" label="码流"
+                @update:model-value="cameraForm.stream = Number($event)" />
+            </div>
             <label class="field">
               用户名
               <input name="cameraUsername" v-model="cameraForm.username" class="input"

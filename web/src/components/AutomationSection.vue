@@ -20,6 +20,7 @@ import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
+import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -93,8 +94,8 @@ const weekdayOptions = [
   { value: 0, label: '日' },
 ]
 
-const hourOptions = Array.from({ length: 24 }, (_, hour) => hour)
-const minuteOptions = Array.from({ length: 60 }, (_, minute) => minute)
+const hourOptions = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: pad2(hour) }))
+const minuteOptions = Array.from({ length: 60 }, (_, minute) => ({ value: String(minute), label: pad2(minute) }))
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 
@@ -116,6 +117,12 @@ const {
   selectAllRooms,
   clearRooms,
 } = useRoomSelection(props, form, computed(() => tasks.value.flatMap((task) => task.roomNames)))
+
+const roomFilterOptions = computed(() => [
+  { value: '', label: '全部教室' },
+  ...roomOptions.value.map((room) => ({ value: room, label: room })),
+])
+const joinNameOptions = computed(() => commonJoinNames.value.map((name) => ({ value: name, label: name })))
 
 // 排列顺序只取决于任务定义：一次性任务按执行时刻在前，每周任务按本地执行时间在后。
 // 顺序与启用状态、下次执行时间无关，暂停或恢复后任务不会换位。
@@ -509,10 +516,7 @@ watch(
             <input name="taskQuery" v-model="taskQuery" class="input" type="search" placeholder="搜索任务/教室"
               aria-label="搜索任务" />
           </div>
-          <select name="roomFilter" v-model="roomFilter" class="select auto-room-filter" aria-label="按教室筛选">
-            <option value="">全部教室</option>
-            <option v-for="room in roomOptions" :key="room" :value="room">{{ room }}</option>
-          </select>
+          <SelectField v-model="roomFilter" class="auto-room-filter" :options="roomFilterOptions" label="按教室筛选" />
           <div class="chip-row" role="group" aria-label="按启用状态筛选">
             <button v-for="option in taskStatusFilters" :key="option.value" type="button" class="chip"
               :class="{ active: statusFilter === option.value }" :aria-pressed="statusFilter === option.value"
@@ -656,12 +660,11 @@ watch(
                 </div>
               </div>
               <div>
-                <label class="field">
+                <div class="field">
                   控制点（所选教室共有）
-                  <select name="joinName" v-model="form.joinName" class="select" :disabled="!commonJoinNames.length">
-                    <option v-for="name in commonJoinNames" :key="name" :value="name">{{ name }}</option>
-                  </select>
-                </label>
+                  <SelectField v-model="form.joinName" :options="joinNameOptions" label="控制点" placeholder="选择控制点"
+                    :disabled="!commonJoinNames.length" />
+                </div>
                 <span v-if="form.roomIds.length && !commonJoinNames.length" class="form-note is-warning">
                   所选教室没有同名控制点，请调整教室范围。
                 </span>
@@ -689,14 +692,11 @@ watch(
                   <div class="date-time-row">
                     <DateField v-model="form.runDate" label="执行日期" :clearable="false" class="run-date-field" />
                     <div class="time-selects" role="group" aria-label="执行时间">
-                      <select name="runHour" v-model.number="form.runHour" class="select" aria-label="执行小时">
-                        <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ pad2(hour) }}</option>
-                      </select>
+                      <SelectField :model-value="String(form.runHour)" :options="hourOptions" label="执行小时"
+                        @update:model-value="form.runHour = Number($event)" />
                       <span class="time-separator">:</span>
-                      <select name="runMinute" v-model.number="form.runMinute" class="select" aria-label="执行分钟">
-                        <option v-for="minute in minuteOptions" :key="minute" :value="minute">{{ pad2(minute) }}
-                        </option>
-                      </select>
+                      <SelectField :model-value="String(form.runMinute)" :options="minuteOptions" label="执行分钟"
+                        @update:model-value="form.runMinute = Number($event)" />
                     </div>
                   </div>
                 </div>
@@ -704,14 +704,11 @@ watch(
                   <div class="field">
                     本地执行时间
                     <div class="time-selects" role="group" aria-label="本地执行时间">
-                      <select name="localHour" v-model.number="form.localHour" class="select" aria-label="执行小时">
-                        <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ pad2(hour) }}</option>
-                      </select>
+                      <SelectField :model-value="String(form.localHour)" :options="hourOptions" label="执行小时"
+                        @update:model-value="form.localHour = Number($event)" />
                       <span class="time-separator">:</span>
-                      <select name="localMinute" v-model.number="form.localMinute" class="select" aria-label="执行分钟">
-                        <option v-for="minute in minuteOptions" :key="minute" :value="minute">{{ pad2(minute) }}
-                        </option>
-                      </select>
+                      <SelectField :model-value="String(form.localMinute)" :options="minuteOptions" label="执行分钟"
+                        @update:model-value="form.localMinute = Number($event)" />
                     </div>
                   </div>
                   <div class="field">

@@ -16,6 +16,7 @@ import {
 import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
+import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -82,6 +83,12 @@ const { schedulableRooms, roomOptions, commonJoinNames, selectedTargets, toggleR
     form,
     computed(() => props.manualTasks.flatMap((task) => task.targets.map((target) => target.roomName))),
   )
+
+const roomFilterOptions = computed(() => [
+  { value: '', label: '全部教室' },
+  ...roomOptions.value.map((room) => ({ value: room, label: room })),
+])
+const joinNameOptions = computed(() => commonJoinNames.value.map((name) => ({ value: name, label: name })))
 
 const filteredTasks = computed(() => {
   const query = taskQuery.value.trim().toLocaleLowerCase()
@@ -369,10 +376,7 @@ function executionLabel(status: string) {
             <input name="manualTaskQuery" v-model="taskQuery" class="input" type="search" placeholder="搜索任务/教室"
               aria-label="搜索手动任务" />
           </div>
-          <select name="manualRoomFilter" v-model="roomFilter" class="select auto-room-filter" aria-label="按教室筛选">
-            <option value="">全部教室</option>
-            <option v-for="room in roomOptions" :key="room" :value="room">{{ room }}</option>
-          </select>
+          <SelectField v-model="roomFilter" class="auto-room-filter" :options="roomFilterOptions" label="按教室筛选" />
         </div>
 
         <div class="auto-toolbar-right">
@@ -502,12 +506,11 @@ function executionLabel(status: string) {
               </div>
             </div>
             <div>
-              <label class="field">
+              <div class="field">
                 控制点（所选教室共有）
-                <select name="joinName" v-model="form.joinName" class="select" :disabled="!commonJoinNames.length">
-                  <option v-for="name in commonJoinNames" :key="name" :value="name">{{ name }}</option>
-                </select>
-              </label>
+                <SelectField v-model="form.joinName" :options="joinNameOptions" label="控制点" placeholder="选择控制点"
+                  :disabled="!commonJoinNames.length" />
+              </div>
               <span v-if="form.roomIds.length && !commonJoinNames.length" class="form-note is-warning">
                 所选教室没有同名控制点，请调整教室范围。
               </span>

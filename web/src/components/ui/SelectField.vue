@@ -118,7 +118,10 @@ function handlePointerDown(event: PointerEvent) {
   closePopover(false)
 }
 
-function handleGlobalClose() {
+// 滚动与缩放只关闭“浮层之外”引起的位移；浮层自身滚动（长列表）必须保留。
+function handleGlobalClose(event: Event) {
+  const target = event.target
+  if (target instanceof Node && popoverEl.value?.contains(target)) return
   closePopover(false)
 }
 
@@ -158,6 +161,7 @@ onBeforeUnmount(() => {
     </button>
 
     <Teleport to="body">
+      <Transition name="select-popover" appear>
       <div v-if="open" ref="popoverEl" class="select-popover is-floating" role="listbox" :aria-label="label"
         :style="positionStyle" @keydown="handleListKeydown">
         <button v-for="option in options" :key="option.value" type="button" class="select-option"
@@ -166,6 +170,8 @@ onBeforeUnmount(() => {
           {{ option.label }}
         </button>
       </div>
+      </Transition>
     </Teleport>
+
   </span>
 </template>
