@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Quartz;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
-using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Services;
@@ -260,7 +259,7 @@ public sealed class ConfigTransferService(
         var locationKeys = new HashSet<(string Building, string Floor)>();
         foreach (var entry in document.Buildings ?? [])
         {
-            var buildingName = ValidateName(entry?.Name, Limits.MaxLocationNameLength, "楼栋");
+            var buildingName = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxLocationNameLength, "楼栋");
             if (!buildingNames.Add(buildingName))
             {
                 throw new ArgumentException($"楼栋「{buildingName}」重复出现。");
@@ -275,7 +274,7 @@ public sealed class ConfigTransferService(
             var floorNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var floorEntry in entry?.Floors ?? [])
             {
-                var floorName = ValidateName(floorEntry, Limits.MaxLocationNameLength, "楼层");
+                var floorName = DefinitionValidation.RequiredName(floorEntry, Limits.MaxLocationNameLength, "楼层");
                 if (!floorNames.Add(floorName))
                 {
                     throw new ArgumentException($"楼栋「{buildingName}」下的楼层「{floorName}」重复出现。");
@@ -295,7 +294,7 @@ public sealed class ConfigTransferService(
         var roomKeys = new HashSet<(string Building, string Floor, string Room)>();
         foreach (var entry in document.Rooms ?? [])
         {
-            var roomName = ValidateName(entry?.Name, Limits.MaxNameLength, "教室");
+            var roomName = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "教室");
             var buildingName = entry?.Building?.Trim() ?? string.Empty;
             var floorName = entry?.Floor?.Trim() ?? string.Empty;
             if (buildingName.Length > Limits.MaxLocationNameLength || floorName.Length > Limits.MaxLocationNameLength)
@@ -337,31 +336,19 @@ public sealed class ConfigTransferService(
                 continue;
             }
 
-            var adapterType = ControllerAdapterTypes.Find(controllerEntry.AdapterType)
-                ?? throw new ArgumentException($"教室「{roomName}」的中控类型「{controllerEntry.AdapterType}」不受支持。");
-            var host = controllerEntry.Host?.Trim() ?? string.Empty;
-            if (host.Length == 0)
-            {
-                throw new ArgumentException($"教室「{roomName}」的中控主机地址必填。");
-            }
-            if (host.Length > Limits.MaxHostLength)
-            {
-                throw new ArgumentException(
-                    $"教室「{roomName}」的中控主机地址不能超过 {Limits.MaxHostLength} 个字符。");
-            }
-            if (controllerEntry.Port is < 1 or > Limits.MaxTcpPort ||
-                controllerEntry.Ipid is < 0 or > Limits.MaxIpid)
-            {
-                throw new ArgumentException(
-                    $"教室「{roomName}」的中控端口需在 1–{Limits.MaxTcpPort} 之间，IPID 需在 0–{Limits.MaxIpid} 之间。");
-            }
+            var adapterType = DefinitionValidation.ValidateController(
+                controllerEntry.AdapterType,
+                controllerEntry.Host,
+                controllerEntry.Port,
+                controllerEntry.Ipid,
+                subject: $"教室「{roomName}」");
 
             var controller = new Controller
             {
                 RoomId = room.Id,
                 AdapterType = adapterType.Key,
                 Name = adapterType.DisplayName,
-                Host = host,
+                Host = controllerEntry.Host?.Trim() ?? string.Empty,
                 Port = controllerEntry.Port,
                 Ipid = controllerEntry.Ipid,
                 Framing = CipFraming.Raw,
@@ -374,19 +361,17 @@ public sealed class ConfigTransferService(
             var sortOrder = 0;
             foreach (var joinEntry in controllerEntry.Joins ?? [])
             {
-                var joinName = ValidateName(joinEntry?.Name, Limits.MaxNameLength, "控制点");
+                var joinName = DefinitionValidation.ValidateJoin(
+                    joinEntry?.Name,
+                    joinEntry?.SendJoinNumber ?? 0,
+                    joinEntry?.StateJoinNumber ?? 0,
+                    joinEntry?.EnableJoinNumber,
+                    subject: $"教室「{roomName}」");
                 if (!joinNames.Add(joinName))
                 {
                     throw new ArgumentException($"教室「{roomName}」的控制点「{joinName}」重复出现。");
                 }
-                if (joinEntry!.SendJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
-                    joinEntry.StateJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
-                    joinEntry.EnableJoinNumber is < 0 or > Limits.MaxJoinNumber)
-                {
-                    throw new ArgumentException(
-                        $"控制点「{joinName}」的发送与状态 Join 需在 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber} 之间，使能 Join 可为 0 或 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber}。");
-                }
-                if (!sendJoinNumbers.Add(joinEntry.SendJoinNumber))
+                if (!sendJoinNumbers.Add(joinEntry!.SendJoinNumber))
                 {
                     throw new ArgumentException(
                         $"教室「{roomName}」的发送 Join {joinEntry.SendJoinNumber} 被多个控制点重复使用。");
@@ -414,7 +399,7 @@ public sealed class ConfigTransferService(
         var scheduleNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.Schedules ?? [])
         {
-            var name = ValidateName(entry?.Name, Limits.MaxNameLength, "自动任务");
+            var name = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "自动任务");
             if (!scheduleNames.Add(name))
             {
                 throw new ArgumentException($"自动任务「{name}」重复出现。");
@@ -469,7 +454,7 @@ public sealed class ConfigTransferService(
         var manualTaskNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.ManualTasks ?? [])
         {
-            var name = ValidateName(entry?.Name, Limits.MaxNameLength, "手动任务");
+            var name = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "手动任务");
             if (!manualTaskNames.Add(name))
             {
                 throw new ArgumentException($"手动任务「{name}」重复出现。");
@@ -516,26 +501,8 @@ public sealed class ConfigTransferService(
 
     private static SiteSettings BuildSettings(ConfigBranding? branding)
     {
-        var displayName = branding?.DisplayName?.Trim() ?? string.Empty;
-        if (displayName.Length == 0 || displayName.Length > Limits.MaxDisplayNameLength)
-        {
-            throw new ArgumentException($"站点名称必填且不能超过 {Limits.MaxDisplayNameLength} 个字符。");
-        }
-
-        var subtitle = branding?.Subtitle?.Trim() ?? string.Empty;
-        if (subtitle.Length > Limits.MaxSubtitleLength)
-        {
-            throw new ArgumentException($"副标题不能超过 {Limits.MaxSubtitleLength} 个字符。");
-        }
-
-        var logo = string.IsNullOrWhiteSpace(branding?.LogoDataUrl) ? null : branding.LogoDataUrl;
-        if (logo is not null &&
-            (logo.Length > Limits.MaxLogoLength || !logo.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
-        {
-            throw new ArgumentException(
-                $"Logo 必须是上传的图片且不能超过 {Limits.MaxLogoImageKilobytes} KB。");
-        }
-
+        var (displayName, subtitle, logo) = DefinitionValidation.NormalizeBranding(
+            branding?.DisplayName, branding?.Subtitle, branding?.LogoDataUrl);
         return new SiteSettings
         {
             Id = SiteSettings.SingletonId,
@@ -583,17 +550,6 @@ public sealed class ConfigTransferService(
         }
 
         return resolved;
-    }
-
-    private static string ValidateName(string? value, int maxLength, string label)
-    {
-        var trimmed = value?.Trim() ?? string.Empty;
-        if (trimmed.Length == 0 || trimmed.Length > maxLength)
-        {
-            throw new ArgumentException($"{label}名称必填且不能超过 {maxLength} 个字符。");
-        }
-
-        return trimmed;
     }
 
     private sealed record ImportPlan(

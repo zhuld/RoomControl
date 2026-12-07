@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 
 // 提示条目的最小字段集合；标题与颜色由 showToast 依据成败决定。
-export interface ToastItem {
+interface ToastItem {
   id: number
   title: string
   description: string

@@ -97,12 +97,7 @@ namespace RoomControl.Tray
             return new TraySettings
             {
                 InstallDir = TrayConstants.ExeDirectory,
-                DataDir = TrayConstants.DefaultDataDirectory,
-                Port = TrayConstants.DefaultPort,
-                ListenHost = TrayConstants.DefaultListenHost,
-                AdminUser = TrayConstants.DefaultAdminUser,
-                AutoStartWithWindows = false,
-                StartPlatformOnTrayLaunch = true
+                DataDir = TrayConstants.DefaultDataDirectory
             };
         }
 

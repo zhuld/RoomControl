@@ -10,7 +10,7 @@ interface ConfirmOptions {
   confirmDisabled?: boolean
 }
 
-interface ConfirmState extends Required<ConfirmOptions> {
+export interface ConfirmState extends Required<ConfirmOptions> {
   message: string
 }
 

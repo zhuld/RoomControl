@@ -35,8 +35,17 @@ function writeWithTextArea(value: string): boolean {
 }
 
 /** 返回是否成功写入剪贴板；失败时调用方应提示用户手动复制。 */
-export async function copyText(value: string): Promise<boolean> {
+async function copyText(value: string): Promise<boolean> {
   if (!value) return false
   if (await writeWithClipboardApi(value)) return true
   return writeWithTextArea(value)
+}
+
+/** 复制并生成统一提示，各页面直接交给通知或 Toast。 */
+export async function copyTextNotice(value: string, label: string) {
+  const ok = await copyText(value)
+  return {
+    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
+    isError: !ok,
+  }
 }

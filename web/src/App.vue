@@ -9,7 +9,7 @@ import OperateWorkspace from './components/OperateWorkspace.vue'
 import OverviewWorkspace from './components/OverviewWorkspace.vue'
 import SettingsPage from './components/SettingsPage.vue'
 import TaskRail from './components/TaskRail.vue'
-import ConfirmDialog from './components/ui/ConfirmDialog.vue'
+import ConfirmHost from './components/ui/ConfirmHost.vue'
 import ToastHost from './components/ui/ToastHost.vue'
 import UiIcon from './components/ui/UiIcon.vue'
 import { useConfirmDialog } from './lib/confirm'
@@ -881,8 +881,5 @@ onBeforeUnmount(() => {
 
   <ToastHost />
 
-  <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''"
-    :message="confirmation?.message ?? ''" :confirm-label="confirmation?.actionLabel ?? '确认'"
-    :tone="confirmation?.tone ?? 'default'" @cancel="resolveConfirmation(false)"
-    @confirm="resolveConfirmation(true)" />
+  <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
 </template>

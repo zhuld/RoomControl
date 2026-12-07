@@ -57,7 +57,8 @@ public sealed class ScheduleService(
         TimeSpan localTime,
         CancellationToken cancellationToken)
     {
-        var mappings = await LoadMappingsAsync(mappingIds, cancellationToken);
+        var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
+            contextFactory, mappingIds, "自动任务", cancellationToken);
         var normalizedName = name.Trim();
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 同名任务会在列表与总览中无法区分，创建前先检查其他任务是否已使用该名称。
@@ -93,7 +94,8 @@ public sealed class ScheduleService(
         TimeSpan localTime,
         CancellationToken cancellationToken)
     {
-        var mappings = await LoadMappingsAsync(mappingIds, cancellationToken);
+        var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
+            contextFactory, mappingIds, "自动任务", cancellationToken);
         var normalizedName = name.Trim();
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -268,34 +270,6 @@ public sealed class ScheduleService(
         Guid groupId,
         CancellationToken cancellationToken) =>
         db.Schedules.WhereGroup(groupId).ToListAsync(cancellationToken);
-
-    private async Task<List<JoinMapping>> LoadMappingsAsync(
-        IReadOnlyList<Guid> mappingIds,
-        CancellationToken cancellationToken)
-    {
-        var ids = mappingIds.Distinct().ToArray();
-        if (ids.Length == 0)
-        {
-            throw new ArgumentException("至少需要选择一个控制点。");
-        }
-
-        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var mappings = await db.JoinMappings.AsNoTracking()
-            .Include(item => item.Controller)
-            .ThenInclude(item => item.Room)
-            .Where(item => ids.Contains(item.Id))
-            .ToListAsync(cancellationToken);
-        if (mappings.Count != ids.Length)
-        {
-            throw new KeyNotFoundException("控制点不存在，可能已被删除。");
-        }
-        if (mappings.Any(item => item.Kind != JoinKind.Digital))
-        {
-            throw new ConflictException("自动任务需要数字控制点。");
-        }
-
-        return mappings;
-    }
 
     // 保留教室和 Join 名称快照，使映射删除后历史任务仍可识别。
     private static ControlSchedule NewSchedule(

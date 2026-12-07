@@ -42,7 +42,7 @@ export function formatRelative(value: string | Date | null | undefined, now = Da
 }
 
 /** 计划时间超过 1 分钟仍未推进即视为逾期，避免时钟抖动造成误报。 */
-export const OVERDUE_TOLERANCE_MS = 60_000
+const OVERDUE_TOLERANCE_MS = 60_000
 
 export function isOverdue(value: string | Date | null | undefined, now = Date.now()): boolean {
   const date = toDate(value)

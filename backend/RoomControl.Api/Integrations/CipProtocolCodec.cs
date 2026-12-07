@@ -32,7 +32,7 @@ internal static class CipProtocolCodec
     public static byte[] BuildUpdateRequest() => BuildJoinEvent(0x03, [0x00]);
 
     /// <summary>按 3 字节头 + 负载封装一条 Raw CIP 消息。</summary>
-    public static byte[] BuildMessage(byte type, ReadOnlySpan<byte> payload)
+    private static byte[] BuildMessage(byte type, ReadOnlySpan<byte> payload)
     {
         if (payload.Length > byte.MaxValue)
         {

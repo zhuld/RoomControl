@@ -86,7 +86,7 @@ public static class RoomCameraConfig
     }
 
     /// <summary>清空摄像头配置，恢复为未接入状态。</summary>
-    public static void Clear(Room room)
+    private static void Clear(Room room)
     {
         room.CameraHost = string.Empty;
         room.CameraPort = RoomCameraDefaults.Port;

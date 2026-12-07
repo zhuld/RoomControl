@@ -131,8 +131,7 @@ namespace RoomControl.Tray
             _lastStatus = status;
             var display = GetStatusDisplay(status);
             _host.SetIconSource(TrayIconFactory.Get(status.State));
-            var tooltip = "RoomControl - " + display;
-            _host.SetTooltipText(tooltip.Length > 63 ? tooltip.Substring(0, 63) : tooltip);
+            _host.SetTooltipText("RoomControl - " + display);
             UpdateMenuItemState();
 
             var detail = GetDetailDisplay(status);
@@ -385,8 +384,6 @@ namespace RoomControl.Tray
 
             try
             {
-                if (text.Length > 255) text = text.Substring(0, 255);
-                if (title.Length > 63) title = title.Substring(0, 63);
                 _host.ShowBalloon(title, text, icon);
             }
             catch (Exception ex)

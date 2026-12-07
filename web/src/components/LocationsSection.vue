@@ -10,7 +10,7 @@ import {
   type FloorOption,
   type Room,
 } from '../types'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ConfirmHost from './ui/ConfirmHost.vue'
 import EmptyState from './ui/EmptyState.vue'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -282,9 +282,6 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
     </div>
     <EmptyState v-else icon="room" title="尚未配置楼栋" description="添加楼栋后即可为其添加楼层，之后创建教室时选择。" />
 
-    <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''"
-      :message="confirmation?.message ?? ''" :confirm-label="confirmation?.actionLabel ?? '确认'"
-      :tone="confirmation?.tone ?? 'danger'" :confirm-disabled="confirmation?.confirmDisabled ?? false"
-      @cancel="resolveConfirmation(false)" @confirm="resolveConfirmation(true)" />
+    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

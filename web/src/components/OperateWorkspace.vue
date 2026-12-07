@@ -6,11 +6,12 @@ import {
   collator,
   floorOf,
   groupRoomsByBuilding,
+  roomLocationLabel,
   roomStatus,
   type StatusFilter,
 } from '../lib/rooms'
 import { receiptStatuses } from '../types'
-import { copyText } from '../lib/clipboard'
+import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { showToast } from '../lib/toast'
 import type {
@@ -207,8 +208,8 @@ function receiptLabel(status: CommandReceipt['status']) {
 }
 
 async function copyValue(value: string, label: string) {
-  const ok = await copyText(value)
-  showToast(ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`, !ok)
+  const notice = await copyTextNotice(value, label)
+  showToast(notice.message, notice.isError)
 }
 
 function roomMenuItems(room: Room): MenuItem[] {
@@ -224,7 +225,7 @@ function roomMenuItems(room: Room): MenuItem[] {
       key: 'copy-room',
       label: '复制教室信息',
       icon: 'copy',
-      onSelect: () => copyValue(`${buildingOf(room)} / ${floorOf(room)} / ${room.name}`, '教室信息'),
+      onSelect: () => copyValue(roomLocationLabel(room, ' / '), '教室信息'),
     },
     {
       key: 'copy-address',

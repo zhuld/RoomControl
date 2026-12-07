@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
-import { copyText } from '../lib/clipboard'
+import { copyTextNotice } from '../lib/clipboard'
 import { formatDateTime } from '../lib/format'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { buildingOf, floorOf, roomNameListLabel } from '../lib/rooms'
@@ -200,11 +200,7 @@ function requestDelete(task: ManualTask) {
 }
 
 async function copyValue(value: string, label: string) {
-  const ok = await copyText(value)
-  emit('notify', {
-    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
-    isError: !ok,
-  })
+  emit('notify', await copyTextNotice(value, label))
 }
 
 function taskMenuItems(task: ManualTask): MenuItem[] {

@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { describeStatusLabel, readJson, toErrorMessage } from '../api'
 import { formatClock, formatDateTime, formatRelative } from '../lib/format'
 import { actionSlotKey } from '../lib/layout'
-import { copyText } from '../lib/clipboard'
+import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { showToast } from '../lib/toast'
 import type { AuditLog, AuditLogDayCount } from '../types'
@@ -28,8 +28,8 @@ async function copyValue(value: string, label: string) {
     showToast(`没有可复制的${label}。`, true)
     return
   }
-  const ok = await copyText(value)
-  showToast(ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`, !ok)
+  const notice = await copyTextNotice(value, label)
+  showToast(notice.message, notice.isError)
 }
 
 function filterByActor(actor: string) {

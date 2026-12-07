@@ -26,7 +26,7 @@ import {
   type Room,
   type SettingsSection,
 } from '../types'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ConfirmHost from './ui/ConfirmHost.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
 import RoomTree from './ui/RoomTree.vue'
@@ -781,9 +781,6 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
       </section>
     </div>
 
-    <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''"
-      :message="confirmation?.message ?? ''" :confirm-label="confirmation?.actionLabel ?? '确认'"
-      :tone="confirmation?.tone ?? 'danger'" :confirm-disabled="confirmation?.confirmDisabled ?? false"
-      @cancel="resolveConfirmation(false)" @confirm="resolveConfirmation(true)" />
+    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

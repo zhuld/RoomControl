@@ -68,7 +68,7 @@ public sealed class HikvisionCameraClient : IDisposable
     }
 
     /// <summary>ISAPI 预览地址：通道编号 = 通道号 × 100 + 码流（1 主码流、2 子码流），如 1 号通道子码流为 102。</summary>
-    public static Uri PreviewUri(HikvisionCameraSettings settings) =>
+    private static Uri PreviewUri(HikvisionCameraSettings settings) =>
         new($"http://{settings.Host}:{settings.Port}/ISAPI/Streaming/channels/{settings.Channel * 100 + settings.Stream}/httpPreview");
 
     /// <summary>打开预览流；调用方负责释放返回的流。</summary>

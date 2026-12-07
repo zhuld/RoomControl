@@ -49,7 +49,7 @@ public static partial class AuditLogActions
         ["POST /api/config/import"] = "导入配置",
     };
 
-    public static string NormalizeRoute(string route) => RouteConstraint().Replace(route, "{$1}");
+    private static string NormalizeRoute(string route) => RouteConstraint().Replace(route, "{$1}");
 
     public static string Resolve(string method, string route, string? detail)
     {

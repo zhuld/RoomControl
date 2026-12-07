@@ -10,11 +10,11 @@ namespace RoomControl.Tray
         private static readonly object SyncRoot = new object();
         private static string _logPath = string.Empty;
 
-        public static void Initialize(string? logDirectory = null)
+        public static void Initialize()
         {
             lock (SyncRoot)
             {
-                EnsureInitialized(logDirectory);
+                EnsureInitialized();
             }
         }
 
@@ -41,7 +41,7 @@ namespace RoomControl.Tray
                 {
                     if (string.IsNullOrEmpty(_logPath))
                     {
-                        EnsureInitialized(null);
+                        EnsureInitialized();
                     }
 
                     RotateIfNeeded();
@@ -67,11 +67,12 @@ namespace RoomControl.Tray
             }
         }
 
-        private static void EnsureInitialized(string? logDirectory)
+        private static void EnsureInitialized()
         {
-            var directory = string.IsNullOrWhiteSpace(logDirectory)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RoomControl", "logs")
-                : logDirectory;
+            var directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RoomControl",
+                "logs");
             Directory.CreateDirectory(directory);
             _logPath = Path.Combine(directory, "tray.log");
             RotateIfNeeded();

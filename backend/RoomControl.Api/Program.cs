@@ -560,24 +560,8 @@ api.MapPut("/branding", async (
     ControlDbContext db,
     CancellationToken cancellationToken) =>
 {
-    if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > Limits.MaxDisplayNameLength)
-    {
-        throw new ArgumentException($"站点名称必填且不能超过 {Limits.MaxDisplayNameLength} 个字符。");
-    }
-
-    var subtitle = request.Subtitle?.Trim() ?? string.Empty;
-    if (subtitle.Length > Limits.MaxSubtitleLength)
-    {
-        throw new ArgumentException($"副标题不能超过 {Limits.MaxSubtitleLength} 个字符。");
-    }
-
-    var logo = string.IsNullOrWhiteSpace(request.LogoDataUrl) ? null : request.LogoDataUrl;
-    if (logo is not null &&
-        (logo.Length > Limits.MaxLogoLength || !logo.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
-    {
-        throw new ArgumentException(
-            $"Logo 必须是上传的图片且不能超过 {Limits.MaxLogoImageKilobytes} KB。");
-    }
+    var (displayName, subtitle, logo) = DefinitionValidation.NormalizeBranding(
+        request.DisplayName, request.Subtitle, request.LogoDataUrl);
 
     var settings = await db.SiteSettings
         .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
@@ -587,7 +571,7 @@ api.MapPut("/branding", async (
         db.SiteSettings.Add(settings);
     }
 
-    settings.DisplayName = request.DisplayName.Trim();
+    settings.DisplayName = displayName;
     settings.Subtitle = subtitle;
     settings.LogoDataUrl = logo;
     await db.SaveChangesAsync(cancellationToken);
@@ -1032,7 +1016,8 @@ api.MapPost("/rooms/{roomId:guid}/controller", async (
     ControlDbContext db,
     CancellationToken cancellationToken) =>
 {
-    var adapterType = ValidateControllerDefinition(request.AdapterType, request.Host, request.Port, request.Ipid);
+    var adapterType = DefinitionValidation.ValidateController(
+        request.AdapterType, request.Host, request.Port, request.Ipid);
     var room = await db.Rooms.Include(item => item.Controller)
         .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
         ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
@@ -1064,7 +1049,8 @@ api.MapPut("/controllers/{controllerId:guid}", async (
     ControlDbContext db,
     CancellationToken cancellationToken) =>
 {
-    var adapterType = ValidateControllerDefinition(request.AdapterType, request.Host, request.Port, request.Ipid);
+    var adapterType = DefinitionValidation.ValidateController(
+        request.AdapterType, request.Host, request.Port, request.Ipid);
 
     var controller = await db.Controllers.SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken)
         ?? throw new KeyNotFoundException("中控不存在，可能已被删除。");
@@ -1098,13 +1084,13 @@ api.MapPost("/controllers/{controllerId:guid}/joins", async (
     ControlDbContext db,
     CancellationToken cancellationToken) =>
 {
-    ValidateJoinDefinition(request);
+    var trimmedName = DefinitionValidation.ValidateJoin(
+        request.Name, request.SendJoinNumber, request.StateJoinNumber, request.EnableJoinNumber);
 
     if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
     {
         throw new KeyNotFoundException("中控不存在，可能已被删除。");
     }
-    var trimmedName = request.Name.Trim();
     if (await FindJoinConflictAsync(
             db, controllerId, null, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
     {
@@ -1141,7 +1127,8 @@ api.MapPut("/joins/{mappingId:guid}", async (
     ControlDbContext db,
     CancellationToken cancellationToken) =>
 {
-    ValidateJoinDefinition(request);
+    var trimmedName = DefinitionValidation.ValidateJoin(
+        request.Name, request.SendJoinNumber, request.StateJoinNumber, request.EnableJoinNumber);
 
     var mapping = await db.JoinMappings.SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
         ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
@@ -1150,7 +1137,6 @@ api.MapPut("/joins/{mappingId:guid}", async (
         throw new ConflictException("模拟与串口控制点已不再支持。");
     }
 
-    var trimmedName = request.Name.Trim();
     if (await FindJoinConflictAsync(
             db, mapping.ControllerId, mappingId, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
     {
@@ -1564,11 +1550,7 @@ static (string Name, DateTimeOffset? RunAtUtc) ValidateScheduleDefinition(Schedu
 
 static (string Name, string Building, string Floor) NormalizeRoom(CreateRoomRequest request)
 {
-    if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > Limits.MaxNameLength)
-    {
-        throw new ArgumentException($"教室名称必填且不能超过 {Limits.MaxNameLength} 个字符。");
-    }
-
+    var name = DefinitionValidation.RequiredName(request.Name, Limits.MaxNameLength, "教室");
     var building = request.Building?.Trim() ?? string.Empty;
     var floor = request.Floor?.Trim() ?? string.Empty;
     if (building.Length > Limits.MaxLocationNameLength || floor.Length > Limits.MaxLocationNameLength)
@@ -1576,7 +1558,7 @@ static (string Name, string Building, string Floor) NormalizeRoom(CreateRoomRequ
         throw new ArgumentException($"楼栋与楼层名称不能超过 {Limits.MaxLocationNameLength} 个字符。");
     }
 
-    return (request.Name.Trim(), building, floor);
+    return (name, building, floor);
 }
 
 static async Task EnsureLocationAsync(
@@ -1599,42 +1581,8 @@ static async Task EnsureLocationAsync(
     }
 }
 
-static string NormalizeLocationName(string? name, string label)
-{
-    var trimmed = name?.Trim() ?? string.Empty;
-    if (trimmed.Length == 0 || trimmed.Length > Limits.MaxLocationNameLength)
-    {
-        throw new ArgumentException($"{label}名称必填且不能超过 {Limits.MaxLocationNameLength} 个字符。");
-    }
-
-    return trimmed;
-}
-
-// 创建与更新中控共用同一套地址、端口和 IPID 校验。
-static ControllerAdapterOption ValidateControllerDefinition(
-    string adapterTypeKey,
-    string? host,
-    int port,
-    int ipid)
-{
-    var adapterType = ControllerAdapterTypes.Find(adapterTypeKey)
-        ?? throw new ArgumentException("请选择支持的中控类型。");
-    if (string.IsNullOrWhiteSpace(host))
-    {
-        throw new ArgumentException("中控主机地址必填。");
-    }
-    if (host.Trim().Length > Limits.MaxHostLength)
-    {
-        throw new ArgumentException($"中控主机地址不能超过 {Limits.MaxHostLength} 个字符。");
-    }
-    if (port is < 1 or > Limits.MaxTcpPort || ipid is < 0 or > Limits.MaxIpid)
-    {
-        throw new ArgumentException(
-            $"端口需在 1–{Limits.MaxTcpPort} 之间，IPID 需在 0–{Limits.MaxIpid} 之间。");
-    }
-
-    return adapterType;
-}
+static string NormalizeLocationName(string? name, string label) =>
+    DefinitionValidation.RequiredName(name, Limits.MaxLocationNameLength, label);
 
 // 创建与更新中控共用同一套字段写入。
 static void ApplyControllerDefinition(
@@ -1698,22 +1646,6 @@ static void ApplyJoinDefinition(
     mapping.StateJoinNumber = request.StateJoinNumber;
     mapping.EnableJoinNumber = request.EnableJoinNumber ?? 0;
     mapping.ShowConfirmationPopup = request.ShowConfirmationPopup;
-}
-
-// 创建与更新控制点共用同一套名称和 Join 编号校验。
-static void ValidateJoinDefinition(JoinMappingDefinitionRequest request)
-{
-    if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > Limits.MaxNameLength)
-    {
-        throw new ArgumentException($"控制点名称必填且不能超过 {Limits.MaxNameLength} 个字符。");
-    }
-    if (request.SendJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
-        request.StateJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
-        request.EnableJoinNumber is < 0 or > Limits.MaxJoinNumber)
-    {
-        throw new ArgumentException(
-            $"发送与状态 Join 需在 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber} 之间；使能 Join 可为 0 或 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber}。");
-    }
 }
 
 // 发送 Join 冲突属于表单输入错误，直接返回 409，避免以异常形式穿过请求管道。

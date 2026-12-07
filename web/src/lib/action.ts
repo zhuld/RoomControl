@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { toErrorMessage } from '../api'
 
-export interface NotifyPayload {
+interface NotifyPayload {
   message: string
   isError: boolean
 }

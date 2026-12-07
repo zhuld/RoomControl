@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { request } from '../api'
 import { useAsyncAction } from '../lib/action'
-import { copyText } from '../lib/clipboard'
+import { copyTextNotice } from '../lib/clipboard'
 import { useConfirmDialog } from '../lib/confirm'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import {
@@ -20,7 +20,7 @@ import {
   type Room,
   type SettingsSection,
 } from '../types'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ConfirmHost from './ui/ConfirmHost.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import StatusPill from './ui/StatusPill.vue'
@@ -115,11 +115,7 @@ async function createRoom() {
 }
 
 async function copyValue(value: string, label: string) {
-  const ok = await copyText(value)
-  emit('notify', {
-    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
-    isError: !ok,
-  })
+  emit('notify', await copyTextNotice(value, label))
 }
 
 function roomMenuItems(room: Room): MenuItem[] {
@@ -280,9 +276,6 @@ async function deleteRoom(room: Room) {
       <EmptyState v-else icon="room" title="还没有教室" description="先配置楼栋与楼层，再创建教室。" />
     </div>
 
-    <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''"
-      :message="confirmation?.message ?? ''" :confirm-label="confirmation?.actionLabel ?? '确认'"
-      :tone="confirmation?.tone ?? 'danger'" :confirm-disabled="confirmation?.confirmDisabled ?? false"
-      @cancel="resolveConfirmation(false)" @confirm="resolveConfirmation(true)" />
+    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

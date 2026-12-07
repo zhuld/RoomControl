@@ -302,26 +302,8 @@ public sealed class ManualTaskService(
         IReadOnlyList<Guid>? mappingIds,
         CancellationToken cancellationToken)
     {
-        var ids = (mappingIds ?? []).Distinct().ToArray();
-        if (ids.Length == 0)
-        {
-            throw new ArgumentException("手动任务至少需要一个控制点。");
-        }
-
-        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var mappings = await db.JoinMappings.AsNoTracking()
-            .Include(item => item.Controller)
-            .ThenInclude(controller => controller.Room)
-            .Where(item => ids.Contains(item.Id))
-            .ToListAsync(cancellationToken);
-        if (mappings.Count != ids.Length)
-        {
-            throw new KeyNotFoundException("控制点不存在，可能已被删除。");
-        }
-        if (mappings.Any(item => item.Kind != JoinKind.Digital))
-        {
-            throw new ConflictException("手动任务需要数字控制点。");
-        }
+        var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
+            contextFactory, mappingIds, "手动任务", cancellationToken);
 
         // 一个按钮只对应一个控制点；多间教室必须使用同名控制点。
         if (mappings.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() > 1)

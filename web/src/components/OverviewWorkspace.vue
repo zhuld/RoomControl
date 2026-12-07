@@ -15,7 +15,7 @@ import {
   type StatusFilter,
 } from '../lib/rooms'
 import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
-import { copyText } from '../lib/clipboard'
+import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import type {
   CurrentUser,
@@ -25,7 +25,7 @@ import type {
   Schedule,
   SettingsSection,
 } from '../types'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
+import ConfirmHost from './ui/ConfirmHost.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
@@ -332,11 +332,7 @@ async function runManualTask(task: ManualTask) {
 const contextKey = ref('')
 
 async function copyValue(value: string, label: string) {
-  const ok = await copyText(value)
-  emit('notify', {
-    message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
-    isError: !ok,
-  })
+  emit('notify', await copyTextNotice(value, label))
 }
 
 function roomAddress(room: Room) {
@@ -739,9 +735,6 @@ async function toggleTaskState(task: ScheduleGroup) {
       </div>
     </section>
 
-    <ConfirmDialog :open="confirmation !== null" :title="confirmation?.title ?? ''"
-      :message="confirmation?.message ?? ''" :confirm-label="confirmation?.actionLabel ?? '确认'"
-      :tone="confirmation?.tone ?? 'default'" @cancel="resolveConfirmation(false)"
-      @confirm="resolveConfirmation(true)" />
+    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

@@ -41,7 +41,7 @@ namespace RoomControl.Tray
         {
             get
             {
-                return System.IO.Path.Combine(
+                return Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "RoomControl",
                     "launcher.json");
@@ -52,7 +52,7 @@ namespace RoomControl.Tray
         {
             get
             {
-                return System.IO.Path.Combine(
+                return Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                     "RoomControl",
                     "launcher.json");
@@ -63,7 +63,7 @@ namespace RoomControl.Tray
         {
             get
             {
-                return System.IO.Path.Combine(
+                return Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                     "RoomControl");
             }

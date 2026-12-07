@@ -15,7 +15,7 @@ export const roomStatusFilters = [
 const UNASSIGNED_BUILDING = '未分配楼栋'
 const UNASSIGNED_FLOOR = '未分配楼层'
 /** 未设置排序的楼栋排在最后，与后端 int.MaxValue 语义一致。 */
-export const MAX_SORT_ORDER = 2_147_483_647
+const MAX_SORT_ORDER = 2_147_483_647
 
 // 带数字感知的中文排序，保证「2F」排在「10F」之前。
 export const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
