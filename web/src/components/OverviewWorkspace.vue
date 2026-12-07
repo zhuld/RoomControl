@@ -652,7 +652,7 @@ async function toggleTaskState(task: ScheduleGroup) {
             <h2>即将自动执行</h2>
             <p class="panel-sub">按计划时间排序，仅显示已启用任务。</p>
           </div>
-          <button v-if="canOperate" type="button" class="btn btn-ghost btn-sm" @click="emit('openAutomation')">
+          <button v-if="canOperate" type="button" class="btn btn-ghost btn-tiny" @click="emit('openAutomation')">
             管理自动任务
             <UiIcon name="chevron-right" :size="14" />
           </button>
@@ -698,7 +698,7 @@ async function toggleTaskState(task: ScheduleGroup) {
             <h2>手动任务</h2>
             <p class="panel-sub">每个按钮对应多间教室的一个控制点，点击后同时下发。</p>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" @click="emit('openSettings', 'manual-tasks')">
+          <button type="button" class="btn btn-ghost btn-tiny" @click="emit('openSettings', 'manual-tasks')">
             管理手动任务
             <UiIcon name="chevron-right" :size="14" />
           </button>

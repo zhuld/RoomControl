@@ -241,7 +241,6 @@
   /* 待处理项较多时限制高度，避免总览首屏被无限拉长；超出后内部滚动。 */
   max-height: min(40dvh, 320px);
   overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 /* 手动任务按钮：一个任务一个按钮，直接显示控制点与教室范围。 */
@@ -311,6 +310,10 @@
   min-height: var(--row-h);
   padding: 10px var(--card-pad);
   border-bottom: 1px solid var(--border);
+}
+
+.attention-item:hover {
+  background-color: var(--accent-soft);
 }
 
 /* 「需要处理」行没有中间的状态标签，省掉该列，让文案占满三栏面板里的可见宽度。 */
@@ -539,6 +542,7 @@
   overflow-y: auto;
   padding: 6px;
 }
+
 
 /* 楼栋 → 楼层 → 教室三级风箱：data-indent 表示层级缩进，
    层级标题可折叠，教室沿用 .room-item 的选中样式。 */
@@ -2046,17 +2050,6 @@
     max-width: 180px;
   }
 
-  .room-toolbar-cascader {
-    width: 100%;
-    /* 覆盖桌面端的 360px 最小宽度，否则手机窄屏会撑出横向滚动。 */
-    min-width: 0;
-    flex-basis: 100%;
-  }
-
-  /* 手机宽度下三级选择器堆叠，避免三个下拉框被压到只剩几个字符宽。 */
-  .room-cascader {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* 操作记录：工具栏分组在上方共享，这里补充日期范围与日志单元格。 */
@@ -2302,4 +2295,3 @@
     max-height: none;
   }
 }
-

@@ -96,6 +96,12 @@
   font-size: var(--text-xs);
 }
 
+.btn-tiny {
+  height: 20px;
+  padding: 0 10px;
+  font-size: var(--text-xs);
+}
+
 .btn-block {
   width: 100%;
 }
