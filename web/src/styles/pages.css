@@ -546,6 +546,44 @@
   position: relative;
 }
 
+/* 展开/收起：只过渡位移与透明度（合成层动画），不逐行改高度，
+   避免每帧重排与文字被裁切造成的卡顿。 */
+.room-tree .room-tree-node-move {
+  transition: transform var(--motion-base);
+}
+
+.room-tree .room-tree-node-enter-active,
+.room-tree .room-tree-node-leave-active {
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+
+.room-tree-node-enter-from,
+.room-tree-node-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* 离场行固定在原视口位置淡出：fixed 不占文档流，也不扩大滚动容器的滚动区域，
+   面板高度随内容收缩时不会因此闪现滚动条。位置取自 @before-leave 记录的矩形。 */
+.room-tree .room-tree-node-leave-active {
+  position: fixed;
+  top: var(--room-tree-node-top, 0);
+  left: var(--room-tree-node-left, 0);
+  width: var(--room-tree-node-w, auto);
+  height: var(--room-tree-node-h, auto);
+  pointer-events: none;
+}
+
+/* 收起动画期间（列表本来就没有滚动条时）隐藏滚动条样式：
+   任何一帧的瞬时溢出都不会闪现滚动条，也不改变滚动/裁剪行为与内容宽度。 */
+.room-tree.is-collapsing {
+  scrollbar-width: none;
+}
+
+.room-tree.is-collapsing::-webkit-scrollbar {
+  display: none;
+}
+
 .room-tree [data-indent='2'] {
   padding-left: 18px;
 }

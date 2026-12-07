@@ -46,7 +46,6 @@ const icons: Record<string, string[]> = {
   filter: ['M3 5h18', 'M6 12h12', 'M10 19h4'],
   user: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
 }
-
 const props = withDefaults(
   defineProps<{
     name: string

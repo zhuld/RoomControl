@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { request, toErrorMessage } from '../api'
 import { useConfirmDialog } from '../lib/confirm'
 import { formatClock, formatRelative, isOverdue } from '../lib/format'
@@ -92,6 +92,60 @@ const visiblePanelCount = computed(
     (collapsedPanels.upcoming ? 0 : 1) +
     (collapsedPanels.manual ? 0 : 1),
 )
+
+type OverviewPanelKey = 'attention' | 'upcoming' | 'manual'
+
+const OVERVIEW_PANEL_IDS: Record<OverviewPanelKey, string> = {
+  attention: 'overview-attention-panel',
+  upcoming: 'overview-upcoming-panel',
+  manual: 'overview-manual-panel',
+}
+
+// 与 --motion-base 同一时长（WAAPI 取不到 CSS 变量）。
+const PANEL_MOTION_MS = 180
+const movingPanels = new Set<OverviewPanelKey>()
+
+function overviewPanel(key: OverviewPanelKey) {
+  return document.getElementById(OVERVIEW_PANEL_IDS[key])
+}
+
+// 换列后只补间其余面板的宽度与横向位置；高度随内容即时排版，不做收起/放出动画。
+function followPanelWidth(elements: HTMLElement[], before: DOMRect[]) {
+  elements.forEach((el, index) => {
+    const prev = before[index]
+    if (!prev || typeof el.animate !== 'function') return
+    const next = el.getBoundingClientRect()
+    const dx = prev.left - next.left
+    if (Math.abs(dx) < 0.5 && Math.abs(prev.width - next.width) < 0.5) return
+    void el
+      .animate(
+        [
+          { transform: `translateX(${dx}px)`, width: `${prev.width}px` },
+          { transform: 'translateX(0px)', width: `${next.width}px` },
+        ],
+        { duration: PANEL_MOTION_MS, easing: 'ease' },
+      )
+      .finished.catch(() => undefined)
+  })
+}
+
+// 折叠/展开立即切换显隐与网格列数，只把剩余面板的宽度变化补间出来。
+function toggleOverviewPanel(key: OverviewPanelKey) {
+  if (movingPanels.has(key)) return
+  const collapsing = !collapsedPanels[key]
+  const others = (Object.keys(OVERVIEW_PANEL_IDS) as OverviewPanelKey[])
+    .filter((item) => item !== key && !collapsedPanels[item])
+    .map((item) => overviewPanel(item))
+    .filter((el): el is HTMLElement => el !== null)
+  const othersBefore = others.map((el) => el.getBoundingClientRect())
+  collapsedPanels[key] = collapsing
+  if (!others.length) return
+  movingPanels.add(key)
+  void nextTick(() => {
+    followPanelWidth(others, othersBefore)
+    window.setTimeout(() => movingPanels.delete(key), PANEL_MOTION_MS)
+  })
+}
 
 watch(
   collapsedPanels,
@@ -503,7 +557,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.attention"
           aria-controls="overview-attention-panel" :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
           :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'"
-          @click="collapsedPanels.attention = !collapsedPanels.attention">
+          @click="toggleOverviewPanel('attention')">
           <UiIcon name="chevron-right" :size="14" />
         </button>
       </article>
@@ -523,7 +577,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           aria-controls="overview-upcoming-panel"
           :aria-label="collapsedPanels.upcoming ? '展开「即将自动执行」面板' : '收起「即将自动执行」面板'"
           :title="collapsedPanels.upcoming ? '展开「即将自动执行」' : '收起「即将自动执行」'"
-          @click="collapsedPanels.upcoming = !collapsedPanels.upcoming">
+          @click="toggleOverviewPanel('upcoming')">
           <UiIcon name="chevron-right" :size="14" />
         </button>
       </article>
@@ -541,7 +595,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.manual"
           aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
           :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'"
-          @click="collapsedPanels.manual = !collapsedPanels.manual">
+          @click="toggleOverviewPanel('manual')">
           <UiIcon name="chevron-right" :size="14" />
         </button>
       </article>

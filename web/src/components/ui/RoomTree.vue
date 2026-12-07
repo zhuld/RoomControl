@@ -136,6 +136,13 @@ function toggleNode(node: TreeNode) {
   }
 }
 
+// 教室与分组标题共用同一种行元素，样式差异只体现在类名上。
+function nodeClass(node: TreeNode) {
+  return node.kind === 'room'
+    ? ['room-item', { active: node.room?.id === props.selectedId }]
+    : ['room-tree-toggle', node.kind === 'building' ? 'is-building' : 'is-floor']
+}
+
 function activateNode(node: TreeNode) {
   if (node.kind === 'room' && node.room) {
     emit('select', node.room.id)
@@ -159,6 +166,80 @@ const {
 
 function setListTrackRef(el: unknown) {
   listTrackEl.value = el instanceof HTMLElement ? el : null
+}
+
+// 收起时行会同时离开文档流，之后的测量已经错位，因此在 DOM 更新前记录视口矩形；
+// 同时让容器高度以略慢于行位移的速度收缩，保证移动中的行始终落在滚动区域内。
+const rowRectBeforeUpdate = new WeakMap<HTMLElement, DOMRect>()
+let heightHoldTimer = 0
+let hidingScrollbarForHold = false
+
+function nodesHost() {
+  return listTrackEl.value?.querySelector<HTMLElement>('.room-tree-nodes') ?? null
+}
+
+function releaseHeightHold() {
+  window.clearTimeout(heightHoldTimer)
+  heightHoldTimer = 0
+  const host = nodesHost()
+  if (host) {
+    host.style.transition = ''
+    host.style.minHeight = ''
+  }
+  if (hidingScrollbarForHold) {
+    hidingScrollbarForHold = false
+    listTrackEl.value?.classList.remove('is-collapsing')
+  }
+}
+
+watch(
+  visibleNodes,
+  (next, previous) => {
+    const host = nodesHost()
+    const list = listTrackEl.value
+    if (!host || !list) return
+    for (const row of host.children) {
+      if (row instanceof HTMLElement) rowRectBeforeUpdate.set(row, row.getBoundingClientRect())
+    }
+    if (!previous || next.length > previous.length) {
+      releaseHeightHold()
+      return
+    }
+    // 行数不变（大多是数据刷新）既不需要新的高度保持，也不该打断进行中的动画。
+    if (next.length === previous.length) return
+    const oldHeight = host.offsetHeight
+    const kept = new Set(next.map((node) => node.key))
+    let removed = 0
+    for (const row of host.children) {
+      if (!(row instanceof HTMLElement)) continue
+      if (row.dataset.key && !kept.has(row.dataset.key)) removed += row.getBoundingClientRect().height
+    }
+    window.clearTimeout(heightHoldTimer)
+    host.style.transition = ''
+    host.style.minHeight = `${oldHeight}px`
+    // 列表本来就没有滚动条时，动画期间直接隐藏滚动条样式：
+    // 即使出现一帧的瞬时溢出也不会闪现滚动条，也不会引起宽度跳变。
+    if (!hidingScrollbarForHold && list.scrollHeight <= list.clientHeight + 1) {
+      hidingScrollbarForHold = true
+      list.classList.add('is-collapsing')
+    }
+    requestAnimationFrame(() => {
+      host.style.transition = 'min-height var(--motion-slow)'
+      host.style.minHeight = `${Math.max(0, oldHeight - removed)}px`
+      heightHoldTimer = window.setTimeout(releaseHeightHold, 320)
+    })
+  },
+  { flush: 'sync' },
+)
+
+// 离场行固定在原视口位置淡出：fixed 不占文档流，也不会扩大滚动容器的滚动区域。
+function pinLeavingRow(el: Element) {
+  if (!(el instanceof HTMLElement)) return
+  const rect = rowRectBeforeUpdate.get(el) ?? el.getBoundingClientRect()
+  el.style.setProperty('--room-tree-node-top', `${rect.top}px`)
+  el.style.setProperty('--room-tree-node-left', `${rect.left}px`)
+  el.style.setProperty('--room-tree-node-w', `${rect.width}px`)
+  el.style.setProperty('--room-tree-node-h', `${rect.height}px`)
 }
 
 const tabbableKey = computed(() =>
@@ -259,8 +340,9 @@ function menuLabelOf(room: Room): string {
   return props.menuLabel?.(room) ?? `${room.name} 快捷操作`
 }
 
-function openRoomMenu(event: MouseEvent, room: Room) {
-  const items = menuItemsOf(room)
+function openRoomMenu(event: MouseEvent, node: TreeNode) {
+  if (node.kind !== 'room' || !node.room) return
+  const items = menuItemsOf(node.room)
   if (!items.length) return
   event.preventDefault()
   // 先按条目数估算高度，把浮层限制在视口内，避免贴边被裁切。
@@ -269,7 +351,7 @@ function openRoomMenu(event: MouseEvent, room: Room) {
   cursorMenu.value = {
     x: Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 8)),
     y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)),
-    room,
+    room: node.room,
   }
 }
 
@@ -338,30 +420,32 @@ watch(
     <span class="slide-indicator"
       :class="{ 'is-ready': indicatorReady, 'is-visible': indicatorVisible }" :style="indicatorStyle"
       aria-hidden="true"></span>
-    <template v-for="node in visibleNodes" :key="node.key">
-      <button v-if="node.kind === 'room'" :ref="(el) => setNodeRef(node, el)" type="button" class="room-item"
-        role="treeitem" :aria-selected="node.room?.id === selectedId" :aria-level="node.level"
-        :data-indent="node.level" :tabindex="tabbableKey === node.key ? 0 : -1"
-        :class="{ active: node.room?.id === selectedId }" @focus="focusedKey = node.key"
-        @keydown="handleKeydown($event, node)" @click="node.room && emit('select', node.room.id)"
-        @contextmenu="openRoomMenu($event, node.room!)">
-        <slot name="status" :room="node.room!" />
-        <span class="room-item-copy">
-          <strong>{{ node.label }}</strong>
-        </span>
-        <span class="room-item-count">
-          <slot name="meta" :room="node.room!" />
-        </span>
+    <TransitionGroup tag="div" role="none" name="room-tree-node" class="room-tree-nodes"
+      @before-leave="pinLeavingRow">
+      <button v-for="node in visibleNodes" :key="node.key" :ref="(el) => setNodeRef(node, el)" type="button"
+        :class="nodeClass(node)" :data-key="node.key" role="treeitem" :data-indent="node.level" :aria-level="node.level"
+        :aria-selected="node.kind === 'room' ? node.room?.id === selectedId : undefined"
+        :aria-expanded="node.kind === 'room' ? undefined : isExpanded(node)"
+        :tabindex="tabbableKey === node.key ? 0 : -1" @focus="focusedKey = node.key"
+        @keydown="handleKeydown($event, node)" @click="activateNode(node)"
+        @contextmenu="openRoomMenu($event, node)">
+        <template v-if="node.kind === 'room'">
+          <slot name="status" :room="node.room!" />
+          <span class="room-item-copy">
+            <strong>{{ node.label }}</strong>
+          </span>
+          <span class="room-item-count">
+            <slot name="meta" :room="node.room!" />
+          </span>
+        </template>
+        <template v-else>
+          <UiIcon class="room-tree-chevron" :class="{ 'is-open': isExpanded(node) }" name="chevron-right"
+            :size="12" />
+          <span class="room-tree-label">{{ node.label }}</span>
+          <span class="room-tree-count">{{ node.count }}</span>
+        </template>
       </button>
-      <button v-else :ref="(el) => setNodeRef(node, el)" type="button" class="room-tree-toggle"
-        :class="node.kind === 'building' ? 'is-building' : 'is-floor'" role="treeitem" :data-indent="node.level"
-        :aria-expanded="isExpanded(node)" :aria-level="node.level" :tabindex="tabbableKey === node.key ? 0 : -1"
-        @focus="focusedKey = node.key" @keydown="handleKeydown($event, node)" @click="toggleNode(node)">
-        <UiIcon class="room-tree-chevron" :class="{ 'is-open': isExpanded(node) }" name="chevron-right" :size="12" />
-        <span class="room-tree-label">{{ node.label }}</span>
-        <span class="room-tree-count">{{ node.count }}</span>
-      </button>
-    </template>
+    </TransitionGroup>
   </div>
 
   <p v-else class="panel-body text-xs muted">没有符合条件的教室。</p>
