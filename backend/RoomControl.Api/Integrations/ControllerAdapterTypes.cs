@@ -18,7 +18,7 @@ public static class ControllerAdapterTypes
     [
         new(
             ControllerDefaults.AdapterType,
-            "Crestron 中控",
+            "Crestron",
             "CIP 协议 · Crestron 中控",
             ControllerDefaults.Host,
             ControllerDefaults.Port,

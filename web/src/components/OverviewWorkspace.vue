@@ -541,7 +541,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           <span class="kpi-detail">{{ offlineRooms.length }} 离线 · {{ unconfiguredRooms.length }} 未接入</span>
         </div>
         <strong class="kpi-value">{{ onlineRooms.length }}<span class="text-sm muted"> / {{ configuredRooms.length
-        }}</span></strong>
+            }}</span></strong>
       </article>
       <article class="kpi is-collapsible" :class="attentionCount ? 'is-danger' : 'is-success'">
         <span class="kpi-icon">
@@ -556,8 +556,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         <strong class="kpi-value">{{ attentionCount }}</strong>
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.attention"
           aria-controls="overview-attention-panel" :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
-          :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'"
-          @click="toggleOverviewPanel('attention')">
+          :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')">
           <UiIcon name="chevron-right" :size="14" />
         </button>
       </article>
@@ -576,8 +575,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.upcoming"
           aria-controls="overview-upcoming-panel"
           :aria-label="collapsedPanels.upcoming ? '展开「即将自动执行」面板' : '收起「即将自动执行」面板'"
-          :title="collapsedPanels.upcoming ? '展开「即将自动执行」' : '收起「即将自动执行」'"
-          @click="toggleOverviewPanel('upcoming')">
+          :title="collapsedPanels.upcoming ? '展开「即将自动执行」' : '收起「即将自动执行」'" @click="toggleOverviewPanel('upcoming')">
           <UiIcon name="chevron-right" :size="14" />
         </button>
       </article>
@@ -594,8 +592,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         <strong class="kpi-value">{{ manualTasks.length }}</strong>
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.manual"
           aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
-          :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'"
-          @click="toggleOverviewPanel('manual')">
+          :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'" @click="toggleOverviewPanel('manual')">
           <UiIcon name="chevron-right" :size="14" />
         </button>
       </article>
@@ -761,7 +758,7 @@ async function toggleTaskState(task: ScheduleGroup) {
                 <div class="room-card-head">
                   <div class="room-card-title">
                     <p class="eyebrow">{{ buildingOf(room) }} · {{ floorOf(room) }}</p>
-                    <h3>{{ room.name }}</h3>
+                    <h3>{{ room.name }} · {{ room.controller?.name || '未接入' }}</h3>
                   </div>
                 </div>
                 <div v-if="room.controller?.joins.length" class="room-join-list">
