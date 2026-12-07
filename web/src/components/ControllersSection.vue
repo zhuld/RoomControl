@@ -547,7 +547,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           <label class="field">
             客户端 IPID
             <input name="ipid" v-model.number="controllerForm.ipid" class="input" type="number" min="0"
-              max="255" required />
+              max="254" required />
           </label>
           <label v-if="configuredRoom.controller" class="checkbox">
             <input name="enabled" v-model="controllerForm.enabled" type="checkbox" />

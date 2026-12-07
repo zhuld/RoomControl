@@ -570,7 +570,7 @@
 | `adapterType` | string | 必须为 `/api/controller-types` 中的 `key` |
 | `host` | string | 必填，≤ 255 字符 |
 | `port` | int | 1–65535，CIP Raw 默认 41794 |
-| `ipid` | int | 0–255 |
+| `ipid` | int | 0–254 |
 
 响应：`201 Created`，`Location: /api/controllers/{id}`：
 
@@ -1199,7 +1199,7 @@
 | `name` | string | 由适配器类型决定 |
 | `adapterType` | string | 适配器键，如 `crestron-cip` |
 | `host` / `port` | string / int | 中控网络地址 |
-| `ipid` | int | CIP 标识（0–255） |
+| `ipid` | int | CIP 标识（0–254） |
 | `enabled` | bool | 连接是否启用 |
 | `isOnline` | bool | 当前是否已连接 |
 | `lastError` | string \| null | 最近一次连接错误 |

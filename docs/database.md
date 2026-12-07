@@ -97,7 +97,7 @@
 | `Host` | string(255) | 中控地址 |
 | `Port` | int | 端口，默认 `41794` |
 | `Framing` | int（枚举） | 报文封装，当前仅 `Raw` |
-| `Ipid` | int | CIP 标识（0–255），默认 `3` |
+| `Ipid` | int | CIP 标识（0–254），默认 `3` |
 | `Enabled` | bool | 是否允许后台建立连接 |
 | `IsOnline` | bool | 运行态：当前是否已连接；进程启动时统一重置为 `false` |
 | `LastError` | string \| null | 运行态：最近一次连接失败原因，连接成功后清空 |
