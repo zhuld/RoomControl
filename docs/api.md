@@ -153,6 +153,7 @@
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
 | DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
+| GET | `/api/controllers/{controllerId}/traffic` | admin | 最近中控原始通讯报文（诊断） |
 | POST | `/api/controllers/{controllerId}/joins` | admin | 创建数字控制点 |
 | PUT | `/api/controllers/{controllerId}/joins/order` | admin | 保存控制点顺序 |
 | POST | `/api/controllers/{controllerId}/joins/copy-all` | admin | 复制全部控制点到其他教室 |
@@ -606,6 +607,32 @@
 ### `DELETE /api/controllers/{controllerId}`
 
 仅 `admin`。删除中控及其控制点、状态快照和相关自动任务，返回 `204`。
+
+### `GET /api/controllers/{controllerId}/traffic`
+
+仅 `admin`。返回该中控最近保留的原始收发报文（最多 200 条，按时间升序），用于「教室操作 · 通讯数据」面板打开时回填历史；后续实时报文通过 SignalR 的 `controllerTraffic` 事件推送。
+
+```json
+[
+  {
+    "controllerId": "…",
+    "sequence": 128,
+    "timestampUtc": "2026-12-08T12:00:00.123+00:00",
+    "direction": "in",
+    "summary": "Join 6 = 高电平",
+    "hex": "05 00 06 00 00 03 00 05 00"
+  }
+]
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `direction` | `in` 为设备上报，`out` 为服务端下发 |
+| `summary` | 协议解码后的可读摘要；无法解析时为原始长度说明 |
+| `hex` | 原始字节的十六进制表示，字节间以空格分隔 |
+| `sequence` | 进程内单调递增序号，用于合并快照与实时推送 |
+
+缓存只保存在内存中，进程重启后清空；中控被删除时同时丢弃。
 
 ## 11. 数字控制点
 
@@ -1125,8 +1152,10 @@
 | --- | --- | --- |
 | `JoinRoom` | `roomId: string` | 加入分组 `room:{roomId}` |
 | `LeaveRoom` | `roomId: string` | 离开分组 `room:{roomId}` |
+| `SubscribeControllerTraffic` | `controllerId: string` | 加入分组 `controller-traffic:{controllerId}`；仅 `admin` |
+| `UnsubscribeControllerTraffic` | `controllerId: string` | 离开该通讯分组 |
 
-自动重连后必须重新调用 `JoinRoom`；服务端不保留连接级订阅。
+自动重连后必须重新调用 `JoinRoom`；正在监视通讯时还需重新调用 `SubscribeControllerTraffic`。服务端不保留连接级订阅。
 
 ### 服务端事件
 
@@ -1157,9 +1186,27 @@
 }
 ```
 
+**`controllerTraffic`**：管理员订阅的中控收到或发出原始报文时推送；只有加入对应 `controller-traffic:{controllerId}` 分组的连接会收到。
+
+```json
+{
+  "controllerId": "…",
+  "sequence": 129,
+  "timestampUtc": "2026-12-08T12:00:01.456+00:00",
+  "direction": "out",
+  "summary": "按键 Join 5 按下；按键 Join 5 释放",
+  "hex": "05 00 06 00 00 03 27 04 00 05 00 06 00 00 03 27 04 80"
+}
+```
+
+- `direction`：`in` 为设备上报，`out` 为服务端下发。
+- `summary` 为协议解码摘要；一次写入包含多帧时以中文分号连接。
+- 仅 `admin` 可调用 `SubscribeControllerTraffic`；其他角色会收到订阅错误。
+- 打开监视面板时应先调用 `GET /api/controllers/{controllerId}/traffic` 回填最近缓存，再订阅实时推送；两者用 `sequence` 合并去重。
+
 ### 断线与推送丢失
 
-推送只覆盖“变化”，服务端不补发断线、握手或重连期间的事件；状态已先落库再推送，推送失败只记录服务端日志，不会回滚状态。
+推送只覆盖“变化”，服务端不补发断线、握手或重连期间的事件；状态已先落库再推送，推送失败只记录服务端日志，不会回滚状态。通讯监视同样不补发，断线重连后应重新订阅并调用通讯缓存接口回填。
 
 因此客户端在首次加入分组、重新加入分组以及从后台恢复时，应调用 `GET /api/rooms` 校准中控在线状态与控制点快照；自动重连多次失败后也应继续重试连接，避免界面长期停留在旧状态。
 

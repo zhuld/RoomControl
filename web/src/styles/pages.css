@@ -510,13 +510,18 @@
   grid-template-columns: var(--room-finder-width) minmax(0, 1fr) var(--room-finder-width);
 }
 
+/* 通讯监视与管理侧栏互斥，展开时用更宽的一列承载原始报文。 */
+.operate-layout.is-traffic-open {
+  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) 300px;
+}
+
 .room-finder,
 .receipt-rail {
   position: sticky;
   top: var(--space-4);
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 64px);
+  max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
 }
 
 .room-finder-head {
@@ -1125,7 +1130,128 @@
   padding: 0;
 }
 
-/* 中等宽度下回执栏改为整行铺满，避免主操作区被三列挤窄。 */
+/* 管理员通讯监视 */
+.traffic-panel {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
+  overflow: hidden;
+}
+
+.traffic-panel-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+}
+
+.traffic-panel .panel-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.traffic-panel-close {
+  width: 30px;
+  padding: 0;
+}
+
+.traffic-panel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: var(--space-2) var(--card-pad);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+
+.traffic-panel-alert {
+  margin: 0;
+  padding: 8px var(--card-pad);
+  border-bottom: 1px solid var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: var(--text-2xs);
+}
+
+.traffic-list {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  background: var(--surface-subtle);
+}
+
+.traffic-empty {
+  padding: var(--space-5) var(--card-pad);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.traffic-row {
+  display: grid;
+  grid-template-columns: 78px 22px minmax(0, 1fr);
+  gap: 6px;
+  padding: 5px var(--card-pad);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+}
+
+.traffic-row:last-child {
+  border-bottom: 0;
+}
+
+.traffic-row.is-in {
+  background: color-mix(in srgb, var(--info-soft) 55%, transparent);
+}
+
+.traffic-row.is-out {
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+
+.traffic-time {
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+}
+
+.traffic-direction {
+  font-weight: 700;
+}
+
+.traffic-row.is-in .traffic-direction {
+  color: var(--info-text);
+}
+
+.traffic-row.is-out .traffic-direction {
+  color: var(--accent-strong);
+}
+
+.traffic-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.traffic-summary {
+  color: var(--text-secondary);
+}
+
+.traffic-hex {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+
+
+/* 中等宽度下回执栏与通讯面板改为整行铺满，避免主操作区被三列挤窄。 */
 @media (max-width: 1420px) {
 
   .receipt-list {
@@ -1135,6 +1261,20 @@
 
   .receipt {
     border-right: 1px solid var(--border);
+  }
+
+  .operate-layout.is-traffic-open {
+    grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
+  }
+
+  .operate-layout.is-traffic-open .traffic-panel {
+    grid-column: 2 / -1;
+    position: static;
+    max-height: none;
+  }
+
+  .operate-layout.is-traffic-open .traffic-list {
+    max-height: 340px;
   }
 }
 
@@ -1445,7 +1585,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 10px;
-  max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 48px);
+  max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
   overflow-y: auto;
 }
 

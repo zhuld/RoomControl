@@ -259,7 +259,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: var(--panel-head-h);
   padding: 8px var(--card-pad);
   border-bottom: 1px solid var(--border);
 }

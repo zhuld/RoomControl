@@ -176,12 +176,14 @@ builder.Services.AddSingleton<AuditLogRetentionService>();
 builder.Services.AddScoped<AuditLogTargetResolver>();
 builder.Services.AddSingleton<IControllerAdapterFactory, ControllerAdapterFactory>();
 builder.Services.AddSingleton<ControllerStateStore>();
+builder.Services.AddSingleton<ControllerTrafficMonitor>();
 builder.Services.AddSingleton<ControllerConnectionService>();
 // 摄像头预览是长连接，客户端复用同一个 HttpClient。
 builder.Services.AddSingleton<HikvisionCameraClient>();
 builder.Services.AddSingleton<IControlCommandSender>(services =>
     services.GetRequiredService<ControllerConnectionService>());
 builder.Services.AddHostedService(services => services.GetRequiredService<ControllerConnectionService>());
+builder.Services.AddHostedService(services => services.GetRequiredService<ControllerTrafficMonitor>());
 builder.Services.AddSingleton<ScheduleService>();
 builder.Services.AddSingleton<ManualTaskService>();
 builder.Services.AddSingleton<ConfigTransferService>();
@@ -1063,6 +1065,7 @@ api.MapPut("/controllers/{controllerId:guid}", async (
 api.MapDelete("/controllers/{controllerId:guid}", async (
     Guid controllerId,
     ControlDbContext db,
+    ControllerTrafficMonitor trafficMonitor,
     ScheduleService scheduleService,
     ManualTaskService manualTaskService,
     CancellationToken cancellationToken) =>
@@ -1074,8 +1077,16 @@ api.MapDelete("/controllers/{controllerId:guid}", async (
         db, scheduleService, manualTaskService, controllerId, cancellationToken);
     db.Controllers.Remove(controller);
     await db.SaveChangesAsync(cancellationToken);
+    trafficMonitor.Remove(controllerId);
     return Results.NoContent();
 }).RequireAuthorization("AdminOnly");
+
+// 管理员通讯监视：先返回最近缓存，再通过 SignalR 订阅后续实时报文。
+api.MapGet("/controllers/{controllerId:guid}/traffic", (
+    Guid controllerId,
+    ControllerTrafficMonitor trafficMonitor) =>
+    Results.Ok(trafficMonitor.GetRecent(controllerId)))
+    .RequireAuthorization("AdminOnly");
 
 // Join 映射支持脉冲发送与状态/使能反馈；自动任务复用同一发送服务。
 api.MapPost("/controllers/{controllerId:guid}/joins", async (

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Hubs;
@@ -23,6 +24,16 @@ public sealed class ControlHub : Hub
     public Task LeaveRoom(Guid roomId) =>
         WithActiveUserAsync(() => Groups.RemoveFromGroupAsync(Context.ConnectionId, $"room:{roomId}"));
 
+    /// <summary>订阅指定中控的原始通讯；仅管理员可订阅。</summary>
+    public Task SubscribeControllerTraffic(Guid controllerId) =>
+        WithAdminUserAsync(() =>
+            Groups.AddToGroupAsync(Context.ConnectionId, ControllerTrafficMonitor.GroupName(controllerId)));
+
+    /// <summary>取消订阅中控通讯；任何已登录账号都可清理自己的订阅。</summary>
+    public Task UnsubscribeControllerTraffic(Guid controllerId) =>
+        WithActiveUserAsync(() =>
+            Groups.RemoveFromGroupAsync(Context.ConnectionId, ControllerTrafficMonitor.GroupName(controllerId)));
+
     /// <summary>
     /// 长连接只在握手时校验 Cookie：账号被禁用或删除后，在这里断开而不是继续推送状态。
     /// </summary>
@@ -33,6 +44,31 @@ public sealed class ControlHub : Hub
         {
             Context.Abort();
             return Task.CompletedTask;
+        }
+
+        return action();
+    }
+
+    /// <summary>通讯数据包含设备原始报文，仅管理员可以订阅。</summary>
+    private Task WithAdminUserAsync(Func<Task> action)
+    {
+        var username = Context.User?.Identity?.Name;
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            Context.Abort();
+            return Task.CompletedTask;
+        }
+
+        var role = _userService.GetActiveRole(username);
+        if (role is null)
+        {
+            Context.Abort();
+            return Task.CompletedTask;
+        }
+
+        if (role != UserRole.Admin)
+        {
+            throw new HubException("只有管理员可以查看通讯数据。");
         }
 
         return action();

@@ -12,6 +12,7 @@ public sealed class ControllerConnectionService(
     IDbContextFactory<ControlDbContext> contextFactory,
     IControllerAdapterFactory adapterFactory,
     ControllerStateStore stateStore,
+    ControllerTrafficMonitor trafficMonitor,
     IHostApplicationLifetime applicationLifetime,
     ILogger<ControllerConnectionService> logger) : BackgroundService, IControlCommandSender
 {
@@ -190,6 +191,11 @@ public sealed class ControllerConnectionService(
                 adapter = adapterFactory.Create(controller);
                 adapter.JoinUpdated += update => PersistJoinUpdateAsync(controller.Id, update, cancellationToken);
                 adapter.StateRefreshCompleted += reported => ReconcileStateAsync(controller.Id, reported, cancellationToken);
+                adapter.TrafficRecorded += frame =>
+                {
+                    trafficMonitor.Record(controller.Id, frame);
+                    return Task.CompletedTask;
+                };
                 await adapter.ConnectAsync(cancellationToken);
                 _connectedAdapters[controller.Id] = adapter;
                 await stateStore.SetConnectionAsync(controller.Id, true, null, cancellationToken);

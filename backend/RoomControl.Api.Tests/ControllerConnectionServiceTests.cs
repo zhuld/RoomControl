@@ -130,11 +130,15 @@ public sealed class ControllerConnectionServiceTests
                 contextFactory,
                 new TestHubContext(),
                 NullLogger<ControllerStateStore>.Instance);
+            var trafficMonitor = new ControllerTrafficMonitor(
+                new TestHubContext(),
+                NullLogger<ControllerTrafficMonitor>.Instance);
             lifetime ??= TestApplicationLifetime.Started();
             var service = new ControllerConnectionService(
                 contextFactory,
                 new TestAdapters.Factory(adapter),
                 stateStore,
+                trafficMonitor,
                 lifetime,
                 NullLogger<ControllerConnectionService>.Instance);
 
@@ -228,6 +232,12 @@ public sealed class ControllerConnectionServiceTests
             }
 
             public event Func<IReadOnlyCollection<int>, Task>? StateRefreshCompleted
+            {
+                add { }
+                remove { }
+            }
+
+            public event Func<AdapterTrafficFrame, Task>? TrafficRecorded
             {
                 add { }
                 remove { }

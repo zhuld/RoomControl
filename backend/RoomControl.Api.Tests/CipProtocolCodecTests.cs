@@ -73,4 +73,48 @@ public sealed class CipProtocolCodecTests
             () => CipProtocolCodec.BuildDigitalPulseCommand(32769));
     }
 
+    [Fact]
+    public void DescribeRaw_SplitsPulseIntoPressAndRelease()
+    {
+        Assert.Equal(
+            "按键 Join 5 按下；按键 Join 5 释放",
+            CipProtocolCodec.DescribeRaw(CipProtocolCodec.BuildDigitalPulseCommand(5)));
+    }
+
+    [Fact]
+    public void DescribeRaw_DescribesSignOnAndStateReplay()
+    {
+        Assert.Equal("注册到IPID 3", CipProtocolCodec.DescribeRaw(CipProtocolCodec.BuildSignOn(3)));
+        Assert.Equal("请求状态回放", CipProtocolCodec.DescribeRaw(CipProtocolCodec.BuildUpdateRequest()));
+        Assert.Equal(
+            "状态回放结束",
+            CipProtocolCodec.DescribeRaw([0x05, 0x00, 0x05, 0x00, 0x00, 0x02, 0x03, 0x16]));
+    }
+
+    [Fact]
+    public void DescribeRaw_DescribesDigitalJoinLevel()
+    {
+        Assert.Equal(
+            "Join 5 = 高电平",
+            CipProtocolCodec.DescribeRaw([0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x00, 0x04, 0x00]));
+        Assert.Equal(
+            "Join 5 = 低电平",
+            CipProtocolCodec.DescribeRaw([0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x00, 0x04, 0x80]));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x0D, 0x00, 0x00 }, "心跳请求")]
+    [InlineData(new byte[] { 0x0E, 0x00, 0x02, 0x00, 0x00 }, "心跳应答")]
+    [InlineData(new byte[] { 0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x03 }, "注册应答：已接受")]
+    [InlineData(new byte[] { 0x02, 0x00, 0x03, 0xFF, 0xFF, 0x02 }, "注册应答：已拒绝")]
+    public void DescribeRaw_IdentifiesCommonFrames(byte[] raw, string expected)
+    {
+        Assert.Equal(expected, CipProtocolCodec.DescribeRaw(raw));
+    }
+
+    [Fact]
+    public void DescribeRaw_ReportsTruncatedData()
+    {
+        Assert.Equal("无法解析（2 字节）", CipProtocolCodec.DescribeRaw([0x0D, 0x00]));
+    }
 }

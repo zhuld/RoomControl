@@ -29,6 +29,7 @@ import {
   type AutomationTarget,
   type Branding,
   type CommandReceipt,
+  type ControllerTrafficEntry,
   type CurrentUser,
   type Density,
   type JoinMapping,
@@ -92,6 +93,14 @@ let hubConnectToken = 0
 
 const receipts = ref<CommandReceipt[]>([])
 const RECEIPT_STORAGE_KEY = 'roomcontrol.receipts'
+
+// 管理员通讯监视：只保留单个中控的最近记录，关闭面板立即退订。
+const TRAFFIC_MAX_ENTRIES = 400
+const trafficControllerId = ref('')
+const trafficEntries = ref<ControllerTrafficEntry[]>([])
+const trafficLoading = ref(false)
+const trafficError = ref('')
+let trafficRequestToken = 0
 
 const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog()
 
@@ -509,6 +518,7 @@ async function handleAuthenticated(user: CurrentUser) {
     showError(error)
   }
   clearReceipts()
+  resetTraffic()
   workspace.value = 'overview'
 }
 
@@ -543,6 +553,7 @@ async function logout() {
     snapshotError.value = ''
     workspace.value = 'overview'
     clearReceipts()
+    resetTraffic()
     dismissToasts()
   }
 }
@@ -658,6 +669,99 @@ function clearHubRetry() {
   }
 }
 
+// 快照与实时推送可能交错到达；按全局序号合并，保证顺序一致且不重复。
+function mergeTraffic(entries: ControllerTrafficEntry[]) {
+  if (!entries.length) return
+  const map = new Map<number, ControllerTrafficEntry>()
+  for (const entry of trafficEntries.value) map.set(entry.sequence, entry)
+  for (const entry of entries) {
+    if (entry.controllerId === trafficControllerId.value) map.set(entry.sequence, entry)
+  }
+  trafficEntries.value = [...map.values()]
+    .sort((left, right) => left.sequence - right.sequence)
+    .slice(-TRAFFIC_MAX_ENTRIES)
+}
+
+function receiveTraffic(entry: ControllerTrafficEntry) {
+  if (entry.controllerId !== trafficControllerId.value) return
+  lastHubEventAt.value = entry.timestampUtc || new Date().toISOString()
+  mergeTraffic([entry])
+}
+
+async function loadRecentTraffic(controllerId: string) {
+  const token = (trafficRequestToken += 1)
+  trafficLoading.value = true
+  try {
+    const recent = await readJson<ControllerTrafficEntry[]>(`/api/controllers/${controllerId}/traffic`)
+    if (token !== trafficRequestToken || trafficControllerId.value !== controllerId) return
+    trafficError.value = ''
+    mergeTraffic(recent)
+  } catch (error) {
+    if (token === trafficRequestToken && trafficControllerId.value === controllerId) {
+      trafficError.value = toErrorMessage(error)
+    }
+  } finally {
+    if (token === trafficRequestToken) trafficLoading.value = false
+  }
+}
+
+async function subscribeTraffic(connection: HubConnection) {
+  const controllerId = trafficControllerId.value
+  if (!controllerId) return
+  try {
+    await connection.invoke('SubscribeControllerTraffic', controllerId)
+  } catch (error) {
+    if (trafficControllerId.value === controllerId) trafficError.value = toErrorMessage(error)
+  }
+}
+
+// 连接（重新）建立后必须先清空旧序号再回填缓存，服务端重启时序号会从头开始。
+async function refreshTraffic(connection: HubConnection) {
+  const controllerId = trafficControllerId.value
+  if (!controllerId) return
+  trafficEntries.value = []
+  await subscribeTraffic(connection)
+  await loadRecentTraffic(controllerId)
+}
+
+// 面板切换教室或关闭时调整订阅目标；关闭后不再保留任何通讯记录。
+async function setTrafficTarget(controllerId: string) {
+  if (controllerId === trafficControllerId.value) {
+    if (controllerId) await loadRecentTraffic(controllerId)
+    return
+  }
+
+  const previous = trafficControllerId.value
+  trafficControllerId.value = controllerId
+  trafficRequestToken += 1
+  trafficEntries.value = []
+  trafficError.value = ''
+  trafficLoading.value = false
+
+  const connection = hub
+  const connected = connection !== null && hubState.value === 'connected'
+  if (previous && connection && connected) {
+    try {
+      await connection.invoke('UnsubscribeControllerTraffic', previous)
+    } catch {
+      // 旧订阅随连接重建或面板关闭自然失效，不阻止切换目标。
+    }
+  }
+
+  if (!controllerId) return
+  // 先订阅再回填缓存，期间到达的推送会按序号与快照合并。
+  if (connection && connected) await subscribeTraffic(connection)
+  await loadRecentTraffic(controllerId)
+}
+
+function resetTraffic() {
+  trafficRequestToken += 1
+  trafficControllerId.value = ''
+  trafficEntries.value = []
+  trafficLoading.value = false
+  trafficError.value = ''
+}
+
 // 自动重连在若干次尝试后会放弃；这里继续按固定间隔重试，避免停机或休眠后一直收不到推送。
 function scheduleHubReconnect() {
   if (hubRetryTimer !== undefined || !authenticated.value) return
@@ -682,6 +786,7 @@ async function connectToRoomHub(roomIds: string[]) {
   // 单个连接订阅所有已加载房间；自动重连后必须重新加入 SignalR 分组。
   const connection = new HubConnectionBuilder().withUrl('/hubs/control').withAutomaticReconnect().build()
   connection.on('joinStateChanged', applyJoinUpdate)
+  connection.on('controllerTraffic', receiveTraffic)
   connection.on(
     'controllerStatusChanged',
     (event: {
@@ -713,6 +818,7 @@ async function connectToRoomHub(roomIds: string[]) {
     }
     // 断线期间的变化不会补发，重连并重新加入分组后按快照校准。
     await reconcileRooms()
+    await refreshTraffic(connection)
   })
   connection.onclose(() => {
     if (token !== hubConnectToken) return
@@ -731,6 +837,7 @@ async function connectToRoomHub(roomIds: string[]) {
     hubState.value = 'connected'
     // 从读取快照到加入分组之间的推送已经错过，先用最新快照补齐。
     await reconcileRooms()
+    await refreshTraffic(connection)
   } catch {
     if (token === hubConnectToken) hubState.value = 'disconnected'
     await connection.stop().catch(() => undefined)
@@ -845,9 +952,10 @@ onBeforeUnmount(() => {
 
         <OperateWorkspace v-else-if="workspace === 'operate'" :rooms="rooms" :selected-room-id="selectedRoomId"
           :current-user="currentUser" :hub-state="hubState" :last-hub-event-at="lastHubEventAt" :receipts="receipts"
-          :schedules="schedules" :now="currentDateTime" @select-room="selectedRoomId = $event"
+          :schedules="schedules" :now="currentDateTime" :traffic-entries="trafficEntries"
+          :traffic-loading="trafficLoading" :traffic-error="trafficError" @select-room="selectedRoomId = $event"
           @send-command="sendDigitalPulse" @schedule-command="scheduleCommand" @open-settings="openSettings"
-          @clear-receipts="clearReceipts" />
+          @clear-receipts="clearReceipts" @watch-traffic="setTrafficTarget" />
 
         <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
           :density="density" :section="settingsSection" :current-user="currentUser"

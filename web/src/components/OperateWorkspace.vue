@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { formatClock, formatRelative } from '../lib/format'
 import {
   buildingOf,
@@ -16,6 +16,7 @@ import { menuSeparator, type MenuItem } from '../lib/menu'
 import { showToast } from '../lib/toast'
 import type {
   CommandReceipt,
+  ControllerTrafficEntry,
   CurrentUser,
   FeedbackTone,
   JoinMapping,
@@ -25,6 +26,7 @@ import type {
   SettingsSection,
 } from '../types'
 import ContextMenu from './ui/ContextMenu.vue'
+import ControllerTrafficPanel from './ControllerTrafficPanel.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
 import RoomTree from './ui/RoomTree.vue'
@@ -41,6 +43,9 @@ const props = defineProps<{
   receipts: CommandReceipt[]
   schedules: Schedule[]
   now: Date
+  trafficEntries: ControllerTrafficEntry[]
+  trafficLoading: boolean
+  trafficError: string
 }>()
 
 const emit = defineEmits<{
@@ -49,11 +54,14 @@ const emit = defineEmits<{
   scheduleCommand: [room: Room, join: JoinMapping]
   openSettings: [section: SettingsSection, roomId: string]
   clearReceipts: []
+  watchTraffic: [controllerId: string]
 }>()
 
 const statusFilter = ref<StatusFilter>('all')
 // 回执列表默认收起，避免长期占用操作区；顶部按钮随时展开。
 const receiptRailOpen = ref(false)
+// 通讯数据同为可展开侧栏，与操作回执互斥，避免主操作区被两列同时压缩。
+const trafficPanelOpen = ref(false)
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 const canManage = computed(() => props.currentUser?.role === 'admin')
@@ -66,6 +74,7 @@ const selectedRoom = computed(
 )
 const controller = computed(() => selectedRoom.value?.controller ?? null)
 const joins = computed(() => controller.value?.joins ?? [])
+const canViewTraffic = computed(() => canManage.value && controller.value !== null)
 
 // 摄像头画面由服务端代理 MJPEG 推给 <img>；key 递增用于「重新连接」，
 // 地址里带上连接参数，配置变更后 src 变化会自动重新拉流而不是沿用旧连接。
@@ -97,6 +106,45 @@ function reloadCamera() {
   cameraError.value = false
   cameraStreamKey.value += 1
 }
+
+// 面板只表达要监视哪台中控，真正的 SignalR 订阅由根组件的连接统一管理。
+function openTrafficPanel() {
+  receiptRailOpen.value = false
+  trafficPanelOpen.value = true
+  emit('watchTraffic', controller.value?.id ?? '')
+}
+
+function closeTrafficPanel() {
+  if (!trafficPanelOpen.value) return
+  trafficPanelOpen.value = false
+  emit('watchTraffic', '')
+}
+
+function toggleTrafficPanel() {
+  if (trafficPanelOpen.value) closeTrafficPanel()
+  else openTrafficPanel()
+}
+
+function toggleReceipts() {
+  if (!receiptRailOpen.value && trafficPanelOpen.value) closeTrafficPanel()
+  receiptRailOpen.value = !receiptRailOpen.value
+}
+
+// 切换教室时通讯面板跟随当前教室的中控，无需重新打开。
+watch(
+  () => controller.value?.id ?? '',
+  (controllerId) => {
+    if (trafficPanelOpen.value) emit('watchTraffic', controllerId)
+  },
+)
+
+watch(canManage, (canView) => {
+  if (!canView) closeTrafficPanel()
+})
+
+onBeforeUnmount(() => {
+  if (trafficPanelOpen.value) emit('watchTraffic', '')
+})
 
 function filteredRoom(room: Room) {
   return statusFilter.value === 'all' || roomStatus(room) === statusFilter.value
@@ -296,7 +344,7 @@ function roomMenuLabel(room: Room) {
 
 <template>
   <div class="workspace-inner">
-    <div class="operate-layout" :class="{ 'is-rail-open': receiptRailOpen }">
+    <div class="operate-layout" :class="{ 'is-rail-open': receiptRailOpen, 'is-traffic-open': trafficPanelOpen }">
       <aside v-if="rooms.length" class="panel room-finder" aria-label="选择教室">
         <strong class="panel-head">选择教室</strong>
         <div class="room-finder-head">
@@ -357,9 +405,15 @@ function roomMenuLabel(room: Room) {
                 @click="emit('openSettings', 'controllers', selectedRoom.id)">
                 <UiIcon name="settings" :size="15" />中控配置
               </button>
+              <button v-if="canViewTraffic" type="button" class="btn btn-quiet"
+                :class="{ 'is-active': trafficPanelOpen }" :aria-expanded="trafficPanelOpen"
+                aria-controls="operate-traffic" :title="trafficPanelOpen ? '关闭通讯数据' : '打开通讯数据'"
+                @click="toggleTrafficPanel">
+                <UiIcon name="terminal" :size="15" />通讯数据
+              </button>
               <button type="button" class="btn btn-quiet" :class="{ 'is-active': receiptRailOpen }"
                 :aria-expanded="receiptRailOpen" aria-controls="operate-receipts"
-                :title="receiptRailOpen ? '收起操作回执' : '展开操作回执'" @click="receiptRailOpen = !receiptRailOpen">
+                :title="receiptRailOpen ? '收起操作回执' : '展开操作回执'" @click="toggleReceipts">
                 <UiIcon name="inbox" :size="16" />操作回执
                 <span v-if="receipts.length" class="btn-count" :class="{ 'is-danger': failedReceiptCount > 0 }">{{
                   receipts.length
@@ -523,6 +577,9 @@ function roomMenuLabel(room: Room) {
           本次浏览会话内的下发结果，按时间倒序，用于即时核对。服务端审计记录可在「操作记录」中查询。
         </footer>
       </aside>
+
+      <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
+        :loading="trafficLoading" :error="trafficError" :hub-state="hubState" @close="closeTrafficPanel" />
     </div>
   </div>
 </template>

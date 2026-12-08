@@ -137,7 +137,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 | 楼栋与楼层 | `GET /api/buildings`；`POST /api/buildings`、`PUT/DELETE /api/buildings/{buildingId}`、`POST /api/buildings/{buildingId}/floors`、`PUT/DELETE /api/floors/{floorId}` | 读取任意登录用户 / 写操作需管理员 |
 | 教室 | `GET/POST /api/rooms`、`PUT/DELETE /api/rooms/{roomId}` | 读取任意登录用户 / 写操作需管理员 |
 | 中控类型 | `GET /api/controller-types` | 任意登录用户 |
-| 中控连接 | `POST /api/rooms/{roomId}/controller`、`PUT/DELETE /api/controllers/{controllerId}` | 管理员 |
+| 中控连接 | `POST /api/rooms/{roomId}/controller`、`PUT/DELETE /api/controllers/{controllerId}`；`GET /api/controllers/{controllerId}/traffic`（最近原始收发缓存） | 管理员 |
 | 网络摄像头 | `PUT /api/rooms/{roomId}/camera`（保存或清空配置）、`GET /api/rooms/{roomId}/camera/stream`（MJPEG 预览代理） | 配置需管理员 / 预览需登录 |
 | 数字控制点 | `POST /api/controllers/{controllerId}/joins`、`PUT/DELETE /api/joins/{mappingId}`、`PUT /api/controllers/{controllerId}/joins/order`、`POST /api/joins/{mappingId}/copy`、`POST /api/controllers/{controllerId}/joins/copy-all` | 管理员 |
 | 控制指令 | `POST /api/joins/{mappingId}/pulse`（返回 `202`） | 操作员或管理员 |
@@ -145,7 +145,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 | 手动任务 | `GET /api/manual-tasks`、`GET /api/manual-tasks/{taskId}/executions`；`POST /api/manual-tasks`、`PUT/DELETE /api/manual-tasks/{taskId}`、`POST /api/manual-tasks/{taskId}/run` | 读取任意登录用户 / 写操作与执行需操作员或管理员 |
 | 操作日志 | `GET /api/logs`（按 `category`、`from`/`to` 筛选，不设固定条数上限）、`GET/PUT /api/logs/settings`（自动清理保留天数） | 查看任意登录用户；保留设置仅管理员 |
 | 配置导入导出 | `GET /api/config/export`、`POST /api/config/import` | 管理员 |
-| 实时推送 | `/hubs/control`，客户端调用 `JoinRoom(roomId)` / `LeaveRoom(roomId)`；接收 `joinStateChanged`、`controllerStatusChanged` | 任意登录用户 |
+| 实时推送 | `/hubs/control`，客户端调用 `JoinRoom(roomId)` / `LeaveRoom(roomId)` 接收 `joinStateChanged`、`controllerStatusChanged`；管理员另可调用 `SubscribeControllerTraffic(controllerId)` / `UnsubscribeControllerTraffic(controllerId)` 接收 `controllerTraffic` | 状态推送任意登录用户 / 通讯数据仅管理员 |
 
 界面相关的关键约定：
 

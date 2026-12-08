@@ -12,6 +12,7 @@ public sealed class CrestronCipAdapter(Controller controller) : IControllerAdapt
 
     public event Func<AdapterJoinUpdate, Task>? JoinUpdated;
     public event Func<IReadOnlyCollection<int>, Task>? StateRefreshCompleted;
+    public event Func<AdapterTrafficFrame, Task>? TrafficRecorded;
     private readonly HashSet<int> reportedJoinNumbers = [];
     private readonly Lock reportedLock = new();
 
@@ -128,6 +129,10 @@ public sealed class CrestronCipAdapter(Controller controller) : IControllerAdapt
 
         var payload = new byte[header[2]];
         await stream.ReadExactlyAsync(payload, cancellationToken);
+        var raw = new byte[header.Length + payload.Length];
+        header.CopyTo(raw, 0);
+        payload.CopyTo(raw, header.Length);
+        await RaiseTrafficAsync(new AdapterTrafficFrame(AdapterTrafficDirection.Received, raw));
         return new CipMessage(header[0], payload);
     }
 
@@ -149,6 +154,26 @@ public sealed class CrestronCipAdapter(Controller controller) : IControllerAdapt
         finally
         {
             _writeLock.Release();
+        }
+
+        await RaiseTrafficAsync(new AdapterTrafficFrame(AdapterTrafficDirection.Sent, data));
+    }
+
+    /// <summary>转发原始报文；通讯监视失败不能影响协议收发。</summary>
+    private async Task RaiseTrafficAsync(AdapterTrafficFrame frame)
+    {
+        if (TrafficRecorded is not { } handler)
+        {
+            return;
+        }
+
+        try
+        {
+            await handler(frame);
+        }
+        catch
+        {
+            // 监视是诊断能力，任何处理异常都不应中断连接或指令下发。
         }
     }
 }

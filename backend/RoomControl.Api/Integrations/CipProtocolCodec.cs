@@ -98,6 +98,81 @@ internal static class CipProtocolCodec
         message.Payload[3] == UpdateJoin &&
         message.Payload[4] == UpdateEnded;
 
+    /// <summary>把一段原始字节拆成完整 CIP 消息；截断的尾部数据会被忽略。</summary>
+    public static IReadOnlyList<CipMessage> SplitRawMessages(ReadOnlySpan<byte> data)
+    {
+        var messages = new List<CipMessage>();
+        var offset = 0;
+        while (offset + 3 <= data.Length)
+        {
+            var length = data[offset + 2];
+            if (offset + 3 + length > data.Length)
+            {
+                break;
+            }
+
+            messages.Add(new CipMessage(data[offset], data.Slice(offset + 3, length).ToArray()));
+            offset += 3 + length;
+        }
+
+        return messages;
+    }
+
+    /// <summary>为通讯监视生成原始字节的可读摘要；一次写入可能包含多帧（如脉冲的按下与释放）。</summary>
+    public static string DescribeRaw(ReadOnlySpan<byte> data)
+    {
+        var messages = SplitRawMessages(data);
+        return messages.Count == 0
+            ? $"无法解析（{data.Length} 字节）"
+            : string.Join("；", messages.Select(Describe));
+    }
+
+    /// <summary>生成单条报文类型的可读描述。</summary>
+    public static string Describe(CipMessage message) => message.Type switch
+    {
+        0x0A => $"注册到IPID {(message.Payload.Length > 1 ? message.Payload[1] : 0)}",
+        0x0F => "连接请求",
+        0x02 => IsAccepted(message) ? "注册应答：已接受" : IsRefused(message) ? "注册应答：已拒绝" : "注册应答",
+        0x0D => "心跳请求",
+        0x0E => "心跳应答",
+        JoinEvent => DescribeJoinEvent(message),
+        _ => $"报文类型 0x{message.Type:X2}",
+    };
+
+    private static string DescribeJoinEvent(CipMessage message)
+    {
+        var payload = message.Payload;
+        if (payload.Length < 5)
+        {
+            return "Join 事件";
+        }
+
+        if (payload[3] == UpdateJoin)
+        {
+            return payload[4] == UpdateEnded ? "状态回放结束" : "请求状态回放";
+        }
+
+        var dataLength = Math.Min(payload.Length - 4, Math.Max(0, payload[2] - 1));
+        var data = payload.AsSpan(4, dataLength);
+        if (data.Length < 2)
+        {
+            return "Join 事件";
+        }
+
+        var join = (data[0] | ((data[1] & 0x7F) << 8)) + 1;
+        if (payload[3] == DigitalJoin)
+        {
+            return $"Join {join} = {((data[1] & 0x80) == 0 ? "高电平" : "低电平")}";
+        }
+
+        if (payload[3] == DigitalButtonJoin)
+        {
+            return $"按键 Join {join} {((data[1] & 0x80) == 0 ? "按下" : "释放")}";
+        }
+
+        return $"Join 事件 0x{payload[3]:X2}";
+    }
+
     /// <summary>注册被接受（设备返回 00 00 00 03、00 00 00 1F 或 00 00 00）。</summary>
     public static bool IsAccepted(CipMessage message) =>
         message.Type == 0x02

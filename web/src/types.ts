@@ -241,6 +241,16 @@ export interface ControllerInfo {
   joins: JoinMapping[]
 }
 
+// 管理员通讯监视看到的原始收发记录；direction 与后端一致，in 为设备上报，out 为服务端下发。
+export interface ControllerTrafficEntry {
+  controllerId: string
+  sequence: number
+  timestampUtc: string
+  direction: 'in' | 'out'
+  summary: string
+  hex: string
+}
+
 // 海康网络摄像头的连接参数；接口不返回密码，仅用于界面回显与预览地址拼接。
 export interface RoomCamera {
   cameraHost: string

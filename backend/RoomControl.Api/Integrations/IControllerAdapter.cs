@@ -14,6 +14,9 @@ public interface IControllerAdapter : IAsyncDisposable
     /// </summary>
     event Func<IReadOnlyCollection<int>, Task>? StateRefreshCompleted;
 
+    /// <summary>链路层原始收发；仅用于管理员监视通讯，处理器应保持轻量，不参与协议状态。</summary>
+    event Func<AdapterTrafficFrame, Task>? TrafficRecorded;
+
     Task ConnectAsync(CancellationToken cancellationToken);
     Task RunAsync(CancellationToken cancellationToken);
     Task SendDigitalPulseAsync(int joinNumber, CancellationToken cancellationToken);
