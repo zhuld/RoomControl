@@ -98,22 +98,22 @@ internal static class CipProtocolCodec
         message.Payload[3] == UpdateJoin &&
         message.Payload[4] == UpdateEnded;
 
-    /// <summary>注册被接受（设备返回 00 00 00 03 或者 00 00 00 1F）。</summary>
+    /// <summary>注册被接受（设备返回 00 00 00 03、00 00 00 1F 或 00 00 00）。</summary>
     public static bool IsAccepted(CipMessage message) =>
-        message.Type == 0x02 &&
-        message.Payload.Length == 4 &&
-        message.Payload[0] == 0 &&
-        message.Payload[1] == 0 &&
-        message.Payload[2] == 0 &&
-        (message.Payload[3] == 0x03||message.Payload[3] == 0x1F);
+        message.Type == 0x02
+        && message.Payload.Length >= 3
+        && message.Payload[0] == 0
+        && message.Payload[1] == 0
+        && message.Payload[2] == 0
+        && (message.Payload.Length == 3 || message.Payload[3] == 0x03 || message.Payload[3] == 0x1F);
 
     /// <summary>注册被拒绝（Type 0x02，负载 FF FF 02）。</summary>
     public static bool IsRefused(CipMessage message) =>
-        message.Type == 0x02 &&
-        message.Payload.Length == 3 &&
-        message.Payload[0] == 0xFF &&
-        message.Payload[1] == 0xFF &&
-        message.Payload[2] == 0x02;
+        message.Type == 0x02
+        && message.Payload.Length == 3
+        && message.Payload[0] == 0xFF
+        && message.Payload[1] == 0xFF
+        && message.Payload[2] == 0x02;
 
     private static byte[] BuildJoinEvent(byte joinType, ReadOnlySpan<byte> data)
     {
