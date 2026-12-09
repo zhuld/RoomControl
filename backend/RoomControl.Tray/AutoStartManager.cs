@@ -5,8 +5,11 @@ using Microsoft.Win32;
 
 namespace RoomControl.Tray
 {
+    /// <summary>通过注册表管理托盘程序的开机自启动设置。</summary>
     internal static class AutoStartManager
     {
+        /// <summary>查询开机自启动是否已启用。</summary>
+        /// <returns>若已启用返回 <c>true</c>。</returns>
         public static bool IsEnabled()
         {
             try
@@ -23,6 +26,10 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>设置开机自启动启用或禁用。</summary>
+        /// <param name="enabled">是否启用自启动。</param>
+        /// <param name="trayExecutablePath">托盘程序可执行文件路径，可为空。</param>
+        /// <returns>操作是否成功。</returns>
         public static bool SetEnabled(bool enabled, string? trayExecutablePath = null)
         {
             try

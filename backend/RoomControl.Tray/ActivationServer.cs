@@ -5,6 +5,7 @@ using System.Threading;
 
 namespace RoomControl.Tray
 {
+    /// <summary>向已运行的托盘实例发送激活信号（显示设置窗口）。</summary>
     internal static class ActivationClient
     {
         public static void NotifyExisting()
@@ -40,19 +41,28 @@ namespace RoomControl.Tray
         }
     }
 
+    /// <summary>命名管道服务端，监听来自新实例的激活请求。</summary>
     internal sealed class ActivationServer : IDisposable
     {
+        /// <summary>激活时的回调委托。</summary>
         private readonly Action _onActivate;
+        /// <summary>管道操作的同步锁。</summary>
         private readonly object _syncRoot = new object();
+        /// <summary>监听线程。</summary>
         private Thread? _thread;
+        /// <summary>当前的管道服务流。</summary>
         private NamedPipeServerStream? _pipe;
+        /// <summary>服务器是否正在运行。</summary>
         private volatile bool _running;
 
+        /// <summary>创建激活管道服务端。</summary>
+        /// <param name="onActivate">收到激活请求时的回调。</param>
         public ActivationServer(Action onActivate)
         {
             _onActivate = onActivate;
         }
 
+        /// <summary>启动监听线程。</summary>
         public void Start()
         {
             _running = true;

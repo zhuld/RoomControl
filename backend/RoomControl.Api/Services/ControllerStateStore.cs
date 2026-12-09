@@ -9,14 +9,21 @@ namespace RoomControl.Api.Services;
 
 /// <summary>持久化中控连接和 Join 状态，并向对应房间的 SignalR 客户端推送变化。</summary>
 public sealed class ControllerStateStore(
+    /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
+    /// <summary>控制器 SignalR Hub 上下文。</summary>
     IHubContext<ControlHub> hubContext,
+    /// <summary>日志记录器。</summary>
     ILogger<ControllerStateStore> logger)
 {
     /// <summary>
     /// 更新中控在线状态与最近错误；重连成功时先重置使能快照，
     /// 再在同一事务中写入连接审计并向该教室推送 <c>controllerStatusChanged</c>。
     /// </summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="isOnline">是否在线。</param>
+    /// <param name="error">最近错误信息，可为空。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task SetConnectionAsync(Guid controllerId, bool isOnline, string? error, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -63,6 +70,9 @@ public sealed class ControllerStateStore(
     /// 保存设备上报的 Join 快照；仅在电平真正变化时写入状态审计，
     /// 并向该教室推送 <c>joinStateChanged</c>。
     /// </summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="update">设备上报的 Join 更新。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task SaveJoinUpdateAsync(Guid controllerId, AdapterJoinUpdate update, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -128,6 +138,9 @@ public sealed class ControllerStateStore(
     /// 一次状态回放结束时调用：中控只在回放中上报高电平的 Join，
     /// 未出现在本次回放里的状态 Join 视为低电平，避免界面停留在过期的高电平。
     /// </summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="reportedJoinNumbers">本次回放上报的 Join 号集合。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task ReconcileStateSnapshotsAsync(
         Guid controllerId,
         IReadOnlyCollection<int> reportedJoinNumbers,
@@ -211,6 +224,7 @@ public sealed class ControllerStateStore(
     }
 
     /// <summary>进程启动时清除残留的在线标记，并把所有数字快照重置为低电平。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task MarkAllOfflineAsync(CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

@@ -9,19 +9,30 @@ namespace RoomControl.Api.Services;
 
 /// <summary>后台协调启用的中控连接，并为每台设备管理独立重连工作循环。</summary>
 public sealed class ControllerConnectionService(
+    /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
+    /// <summary>中控适配器工厂。</summary>
     IControllerAdapterFactory adapterFactory,
+    /// <summary>中控状态存储。</summary>
     ControllerStateStore stateStore,
+    /// <summary>中控通讯监视器。</summary>
     ControllerTrafficMonitor trafficMonitor,
+    /// <summary>宿主应用程序生命周期。</summary>
     IHostApplicationLifetime applicationLifetime,
+    /// <summary>日志记录器。</summary>
     ILogger<ControllerConnectionService> logger) : BackgroundService, IControlCommandSender
 {
+    /// <summary>当前已建立连接的中控适配器，按控制器 ID 索引。</summary>
     private readonly ConcurrentDictionary<Guid, IControllerAdapter> _connectedAdapters = new();
+    /// <summary>每台中控的后台工作句柄。</summary>
     private readonly Dictionary<Guid, WorkerHandle> _workers = [];
 
     /// <summary>
     /// 发送一次数字脉冲。手动操作受使能 Join 限制；自动任务忽略使能，只要求中控在线。
     /// </summary>
+    /// <param name="mappingId">控制点映射主键。</param>
+    /// <param name="enforceEnableJoin">是否强制检查使能 Join。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task SendDigitalPulseAsync(
         Guid mappingId,
         bool enforceEnableJoin,

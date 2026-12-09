@@ -5,9 +5,13 @@ namespace RoomControl.Api.Services;
 /// <summary>Quartz 每日任务：按站点设置清理过期的操作日志。</summary>
 [DisallowConcurrentExecution]
 public sealed class AuditLogCleanupJob(
+    /// <summary>日志保留与清理服务。</summary>
     AuditLogRetentionService retentionService,
+    /// <summary>日志记录器。</summary>
     ILogger<AuditLogCleanupJob> logger) : IJob
 {
+    /// <summary>执行清理作业。</summary>
+    /// <param name="context">Quartz 作业上下文。</param>
     public async Task Execute(IJobExecutionContext context)
     {
         try

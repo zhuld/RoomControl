@@ -9,8 +9,15 @@ public static class RoomCameraConfig
 {
     /// <summary>
     /// 把校验后的参数写入教室；主机地址留空表示不接入，同时清空其余字段。
-    /// <paramref name="subject"/> 用于错误提示前缀（如「教室「A101」」），接口保存时传空串。
     /// </summary>
+    /// <param name="room">目标教室。</param>
+    /// <param name="host">摄像头主机地址。</param>
+    /// <param name="port">摄像头 TCP 端口。</param>
+    /// <param name="channel">摄像头通道号。</param>
+    /// <param name="stream">码流号（1 主 / 2 子）。</param>
+    /// <param name="username">登录用户名。</param>
+    /// <param name="password">登录密码，留空表示不修改。</param>
+    /// <param name="subject">用于错误提示前缀的对象描述。</param>
     public static void Apply(
         Room room,
         string? host,

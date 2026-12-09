@@ -5,6 +5,7 @@ namespace RoomControl.Api.Services;
 /// <summary>把接口映射为可读操作名，并把 Join 编号等细节拼接到操作描述中。</summary>
 public static partial class AuditLogActions
 {
+    /// <summary>HTTP 接口路由到可读操作标签的映射表。</summary>
     private static readonly Dictionary<string, string> Labels = new(StringComparer.Ordinal)
     {
         ["POST /api/auth/login"] = "登录",
@@ -49,8 +50,16 @@ public static partial class AuditLogActions
         ["POST /api/config/import"] = "导入配置",
     };
 
+    /// <summary>将路由中的参数占位符规范化为 <c>{参数名}</c> 形式。</summary>
+    /// <param name="route">原始路由字符串。</param>
+    /// <returns>规范化后的路由。</returns>
     private static string NormalizeRoute(string route) => RouteConstraint().Replace(route, "{$1}");
 
+    /// <summary>将 HTTP 接口调用解析为可读操作名。</summary>
+    /// <param name="method">HTTP 方法。</param>
+    /// <param name="route">请求路由。</param>
+    /// <param name="detail">补充明细，可为空。</param>
+    /// <returns>可读的操作描述。</returns>
     public static string Resolve(string method, string route, string? detail)
     {
         var key = $"{method} {NormalizeRoute(route)}";
@@ -74,6 +83,7 @@ public static partial class AuditLogActions
     }
 
     // 去掉路由约束后缀，动作列显示 {mappingId} 而不是 {mappingId:guid}。
+    /// <summary>去掉路由约束后缀的正则表达式，动作列显示 {mappingId} 而不是 {mappingId:guid}。</summary>
     [GeneratedRegex(@"\{(\w+):[^}]+\}")]
     private static partial Regex RouteConstraint();
 }

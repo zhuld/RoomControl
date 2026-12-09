@@ -15,6 +15,8 @@ internal static class CipProtocolCodec
     private const byte UpdateEnded = 0x16;
 
     /// <summary>构造 Sign On 报文；IPID 写入负载第 2 字节。</summary>
+    /// <param name="ipid">Crestron IPID，范围 0–254。</param>
+    /// <returns>签名报文字节数组。</returns>
     public static byte[] BuildSignOn(int ipid)
     {
         if (ipid is < 0 or > Limits.MaxIpid)
@@ -48,6 +50,8 @@ internal static class CipProtocolCodec
     }
 
     /// <summary>构造数字按钮脉冲：按下帧后紧跟释放帧，Join 编号在报文中从 0 开始。</summary>
+    /// <param name="joinNumber">Join 号，范围 1–32768。</param>
+    /// <returns>按下与释放两帧组成的脉冲字节数组。</returns>
     public static byte[] BuildDigitalPulseCommand(int joinNumber)
     {
         if (joinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber)
@@ -70,6 +74,8 @@ internal static class CipProtocolCodec
     }
 
     /// <summary>解析数字 Join 上报；非 Join 事件或非数字类型返回 <c>null</c>。</summary>
+    /// <param name="message">CIP 消息。</param>
+    /// <returns>Join 状态更新，不匹配时返回 null。</returns>
     public static AdapterJoinUpdate? ParseJoinUpdate(CipMessage message)
     {
         if (message.Type != JoinEvent || message.Payload.Length < 4)
@@ -92,6 +98,8 @@ internal static class CipProtocolCodec
     }
 
     /// <summary>判断是否为一次状态回放的结束标记。</summary>
+    /// <param name="message">CIP 消息。</param>
+    /// <returns>若为回放结束标记返回 <c>true</c>。</returns>
     public static bool IsUpdateEnded(CipMessage message) =>
         message.Type == JoinEvent &&
         message.Payload.Length >= 5 &&
@@ -99,6 +107,8 @@ internal static class CipProtocolCodec
         message.Payload[4] == UpdateEnded;
 
     /// <summary>把一段原始字节拆成完整 CIP 消息；截断的尾部数据会被忽略。</summary>
+    /// <param name="data">原始字节。</param>
+    /// <returns>解析出的 CIP 消息列表。</returns>
     public static IReadOnlyList<CipMessage> SplitRawMessages(ReadOnlySpan<byte> data)
     {
         var messages = new List<CipMessage>();
@@ -119,6 +129,8 @@ internal static class CipProtocolCodec
     }
 
     /// <summary>为通讯监视生成原始字节的可读摘要；一次写入可能包含多帧（如脉冲的按下与释放）。</summary>
+    /// <param name="data">原始字节。</param>
+    /// <returns>可读的报文摘要。</returns>
     public static string DescribeRaw(ReadOnlySpan<byte> data)
     {
         var messages = SplitRawMessages(data);
@@ -128,6 +140,8 @@ internal static class CipProtocolCodec
     }
 
     /// <summary>生成单条报文类型的可读描述。</summary>
+    /// <param name="message">CIP 消息。</param>
+    /// <returns>可读的报文描述。</returns>
     public static string Describe(CipMessage message) => message.Type switch
     {
         0x0A => $"注册到IPID {(message.Payload.Length > 1 ? message.Payload[1] : 0)}",
@@ -174,6 +188,8 @@ internal static class CipProtocolCodec
     }
 
     /// <summary>注册被接受（设备返回 00 00 00 03、00 00 00 1F 或 00 00 00）。</summary>
+    /// <param name="message">CIP 消息。</param>
+    /// <returns>若注册被接受返回 <c>true</c>。</returns>
     public static bool IsAccepted(CipMessage message) =>
         message.Type == 0x02
         && message.Payload.Length >= 3
@@ -183,6 +199,8 @@ internal static class CipProtocolCodec
         && (message.Payload.Length == 3 || message.Payload[3] == 0x03 || message.Payload[3] == 0x1F);
 
     /// <summary>注册被拒绝（Type 0x02，负载 FF FF 02）。</summary>
+    /// <param name="message">CIP 消息。</param>
+    /// <returns>若注册被拒绝返回 <c>true</c>。</returns>
     public static bool IsRefused(CipMessage message) =>
         message.Type == 0x02
         && message.Payload.Length == 3

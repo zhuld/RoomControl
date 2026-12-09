@@ -6,6 +6,11 @@ namespace RoomControl.Api.Services;
 /// <summary>接口保存与配置导入共用的品牌、中控与控制点定义校验。</summary>
 internal static class DefinitionValidation
 {
+    /// <summary>校验并返回必填名称，去除两端空白并检查最大长度。</summary>
+    /// <param name="value">原始名称。</param>
+    /// <param name="maxLength">最大允许长度。</param>
+    /// <param name="label">用于错误提示的对象标签。</param>
+    /// <returns>去除空白后的名称。</returns>
     public static string RequiredName(string? value, int maxLength, string label)
     {
         var trimmed = value?.Trim() ?? string.Empty;
@@ -17,6 +22,11 @@ internal static class DefinitionValidation
         return trimmed;
     }
 
+    /// <summary>规范化品牌信息：名称、副标题与 Logo Data URL。</summary>
+    /// <param name="displayName">站点显示名称。</param>
+    /// <param name="subtitle">站点副标题。</param>
+    /// <param name="logoDataUrl">Logo Data URL。</param>
+    /// <returns>规范化后的 (名称, 副标题, Logo URL)。</returns>
     public static (string DisplayName, string Subtitle, string? LogoDataUrl) NormalizeBranding(
         string? displayName,
         string? subtitle,
@@ -46,6 +56,13 @@ internal static class DefinitionValidation
         return (name, normalizedSubtitle, logo);
     }
 
+    /// <summary>校验中控定义并返回匹配的适配器选项。</summary>
+    /// <param name="adapterTypeKey">中控适配器类型标识。</param>
+    /// <param name="host">中控主机地址。</param>
+    /// <param name="port">中控 TCP 端口。</param>
+    /// <param name="ipid">Crestron IPID。</param>
+    /// <param name="subject">用于错误提示前缀的对象描述。</param>
+    /// <returns>匹配的中控适配器选项。</returns>
     public static ControllerAdapterOption ValidateController(
         string? adapterTypeKey,
         string? host,
@@ -75,6 +92,13 @@ internal static class DefinitionValidation
         return adapterType;
     }
 
+    /// <summary>校验控制点 Join 号并返回规范化后的名称。</summary>
+    /// <param name="name">控制点名称。</param>
+    /// <param name="sendJoinNumber">发送 Join 号。</param>
+    /// <param name="stateJoinNumber">状态 Join 号。</param>
+    /// <param name="enableJoinNumber">使能 Join 号，0 表示未配置。</param>
+    /// <param name="subject">用于错误提示前缀的对象描述。</param>
+    /// <returns>去除空白后的控制点名称。</returns>
     public static string ValidateJoin(
         string? name,
         int sendJoinNumber,

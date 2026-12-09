@@ -11,12 +11,18 @@ namespace RoomControl.Api.Services;
 /// 账号、操作日志与任务执行记录不属于配置，始终不参与导入导出。
 /// </summary>
 public sealed class ConfigTransferService(
+    /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
+    /// <summary>计划任务服务。</summary>
     ScheduleService scheduleService,
+    /// <summary>Quartz 调度器工厂。</summary>
     ISchedulerFactory schedulerFactory,
+    /// <summary>日志记录器。</summary>
     ILogger<ConfigTransferService> logger)
 {
     /// <summary>读取全部业务配置并整理成可移植文档。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>可导出的配置文档。</returns>
     public async Task<ConfigDocument> ExportAsync(CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -119,6 +125,9 @@ public sealed class ConfigTransferService(
     }
 
     /// <summary>用文件内容整体替换现有配置；失败时不修改数据库。</summary>
+    /// <param name="document">要导入的配置文档。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>导入结果汇总。</returns>
     public async Task<ConfigImportSummary> ReplaceAsync(ConfigDocument? document, CancellationToken cancellationToken)
     {
         var plan = BuildPlan(document);

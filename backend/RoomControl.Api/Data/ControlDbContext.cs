@@ -5,7 +5,9 @@ using RoomControl.Api.Models;
 namespace RoomControl.Api.Data;
 
 /// <summary>定义 RoomControl 的 EF Core 数据集、关系、索引和数据库类型映射。</summary>
-public sealed class ControlDbContext(DbContextOptions<ControlDbContext> options) : DbContext(options)
+public sealed class ControlDbContext(
+    /// <summary>EF Core 上下文选项。</summary>
+    DbContextOptions<ControlDbContext> options) : DbContext(options)
 {
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<Controller> Controllers => Set<Controller>();

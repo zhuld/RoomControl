@@ -9,8 +9,12 @@ internal static class AuditLogAuthTarget
     public const string UsernameItemKey = "AuditLog.Username";
 
     // 常见的反向代理客户端地址头；仅在连接来自本机代理时采信，避免被外部伪造。
+    /// <summary>常见的反向代理客户端地址头；仅在连接来自本机代理时采信。</summary>
     private static readonly string[] ProxyIpHeaders = ["X-Real-IP", "CF-Connecting-IP"];
 
+    /// <summary>解析请求的操作者身份。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <returns>操作者用户名，或 "anonymous"。</returns>
     public static string ResolveActor(HttpContext context)
     {
         // 登录请求完成时当前请求仍无身份，优先使用登录接口写入的账号。
@@ -21,12 +25,18 @@ internal static class AuditLogAuthTarget
         return context.User.Identity?.Name is { Length: > 0 } name ? name : "anonymous";
     }
 
+    /// <summary>构造审计日志中的来源目标字符串。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <returns>来源地址描述，无法解析时为空字符串。</returns>
     public static string Build(HttpContext context)
     {
         var address = ResolveClientAddress(context);
         return address is null ? string.Empty : $"IP {FormatAddress(address)}";
     }
 
+    /// <summary>解析客户端真实 IP 地址。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <returns>客户端 IP 地址。</returns>
     private static IPAddress? ResolveClientAddress(HttpContext context)
     {
         var address = context.Connection.RemoteIpAddress;
@@ -46,6 +56,10 @@ internal static class AuditLogAuthTarget
         return address;
     }
 
+    /// <summary>尝试将字符串解析为 IP 地址。</summary>
+    /// <param name="value">IP 字符串。</param>
+    /// <param name="address">解析成功时输出的地址。</param>
+    /// <returns>若解析成功返回 <c>true</c>。</returns>
     private static bool TryParseIp(string? value, out IPAddress address)
     {
         address = IPAddress.None;

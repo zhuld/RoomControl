@@ -6,12 +6,18 @@ namespace RoomControl.Api.Services;
 
 /// <summary>维护手动任务定义，并在总览按钮触发时批量下发控制脉冲、保存执行摘要。</summary>
 public sealed class ManualTaskService(
+    /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
+    /// <summary>控制命令发送器。</summary>
     IControlCommandSender connectionService,
+    /// <summary>审计日志写入器。</summary>
     AuditLogWriter auditLogWriter,
+    /// <summary>日志记录器。</summary>
     ILogger<ManualTaskService> logger)
 {
     /// <summary>读取全部手动任务及其目标，供设置页与总览按钮渲染。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>手动任务列表。</returns>
     public async Task<IReadOnlyList<ManualTask>> GetAllAsync(CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -25,6 +31,11 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>创建手动任务；目标必须来自同一控制点名称，每个控制点保留教室名称快照。</summary>
+    /// <param name="mappingIds">控制点映射 ID 列表。</param>
+    /// <param name="name">任务名称。</param>
+    /// <param name="confirmBeforeRun">执行前是否要求二次确认。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>创建后的手动任务。</returns>
     public async Task<ManualTask> CreateAsync(
         IReadOnlyList<Guid>? mappingIds,
         string name,
@@ -57,6 +68,12 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>覆盖任务定义与目标集合；执行记录保留。</summary>
+    /// <param name="taskId">任务主键。</param>
+    /// <param name="mappingIds">控制点映射 ID 列表。</param>
+    /// <param name="name">任务名称。</param>
+    /// <param name="confirmBeforeRun">执行前是否要求二次确认。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>更新后的手动任务。</returns>
     public async Task<ManualTask> UpdateAsync(
         Guid taskId,
         IReadOnlyList<Guid>? mappingIds,
@@ -96,6 +113,8 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>删除任务及其全部目标与执行记录。</summary>
+    /// <param name="taskId">任务主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task DeleteAsync(Guid taskId, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -105,6 +124,8 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>按提交的完整顺序重排全部任务，让总览按钮与设置页列表保持一致。</summary>
+    /// <param name="taskIds">按期望顺序排列的任务 ID 列表。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task ReorderAsync(IReadOnlyList<Guid>? taskIds, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -132,6 +153,9 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>读取某任务最近的执行摘要，按开始时间倒序。</summary>
+    /// <param name="taskId">任务主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>执行摘要列表。</returns>
     public async Task<IReadOnlyList<ManualTaskExecution>> GetExecutionsAsync(
         Guid taskId,
         CancellationToken cancellationToken)
@@ -145,6 +169,10 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>逐个教室下发脉冲并记录汇总；单间失败不影响其余教室，每条指令单独写入操作记录。</summary>
+    /// <param name="taskId">任务主键。</param>
+    /// <param name="actor">执行者用户名。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>手动任务执行结果。</returns>
     public async Task<ManualTaskRunResult> RunAsync(
         Guid taskId,
         string actor,
@@ -233,6 +261,8 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>控制点被删除时移除对应目标，并清理不再覆盖任何教室的任务。</summary>
+    /// <param name="mappingId">控制点映射主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task DeleteForJoinMappingAsync(Guid mappingId, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -243,6 +273,8 @@ public sealed class ManualTaskService(
     }
 
     /// <summary>中控或教室被删除时移除其控制点上的目标，并清理不再覆盖任何教室的任务。</summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task DeleteForControllerAsync(Guid controllerId, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

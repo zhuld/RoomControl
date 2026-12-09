@@ -6,7 +6,9 @@ namespace RoomControl.Api.Services;
 
 /// <summary>读取、保存日志保留天数，并按保留策略清理过期记录。</summary>
 public sealed class AuditLogRetentionService(
+    /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> dbContextFactory,
+    /// <summary>时间提供器。</summary>
     TimeProvider timeProvider)
 {
     /// <summary>允许配置的最大保留天数（约 10 年）。</summary>

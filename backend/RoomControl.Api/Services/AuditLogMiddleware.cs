@@ -5,10 +5,16 @@ namespace RoomControl.Api.Services;
 
 /// <summary>记录 API 写操作与登录尝试，不保存请求正文或凭据。</summary>
 public sealed class AuditLogMiddleware(
+    /// <summary>下一中间件委托。</summary>
     RequestDelegate next,
+    /// <summary>审计日志写入器。</summary>
     AuditLogWriter auditLogWriter,
+    /// <summary>日志记录器。</summary>
     ILogger<AuditLogMiddleware> logger)
 {
+    /// <summary>处理 HTTP 请求并记录审计日志。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <param name="targetResolver">审计目标解析器。</param>
     public async Task InvokeAsync(HttpContext context, AuditLogTargetResolver targetResolver)
     {
         var method = context.Request.Method;

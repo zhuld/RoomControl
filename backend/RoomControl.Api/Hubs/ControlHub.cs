@@ -11,7 +11,9 @@ public sealed class ControlHub : Hub
 {
     private readonly UserService _userService;
 
-    public ControlHub(UserService userService)
+    public ControlHub(
+        /// <summary>用户服务，用于校验当前账号。</summary>
+        UserService userService)
     {
         _userService = userService;
     }

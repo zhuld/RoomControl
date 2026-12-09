@@ -7,7 +7,9 @@ namespace RoomControl.Api.Services;
 /// <summary>自动任务后台留痕：自动执行按每条下发指令记录，停机错过的一次性任务按任务组记录一条。</summary>
 internal static class ScheduleAudit
 {
+    /// <summary>自动执行动作的文本前缀。</summary>
     public const string ExecutedAction = "自动执行自动任务";
+    /// <summary>平台停机期间错过的一次性任务动作文本。</summary>
     public const string MissedAction = "自动任务未自动执行（平台停机期间到期）";
 
     /// <summary>每条下发指令的动作文本，带上发送 Join 编号，便于与人工发送记录对照。</summary>

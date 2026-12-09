@@ -11,6 +11,9 @@ public sealed record AuditTarget(string Label, string? Detail = null);
 /// <summary>把路由与响应中的对象 ID 解析成可读名称，并带上所属教室与 Join 编号。</summary>
 public sealed class AuditLogTargetResolver(IDbContextFactory<ControlDbContext> dbContextFactory)
 {
+    /// <summary>根据 HTTP 请求的路由值解析操作对象。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <returns>操作对象，无法解析时为 null。</returns>
     public async Task<AuditTarget?> ResolveAsync(HttpContext context)
     {
         var values = context.Request.RouteValues;
@@ -196,6 +199,11 @@ public sealed class AuditLogTargetResolver(IDbContextFactory<ControlDbContext> d
         return new AuditTarget($"{scope} · 自动任务「{first.Name}」");
     }
 
+    /// <summary>从路由值中尝试解析 GUID ID。</summary>
+    /// <param name="values">路由值集合。</param>
+    /// <param name="key">路由键名。</param>
+    /// <param name="id">解析成功时输出的 GUID。</param>
+    /// <returns>若解析成功返回 <c>true</c>。</returns>
     private static bool TryGetId(RouteValueDictionary values, string key, out Guid id)
     {
         id = Guid.Empty;

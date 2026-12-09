@@ -4,9 +4,12 @@ using System.Windows;
 
 namespace RoomControl.Tray
 {
+    /// <summary>WPF 应用程序入口，以单实例托盘形式运行，不显示主窗口。</summary>
     public partial class App : Application
     {
+        /// <summary>托盘应用程序上下文。</summary>
         private TrayApplicationContext? _context;
+        /// <summary>单实例互斥体。</summary>
         private Mutex? _singleInstanceMutex;
 
         protected override void OnStartup(StartupEventArgs e)

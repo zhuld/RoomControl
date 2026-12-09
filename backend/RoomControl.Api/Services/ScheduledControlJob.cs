@@ -8,9 +8,13 @@ namespace RoomControl.Api.Services;
 /// <summary>Quartz 执行入口；记录执行结果与每条下发指令的操作记录，并推进重复任务的下次执行时间。</summary>
 [DisallowConcurrentExecution]
 public sealed class ScheduledControlJob(
+    /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
+    /// <summary>控制命令发送器。</summary>
     IControlCommandSender connectionService,
+    /// <summary>审计日志写入器。</summary>
     AuditLogWriter auditLogWriter,
+    /// <summary>日志记录器。</summary>
     ILogger<ScheduledControlJob> logger) : IJob
 {
     public async Task Execute(IJobExecutionContext context)

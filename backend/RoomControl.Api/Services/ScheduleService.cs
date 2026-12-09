@@ -7,11 +7,15 @@ namespace RoomControl.Api.Services;
 
 /// <summary>保存任务定义并将一次性或每周任务同步到 Quartz 调度器。</summary>
 public sealed class ScheduleService(
+    /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
+    /// <summary>Quartz 调度器工厂。</summary>
     ISchedulerFactory schedulerFactory,
+    /// <summary>日志记录器。</summary>
     ILogger<ScheduleService> logger)
 {
     /// <summary>启动时删除已不支持的映射任务，并为仍启用的任务重建 Quartz Job。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task RestoreAsync(CancellationToken cancellationToken)
     {
         // 应用启动时恢复已启用任务；已错过的一次性任务记为失败，不自动补发。
