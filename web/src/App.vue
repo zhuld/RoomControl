@@ -12,6 +12,7 @@ import TaskRail from './components/TaskRail.vue'
 import ConfirmHost from './components/ui/ConfirmHost.vue'
 import ToastHost from './components/ui/ToastHost.vue'
 import UiIcon from './components/ui/UiIcon.vue'
+import SelectField from './components/ui/SelectField.vue'
 import { useConfirmDialog } from './lib/confirm'
 import { isOverdue } from './lib/format'
 import { actionSlotKey } from './lib/layout'
@@ -25,6 +26,7 @@ import BrandLogo from './components/ui/BrandLogo.vue'
 import {
   defaultBranding,
   resolveThemeName,
+  themeOptions,
   workspaceMeta,
   type AutomationTarget,
   type Branding,
@@ -74,6 +76,7 @@ const activeWorkspace = computed(() => workspaceMeta[workspace.value])
 
 const theme = ref<ThemeName>('pine')
 const density = ref<Density>('comfortable')
+const themePickerOptions = themeOptions.map(({ value, label }) => ({ value, label }))
 // 各工作区的页头操作统一传送到顶部栏。
 const actionSlot = ref<HTMLElement | null>(null)
 provide(actionSlotKey, actionSlot)
@@ -888,7 +891,7 @@ onBeforeUnmount(() => {
       <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
     </div>
     <template v-else>
-      <CanvasNest/>
+      <CanvasNest />
       <span class="spinner"></span>
       <span>{{ apiReady ? '正在连接控制平台…' : '系统启动中…' }}</span>
     </template>
@@ -899,12 +902,11 @@ onBeforeUnmount(() => {
   <div v-else class="app-shell" :class="{ 'is-rail-open': railOpen, 'is-rail-collapsed': railCollapsed }">
     <header class="topbar">
       <div class="topbar-brand">
-        <button type="button" class="btn btn-ghost btn-icon topbar-menu"
-          :aria-label="railOpen ? '关闭任务导航' : '打开任务导航'" :aria-expanded="railOpen" @click="railOpen = !railOpen">
+        <button type="button" class="btn btn-ghost btn-icon topbar-menu" :aria-label="railOpen ? '关闭任务导航' : '打开任务导航'"
+          :aria-expanded="railOpen" @click="railOpen = !railOpen">
           <UiIcon name="menu" :size="18" />
         </button>
-        <BrandLogo :logo-data-url="branding.logoDataUrl" :label="branding.displayName"
-          :title="branding.displayName" />
+        <BrandLogo :logo-data-url="branding.logoDataUrl" :label="branding.displayName" :title="branding.displayName" />
         <span class="brand-copy">
           <strong>{{ branding.displayName }}</strong>
         </span>
@@ -914,6 +916,10 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="topbar-actions">
+
+        <div class="topbar-theme">
+          <SelectField v-model="theme" :options="themePickerOptions" label="主题" placeholder="选择主题" />
+        </div>
         <div v-if="canOperate && rooms.length" class="topbar-search">
           <UiIcon class="search-icon" name="search" :size="14" />
           <input ref="searchInput" name="room-jump" v-model="roomJumpQuery" class="input" autocomplete="off"
@@ -958,13 +964,13 @@ onBeforeUnmount(() => {
           @clear-receipts="clearReceipts" @watch-traffic="setTrafficTarget" />
 
         <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
-          :density="density" :section="settingsSection" :current-user="currentUser"
-          :focus-room-id="settingsFocusRoomId" :schedules="schedules" :manual-tasks="manualTasks"
-          :selected-room-id="selectedRoomId" :automation-target="automationTarget" :now="currentDateTime"
-          @rooms-changed="handleRoomsChanged" @branding-saved="handleBrandingSaved"
-          @theme-changed="handleThemeChanged" @density-changed="density = $event" @notify="handleSettingsNotify"
-          @automation-changed="handleAutomationChanged" @manual-tasks-changed="handleManualTasksChanged"
-          @section-changed="handleSettingsSection" @config-imported="handleConfigImported" />
+          :density="density" :section="settingsSection" :current-user="currentUser" :focus-room-id="settingsFocusRoomId"
+          :schedules="schedules" :manual-tasks="manualTasks" :selected-room-id="selectedRoomId"
+          :automation-target="automationTarget" :now="currentDateTime" @rooms-changed="handleRoomsChanged"
+          @branding-saved="handleBrandingSaved" @theme-changed="handleThemeChanged" @density-changed="density = $event"
+          @notify="handleSettingsNotify" @automation-changed="handleAutomationChanged"
+          @manual-tasks-changed="handleManualTasksChanged" @section-changed="handleSettingsSection"
+          @config-imported="handleConfigImported" />
 
         <LogsPage v-else-if="workspace === 'audit'" />
       </div>
@@ -975,13 +981,12 @@ onBeforeUnmount(() => {
         <UiIcon name="connection" :size="11" />
         {{ hubStateLabel }}
       </span>
-      <span class="statusbar-item">在线中控 <span class="mono">{{ onlineRoomCount }}/{{ configuredRoomCount
-      }}</span></span>
-      <span class="statusbar-item statusbar-optional">最近实时事件 <span class="mono">{{ lastHubEventLabel
-      }}</span></span>
+      <span class="statusbar-item">在线中控</span>
+      <span class="mono">{{ onlineRoomCount }}/{{ configuredRoomCount }}</span>
+      <span class="statusbar-item statusbar-optional">最近实时事件</span>
+      <span class="mono">{{ lastHubEventLabel }}</span>
       <span class="statusbar-spacer"></span>
-      <span class="statusbar-item">{{ currentUser?.username ?? '未登录'
-      }}</span>
+      <span class="statusbar-item">{{ currentUser?.username ?? '未登录' }}</span>
       <span class="statusbar-item">{{ branding.displayName }}</span>
       <span class="statusbar-item">Web v{{ webVersion }} / API v{{ apiVersion }}</span>
     </footer>
