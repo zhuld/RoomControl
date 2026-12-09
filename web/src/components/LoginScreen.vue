@@ -23,6 +23,7 @@ const emit = defineEmits<{
 
 const username = ref('')
 const password = ref('')
+const showPassword = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
 const loginAccounts = ref<LoginAccount[]>([])
@@ -72,6 +73,7 @@ async function login() {
   }
 
   password.value = ''
+  showPassword.value = false
   try {
     const me = await readJson<CurrentUser>('/api/auth/me')
     emit('authenticated', { username: me.username, role: me.role })
@@ -141,8 +143,16 @@ onMounted(() => {
           </div>
           <label class="field">
             密码
-            <input name="password" placeholder="输入密码" v-model="password" class="input" type="password"
-              :maxlength="MAX_PASSWORD_LENGTH" autocomplete="current-password" required />
+            <span class="login-password">
+              <input name="password" placeholder="输入密码" v-model="password" class="input"
+                :type="showPassword ? 'text' : 'password'" :maxlength="MAX_PASSWORD_LENGTH" autocomplete="current-password"
+                required />
+              <button type="button" class="login-password-toggle" :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                :aria-pressed="showPassword" :title="showPassword ? '隐藏密码' : '显示密码'"
+                @click.stop="showPassword = !showPassword">
+                <UiIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
+              </button>
+            </span>
           </label>
           <span v-if="errorMessage" class="login-error" role="alert">{{ errorMessage }}</span>
           <button class="btn btn-primary btn-block" :disabled="busy">
