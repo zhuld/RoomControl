@@ -1172,6 +1172,15 @@ kbd {
   cursor: not-allowed;
 }
 
+/* 下拉项与触发器中的颜色块预览（如主题选择）。 */
+.select-swatch {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--swatch-border);
+}
+
 /* 日期选择：触发器与日历弹层 */
 .date-field {
   /* 让触发器直接参与父级 flex/grid 布局，避免多包一层影响宽度。 */

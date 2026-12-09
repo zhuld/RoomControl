@@ -76,7 +76,7 @@ const activeWorkspace = computed(() => workspaceMeta[workspace.value])
 
 const theme = ref<ThemeName>('pine')
 const density = ref<Density>('comfortable')
-const themePickerOptions = themeOptions.map(({ value, label }) => ({ value, label }))
+const themePickerOptions = themeOptions.map(({ value, label, swatch }) => ({ value, label, swatch }))
 // 各工作区的页头操作统一传送到顶部栏。
 const actionSlot = ref<HTMLElement | null>(null)
 provide(actionSlotKey, actionSlot)

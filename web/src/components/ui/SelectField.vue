@@ -3,10 +3,11 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import UiIcon from './UiIcon.vue'
 
 // 轻量下拉选择：触发器沿用 .select 外观，浮层按触发器定位并按视口收回。
+// 选项可携带可选的 swatch，用于在下拉项与触发器中渲染颜色块预览（如主题选择）。
 const props = withDefaults(
   defineProps<{
     modelValue: string
-    options: { value: string; label: string }[]
+    options: { value: string; label: string; swatch?: string }[]
     label: string
     placeholder?: string
     disabled?: boolean
@@ -25,6 +26,7 @@ const position = ref({ x: 0, y: 0, width: 160 })
 
 const selectedIndex = computed(() => props.options.findIndex((option) => option.value === props.modelValue))
 const selectedLabel = computed(() => props.options.find((option) => option.value === props.modelValue)?.label ?? '')
+const selectedSwatch = computed(() => props.options.find((option) => option.value === props.modelValue)?.swatch)
 const positionStyle = computed(() => ({
   left: `${position.value.x}px`,
   top: `${position.value.y}px`,
@@ -154,6 +156,7 @@ onBeforeUnmount(() => {
     <button ref="triggerEl" type="button" class="select select-trigger" :class="{ 'is-open': open }"
       :disabled="disabled" :aria-label="label" aria-haspopup="listbox" :aria-expanded="open"
       @click="toggle" @keydown="handleTriggerKeydown">
+      <span v-if="selectedSwatch" class="select-swatch" :style="{ background: selectedSwatch }"></span>
       <span class="select-label" :class="{ 'is-placeholder': !selectedLabel }">
         {{ selectedLabel || placeholder }}
       </span>
@@ -167,6 +170,7 @@ onBeforeUnmount(() => {
         <button v-for="option in options" :key="option.value" type="button" class="select-option"
           :class="{ 'is-selected': option.value === modelValue }" role="option"
           :aria-selected="option.value === modelValue" @click="choose(option.value)">
+          <span v-if="option.swatch" class="select-swatch" :style="{ background: option.swatch }"></span>
           {{ option.label }}
         </button>
       </div>

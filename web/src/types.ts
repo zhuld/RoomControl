@@ -198,7 +198,7 @@ export const themeOptions = [
   { value: 'ocean', label: '海蓝', swatch: 'var(--swatch-ocean)' },
   { value: 'iris', label: '紫藤', swatch: 'var(--swatch-iris)' },
   { value: 'rose', label: '玫瑰', swatch: 'var(--swatch-rose)' },
-  { value: 'graphite', label: '石墨（深色）', swatch: 'var(--swatch-graphite)' },
+  { value: 'graphite', label: '石墨', swatch: 'var(--swatch-graphite)' },
 ] as const
 
 export type ThemeName = (typeof themeOptions)[number]['value']
