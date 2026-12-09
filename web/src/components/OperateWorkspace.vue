@@ -382,11 +382,37 @@ function roomMenuLabel(room: Room) {
                 {{ buildingOf(selectedRoom) }} / {{ floorOf(selectedRoom) }}
               </span>
               <h1>{{ selectedRoom.name }}</h1>
+            </div>
+            <div>
+              <div class="room-hero-actions">
+                <button v-if="canManage" type="button" class="btn btn-outline btn-sm"
+                  @click="emit('openSettings', 'controllers', selectedRoom.id)">
+                  <UiIcon name="settings" :size="15" />中控配置
+                </button>
+                <button v-if="canViewTraffic" type="button" class="btn btn-quiet"
+                  :class="{ 'is-active': trafficPanelOpen }" :aria-expanded="trafficPanelOpen"
+                  aria-controls="operate-traffic" :title="trafficPanelOpen ? '关闭通讯数据' : '打开通讯数据'"
+                  @click="toggleTrafficPanel">
+                  <UiIcon name="terminal" :size="15" />通讯数据
+                </button>
+                <button type="button" class="btn btn-quiet" :class="{ 'is-active': receiptRailOpen }"
+                  :aria-expanded="receiptRailOpen" aria-controls="operate-receipts"
+                  :title="receiptRailOpen ? '收起操作回执' : '展开操作回执'" @click="toggleReceipts">
+                  <UiIcon name="inbox" :size="16" />操作回执
+                  <span v-if="receipts.length" class="btn-count" :class="{ 'is-danger': failedReceiptCount > 0 }">{{
+                    receipts.length
+                  }}</span>
+                </button>
+              </div>
               <div class="room-hero-meta">
                 <span class="meta-item">
                   <StatusPill :tone="controller ? (controller.isOnline ? 'success' : 'danger') : 'warning'"
                     :label="controller ? (controller.isOnline ? '中控在线' : '中控离线') : '未接入中控'" dot
                     :pulse="controller?.isOnline" />
+                  <StatusPill v-if="hubState === 'connected'" tone="success"
+                    :label="lastHubEventAt ? `实时事件 ${formatRelative(lastHubEventAt, now.getTime())}` : '实时同步正常'" dot />
+                  <StatusPill v-else-if="hubState === 'connecting'" tone="warning" label="实时连接中" dot pulse />
+                  <StatusPill v-else tone="danger" label="实时同步断开" dot />
                 </span>
                 <template v-if="controller">
                   <span class="meta-item mono">{{ controller.name }}</span>
@@ -395,30 +421,6 @@ function roomMenuLabel(room: Room) {
                 </template>
                 <span v-else class="meta-item">状态不可知，等待接入中控</span>
               </div>
-            </div>
-            <div class="room-hero-actions">
-              <StatusPill v-if="hubState === 'connected'" tone="success"
-                :label="lastHubEventAt ? `实时事件 ${formatRelative(lastHubEventAt, now.getTime())}` : '实时同步正常'" dot />
-              <StatusPill v-else-if="hubState === 'connecting'" tone="warning" label="实时连接中" dot pulse />
-              <StatusPill v-else tone="danger" label="实时同步断开" dot />
-              <button v-if="canManage" type="button" class="btn btn-outline btn-sm"
-                @click="emit('openSettings', 'controllers', selectedRoom.id)">
-                <UiIcon name="settings" :size="15" />中控配置
-              </button>
-              <button v-if="canViewTraffic" type="button" class="btn btn-quiet"
-                :class="{ 'is-active': trafficPanelOpen }" :aria-expanded="trafficPanelOpen"
-                aria-controls="operate-traffic" :title="trafficPanelOpen ? '关闭通讯数据' : '打开通讯数据'"
-                @click="toggleTrafficPanel">
-                <UiIcon name="terminal" :size="15" />通讯数据
-              </button>
-              <button type="button" class="btn btn-quiet" :class="{ 'is-active': receiptRailOpen }"
-                :aria-expanded="receiptRailOpen" aria-controls="operate-receipts"
-                :title="receiptRailOpen ? '收起操作回执' : '展开操作回执'" @click="toggleReceipts">
-                <UiIcon name="inbox" :size="16" />操作回执
-                <span v-if="receipts.length" class="btn-count" :class="{ 'is-danger': failedReceiptCount > 0 }">{{
-                  receipts.length
-                }}</span>
-              </button>
             </div>
           </section>
 
@@ -573,9 +575,9 @@ function roomMenuLabel(room: Room) {
         </div>
         <EmptyState v-else icon="inbox" title="本会话尚无回执" description="发送指令后，这里会显示发送中、已发送或失败原因。" />
 
-        <footer class="receipt-rail-foot">
+        <p class="receipt-rail-foot">
           本次浏览会话内的下发结果，按时间倒序，用于即时核对。服务端审计记录可在「操作记录」中查询。
-        </footer>
+        </p>
       </aside>
 
       <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"

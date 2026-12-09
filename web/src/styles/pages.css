@@ -507,12 +507,12 @@
 
 /* 回执默认收起，展开后才占用第三列。 */
 .operate-layout.is-rail-open {
-  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) var(--room-finder-width);
+  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) var(--traffic-width);
 }
 
 /* 通讯监视与管理侧栏互斥，展开时用更宽的一列承载原始报文。 */
 .operate-layout.is-traffic-open {
-  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) 300px;
+  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) var(--traffic-width);
 }
 
 .room-finder,
@@ -767,6 +767,7 @@
 .room-hero-actions {
   display: flex;
   align-items: center;
+  justify-content: end;
   gap: 6px;
   flex-wrap: wrap;
 }
@@ -1196,15 +1197,12 @@
 
 .traffic-row {
   display: grid;
-  grid-template-columns: 78px 22px minmax(0, 1fr);
-  gap: 6px;
-  padding: 5px var(--card-pad);
-  border-bottom: 1px solid var(--border);
+  grid-template-columns: 70px 18px minmax(0, 1fr);
+  gap: 4px;
+  padding: 5px;
+  border-top: 1px solid var(--border);
   font-size: var(--text-xs);
-}
-
-.traffic-row:last-child {
-  border-bottom: 0;
+  align-items: center;
 }
 
 .traffic-row.is-in {
@@ -1263,19 +1261,6 @@
     border-right: 1px solid var(--border);
   }
 
-  .operate-layout.is-traffic-open {
-    grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
-  }
-
-  .operate-layout.is-traffic-open .traffic-panel {
-    grid-column: 2 / -1;
-    position: static;
-    max-height: none;
-  }
-
-  .operate-layout.is-traffic-open .traffic-list {
-    max-height: 340px;
-  }
 }
 
 /* 自动任务 */
@@ -2433,5 +2418,19 @@
     grid-column: 2 / -1;
     position: static;
     max-height: none;
+  }
+
+  .operate-layout.is-traffic-open {
+    grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
+  }
+
+  .operate-layout.is-traffic-open .traffic-panel {
+    grid-column: 2 / -1;
+    position: static;
+    max-height: none;
+  }
+
+  .operate-layout.is-traffic-open .traffic-list {
+    max-height: 340px;
   }
 }

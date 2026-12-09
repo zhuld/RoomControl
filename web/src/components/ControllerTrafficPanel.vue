@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { ControllerInfo, ControllerTrafficEntry } from '../types'
-import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
 
 // 管理员通讯监视：只读展示中控链路的原始收发，不参与控制逻辑。
@@ -39,19 +38,6 @@ function isHeartbeat(entry: ControllerTrafficEntry) {
     .split('；')
     .every((part) => part === '心跳请求' || part === '心跳应答')
 }
-
-const liveTone = computed(() => {
-  if (props.error) return 'danger'
-  if (props.hubState === 'connected') return 'success'
-  return props.hubState === 'connecting' ? 'warning' : 'danger'
-})
-
-const liveLabel = computed(() => {
-  if (props.error) return '通讯读取失败'
-  if (props.hubState === 'connecting') return '实时通道连接中'
-  if (props.hubState === 'disconnected') return '实时通道已断开'
-  return '实时接收中'
-})
 
 function formatTrafficTime(value: string) {
   const date = new Date(value)
@@ -102,28 +88,29 @@ onMounted(scrollToLatest)
         <p class="eyebrow">管理员诊断</p>
         <h2>通讯数据</h2>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm traffic-panel-close" title="关闭通讯数据" aria-label="关闭通讯数据"
-        @click="emit('close')">
-        <UiIcon name="x" :size="14" />
-      </button>
+
+      <div class="receipt-rail-actions">
+        <button type="button" class="btn btn-sm btn-ghost" :class="{ 'is-active': followLatest }"
+          :aria-pressed="followLatest" :title="followLatest ? '暂停自动滚动，便于查看历史报文' : '恢复跟随最新报文'" @click="toggleFollow">
+          <UiIcon :name="followLatest ? 'pause' : 'play'" :size="13" />
+        </button>
+
+        <button type="button" class="btn btn-sm btn-ghost" :class="{ 'is-active': showHeartbeats }"
+          :aria-pressed="showHeartbeats" :aria-label="showHeartbeats ? '隐藏心跳报文' : '显示心跳报文'"
+          :title="showHeartbeats ? '隐藏心跳请求与应答' : '显示心跳请求与应答'" @click="showHeartbeats = !showHeartbeats">
+          心跳
+          <!-- <span v-if="hiddenHeartbeatCount && !showHeartbeats" class="btn-count">{{ hiddenHeartbeatCount }}</span> -->
+        </button>
+        <button v-if="visibleEntries.length" type="button" class="btn btn-sm btn-ghost" title="清空当前显示"
+          @click="clearEntries">
+          清空
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm traffic-panel-close" title="关闭通讯数据" aria-label="关闭通讯数据"
+          @click="emit('close')">
+          <UiIcon name="x" :size="14" />
+        </button>
+      </div>
     </header>
-    <div class="traffic-panel-actions">
-      <button type="button" class="btn btn-ghost btn-sm" :class="{ 'is-active': showHeartbeats }"
-        :aria-pressed="showHeartbeats" :aria-label="showHeartbeats ? '隐藏心跳报文' : '显示心跳报文'"
-        :title="showHeartbeats ? '隐藏心跳请求与应答' : '显示心跳请求与应答'" @click="showHeartbeats = !showHeartbeats">
-        心跳
-        <span v-if="hiddenHeartbeatCount && !showHeartbeats" class="btn-count">{{ hiddenHeartbeatCount }}</span>
-      </button>
-      <button type="button" class="btn btn-ghost btn-sm" :class="{ 'is-active': followLatest }"
-        :aria-pressed="followLatest" :title="followLatest ? '暂停自动滚动，便于查看历史报文' : '恢复跟随最新报文'" @click="toggleFollow">
-        <UiIcon :name="followLatest ? 'pause' : 'play'" :size="13" />
-        {{ followLatest ? '跟随中' : '已暂停' }}
-      </button>
-      <button v-if="visibleEntries.length" type="button" class="btn btn-ghost btn-sm" title="清空当前显示"
-        @click="clearEntries">
-        清空
-      </button>
-    </div>
     <p v-if="error" class="traffic-panel-alert" role="alert">{{ error }}</p>
     <p v-else-if="!controller" class="traffic-panel-alert">接入中控后即可查看实时收发报文。</p>
 
