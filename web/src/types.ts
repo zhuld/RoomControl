@@ -199,6 +199,14 @@ export const themeOptions = [
   { value: 'iris', label: '紫藤', swatch: 'var(--swatch-iris)' },
   { value: 'rose', label: '玫瑰', swatch: 'var(--swatch-rose)' },
   { value: 'graphite', label: '石墨', swatch: 'var(--swatch-graphite)' },
+  { value: 'midnight', label: '深夜蓝', swatch: 'var(--swatch-midnight)' },
+  { value: 'slate', label: '石板灰', swatch: 'var(--swatch-slate)' },
+  { value: 'charcoal', label: '木炭黑', swatch: 'var(--swatch-charcoal)' },
+  { value: 'teal', label: '青蓝', swatch: 'var(--swatch-teal)' },
+  { value: 'orange', label: '橙色', swatch: 'var(--swatch-orange)' },
+  { value: 'crimson', label: '深红', swatch: 'var(--swatch-crimson)' },
+  { value: 'indigo', label: '靛蓝', swatch: 'var(--swatch-indigo)' },
+  { value: 'lime', label: '柠檬绿', swatch: 'var(--swatch-lime)' },
 ] as const
 
 export type ThemeName = (typeof themeOptions)[number]['value']
