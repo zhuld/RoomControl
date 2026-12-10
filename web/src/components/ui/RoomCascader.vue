@@ -11,8 +11,9 @@ const props = withDefaults(
     modelValue: string
     allowAll?: boolean
     stacked?: boolean
+    selectRoom?: boolean
   }>(),
-  { allowAll: false, stacked: false },
+  { allowAll: false, stacked: false, selectRoom: false },
 )
 
 const emit = defineEmits<{
@@ -128,5 +129,8 @@ function onFloorSelect(value: string) {
     <SelectField :model-value="selectedFloor" :options="floorOptions" label="楼层"
       :placeholder="allowAll ? '全部楼层' : '选择楼层'" :disabled="!selectedBuilding"
       @update:model-value="onFloorSelect" />
+    <SelectField v-if="selectRoom" :model-value="modelValue"
+      :options="roomOptions.map((room) => ({ value: room.id, label: room.name }))" label="教室"
+      placeholder="选择教室" :disabled="!selectedFloor" @update:model-value="emitRoom" />
   </div>
 </template>

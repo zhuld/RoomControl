@@ -150,7 +150,7 @@ onMounted(() => {
               <button type="button" class="login-password-toggle" :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                 :aria-pressed="showPassword" :title="showPassword ? '隐藏密码' : '显示密码'"
                 @click.stop="showPassword = !showPassword">
-                <UiIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
+                <UiIcon :name="showPassword ? 'eye' : 'eye-off'" :size="16" />
               </button>
             </span>
           </label>

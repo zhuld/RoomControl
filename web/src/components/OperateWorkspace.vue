@@ -348,7 +348,7 @@ function roomMenuLabel(room: Room) {
       <aside v-if="rooms.length" class="panel room-finder" aria-label="选择教室">
         <strong class="panel-head">选择教室</strong>
         <div class="room-finder-head">
-          <RoomCascader stacked :rooms="rooms" :model-value="selectedRoomId"
+          <RoomCascader stacked select-room :rooms="rooms" :model-value="selectedRoomId"
             @update:model-value="selectRoomFromCascader" />
         </div>
 
@@ -395,9 +395,7 @@ function roomMenuLabel(room: Room) {
                   <StatusPill v-else tone="danger" label="实时同步断开" dot />
                 </span>
                 <template v-if="controller">
-                  <span class="meta-item mono">{{ controller.name }}</span>
-                  <span class="meta-item mono">{{ controller.host }}:{{ controller.port }}</span>
-                  <span class="meta-item mono">IPID {{ controller.ipid }}</span>
+                  <span class="meta-item mono">{{ controller.name }} {{ controller.host }}:{{ controller.port }} IPID {{ controller.ipid }}</span>
                 </template>
                 <span v-else class="meta-item">状态不可知，等待接入中控</span>
               </div>

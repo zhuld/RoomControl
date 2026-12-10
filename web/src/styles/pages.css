@@ -529,6 +529,30 @@
   max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
 }
 
+@media (max-width: 840px) {
+  .operate-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operate-layout > .room-finder {
+    position: static;
+    max-height: none;
+  }
+
+  .operate-layout .room-finder > .room-tree {
+    display: none;
+  }
+
+  .operate-layout .room-finder-head .room-cascader.is-stacked {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 841px) {
+  .operate-layout .room-finder-head .room-cascader .select-field:nth-child(3) {
+    display: none;
+  }
+}
 
 
 
@@ -727,7 +751,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: var(--card-pad);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -755,6 +779,7 @@
 .room-hero-meta {
   display: flex;
   align-items: center;
+  justify-content: end;
   flex-wrap: wrap;
   gap: 6px 14px;
   font-size: var(--text-xs);
@@ -2111,7 +2136,8 @@
     max-height: none;
     flex-direction: row;
     overflow-x: auto;
-    padding: 4px;
+    padding:  var(--space-1);
+    margin-bottom: var(--space-3);
   }
 
   .setup-step .setup-step-icon {
@@ -2479,9 +2505,6 @@
 
   .join-config-actions {
     justify-content: flex-start;
-  }
-  .operate-layout {
-    grid-template-columns: minmax(0, 1fr);
   }
 
 
