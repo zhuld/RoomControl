@@ -20,6 +20,7 @@ import { roomLocationLabel } from './lib/rooms'
 import { dismissToasts, showToast } from './lib/toast'
 import {
   canAccessSettingsSection,
+  canAccessWorkspace,
   defaultSettingsSection,
 } from './lib/settings'
 import BrandLogo from './components/ui/BrandLogo.vue'
@@ -220,8 +221,8 @@ watch(
 
 watch(currentUser, (user) => {
   if (!user) return
-  // 观看员可进入配置页调整外观，但不能访问操作台。
-  if (user.role === 'viewer' && workspace.value === 'operate') {
+  // 角色变化后离开该角色无权访问的工作区（如观看员不再有配置入口）。
+  if (!canAccessWorkspace(workspace.value, user.role)) {
     workspace.value = 'overview'
   }
   // 角色变化后把当前配置步骤收敛到该角色可访问的步骤。
@@ -230,15 +231,8 @@ watch(currentUser, (user) => {
   }
 })
 
-function canAccess(target: Workspace, role: UserRole | undefined) {
-  if (!role) return target === 'overview'
-  // 操作记录与配置页对所有已登录角色开放（配置页内部再按步骤限制）；教室操作仅非只读角色可用。
-  if (target === 'operate') return role !== 'viewer'
-  return true
-}
-
 function navigate(target: Workspace) {
-  if (!canAccess(target, currentUser.value?.role)) return
+  if (!canAccessWorkspace(target, currentUser.value?.role)) return
   if (target === 'settings' || target === 'audit') settingsFocusRoomId.value = ''
   if (target === 'settings' && !canAccessSettingsSection(settingsSection.value, currentUser.value?.role)) {
     settingsSection.value = defaultSettingsSection(currentUser.value?.role)
@@ -489,7 +483,7 @@ async function bootstrap() {
       }
       const stored = localStorage.getItem('roomcontrol.workspace')
       // 只恢复当前存在且有权访问的工作区，避免使用过期或无效的存储值。
-      if (stored && stored in workspaceMeta && canAccess(stored as Workspace, currentUser.value?.role)) {
+      if (stored && stored in workspaceMeta && canAccessWorkspace(stored as Workspace, currentUser.value?.role)) {
         workspace.value = stored as Workspace
       }
     }

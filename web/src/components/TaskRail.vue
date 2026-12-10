@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { CurrentUser, Workspace } from '../types'
 import { userRoles, workspaces } from '../types'
+import { canAccessWorkspace } from '../lib/settings'
 import { useSlidingIndicator } from '../lib/sliding-indicator'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -24,9 +25,9 @@ const emit = defineEmits<{
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 
-// 侧栏按 workspaces 的顺序渲染；操作页对观看员隐藏。
+// 侧栏按角色权限渲染；没有可访问配置步骤的角色不显示系统配置入口。
 const railItems = computed(() =>
-  workspaces.filter((item) => item.value !== 'operate' || canOperate.value),
+  workspaces.filter((item) => canAccessWorkspace(item.value, props.currentUser?.role)),
 )
 
 // 运行类任务与配置管理分组，降低桌面端扫视成本。

@@ -83,6 +83,18 @@ export const userRoles = [
   },
 ] as const
 
+// 用户权限定义：使用数组形式，每个角色对应可访问的工作区列表
+// operate: 教室操作权限
+// audit: 查看操作记录权限
+// settings: 站点配置权限（包含子权限：branding, locations, rooms, controllers, automation, manual-tasks, users, appearance, transfer}
+// overview: 系统总览权限（所有用户均可访问）
+// settings 还需该角色在 settingsSubPermissions 中至少有一个可访问步骤，否则入口不显示。
+export const userPermissions: Record<UserRole, Workspace[]> = {
+  admin: ['operate', 'audit', 'settings', 'overview'],
+  operator: ['operate', 'audit', 'settings', 'overview'],
+  viewer: ['settings', 'overview'],
+}
+
 // 配置步骤的唯一定义来源：数组顺序即侧栏顺序，新增或调整步骤只需修改这里。
 export const settingsSections = [
   {
@@ -150,6 +162,12 @@ export const settingsSections = [
   },
 ] as const
 
+// Settings 的子权限定义：决定 settings 页面中哪个步骤是可见的
+export const settingsSubPermissions: Record<UserRole, SettingsSection[]> = {
+  admin: settingsSections.map((section) => section.value),
+  operator: ['automation', 'manual-tasks', 'appearance'],
+  viewer: [],
+}
 export const settingsSectionMeta = Object.fromEntries(
   settingsSections.map((section) => [section.value, section] as const),
 ) as Record<SettingsSection, (typeof settingsSections)[number]>
