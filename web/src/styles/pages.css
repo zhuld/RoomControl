@@ -559,14 +559,15 @@
 }
 
 
-.room-finder,
-.receipt-rail {
+.room-finder {
   position: sticky;
   top: var(--space-4);
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
 }
+
+
 
 .room-finder-head {
   display: flex;
@@ -793,7 +794,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 14px;
-  margin-top: var(--space-2);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
@@ -814,6 +814,7 @@
   justify-content: end;
   gap: 6px;
   flex-wrap: wrap;
+  margin-top: var(--space-2);
 }
 
 /* 设备控制区：左侧视频窗口预留位固定 16:9，右侧按钮列与视频同高并独立滚动。 */
@@ -1176,12 +1177,12 @@
 }
 
 /* 管理员通讯监视 */
-.traffic-panel {
+.traffic-panel,
+.receipt-rail {
   position: sticky;
-  top: var(--space-4);
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
+  max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 30px);
   overflow: hidden;
 }
 
@@ -1305,7 +1306,6 @@
 
 /* 中等宽度下回执栏与通讯面板改为整行铺满，避免主操作区被三列挤窄。 */
 @media (max-width: 1420px) {
-
   .receipt-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -1314,7 +1314,6 @@
   .receipt {
     border-right: 1px solid var(--border);
   }
-
 }
 
 /* 自动任务 */

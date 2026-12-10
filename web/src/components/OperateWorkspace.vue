@@ -384,6 +384,23 @@ function roomMenuLabel(room: Room) {
               <h1>{{ selectedRoom.name }}</h1>
             </div>
             <div>
+              <div class="room-hero-meta">
+                <span class="meta-item">
+                  <StatusPill :tone="controller ? (controller.isOnline ? 'success' : 'danger') : 'warning'"
+                    :label="controller ? (controller.isOnline ? '中控在线' : '中控离线') : '未接入中控'" dot
+                    :pulse="controller?.isOnline" />
+                  <StatusPill v-if="hubState === 'connected'" tone="success"
+                    :label="lastHubEventAt ? `实时事件 ${formatRelative(lastHubEventAt, now.getTime())}` : '实时同步正常'" dot />
+                  <StatusPill v-else-if="hubState === 'connecting'" tone="warning" label="实时连接中" dot pulse />
+                  <StatusPill v-else tone="danger" label="实时同步断开" dot />
+                </span>
+                <template v-if="controller">
+                  <span class="meta-item mono">{{ controller.name }}</span>
+                  <span class="meta-item mono">{{ controller.host }}:{{ controller.port }}</span>
+                  <span class="meta-item mono">IPID {{ controller.ipid }}</span>
+                </template>
+                <span v-else class="meta-item">状态不可知，等待接入中控</span>
+              </div>
               <div class="room-hero-actions">
                 <button v-if="canManage" type="button" class="btn btn-outline btn-sm"
                   @click="emit('openSettings', 'controllers', selectedRoom.id)">
@@ -404,23 +421,7 @@ function roomMenuLabel(room: Room) {
                   }}</span>
                 </button>
               </div>
-              <div class="room-hero-meta">
-                <span class="meta-item">
-                  <StatusPill :tone="controller ? (controller.isOnline ? 'success' : 'danger') : 'warning'"
-                    :label="controller ? (controller.isOnline ? '中控在线' : '中控离线') : '未接入中控'" dot
-                    :pulse="controller?.isOnline" />
-                  <StatusPill v-if="hubState === 'connected'" tone="success"
-                    :label="lastHubEventAt ? `实时事件 ${formatRelative(lastHubEventAt, now.getTime())}` : '实时同步正常'" dot />
-                  <StatusPill v-else-if="hubState === 'connecting'" tone="warning" label="实时连接中" dot pulse />
-                  <StatusPill v-else tone="danger" label="实时同步断开" dot />
-                </span>
-                <template v-if="controller">
-                  <span class="meta-item mono">{{ controller.name }}</span>
-                  <span class="meta-item mono">{{ controller.host }}:{{ controller.port }}</span>
-                  <span class="meta-item mono">IPID {{ controller.ipid }}</span>
-                </template>
-                <span v-else class="meta-item">状态不可知，等待接入中控</span>
-              </div>
+
             </div>
           </section>
 

@@ -177,7 +177,7 @@ async function confirmImport() {
           </div>
         </div>
         <div class="form-actions is-start">
-          <label class="btn btn-outline">
+          <label class="btn btn-primary">
             选择配置文件
             <input type="file" name="configFile" accept="application/json,.json" hidden
               :disabled="importing || exporting" @change="onFileSelected" />
