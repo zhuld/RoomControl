@@ -406,13 +406,13 @@ function roomMenuLabel(room: Room) {
                   @click="emit('openSettings', 'controllers', selectedRoom.id)">
                   <UiIcon name="settings" :size="15" />中控配置
                 </button>
-                <button v-if="canViewTraffic" type="button" class="btn btn-quiet"
+                <button v-if="canViewTraffic" type="button" class="btn btn-outline btn-sm"
                   :class="{ 'is-active': trafficPanelOpen }" :aria-expanded="trafficPanelOpen"
                   aria-controls="operate-traffic" :title="trafficPanelOpen ? '关闭通讯数据' : '打开通讯数据'"
                   @click="toggleTrafficPanel">
                   <UiIcon name="terminal" :size="15" />通讯数据
                 </button>
-                <button type="button" class="btn btn-quiet" :class="{ 'is-active': receiptRailOpen }"
+                <button type="button" class="btn btn-outline btn-sm" :class="{ 'is-active': receiptRailOpen }"
                   :aria-expanded="receiptRailOpen" aria-controls="operate-receipts"
                   :title="receiptRailOpen ? '收起操作回执' : '展开操作回执'" @click="toggleReceipts">
                   <UiIcon name="inbox" :size="16" />操作回执
@@ -530,7 +530,6 @@ function roomMenuLabel(room: Room) {
                   </div>
                 </div>
               </div>
-
               <EmptyState v-else icon="bolt" title="这间教室还没有控制点"
                 :description="controller ? '在中控配置中添加发送、状态与使能 Join 映射后，即可在此下发指令。' : '先完成中控接入，再添加控制点。'">
                 <button v-if="canManage" type="button" class="btn btn-primary empty-action"

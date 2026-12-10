@@ -204,31 +204,7 @@
   color: var(--text-faint);
 }
 
-@media (max-width: 840px) {
-  .login-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
-  .login-intro {
-    padding: var(--space-6);
-  }
-
-  .login-features {
-    display: none;
-  }
-
-  .login-card {
-    padding: var(--space-6);
-  }
-
-  .controller-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .join-config-actions {
-    justify-content: flex-start;
-  }
-}
 
 /* 系统总览 */
 .workspace-alert {
@@ -260,21 +236,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (max-width: 760px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 
-/* 手机宽度下并排的面板只剩 200px 左右，收紧行内间距给标题留出可读宽度。 */
-@media (max-width: 640px) {
-
-  .overview-grid[data-panels='2'],
-  .overview-grid[data-panels='3'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-}
 
 .attention-list {
   /* 待处理项较多时限制高度，避免总览首屏被无限拉长；超出后内部滚动。 */
@@ -431,8 +393,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  border-bottom: 2px solid var(--border-strong);
+  border: 2px solid var(--border);
+  border-bottom: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: inherit;
@@ -566,6 +528,7 @@
   flex-direction: column;
   max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
 }
+
 
 
 
@@ -2480,4 +2443,46 @@
   .operate-panel.is-traffic-open .traffic-list {
     max-height: 340px;
   }
+}
+
+@media (max-width: 760px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 手机宽度下并排的面板只剩 200px 左右，收紧行内间距给标题留出可读宽度。 */
+@media (max-width: 640px) {
+
+  .overview-grid[data-panels='2'],
+  .overview-grid[data-panels='3'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+}
+@media (max-width: 840px) {
+  .login-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-intro {
+    padding: var(--space-6);
+  }
+
+  .login-features {
+    display: none;
+  }
+
+  .login-card {
+    padding: var(--space-6);
+  }
+
+  .join-config-actions {
+    justify-content: flex-start;
+  }
+  .operate-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+
 }

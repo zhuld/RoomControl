@@ -274,6 +274,7 @@ a:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--accent-strong);
 
 }
 
@@ -427,16 +428,14 @@ a:hover {
 .slide-indicator.is-rail {
   border: 0;
   background: color-mix(in srgb, var(--accent) 16%, var(--rail-active));
-  box-shadow: inset 1px 0 0 var(--accent);
+
 }
 
 .rail-section {
   margin-bottom: var(--space-4);
 }
 
-.rail-section:last-child {
-  margin-bottom: 0;
-}
+
 
 .rail-group-label {
   padding: 4px 10px 6px;
@@ -634,15 +633,6 @@ a:hover {
     display: none;
   }
 
-  .app-shell.is-rail-collapsed .rail-scroll {
-    padding-left: 6px;
-    padding-right: 6px;
-  }
-
-  .app-shell.is-rail-collapsed .rail-section {
-    margin-bottom: var(--space-3);
-  }
-
   .app-shell.is-rail-collapsed .rail-link {
     justify-content: center;
     padding: 0;
@@ -668,11 +658,6 @@ a:hover {
   .app-shell.is-rail-collapsed .rail-user {
     flex-direction: column;
     gap: var(--space-2);
-  }
-
-  .app-shell.is-rail-collapsed .rail-section+.rail-section {
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--rail-line);
   }
 }
 
@@ -907,6 +892,10 @@ a:hover {
   }
 
   .topbar-brand .brand-copy span {
+    display: none;
+  }
+
+  .topbar-brand .brand-copy strong {
     display: none;
   }
 
