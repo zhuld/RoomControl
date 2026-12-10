@@ -26,6 +26,7 @@ import {
 import BrandLogo from './components/ui/BrandLogo.vue'
 import {
   defaultBranding,
+  resolveMotionPreference,
   resolveThemeName,
   themeOptions,
   workspaceMeta,
@@ -37,6 +38,7 @@ import {
   type Density,
   type JoinMapping,
   type ManualTask,
+  type MotionPreference,
   type Room,
   type Schedule,
   type SettingsSection,
@@ -77,6 +79,7 @@ const activeWorkspace = computed(() => workspaceMeta[workspace.value])
 
 const theme = ref<ThemeName>('pine')
 const density = ref<Density>('comfortable')
+const motion = ref<MotionPreference>('auto')
 const themePickerOptions = themeOptions.map(({ value, label, swatch }) => ({ value, label, swatch }))
 // 各工作区的页头操作统一传送到顶部栏。
 const actionSlot = ref<HTMLElement | null>(null)
@@ -175,6 +178,15 @@ function applyDensity() {
   document.documentElement.setAttribute('data-density', density.value)
 }
 
+// 跟随系统时不写属性，交给样式表的媒体查询决定；显式选择才写 on/off。
+function applyMotion() {
+  if (motion.value === 'auto') {
+    document.documentElement.removeAttribute('data-motion')
+    return
+  }
+  document.documentElement.setAttribute('data-motion', motion.value)
+}
+
 watch(
   theme,
   (newTheme) => {
@@ -188,6 +200,14 @@ watch(
   (newDensity) => {
     localStorage.setItem('roomcontrol.density', newDensity)
     applyDensity()
+  },
+)
+
+watch(
+  motion,
+  (newMotion) => {
+    localStorage.setItem('roomcontrol.motion', newMotion)
+    applyMotion()
   },
 )
 
@@ -851,8 +871,10 @@ onMounted(() => {
   // 主题与密度先应用，避免登录页出现闪烁。
   theme.value = resolveThemeName(localStorage.getItem('theme'))
   density.value = localStorage.getItem('roomcontrol.density') === 'compact' ? 'compact' : 'comfortable'
+  motion.value = resolveMotionPreference(localStorage.getItem('roomcontrol.motion'))
   applyTheme()
   applyDensity()
+  applyMotion()
   loadStoredReceipts()
   void bootstrap()
   clockInterval = setInterval(() => {
@@ -946,27 +968,30 @@ onBeforeUnmount(() => {
           <button type="button" class="btn btn-quiet btn-sm" :disabled="busy" @click="refreshData">重试</button>
         </div>
 
-        <OverviewWorkspace v-if="workspace === 'overview'" :rooms="rooms" :schedules="schedules"
-          :manual-tasks="manualTasks" :current-user="currentUser" :now="currentDateTime" @select-room="openRoom"
-          @open-automation="openAutomation" @open-settings="openSettings" @notify="handleSettingsNotify" />
+        <Transition name="swap" mode="out-in">
+          <OverviewWorkspace v-if="workspace === 'overview'" :rooms="rooms" :schedules="schedules"
+            :manual-tasks="manualTasks" :current-user="currentUser" :now="currentDateTime" @select-room="openRoom"
+            @open-automation="openAutomation" @open-settings="openSettings" @notify="handleSettingsNotify" />
 
-        <OperateWorkspace v-else-if="workspace === 'operate'" :rooms="rooms" :selected-room-id="selectedRoomId"
-          :current-user="currentUser" :hub-state="hubState" :last-hub-event-at="lastHubEventAt" :receipts="receipts"
-          :schedules="schedules" :now="currentDateTime" :traffic-entries="trafficEntries"
-          :traffic-loading="trafficLoading" :traffic-error="trafficError" @select-room="selectedRoomId = $event"
-          @send-command="sendDigitalPulse" @schedule-command="scheduleCommand" @open-settings="openSettings"
-          @clear-receipts="clearReceipts" @watch-traffic="setTrafficTarget" />
+          <OperateWorkspace v-else-if="workspace === 'operate'" :rooms="rooms" :selected-room-id="selectedRoomId"
+            :current-user="currentUser" :hub-state="hubState" :last-hub-event-at="lastHubEventAt" :receipts="receipts"
+            :schedules="schedules" :now="currentDateTime" :traffic-entries="trafficEntries"
+            :traffic-loading="trafficLoading" :traffic-error="trafficError" @select-room="selectedRoomId = $event"
+            @send-command="sendDigitalPulse" @schedule-command="scheduleCommand" @open-settings="openSettings"
+            @clear-receipts="clearReceipts" @watch-traffic="setTrafficTarget" />
 
-        <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
-          :density="density" :section="settingsSection" :current-user="currentUser" :focus-room-id="settingsFocusRoomId"
-          :schedules="schedules" :manual-tasks="manualTasks" :selected-room-id="selectedRoomId"
-          :automation-target="automationTarget" :now="currentDateTime" @rooms-changed="handleRoomsChanged"
-          @branding-saved="handleBrandingSaved" @theme-changed="handleThemeChanged" @density-changed="density = $event"
-          @notify="handleSettingsNotify" @automation-changed="handleAutomationChanged"
-          @manual-tasks-changed="handleManualTasksChanged" @section-changed="handleSettingsSection"
-          @config-imported="handleConfigImported" />
+          <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
+            :density="density" :motion="motion" :section="settingsSection" :current-user="currentUser"
+            :focus-room-id="settingsFocusRoomId" :schedules="schedules" :manual-tasks="manualTasks"
+            :selected-room-id="selectedRoomId" :automation-target="automationTarget" :now="currentDateTime"
+            @rooms-changed="handleRoomsChanged" @branding-saved="handleBrandingSaved"
+            @theme-changed="handleThemeChanged" @density-changed="density = $event" @motion-changed="motion = $event"
+            @notify="handleSettingsNotify" @automation-changed="handleAutomationChanged"
+            @manual-tasks-changed="handleManualTasksChanged" @section-changed="handleSettingsSection"
+            @config-imported="handleConfigImported" />
 
-        <LogsPage v-else-if="workspace === 'audit'" />
+          <LogsPage v-else-if="workspace === 'audit'" />
+        </Transition>
       </div>
     </section>
 

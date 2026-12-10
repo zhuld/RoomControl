@@ -88,7 +88,7 @@ function setTrackRef(el: unknown) {
               @click="openWorkspace(item.value, $event)">
               <UiIcon class="rail-icon" :name="item.icon" />
               <span class="rail-label">{{ item.label }}</span>
-              <span v-if="item.value === 'overview' && canOperate" class="rail-badge"
+              <span v-if="item.value === 'overview' && canOperate" :key="attentionCount" class="rail-badge"
                 :class="{ 'is-alert': attentionCount > 0 }">{{ attentionCount }}</span>
             </button>
             <template v-if="item.value === 'overview'">

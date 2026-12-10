@@ -113,22 +113,24 @@ onMounted(scrollToLatest)
     <p v-else-if="!controller" class="traffic-panel-alert">接入中控后即可查看实时收发报文。</p>
 
     <div ref="listRef" class="traffic-list" role="log" aria-live="polite" aria-label="通讯报文列表">
-      <p v-if="!visibleEntries.length" class="traffic-empty">
-        <template v-if="hiddenHeartbeatCount && !showHeartbeats">
-          已隐藏 {{ hiddenHeartbeatCount }} 条心跳报文，点击「心跳」可显示。
-        </template>
-        <template v-else>{{ loading ? '正在读取最近通讯…' : '等待通讯数据…' }}</template>
-      </p>
-      <div v-for="entry in visibleEntries" :key="entry.sequence" class="traffic-row"
-        :class="entry.direction === 'out' ? 'is-out' : entry.direction === 'in' ? 'is-in' : 'is-event'">
-        <span class="traffic-time mono">{{ formatTrafficTime(entry.timestampUtc) }}</span>
-        <span class="traffic-direction">{{ entry.direction === 'out' ? '发' : entry.direction === 'in' ? '收' : '事件'
-        }}</span>
-        <div class="traffic-body">
-          <span class="traffic-summary">{{ entry.summary }}</span>
-          <code v-if="entry.hex" class="traffic-hex">{{ entry.hex }}</code>
+      <TransitionGroup name="traffic" appear>
+        <p v-if="!visibleEntries.length" key="traffic-empty" class="traffic-empty">
+          <template v-if="hiddenHeartbeatCount && !showHeartbeats">
+            已隐藏 {{ hiddenHeartbeatCount }} 条心跳报文，点击「心跳」可显示。
+          </template>
+          <template v-else>{{ loading ? '正在读取最近通讯…' : '等待通讯数据…' }}</template>
+        </p>
+        <div v-for="entry in visibleEntries" :key="entry.sequence" class="traffic-row"
+          :class="entry.direction === 'out' ? 'is-out' : entry.direction === 'in' ? 'is-in' : 'is-event'">
+          <span class="traffic-time mono">{{ formatTrafficTime(entry.timestampUtc) }}</span>
+          <span class="traffic-direction">{{ entry.direction === 'out' ? '发' : entry.direction === 'in' ? '收' : '事件'
+          }}</span>
+          <div class="traffic-body">
+            <span class="traffic-summary">{{ entry.summary }}</span>
+            <code v-if="entry.hex" class="traffic-hex">{{ entry.hex }}</code>
+          </div>
         </div>
-      </div>
+      </TransitionGroup>
     </div>
   </aside>
 </template>

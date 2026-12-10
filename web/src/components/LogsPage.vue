@@ -419,7 +419,8 @@ onBeforeUnmount(() => {
               :class="{ active: selectedCategory === category.value }"
               :aria-pressed="selectedCategory === category.value" @click="selectedCategory = category.value">
               {{ category.label }}
-              <span class="chip-count">{{ countForCategory(category.value) }}</span>
+              <span class="chip-count" :key="countForCategory(category.value)">{{ countForCategory(category.value)
+                }}</span>
             </button>
           </div>
         </div>

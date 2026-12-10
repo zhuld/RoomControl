@@ -202,6 +202,24 @@ export const densityOptions = [
   { value: 'compact', label: '紧凑' },
 ] as const
 
+// 界面动效的唯一定义来源：默认跟随系统，也可以按站点显式覆盖。
+export const motionOptions = [
+  { value: 'auto', label: '跟随系统' },
+  { value: 'on', label: '始终播放' },
+  { value: 'off', label: '关闭动效' },
+] as const
+
+export type MotionPreference = (typeof motionOptions)[number]['value']
+
+// 未知或缺失的动效偏好回退到跟随系统。
+function isMotionPreference(value: string | null): value is MotionPreference {
+  return value !== null && motionOptions.some((option) => option.value === value)
+}
+
+export function resolveMotionPreference(value: string | null): MotionPreference {
+  return isMotionPreference(value) ? value : 'auto'
+}
+
 // 命令回执状态的唯一定义来源：文案与色调都在这里维护。
 export const receiptStatuses = [
   { value: 'sending', label: '发送中', tone: 'info' },

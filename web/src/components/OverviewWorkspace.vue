@@ -15,6 +15,7 @@ import {
   type StatusFilter,
 } from '../lib/rooms'
 import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
+import { useChangeFlash, useTweenedNumber } from '../lib/motion'
 import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import type {
@@ -262,6 +263,22 @@ const buildingCount = computed(() => new Set(props.rooms.map(buildingOf)).size)
 const floorCount = computed(
   () => new Set(props.rooms.map((room) => `${buildingOf(room)}/${floorOf(room)}`)).size,
 )
+
+// 首次渲染直接显示真实值，之后的变化才滚动补间；变化期间给读数加一次短暂强调。
+const roomCountDisplay = useTweenedNumber(() => props.rooms.length)
+const onlineCountDisplay = useTweenedNumber(() => onlineRooms.value.length)
+const configuredCountDisplay = useTweenedNumber(() => configuredRooms.value.length)
+const attentionCountDisplay = useTweenedNumber(() => attentionCount.value)
+const activeTaskDisplay = useTweenedNumber(() => activeTaskCount.value)
+const manualTaskDisplay = useTweenedNumber(() => props.manualTasks.length)
+
+const roomCountFlash = useChangeFlash(() => props.rooms.length)
+const onlineCountFlash = useChangeFlash(
+  () => `${onlineRooms.value.length}/${configuredRooms.value.length}`,
+)
+const attentionFlash = useChangeFlash(() => attentionCount.value)
+const activeTaskFlash = useChangeFlash(() => activeTaskCount.value)
+const manualTaskFlash = useChangeFlash(() => props.manualTasks.length)
 
 const sortedRooms = computed(() => sortRoomsByLocation(props.rooms))
 
@@ -530,7 +547,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           <span class="kpi-label">教室</span>
           <span class="kpi-detail">{{ buildingCount }} 栋 · {{ floorCount }} 个楼层</span>
         </div>
-        <strong class="kpi-value">{{ rooms.length }}</strong>
+        <strong class="kpi-value" :class="{ 'is-bumped': roomCountFlash }">{{ roomCountDisplay }}</strong>
       </article>
       <article class="kpi" :class="onlineRooms.length === configuredRooms.length ? 'is-success' : 'is-warning'">
         <span class="kpi-icon">
@@ -540,8 +557,8 @@ async function toggleTaskState(task: ScheduleGroup) {
           <span class="kpi-label">在线中控</span>
           <span class="kpi-detail">{{ offlineRooms.length }} 离线 · {{ unconfiguredRooms.length }} 未接入</span>
         </div>
-        <strong class="kpi-value">{{ onlineRooms.length }}<span class="text-sm muted"> / {{ configuredRooms.length
-            }}</span></strong>
+        <strong class="kpi-value" :class="{ 'is-bumped': onlineCountFlash }">{{ onlineCountDisplay }}<span
+            class="text-sm muted"> / {{ configuredCountDisplay }}</span></strong>
       </article>
       <article class="kpi is-collapsible" :class="attentionCount ? 'is-danger' : 'is-success'">
         <span class="kpi-icon">
@@ -553,7 +570,7 @@ async function toggleTaskState(task: ScheduleGroup) {
             {{ !rooms.length ? '先完成教室接入' : attentionCount ? '按严重程度排序' : '当前没有待处理项' }}
           </span>
         </div>
-        <strong class="kpi-value">{{ attentionCount }}</strong>
+        <strong class="kpi-value" :class="{ 'is-bumped': attentionFlash }">{{ attentionCountDisplay }}</strong>
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.attention"
           aria-controls="overview-attention-panel" :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
           :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')">
@@ -571,7 +588,7 @@ async function toggleTaskState(task: ScheduleGroup) {
               '暂无计划执行' }}
           </span>
         </div>
-        <strong class="kpi-value">{{ activeTaskCount }}</strong>
+        <strong class="kpi-value" :class="{ 'is-bumped': activeTaskFlash }">{{ activeTaskDisplay }}</strong>
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.upcoming"
           aria-controls="overview-upcoming-panel"
           :aria-label="collapsedPanels.upcoming ? '展开「即将自动执行」面板' : '收起「即将自动执行」面板'"
@@ -589,7 +606,7 @@ async function toggleTaskState(task: ScheduleGroup) {
             {{ manualTasks.length ? '点击按钮批量下发' : '尚未配置手动任务' }}
           </span>
         </div>
-        <strong class="kpi-value">{{ manualTasks.length }}</strong>
+        <strong class="kpi-value" :class="{ 'is-bumped': manualTaskFlash }">{{ manualTaskDisplay }}</strong>
         <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.manual"
           aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
           :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'" @click="toggleOverviewPanel('manual')">
@@ -740,7 +757,8 @@ async function toggleTaskState(task: ScheduleGroup) {
             <button v-for="option in roomStatusFilters" :key="option.value" type="button" class="chip"
               :class="{ active: statusFilter === option.value }" :aria-pressed="statusFilter === option.value"
               @click="statusFilter = option.value">
-              {{ option.label }}<span class="chip-count">{{ filterCount(option.value) }}</span>
+              {{ option.label }}<span class="chip-count" :key="filterCount(option.value)">{{ filterCount(option.value)
+                }}</span>
             </button>
           </div>
         </div>

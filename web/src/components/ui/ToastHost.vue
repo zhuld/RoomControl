@@ -7,7 +7,7 @@ import UiIcon from './UiIcon.vue'
 
 <template>
   <Teleport to="body">
-    <div class="toast-stack" role="region" aria-label="通知" aria-live="polite">
+    <TransitionGroup tag="div" name="toast" class="toast-stack" role="region" aria-label="通知" aria-live="polite">
       <div v-for="toast in toastQueue" :key="toast.id" class="toast" role="status"
         :class="toast.tone === 'error' ? 'is-error' : 'is-success'">
         <UiIcon :name="toast.tone === 'error' ? 'alert' : 'check'" :size="16" />
@@ -19,6 +19,6 @@ import UiIcon from './UiIcon.vue'
           <UiIcon name="x" :size="14" />
         </button>
       </div>
-    </div>
+    </TransitionGroup>
   </Teleport>
 </template>

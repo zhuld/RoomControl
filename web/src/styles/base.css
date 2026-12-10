@@ -511,6 +511,7 @@ a:hover {
   align-items: center;
   justify-content: center;
   font-variant-numeric: tabular-nums;
+  animation: badge-pop var(--motion-fast);
 }
 
 .rail-badge.is-alert {
@@ -760,14 +761,17 @@ a:hover {
 
 .statusbar .is-success {
   color: var(--success-text);
+  transition: color var(--motion-base);
 }
 
 .statusbar .is-warning {
   color: var(--warning-text);
+  transition: color var(--motion-base);
 }
 
 .statusbar .is-danger {
   color: var(--danger-text);
+  transition: color var(--motion-base);
 }
 
 .statusbar .mono {
@@ -852,6 +856,45 @@ a:hover {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* 「关闭动效」有两个来源：默认跟随系统偏好，或在外观设置里显式关闭。
+   加载转圈与在线指示灯本身就是状态信息，两种情况都保留原速。 */
+@media (prefers-reduced-motion: reduce) {
+
+  html:not([data-motion='on']) *,
+  html:not([data-motion='on']) *::before,
+  html:not([data-motion='on']) *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  html:not([data-motion='on']) .spinner {
+    animation: spin 0.8s linear infinite !important;
+  }
+
+  html:not([data-motion='on']) .dot.is-pulse {
+    animation: dot-pulse 1.6s steps(2, jump-none) infinite !important;
+  }
+}
+
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion='off'] .spinner {
+  animation: spin 0.8s linear infinite !important;
+}
+
+html[data-motion='off'] .dot.is-pulse {
+  animation: dot-pulse 1.6s steps(2, jump-none) infinite !important;
 }
 
 @media (max-width: 1440px) {

@@ -16,6 +16,7 @@ import {
   type Density,
   type FeedbackTone,
   type ManualTask,
+  type MotionPreference,
   type Room,
   type Schedule,
   type SettingsSection,
@@ -39,6 +40,7 @@ const props = defineProps<{
   branding: Branding
   theme: ThemeName
   density: Density
+  motion: MotionPreference
   section: SettingsSection
   currentUser: CurrentUser | null
   focusRoomId?: string
@@ -55,6 +57,7 @@ const emit = defineEmits<{
   notify: [payload: { message: string; isError: boolean }]
   themeChanged: [theme: ThemeName]
   densityChanged: [density: Density]
+  motionChanged: [motion: MotionPreference]
   sectionChanged: [section: SettingsSection]
   automationChanged: []
   manualTasksChanged: []
@@ -379,37 +382,42 @@ function jumpTo(section: SettingsSection, roomId?: string) {
             </div>
           </header>
 
-          <UsersSection v-if="activeSection === 'users' && currentUser" :current-user="currentUser"
-            @notify="emit('notify', $event)" />
+          <Transition name="swap" mode="out-in">
+            <div :key="activeSection" class="settings-section-body">
+              <UsersSection v-if="activeSection === 'users' && currentUser" :current-user="currentUser"
+                @notify="emit('notify', $event)" />
 
-          <ConfigTransferSection v-if="activeSection === 'transfer'" @imported="emit('configImported')"
-            @notify="emit('notify', $event)" />
+              <ConfigTransferSection v-if="activeSection === 'transfer'" @imported="emit('configImported')"
+                @notify="emit('notify', $event)" />
 
-          <AutomationSection v-if="activeSection === 'automation'" :rooms="rooms" :schedules="schedules"
-            :current-user="currentUser" :selected-room-id="selectedRoomId" :target="automationTarget" :now="now"
-            @changed="emit('automationChanged')" @notify="emit('notify', $event)" />
+              <AutomationSection v-if="activeSection === 'automation'" :rooms="rooms" :schedules="schedules"
+                :current-user="currentUser" :selected-room-id="selectedRoomId" :target="automationTarget" :now="now"
+                @changed="emit('automationChanged')" @notify="emit('notify', $event)" />
 
-          <ManualTasksSection v-if="activeSection === 'manual-tasks'" :rooms="rooms" :manual-tasks="manualTasks"
-            :current-user="currentUser" :selected-room-id="selectedRoomId" @changed="emit('manualTasksChanged')"
-            @notify="emit('notify', $event)" />
+              <ManualTasksSection v-if="activeSection === 'manual-tasks'" :rooms="rooms" :manual-tasks="manualTasks"
+                :current-user="currentUser" :selected-room-id="selectedRoomId" @changed="emit('manualTasksChanged')"
+                @notify="emit('notify', $event)" />
 
-          <AppearanceSection v-if="activeSection === 'appearance'" :theme="theme" :density="density"
-            @theme-changed="emit('themeChanged', $event)" @density-changed="emit('densityChanged', $event)" />
+              <AppearanceSection v-if="activeSection === 'appearance'" :theme="theme" :density="density"
+                :motion="motion" @theme-changed="emit('themeChanged', $event)"
+                @density-changed="emit('densityChanged', $event)" @motion-changed="emit('motionChanged', $event)" />
 
-          <BrandingSection v-if="activeSection === 'branding'" :branding="branding"
-            @branding-saved="emit('brandingSaved', $event)" @notify="emit('notify', $event)" />
+              <BrandingSection v-if="activeSection === 'branding'" :branding="branding"
+                @branding-saved="emit('brandingSaved', $event)" @notify="emit('notify', $event)" />
 
-          <LocationsSection v-if="activeSection === 'locations'" :buildings="buildings" :rooms="rooms"
-            :reload-buildings="refreshBuildings" @rooms-changed="emit('roomsChanged')"
-            @notify="emit('notify', $event)" />
+              <LocationsSection v-if="activeSection === 'locations'" :buildings="buildings" :rooms="rooms"
+                :reload-buildings="refreshBuildings" @rooms-changed="emit('roomsChanged')"
+                @notify="emit('notify', $event)" />
 
-          <RoomsSection v-if="activeSection === 'rooms'" :buildings="buildings" :rooms="rooms"
-            :can-manage="canManageSettings" @rooms-changed="emit('roomsChanged')" @notify="emit('notify', $event)"
-            @navigate="jumpTo" />
+              <RoomsSection v-if="activeSection === 'rooms'" :buildings="buildings" :rooms="rooms"
+                :can-manage="canManageSettings" @rooms-changed="emit('roomsChanged')" @notify="emit('notify', $event)"
+                @navigate="jumpTo" />
 
-          <ControllersSection v-if="activeSection === 'controllers'" v-model="controllersRoomId" :rooms="rooms"
-            :controller-types="controllerTypes" @rooms-changed="emit('roomsChanged')" @notify="emit('notify', $event)"
-            @navigate="jumpTo" />
+              <ControllersSection v-if="activeSection === 'controllers'" v-model="controllersRoomId" :rooms="rooms"
+                :controller-types="controllerTypes" @rooms-changed="emit('roomsChanged')" @notify="emit('notify', $event)"
+                @navigate="jumpTo" />
+            </div>
+          </Transition>
         </section>
       </main>
     </div>
