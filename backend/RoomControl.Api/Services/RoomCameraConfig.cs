@@ -17,6 +17,7 @@ public static class RoomCameraConfig
     /// <param name="stream">码流号（1 主 / 2 子）。</param>
     /// <param name="username">登录用户名。</param>
     /// <param name="password">登录密码，留空表示不修改。</param>
+    /// <param name="secretProtector">密码加密器；数据库不保存明文凭据。</param>
     /// <param name="subject">用于错误提示前缀的对象描述。</param>
     public static void Apply(
         Room room,
@@ -26,6 +27,7 @@ public static class RoomCameraConfig
         int stream,
         string? username,
         string? password,
+        ICameraSecretProtector secretProtector,
         string subject)
     {
         var trimmedHost = host?.Trim() ?? string.Empty;
@@ -88,7 +90,7 @@ public static class RoomCameraConfig
         // 密码留空表示沿用已保存的密码：接口不回显密码，界面留空即视为不修改。
         if (trimmedPassword.Length > 0)
         {
-            room.CameraPassword = trimmedPassword;
+            room.CameraPassword = secretProtector.Protect(trimmedPassword);
         }
     }
 

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore backend/RoomControl.Api.Tests/RoomControl.Api.Tests.csproj
+      - name: Build
+        run: dotnet build backend/RoomControl.Api.Tests/RoomControl.Api.Tests.csproj -c Release --no-restore
+      - name: Test
+        run: >
+          dotnet test backend/RoomControl.Api.Tests/RoomControl.Api.Tests.csproj
+          -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: '**/test-results.trx'
+      - name: Check vulnerable NuGet packages
+        run: >
+          dotnet list backend/RoomControl.Api/RoomControl.Api.csproj
+          package --vulnerable --include-transitive
+
+  frontend:
+    name: Frontend build and audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Type check and build
+        run: npm run build
+      - name: Audit production dependencies
+        run: npm audit --audit-level=high
+
+  version-consistency:
+    name: Component versions match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare web and API versions
+        run: node scripts/check-versions.mjs

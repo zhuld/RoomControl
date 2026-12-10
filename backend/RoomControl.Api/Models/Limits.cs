@@ -39,8 +39,11 @@ public static class Limits
     /// <summary>用户名的最大长度。</summary>
     public const int MaxUsernameLength = 60;
 
-    /// <summary>用户密码的最小长度。</summary>
-    public const int MinPasswordLength = 6;
+    /// <summary>普通用户密码的最小长度。</summary>
+    public const int MinPasswordLength = 8;
+
+    /// <summary>管理员密码的最小长度；管理员权限更大，要求更长的口令。</summary>
+    public const int MinAdminPasswordLength = 12;
 
     /// <summary>用户密码的最大长度。</summary>
     public const int MaxPasswordLength = 128;
@@ -63,6 +66,9 @@ public static class Limits
     /// <summary>摄像头登录用户名的最大长度。</summary>
     public const int MaxCameraUsernameLength = 120;
 
-    /// <summary>摄像头登录密码的最大长度。</summary>
+    /// <summary>摄像头登录密码的最大长度（明文，用于表单校验）。</summary>
     public const int MaxCameraPasswordLength = 200;
+
+    /// <summary>摄像头密码密文列的最大长度；Data Protection 密文明显长于明文。</summary>
+    public const int MaxCameraPasswordCipherLength = 2048;
 }

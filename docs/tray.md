@@ -27,6 +27,7 @@ C:\Program Files\RoomControl\
 
 - 在公共开始菜单创建 `RoomControl\RoomControl 管理器` 快捷方式；
 - 写入 `C:\ProgramData\RoomControl\launcher.json`；安装目录、数据目录、端口和管理员用户名以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
+- 启动平台时把 `DataProtection__KeysPath` 指向 `<数据目录>\keys`，用于持久化 Cookie 与摄像头密码的加密密钥；该目录需与数据库一起备份。
 
 安装进程以管理员身份运行，因此不会直接启动托盘程序，避免通知区域出现提权实例。安装完成后从开始菜单启动即可；托盘程序会识别安装脚本已经启动的平台进程。
 
@@ -55,7 +56,7 @@ C:\Program Files\RoomControl\
 | 设置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | 安装目录 | 安装目录本身 | 必须包含 `RoomControl.Api.dll` |
-| 数据目录 | `C:\ProgramData\RoomControl` | SQLite 数据库和 API 日志所在目录 |
+| 数据目录 | `C:\ProgramData\RoomControl` | SQLite 数据库、`keys` 密钥环与 API 日志所在目录 |
 | 监听端口 | `5000` | 1–65535；保存后需要重启平台 |
 | 监听地址 | `0.0.0.0` | `0.0.0.0` 允许局域网访问，`127.0.0.1` 仅本机访问 |
 | 管理员用户名 | 安装时设置的用户名 | 启动 API 时作为 `Authentication__AdminUser`，不会写入密码 |

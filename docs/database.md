@@ -81,7 +81,7 @@
 | `CameraChannel` | int | 通道号，默认 `1`；ISAPI 通道编号 = `CameraChannel × 100 + CameraStream` |
 | `CameraStream` | int | `1` 主码流、`2` 子码流（默认，带宽更小） |
 | `CameraUsername` | string(120) | 摄像头登录用户名 |
-| `CameraPassword` | string(200) | 摄像头登录密码；明文保存，接口从不返回 |
+| `CameraPassword` | string(2048) | 摄像头登录密码；使用 Data Protection 加密保存（`dp:v1:` 前缀），接口从不返回密文或明文 |
 
 1 教室 ↔ 0..1 中控（`Controllers.RoomId` 唯一，级联删除）。
 教室可选的网络摄像头（海康 ISAPI）以内嵌列保存在本表，不单独建表；`CameraHost` 为空即为未接入。

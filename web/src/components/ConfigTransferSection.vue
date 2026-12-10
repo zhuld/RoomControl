@@ -29,6 +29,8 @@ const emit = defineEmits<{
 }>()
 
 const exporting = ref(false)
+// 摄像头密码默认脱敏；勾选后导出文件包含明文凭据，仅用于完整迁移。
+const includeSecrets = ref(false)
 const importing = ref(false)
 const error = ref('')
 const pendingFile = ref<{ name: string; text: string; preview: ConfigPreview } | null>(null)
@@ -69,7 +71,8 @@ async function exportConfig() {
   exporting.value = true
   error.value = ''
   try {
-    const response = await request('/api/config/export', { signal: AbortSignal.timeout(TransferTimeoutMs) })
+    const query = includeSecrets.value ? '?includeSecrets=true' : ''
+    const response = await request(`/api/config/export${query}`, { signal: AbortSignal.timeout(TransferTimeoutMs) })
     const blob = await response.blob()
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -79,7 +82,12 @@ async function exportConfig() {
     link.click()
     link.remove()
     URL.revokeObjectURL(url)
-    emit('notify', { message: '配置已导出，请妥善保管备份文件。', isError: false })
+    emit('notify', {
+      message: includeSecrets.value
+        ? '配置已导出（含摄像头密码明文），请妥善保管备份文件。'
+        : '配置已导出，请妥善保管备份文件。',
+      isError: false,
+    })
   } catch (err) {
     error.value = toErrorMessage(err)
   } finally {
@@ -159,10 +167,16 @@ async function confirmImport() {
             <p class="panel-sub">生成 JSON 备份文件，可用于恢复或迁移到其他实例。</p>
           </div>
         </div>
-        <div class="form-actions is-start">
-          <button type="button" class="btn btn-primary" :disabled="exporting" @click="exportConfig">
-            {{ exporting ? '正在导出…' : '导出配置文件' }}
-          </button>
+        <div class="stack">
+          <div class="form-actions is-start">
+            <button type="button" class="btn btn-primary" :disabled="exporting" @click="exportConfig">
+              {{ exporting ? '正在导出…' : '导出配置文件' }}
+            </button>
+          </div>
+          <label class="checkbox">
+            <input v-model="includeSecrets" type="checkbox" :disabled="exporting" />
+            <span>同时导出摄像头密码（文件将包含明文凭据）</span>
+          </label>
         </div>
       </div>
 

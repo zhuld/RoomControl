@@ -36,7 +36,12 @@ public sealed class QuartzSchedulerFixture : IDisposable
             contextFactory,
             scheduleService,
             services.GetRequiredService<ISchedulerFactory>(),
+            TestSecrets.Protector,
             services.GetRequiredService<ILogger<ConfigTransferService>>());
 
-    public void Dispose() => services.Dispose();
+    // 故意不释放容器：Quartz 会把 LoggerFactory 保存在进程级静态字段中，
+    // 释放后若其它测试宿主再次使用调度器，就会访问已释放的 LoggerFactory。
+    public void Dispose()
+    {
+    }
 }

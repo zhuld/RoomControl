@@ -201,6 +201,24 @@ if (Test-Path -LiteralPath $trayPath) {
     $shortcut.Save()
 }
 
+# 首次安装时用一次性进程建库并创建管理员；密码只存在于安装进程环境变量中，不写入磁盘。
+if (-not $hasExistingDatabase) {
+    Write-Host "正在初始化数据库并创建管理员..."
+    $env:ASPNETCORE_ENVIRONMENT = "Production"
+    $env:Database__Provider = "Sqlite"
+    $env:ConnectionStrings__RoomControl = "Data Source=$databasePath"
+    $env:DataProtection__KeysPath = Join-Path $DataDir "keys"
+    $env:Authentication__AdminUser = $adminUsername
+    $env:Authentication__AdminPassword = $plainPassword
+    try {
+        & dotnet (Join-Path $InstallDir "RoomControl.Api.dll") --init-database
+        if ($LASTEXITCODE -ne 0) { throw "数据库初始化失败。" }
+    }
+    finally {
+        Remove-Item Env:\Authentication__AdminPassword -ErrorAction SilentlyContinue
+    }
+}
+
 $startScript = Join-Path $InstallDir "Start-RoomControl.ps1"
 $quotedDataDir = $DataDir.Replace("'", "''")
 $quotedListenUrl = $ListenUrl.Replace("'", "''")
@@ -211,6 +229,8 @@ $startScriptContent = @"
 `$env:ASPNETCORE_ENVIRONMENT = "Production"
 `$env:Database__Provider = "Sqlite"
 `$env:ConnectionStrings__RoomControl = 'Data Source=$quotedDataDir\roomcontrol.db'
+# Cookie 与摄像头密码共用 Data Protection 密钥环；放在数据目录内随备份一起保留。
+`$env:DataProtection__KeysPath = '$quotedDataDir\keys'
 `$env:Authentication__AdminUser = '$quotedAdminUsername'
 # 数据库首次启动时已创建管理员；重启时留空密码，避免把密码保存到磁盘。
 `$env:Authentication__AdminPassword = ""

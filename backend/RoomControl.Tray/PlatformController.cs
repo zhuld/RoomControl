@@ -183,6 +183,7 @@ namespace RoomControl.Tray
                 startInfo.EnvironmentVariables["DOTNET_ENVIRONMENT"] = "Production";
                 startInfo.EnvironmentVariables["Database__Provider"] = "Sqlite";
                 startInfo.EnvironmentVariables["ConnectionStrings__RoomControl"] = "Data Source=" + settings.DatabasePath;
+                startInfo.EnvironmentVariables["DataProtection__KeysPath"] = Path.Combine(settings.DataDir, "keys");
                 startInfo.EnvironmentVariables["Authentication__AdminUser"] = settings.AdminUser;
                 // 托盘不保存管理员密码；已有数据库不会因空密码重置账号。
                 startInfo.EnvironmentVariables["Authentication__AdminPassword"] = string.Empty;

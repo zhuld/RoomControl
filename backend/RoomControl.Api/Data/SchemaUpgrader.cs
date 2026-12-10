@@ -316,7 +316,18 @@ public static class SchemaUpgrader
             ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraChannel" integer NOT NULL DEFAULT 1;
             ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraStream" integer NOT NULL DEFAULT 2;
             ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraUsername" character varying(120) NOT NULL DEFAULT '';
-            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraPassword" character varying(200) NOT NULL DEFAULT '';
+            ALTER TABLE "Rooms" ADD COLUMN IF NOT EXISTS "CameraPassword" character varying(2048) NOT NULL DEFAULT '';
+            DO $$
+            DECLARE camera_password_length integer;
+            BEGIN
+                SELECT character_maximum_length INTO camera_password_length
+                FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                    AND table_name = 'Rooms' AND column_name = 'CameraPassword';
+                IF camera_password_length IS NOT NULL AND camera_password_length < 2048 THEN
+                    ALTER TABLE "Rooms" ALTER COLUMN "CameraPassword" TYPE character varying(2048);
+                END IF;
+            END $$;
             ALTER TABLE IF EXISTS "Rooms" DROP COLUMN IF EXISTS "TimeZoneId";
             ALTER TABLE IF EXISTS "Schedules" DROP COLUMN IF EXISTS "TimeZoneId";
             CREATE TABLE IF NOT EXISTS "SiteSettings" (

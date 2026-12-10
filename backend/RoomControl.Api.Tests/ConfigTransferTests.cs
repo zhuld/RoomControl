@@ -106,7 +106,12 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
                 CancellationToken.None);
         }
 
-        var document = await transfer.ExportAsync(CancellationToken.None);
+        // 默认导出必须脱敏，避免备份文件泄露摄像头凭据。
+        var redacted = await transfer.ExportAsync(includeSecrets: false, CancellationToken.None);
+        Assert.Null(redacted.Rooms!.Single(room => room.Name == "A101").Camera?.Password);
+
+        // 显式请求时才解密导出，用于完整恢复。
+        var document = await transfer.ExportAsync(includeSecrets: true, CancellationToken.None);
         Assert.Equal(ConfigDocumentVersion.Current, document.Version);
         Assert.Equal("主楼站点", document.Branding?.DisplayName);
         Assert.Equal(2, document.Rooms!.Count);
@@ -161,7 +166,9 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             Assert.Equal(2, rooms[0].CameraChannel);
             Assert.Equal(1, rooms[0].CameraStream);
             Assert.Equal("admin", rooms[0].CameraUsername);
-            Assert.Equal("Camera#2024", rooms[0].CameraPassword);
+            // 导入后密码以密文落库，可通过同一密钥环还原。
+            Assert.NotEqual("Camera#2024", rooms[0].CameraPassword);
+            Assert.Equal("Camera#2024", TestSecrets.Protector.Unprotect(rooms[0].CameraPassword));
             Assert.Equal(string.Empty, rooms[1].CameraHost);
 
             var schedules = await db.Schedules.ToListAsync();

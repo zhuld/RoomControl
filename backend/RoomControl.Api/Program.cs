@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -21,12 +22,24 @@ using RoomControl.Api.Services;
 // 状态栏展示的 API 版本取自项目文件的 <Version>，与发布包的命名版本互不影响。
 var apiVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
+// 安装脚本用 --init-database 只初始化数据库与初始管理员，不启动 HTTP 服务。
+var initializeDatabaseOnly = args.Any(argument =>
+    string.Equals(argument, "--init-database", StringComparison.OrdinalIgnoreCase));
+
 var builder = WebApplication.CreateBuilder(args);
 // 所有接口均为小体积 JSON；限制请求体大小，避免超长正文占用内存和 CPU。
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
 
-var connectionString = builder.Configuration.GetConnectionString("RoomControl")
-    ?? throw new InvalidOperationException("Set ConnectionStrings__RoomControl before starting the API.");
+// 配置错误在启动阶段直接失败，避免部署完成后才在首个请求上暴露。
+StartupConfigurationValidator.Validate(builder.Configuration, builder.Environment);
+
+// Cookie 与摄像头密码都依赖 Data Protection；密钥环必须持久化到可写目录，否则重启会丢失会话和密文。
+var dataProtectionKeys = StartupConfigurationValidator.PrepareKeysDirectory(builder.Configuration);
+builder.Services.AddDataProtection()
+    .SetApplicationName("RoomControl")
+    .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeys));
+
+var connectionString = builder.Configuration.GetConnectionString("RoomControl")!;
 var databaseProvider = builder.Configuration["Database:Provider"] ?? "PostgreSQL";
 
 // 数据库 Provider 和连接串由环境配置控制，便于本地 SQLite 与部署数据库复用同一模型。
@@ -120,8 +133,9 @@ builder.Services.AddSignalR();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     // 仅信任默认的本机代理（KnownNetworks/KnownProxies 默认包含 loopback），
-    // 反向代理终止 TLS 时据此识别原始协议与客户端 IP；远程代理需显式配置 KnownProxies。
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // 反向代理终止 TLS 时据此识别原始协议、主机与客户端 IP；远程代理需显式配置 KnownProxies。
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
 });
 // 登录与登录账号列表分别限流，避免公开入口被高频枚举或尝试。
 builder.Services.AddRateLimiter(options =>
@@ -175,6 +189,7 @@ builder.Services.AddSingleton<AuditLogWriter>();
 builder.Services.AddSingleton<AuditLogRetentionService>();
 builder.Services.AddScoped<AuditLogTargetResolver>();
 builder.Services.AddSingleton<IControllerAdapterFactory, ControllerAdapterFactory>();
+builder.Services.AddSingleton<ICameraSecretProtector, CameraSecretProtector>();
 builder.Services.AddSingleton<ControllerStateStore>();
 builder.Services.AddSingleton<ControllerTrafficMonitor>();
 builder.Services.AddSingleton<ControllerConnectionService>();
@@ -213,7 +228,7 @@ app.UseWhen(
         await next();
     }));
 
-// 统一附加基础安全响应头；页面不嵌入 iframe，也不依赖外部引荐来源。
+// 统一附加安全响应头；页面不嵌入 iframe，也不依赖外部引荐来源。
 // 通过 OnStarting 写入，确保异常处理清空响应后仍会带上这些头。
 app.Use(async (context, next) =>
 {
@@ -223,6 +238,18 @@ app.Use(async (context, next) =>
         headers["X-Content-Type-Options"] = "nosniff";
         headers["X-Frame-Options"] = "DENY";
         headers["Referrer-Policy"] = "no-referrer";
+        // 前端由同源静态资源构成，SignalR 走同源 WebSocket；禁止内联脚本与外部资源。
+        headers["Content-Security-Policy"] =
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; " +
+            // SignalR 使用同源 WebSocket；显式列出 ws/wss 以兼容尚未按 CSP3 处理 'self' 的浏览器。
+            "connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
+        // 仅在 TLS 终止后的请求上声明 HSTS，纯 HTTP 局域网部署保持兼容。
+        if (context.Request.IsHttps)
+        {
+            headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+        }
         // API 返回账号、状态与日志数据，禁止中间缓存保存。
         if (context.Request.Path.StartsWithSegments("/api"))
         {
@@ -230,6 +257,32 @@ app.Use(async (context, next) =>
         }
         return Task.CompletedTask;
     });
+    await next();
+});
+
+// 浏览器会为跨站 API/Hub 请求带上 Origin。与站点不一致时直接拒绝，
+// 作为 SameSite=Strict Cookie 之外的 CSRF 纵深；非浏览器客户端未带 Origin 时保持兼容。
+var allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
+app.Use(async (context, next) =>
+{
+    var origin = context.Request.Headers["Origin"].ToString().TrimEnd('/');
+    var isApiOrHub = context.Request.Path.StartsWithSegments("/api") ||
+        context.Request.Path.StartsWithSegments("/hubs");
+    if (origin.Length > 0 && isApiOrHub)
+    {
+        var expected = $"{context.Request.Scheme}://{context.Request.Host}".TrimEnd('/');
+        var isAllowed = string.Equals(origin, expected, StringComparison.OrdinalIgnoreCase) ||
+            allowedOrigins.Any(item => string.Equals(item.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase));
+        if (!isAllowed)
+        {
+            await Results.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Request origin not allowed",
+                detail: "请求来源与站点不一致，已拒绝该操作。").ExecuteAsync(context);
+            return;
+        }
+    }
+
     await next();
 });
 
@@ -288,6 +341,30 @@ await using (var scope = app.Services.CreateAsyncScope())
     await db.Database.EnsureCreatedAsync();
     await SchemaUpgrader.UpgradeAsync(db, CancellationToken.None, app.Logger);
     await SeedLocationsAsync(db, CancellationToken.None);
+
+    // 旧库中的摄像头密码是明文；启动时统一转为密文，避免明文长期留在磁盘上。
+    var cameraSecretProtector = scope.ServiceProvider.GetRequiredService<ICameraSecretProtector>();
+    var roomsWithPassword = await db.Rooms
+        .Where(room => room.CameraPassword != string.Empty)
+        .ToListAsync(CancellationToken.None);
+    var migratedPasswords = 0;
+    foreach (var room in roomsWithPassword)
+    {
+        if (cameraSecretProtector.IsProtected(room.CameraPassword))
+        {
+            continue;
+        }
+
+        room.CameraPassword = cameraSecretProtector.Protect(room.CameraPassword);
+        migratedPasswords++;
+    }
+    if (migratedPasswords > 0)
+    {
+        await db.SaveChangesAsync(CancellationToken.None);
+        app.Logger.LogInformation(
+            "Encrypted {Count} legacy camera credential(s) at startup.",
+            migratedPasswords);
+    }
     // 启动时先按保留策略清理一次，避免停机期间积累的过期日志继续留在库中。
     await scope.ServiceProvider.GetRequiredService<AuditLogRetentionService>()
         .PurgeExpiredAsync(CancellationToken.None);
@@ -300,6 +377,12 @@ await using (var scope = app.Services.CreateAsyncScope())
         // 初始管理员完全由部署配置提供，不再内置默认账号名。
         scope.ServiceProvider.GetRequiredService<UserService>().EnsureDefaultAdmin(adminUser, adminPassword);
     }
+}
+
+if (initializeDatabaseOnly)
+{
+    // 安装阶段完成建库与管理员初始化后立即退出，避免占用端口或启动后台连接。
+    return;
 }
 
 // 登录页可匿名读取品牌和健康状态；账号列表也公开，但单独受限流保护。
@@ -318,11 +401,17 @@ app.MapGet("/api/branding", async (ControlDbContext db, CancellationToken cancel
 // 前端状态栏分别显示 Web 与 API 版本，便于现场核对升级是否已生效。
 app.MapGet("/api/version", () => Results.Ok(new { version = apiVersion })).AllowAnonymous();
 
-// 健康检查用于安装脚本与反向代理探活，同时验证数据库连接。
-app.MapGet("/health", async (ControlDbContext db, CancellationToken cancellationToken) =>
+// 健康检查用于安装脚本与反向代理探活。live 只表示进程存活，ready 额外验证数据库连接。
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+
+static async Task<IResult> CheckDatabaseAsync(ControlDbContext db, CancellationToken cancellationToken) =>
     await db.Database.CanConnectAsync(cancellationToken)
         ? Results.Ok(new { status = "ok", database = "ok" })
-        : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Database unavailable"));
+        : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Database unavailable");
+
+app.MapGet("/health/ready", CheckDatabaseAsync);
+// 保留原有 /health 语义，兼容现有安装脚本与反向代理探针。
+app.MapGet("/health", CheckDatabaseAsync);
 
 app.MapGet("/api/auth/accounts", (UserService userService) =>
     Results.Ok(userService.GetLoginAccounts())).AllowAnonymous().RequireRateLimiting("accounts");
@@ -950,6 +1039,7 @@ api.MapPut("/rooms/{roomId:guid}/camera", async (
     Guid roomId,
     SaveRoomCameraRequest request,
     ControlDbContext db,
+    ICameraSecretProtector secretProtector,
     CancellationToken cancellationToken) =>
 {
     var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
@@ -962,6 +1052,7 @@ api.MapPut("/rooms/{roomId:guid}/camera", async (
         request.Stream,
         request.Username,
         request.Password,
+        secretProtector,
         subject: string.Empty);
     await db.SaveChangesAsync(cancellationToken);
     return Results.NoContent();
@@ -971,6 +1062,7 @@ api.MapGet("/rooms/{roomId:guid}/camera/stream", async (
     Guid roomId,
     ControlDbContext db,
     HikvisionCameraClient cameraClient,
+    ICameraSecretProtector secretProtector,
     HttpContext httpContext,
     CancellationToken cancellationToken) =>
 {
@@ -988,7 +1080,7 @@ api.MapGet("/rooms/{roomId:guid}/camera/stream", async (
         room.CameraChannel,
         room.CameraStream,
         room.CameraUsername,
-        room.CameraPassword);
+        secretProtector.Unprotect(room.CameraPassword));
     using var preview = await cameraClient.OpenPreviewAsync(settings, cancellationToken);
     httpContext.Response.StatusCode = StatusCodes.Status200OK;
     httpContext.Response.ContentType = preview.ContentType;
@@ -1498,10 +1590,12 @@ api.MapGet("/manual-tasks/{taskId:guid}/executions", async (
 });
 
 // 配置导入导出仅管理员可用；文件包含业务配置，不含账号与操作日志。
+// 摄像头密码默认脱敏，只有显式传 includeSecrets=true 时才随文件导出。
 api.MapGet("/config/export", async (
+    bool? includeSecrets,
     ConfigTransferService service,
     CancellationToken cancellationToken) =>
-    Results.Ok(await service.ExportAsync(cancellationToken))
+    Results.Ok(await service.ExportAsync(includeSecrets ?? false, cancellationToken))
 ).RequireAuthorization("AdminOnly");
 
 api.MapPost("/config/import", async (
@@ -1821,3 +1915,6 @@ static async Task SeedLocationsAsync(ControlDbContext db, CancellationToken canc
 }
 
 await app.RunAsync();
+
+// 供 WebApplicationFactory 集成测试定位入口点。
+public partial class Program;

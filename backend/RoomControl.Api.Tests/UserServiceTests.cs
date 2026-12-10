@@ -16,23 +16,23 @@ public sealed class UserServiceTests
         await using var fixture = await UserServiceFixture.CreateAsync();
 
         Assert.Throws<ArgumentException>(
-            () => fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", "owner", true)));
+            () => fixture.Service.CreateUser(new CreateUserRequest("ops", "secret123456", "owner", true)));
         Assert.Throws<ArgumentException>(
-            () => fixture.Service.CreateUser(new CreateUserRequest("   ", "secret1", "viewer", true)));
+            () => fixture.Service.CreateUser(new CreateUserRequest("   ", "secret123456", "viewer", true)));
     }
 
     [Fact]
     public async Task UpdateUser_PreventsDisablingTheLastActiveAdmin()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
-        var admin = fixture.Service.CreateUser(new CreateUserRequest("admin", "secret1", UserRoleExtensions.AdminName, true));
-        var other = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
+        var admin = fixture.Service.CreateUser(new CreateUserRequest("admin", "secret123456", UserRoleExtensions.AdminName, true));
+        var other = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, true));
 
         var error = Assert.Throws<ConflictException>(
             () => fixture.Service.UpdateUser(admin.Id, new UpdateUserRequest(null, null, false), other.Username));
         Assert.Contains("管理员", error.Message);
 
-        fixture.Service.CreateUser(new CreateUserRequest("admin2", "secret1", UserRoleExtensions.AdminName, true));
+        fixture.Service.CreateUser(new CreateUserRequest("admin2", "secret123456", UserRoleExtensions.AdminName, true));
         var updated = fixture.Service.UpdateUser(admin.Id, new UpdateUserRequest(null, null, false), other.Username);
         Assert.NotNull(updated);
         Assert.False(updated.IsActive);
@@ -42,26 +42,26 @@ public sealed class UserServiceTests
     public async Task UpdateUser_PreservesPasswordCharactersExactly()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
-        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
+        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, true));
 
         fixture.Service.UpdateUser(user.Id, new UpdateUserRequest(" spaced pw ", null, null), "admin");
 
         Assert.NotNull(fixture.Service.Authenticate("ops", " spaced pw "));
         Assert.Null(fixture.Service.Authenticate("ops", "spaced pw"));
-        Assert.Null(fixture.Service.Authenticate("ops", "secret1"));
+        Assert.Null(fixture.Service.Authenticate("ops", "secret123456"));
     }
 
     [Fact]
     public async Task UpdateUser_AllowsChangingOwnPassword()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
-        var admin = fixture.Service.CreateUser(new CreateUserRequest("admin", "secret1", UserRoleExtensions.AdminName, true));
+        var admin = fixture.Service.CreateUser(new CreateUserRequest("admin", "secret123456", UserRoleExtensions.AdminName, true));
 
-        var updated = fixture.Service.UpdateUser(admin.Id, new UpdateUserRequest("new-secret", null, null), "admin");
+        var updated = fixture.Service.UpdateUser(admin.Id, new UpdateUserRequest("new-secret-123", null, null), "admin");
 
         Assert.NotNull(updated);
-        Assert.NotNull(fixture.Service.Authenticate("admin", "new-secret"));
-        Assert.Null(fixture.Service.Authenticate("admin", "secret1"));
+        Assert.NotNull(fixture.Service.Authenticate("admin", "new-secret-123"));
+        Assert.Null(fixture.Service.Authenticate("admin", "secret123456"));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class UserServiceTests
     public async Task GetActiveRole_ReturnsNullForDisabledUser()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
-        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
+        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, true));
         Assert.Equal(UserRole.Operator, fixture.Service.GetActiveRole("ops"));
 
         fixture.Service.UpdateUser(user.Id, new UpdateUserRequest(null, null, false), "admin");
@@ -99,12 +99,12 @@ public sealed class UserServiceTests
     public async Task ChangePassword_RotatesSecurityStamp()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
-        fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
+        fixture.Service.CreateUser(new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, true));
         var before = fixture.Service.GetActiveSession("ops");
         Assert.NotNull(before);
         Assert.False(string.IsNullOrEmpty(before.Value.SecurityStamp));
 
-        Assert.True(fixture.Service.ChangePassword("ops", "secret1", "secret2"));
+        Assert.True(fixture.Service.ChangePassword("ops", "secret123456", "secret654321"));
 
         var after = fixture.Service.GetActiveSession("ops");
         Assert.NotNull(after);
@@ -115,8 +115,8 @@ public sealed class UserServiceTests
     public async Task UpdateUser_PasswordResetRotatesSecurityStamp()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
-        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, true));
-        var before = fixture.Service.Authenticate("ops", "secret1");
+        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, true));
+        var before = fixture.Service.Authenticate("ops", "secret123456");
         Assert.NotNull(before);
 
         fixture.Service.UpdateUser(user.Id, new UpdateUserRequest("reset-password", null, null), "admin");
@@ -130,15 +130,55 @@ public sealed class UserServiceTests
     public async Task GetLoginAccounts_ReturnsOnlyActiveAccountsOrderedByUsername()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();
-        fixture.Service.CreateUser(new CreateUserRequest("zoe", "secret1", UserRoleExtensions.ViewerName, true));
-        var disabled = fixture.Service.CreateUser(new CreateUserRequest("bob", "secret1", UserRoleExtensions.OperatorName, false));
-        fixture.Service.CreateUser(new CreateUserRequest("amy", "secret1", UserRoleExtensions.AdminName, true));
+        fixture.Service.CreateUser(new CreateUserRequest("zoe", "secret123456", UserRoleExtensions.ViewerName, true));
+        var disabled = fixture.Service.CreateUser(new CreateUserRequest("bob", "secret123456", UserRoleExtensions.OperatorName, false));
+        fixture.Service.CreateUser(new CreateUserRequest("amy", "secret123456", UserRoleExtensions.AdminName, true));
 
         var accounts = fixture.Service.GetLoginAccounts().ToList();
 
         Assert.Equal(["amy", "zoe"], accounts.Select(account => account.Username));
         Assert.DoesNotContain(accounts, account => account.Username == disabled.Username);
         Assert.Equal(UserRoleExtensions.AdminName, accounts[0].Role);
+    }
+
+    [Theory]
+    [InlineData(UserRoleExtensions.ViewerName)]
+    [InlineData(UserRoleExtensions.OperatorName)]
+    public async Task CreateUser_RejectsPasswordShorterThanEightForNonAdmin(string role)
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+
+        var error = Assert.Throws<ArgumentException>(
+            () => fixture.Service.CreateUser(new CreateUserRequest("short", "short12", role, true)));
+
+        Assert.Contains("8 个字符", error.Message);
+    }
+
+    [Fact]
+    public async Task CreateUser_RejectsPasswordShorterThanTwelveForAdmin()
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+
+        var error = Assert.Throws<ArgumentException>(
+            () => fixture.Service.CreateUser(
+                new CreateUserRequest("admin", "eleven-char", UserRoleExtensions.AdminName, true)));
+
+        Assert.Contains("12 个字符", error.Message);
+    }
+
+    [Fact]
+    public async Task UpdateUser_PromotingToAdminRequiresLongerPassword()
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+        var user = fixture.Service.CreateUser(
+            new CreateUserRequest("ops", "operator1", UserRoleExtensions.OperatorName, true));
+
+        // 提升为管理员时，沿用原 9 位口令的重置请求应被拒绝。
+        Assert.Throws<ArgumentException>(
+            () => fixture.Service.UpdateUser(
+                user.Id,
+                new UpdateUserRequest("operator1", UserRoleExtensions.AdminName, null),
+                "admin"));
     }
 
     private sealed class UserServiceFixture : IAsyncDisposable

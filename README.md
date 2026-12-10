@@ -92,7 +92,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作；使用 PostgreSQL 时请通过 `Start-RoomControl.ps1` 或自行配置的服务启动平台。详细说明见 [docs/tray.md](./docs/tray.md)。
 
-如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db`。目前一键脚本不会启动应用进程，也不会注册 Windows 服务或自动配置防火墙。
+如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db` 与 `C:\ProgramData\RoomControl\keys`（Data Protection 密钥环）。目前一键脚本不会启动应用进程，也不会注册 Windows 服务或自动配置防火墙。
 
 `EnsureCreated` 仅用于首期原型初始化；生产环境升级前应补齐并应用 EF Core migrations、HTTPS 反向代理、数据保护密钥持久化、备份与访问策略。
 
@@ -126,7 +126,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ## 功能与 API
 
-REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健康检查为 `/health`。所有接口共用同源 HttpOnly Cookie 会话，JSON 属性名为 camelCase、枚举序列化为字符串。未捕获异常统一返回 ProblemDetails（`KeyNotFoundException` → `404`、`ArgumentException` → `400`、业务冲突 → `409`、中控/摄像头不可用 → `503`），少数端点返回自定义 `{ "detail": "…" }`。完整的请求/响应示例、字段约束、权限矩阵、限流规则、SignalR 事件与业务规则见 **[docs/api.md](./docs/api.md)**；数据库表结构、约束与删除行为见 [docs/database.md](./docs/database.md)。
+REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健康检查为 `/health`，并提供 `/health/live`（进程存活）与 `/health/ready`（数据库就绪）。所有接口共用同源 HttpOnly Cookie 会话，JSON 属性名为 camelCase、枚举序列化为字符串。未捕获异常统一返回 ProblemDetails（`KeyNotFoundException` → `404`、`ArgumentException` → `400`、业务冲突 → `409`、中控/摄像头不可用 → `503`），少数端点返回自定义 `{ "detail": "…" }`。完整的请求/响应示例、字段约束、权限矩阵、限流规则、SignalR 事件与业务规则见 **[docs/api.md](./docs/api.md)**；数据库表结构、约束与删除行为见 [docs/database.md](./docs/database.md)。
 
 | 分类 | 端点 | 权限 |
 | --- | --- | --- |
@@ -165,10 +165,12 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 - 操作记录页和日志 API 对任意已登录角色开放（管理员、操作员、观看员均可查看）；自动清理保留天数仍仅管理员可修改。日志按认证、配置、控制、状态、连接和任务分类（任务栏包含自动任务与手动任务的改动记录），保留可读操作（如「发送 Join 5」「删除控制点 Join 1」）、操作对象（控制点等对象会带上所属教室，如「教室「A楼 · 1F · R101」· 控制点「上课」」）、操作者、HTTP 结果与 UTC 时间。对象名称在写入时解析，删除操作的日志同样能显示被删除对象及其教室。设备上报引起的控制点状态变化使用「状态」分类记录（如「状态变更 Join 6：低电平 → 高电平」，操作者为「设备」），仅在电平真正变化时写入，避免周期回报刷满日志。自动任务到点自动执行时，每条下发指令都会写入一条「任务」分类的操作记录（动作如「自动执行自动任务 Join 7」，操作者为「系统」，对象包含教室、控制点与任务名称，结果码反映该条指令成败），逐教室结果同时保留在执行记录中；停机期间错过的一次性任务不产生发送指令，仍按组记为「自动任务未自动执行」。手动任务每次点击除一条汇总记录外，也会为每个目标教室的下发指令各写一条「控制」分类记录；手动任务的创建、修改与删除同样记入「任务」分类。操作记录页每 5 秒自动刷新，可在页面内暂停，页面隐藏时也会暂停，切回后立即刷新。日志查看支持按日期区间筛选，进入页面默认只读取近 3 天（含今天）的记录，可清除或调整区间查看更早记录，不再限制 500 条；日期选择器会在有记录的日期上显示圆点标记，切换月份时按当月重新读取；可在「配置与接入 · 站点设置」设置自动清理的保留天数（默认 60 天，`0` 表示永久保留），保存后立即清理，之后每天凌晨 3 点自动执行。认证类记录会把来源 IP 写入对象栏（经 `X-Forwarded-For` 解析真实客户端地址），登录成功时操作者为登录账号，登录失败时保持 `anonymous`。
 - 登录页账号下拉框接口（`GET /api/auth/accounts`）按来源 IP 限流：每分钟最多 60 次；只返回启用账号的用户名与角色。
 - 登录接口按来源 IP 限流：每分钟最多 20 次尝试，超出返回 `429`。同一账号连续失败 5 次后锁定 5 分钟，锁定期间统一返回 `401`（与凭据错误一致，不暴露账号状态）。
-- 反向代理终止 TLS 时应转发 `X-Forwarded-For` 与 `X-Forwarded-Proto`（默认仅信任本机代理，远程代理需配置 `KnownProxies`）：限流按真实客户端 IP 统计，HTTPS 下会话 Cookie 带 `Secure`。如需强制会话仅经 HTTPS 传输，设置环境变量 `Authentication__RequireHttps=true`，此时 Cookie 始终带 `Secure`（纯 HTTP 部署将无法登录，请先配置 TLS）。
+- 反向代理终止 TLS 时应转发 `X-Forwarded-For`、`X-Forwarded-Proto` 与 `X-Forwarded-Host`（默认仅信任本机代理，远程代理需配置 `KnownProxies`）：限流按真实客户端 IP 统计，HTTPS 下会话 Cookie 带 `Secure`。若代理改写了 `Host`，可通过 `Security:AllowedOrigins`（环境变量如 `Security__AllowedOrigins__0=https://room.example.com`）补充浏览器实际访问的来源，否则跨站来源校验会返回 `403`。如需强制会话仅经 HTTPS 传输，设置环境变量 `Authentication__RequireHttps=true`，此时 Cookie 始终带 `Secure`（纯 HTTP 部署将无法登录，请先配置 TLS）。
 - 日志中的来源 IP 优先取经 `X-Forwarded-For` 解析的地址；若代理只写 `X-Real-IP` 或 `CF-Connecting-IP`，且连接来自本机代理，也会采信这些头。直接本机访问时回环地址统一显示为 `IP 127.0.0.1`。开发用 Vite 代理已开启 `xfwd` 转发客户端 IP。
 - 登录使用 HttpOnly + `SameSite=Strict` Cookie，8 小时滑动过期。每次请求都会校验账号是否仍然存在且启用：账号被禁用或删除后会话立即失效，管理员调整角色后新权限立即生效。修改密码或管理员重置密码会轮换账号安全戳，此前签发的 Cookie 立即失效，避免被盗会话在改密后继续使用。
-- 密码使用 PBKDF2-SHA256（210,000 次迭代，每账号独立随机盐）存储，长度限制为 6–128 个字符；用户名与密码均使用固定时间比较，避免通过响应差异判断账号是否存在，超长输入在 KDF 之前直接拒绝。
+- 密码使用 PBKDF2-SHA256（210,000 次迭代，每账号独立随机盐）存储：管理员密码 12–128 个字符，操作员与观看员密码 8–128 个字符；用户名与密码均使用固定时间比较，避免通过响应差异判断账号是否存在，超长输入在 KDF 之前直接拒绝。
+- Cookie 与摄像头密码共用 Data Protection 密钥环，安装包将其放在 `C:\ProgramData\RoomControl\keys`；该目录必须与数据库一起备份，丢失后既有会话失效且摄像头密码无法解密。
+- 摄像头登录密码在数据库中加密保存（`dp:v1:` 前缀），配置导出默认脱敏；只有显式请求 `GET /api/config/export?includeSecrets=true` 时才包含明文密码，请把此类文件按敏感资料保管。
 
 ### 界面组织与设计系统
 

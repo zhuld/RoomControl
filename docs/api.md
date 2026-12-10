@@ -29,7 +29,7 @@
 | 项目 | 说明 |
 | --- | --- |
 | 传输 | HTTP/1.1，默认同源部署；生产环境应由反向代理终止 TLS |
-| 前缀 | 业务接口统一为 `/api/*`；健康检查为 `/health`；实时通道为 `/hubs/control` |
+| 前缀 | 业务接口统一为 `/api/*`；健康检查为 `/health`（兼容）与 `/health/live`、`/health/ready`；实时通道为 `/hubs/control` |
 | 请求格式 | `Content-Type: application/json`，UTF-8 |
 | 响应格式 | JSON，属性名使用 **camelCase**，枚举序列化为字符串（如 `"Once"`、`"Weekly"`） |
 | 标识 | 所有资源 ID 为 GUID 字符串 |
@@ -123,7 +123,9 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/health` | 匿名 | 数据库连通性检查 |
+| GET | `/health` | 匿名 | 数据库连通性检查（等同 `/health/ready`，保留兼容） |
+| GET | `/health/live` | 匿名 | 进程存活探针，不访问数据库 |
+| GET | `/health/ready` | 匿名 | 数据库就绪探针 |
 | GET | `/api/version` | 匿名 | 后端版本号 |
 | GET | `/api/branding` | 匿名 | 读取站点名称、副标题与 Logo |
 | PUT | `/api/branding` | admin | 保存站点品牌 |
@@ -180,21 +182,21 @@
 | GET | `/api/logs/days` | 已登录 | 有记录的日期汇总（日期选择器标记） |
 | GET | `/api/logs/settings` | admin | 读取日志保留天数 |
 | PUT | `/api/logs/settings` | admin | 更新日志保留天数并立即清理 |
-| GET | `/api/config/export` | admin | 导出全部业务配置（不含账号与日志） |
+| GET | `/api/config/export` | admin | 导出全部业务配置（不含账号与日志；摄像头密码默认脱敏） |
 | POST | `/api/config/import` | admin | 导入配置文件并整体替换现有配置 |
 | WebSocket | `/hubs/control` | 已登录 | SignalR 实时状态推送 |
 
 ## 5. 运行状态与站点品牌
 
-### `GET /health`
+### `GET /health`、`GET /health/live`、`GET /health/ready`
 
-匿名。检查数据库连通性，不返回版本或敏感信息。
+匿名。`/health/live` 只表示进程存活，返回 `{ "status": "ok" }`；`/health/ready` 与兼容保留的 `/health` 检查数据库连通性，不返回版本或敏感信息。
 
 ```json
 { "status": "ok", "database": "ok" }
 ```
 
-数据库不可用时返回 `503` ProblemDetails。
+数据库不可用时 `/health/ready` 与 `/health` 返回 `503` ProblemDetails。
 
 ### `GET /api/version`
 
@@ -294,7 +296,7 @@
 | 状态 | 说明 |
 | --- | --- |
 | `204` | 修改成功 |
-| `400` | 原密码不正确、账号已禁用（`{ "detail": "…" }`），或新密码不在 6–128 个字符之间（ProblemDetails） |
+| `400` | 原密码不正确、账号已禁用（`{ "detail": "…" }`），或新密码长度不符合角色要求（管理员 12–128、其他角色 8–128，ProblemDetails） |
 
 ## 7. 用户管理
 
@@ -324,7 +326,7 @@
 ```json
 {
   "username": "operator1",
-  "password": "至少6位密码",
+  "password": "至少8位密码（管理员至少12位）",
   "role": "operator",
   "isActive": true
 }
@@ -333,7 +335,7 @@
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
 | `username` | string | 必填，≤ 60 字符，去首尾空白，不能包含控制字符，全局唯一 |
-| `password` | string | 必填，6–128 字符 |
+| `password` | string | 必填；管理员 12–128 字符，其他角色 8–128 字符 |
 | `role` | string | `admin` / `operator` / `viewer` |
 | `isActive` | bool | 是否启用 |
 
@@ -351,7 +353,7 @@
 
 - 不能修改自己的角色，也不能禁用自己的账号（`409`）。
 - 至少保留一名启用的管理员：禁用或降级最后一名启用管理员时返回 `409`。
-- 密码非空时长度需在 6–128 个字符之间。
+- 密码非空时需满足角色要求：管理员 12–128 字符，其他角色 8–128 字符；把账号提升为管理员时按新角色校验。
 
 响应：`200` + `UserDto`；账号不存在返回 `404`（ProblemDetails，`detail` 为「用户不存在，可能已被删除。」）。
 
@@ -518,7 +520,7 @@
 | `channel` | number | 默认 1，范围 1–99；与码流组合成 ISAPI 通道号 `channel × 100 + stream` |
 | `stream` | number | `1` 主码流、`2` 子码流（默认，带宽更小） |
 | `username` | string | 可空，≤ 120 字符 |
-| `password` | string | 可空，≤ 200 字符；**留空表示沿用已保存的密码**（接口不回显密码） |
+| `password` | string | 可空，≤ 200 字符；**留空表示沿用已保存的密码**（接口不回显密码）。密码在数据库中加密保存 |
 
 参数非法返回 `400`，教室不存在返回 `404`。仅支持海康威视 ISAPI 的 `httpPreview`（MJPEG），认证方式为 Basic 或 Digest(MD5)。
 
@@ -1064,6 +1066,9 @@
 
 仅 `admin`。返回完整配置文档，可直接保存为 `.json` 文件。
 
+- 摄像头密码默认不导出（`password` 为 `null`），避免备份文件泄露凭据。
+- 需要连同摄像头密码整体恢复时，显式传入 `?includeSecrets=true`；该文件包含明文密码，应按敏感资料保管。
+
 ```json
 {
   "version": 1,
@@ -1091,7 +1096,7 @@
         "channel": 1,
         "stream": 2,
         "username": "admin",
-        "password": "camera-pass"
+        "password": null
       }
     }
   ],
@@ -1118,7 +1123,7 @@
 
 - 教室与任务目标均以**名称**引用，不含数据库 ID，因此可以导入到另一个实例。
 - `rooms[].controller.joins` 的数组顺序即控制台按钮顺序。
-- `rooms[].camera` 只包含已接入摄像头的教室，**含摄像头账号密码**，便于整体恢复；请妥善保管备份文件。
+- `rooms[].camera` 只包含已接入摄像头的教室；`password` 默认脱敏为 `null`，传入 `includeSecrets=true` 时才返回明文密码。
 - `schedules` 表示任务**组**：每条记录对应共享 `groupId` 的同一计划，`targets` 列出覆盖的教室控制点；组内全部目标启用时 `enabled` 为 `true`。
 - 无法解析控制点的旧任务目标不会写入导出文件。
 
@@ -1307,7 +1312,9 @@
 - **每周任务**：按服务器本地时间与星期掩码重复；每次执行完成后按完成时刻重算下一次。恢复暂停任务时同样重算。
 - **手动任务**：一个任务只对应同名控制点，可覆盖多间教室；点击总览按钮立即逐个下发，单间失败不影响其余教室，结果按次保存。任务可配置执行前二次确认。
 - **使能 Join**：只限制 `POST /api/joins/{mappingId}/pulse` 等人工单点操作，自动任务与手动任务不受限，只要求中控在线。
-- **密码与账号**：密码使用 PBKDF2-SHA256（210,000 次迭代、每账号独立随机盐）存储，长度限制为 6–128 个字符；登录时对不存在账号也执行同样的 KDF 与固定时间比较，避免通过响应差异判断账号是否存在，超长输入在 KDF 之前直接拒绝。初始管理员仅在数据库无任何账号时创建。
+- **密码与账号**：密码使用 PBKDF2-SHA256（210,000 次迭代、每账号独立随机盐）存储，管理员密码 12–128 个字符、其他角色 8–128 个字符；登录时对不存在账号也执行同样的 KDF 与固定时间比较，避免通过响应差异判断账号是否存在，超长输入在 KDF 之前直接拒绝。初始管理员仅在数据库无任何账号时创建。
+- **浏览器侧纵深**：所有响应带 CSP、`X-Content-Type-Options`、`X-Frame-Options` 与 `Referrer-Policy`；HTTPS 请求额外带 HSTS。对 `/api` 与 `/hubs` 请求校验 `Origin`，与站点不一致时返回 `403`，作为 `SameSite=Strict` Cookie 之外的 CSRF 防护；非浏览器客户端未带 `Origin` 时保持兼容。反向代理改写 `Host` 时，用 `Security:AllowedOrigins`（数组）补充浏览器实际访问的来源。
+- **凭据与密钥**：摄像头密码使用 Data Protection 加密落库（`dp:v1:` 前缀），导出默认脱敏；密钥环通过 `DataProtection:KeysPath` 持久化，安装包指向 `<数据目录>\keys`，需与数据库一起备份。密钥丢失后会话失效且摄像头密码无法解密。
 
 ## 版本与兼容性
 

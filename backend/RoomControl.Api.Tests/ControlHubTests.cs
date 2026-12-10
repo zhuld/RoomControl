@@ -79,9 +79,9 @@ public sealed class ControlHubTests
             await db.Database.EnsureCreatedAsync();
 
             var service = new UserService(db);
-            service.CreateUser(new CreateUserRequest("other-admin", "secret1", UserRoleExtensions.AdminName, true));
+            service.CreateUser(new CreateUserRequest("other-admin", "secret123456", UserRoleExtensions.AdminName, true));
             var user = service.CreateUser(
-                new CreateUserRequest("ops", "secret1", UserRoleExtensions.OperatorName, isActive));
+                new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, isActive));
             return new ControlHubFixture(connection, service, user.Id);
         }
 

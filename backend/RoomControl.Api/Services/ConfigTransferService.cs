@@ -17,13 +17,16 @@ public sealed class ConfigTransferService(
     ScheduleService scheduleService,
     /// <summary>Quartz 调度器工厂。</summary>
     ISchedulerFactory schedulerFactory,
+    /// <summary>摄像头密码加密器。</summary>
+    ICameraSecretProtector secretProtector,
     /// <summary>日志记录器。</summary>
     ILogger<ConfigTransferService> logger)
 {
     /// <summary>读取全部业务配置并整理成可移植文档。</summary>
+    /// <param name="includeSecrets">是否包含摄像头密码；默认脱敏，避免备份文件泄露凭据。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>可导出的配置文档。</returns>
-    public async Task<ConfigDocument> ExportAsync(CancellationToken cancellationToken)
+    public async Task<ConfigDocument> ExportAsync(bool includeSecrets, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var settings = await db.SiteSettings.AsNoTracking()
@@ -100,7 +103,7 @@ public sealed class ConfigTransferService(
                                     join.EnableJoinNumber,
                                     join.ShowConfirmationPopup))
                                 .ToList()),
-                    // 未接入摄像头的教室导出 null；已接入时连同账号密码一起导出，便于整体恢复。
+                    // 未接入摄像头的教室导出 null；密码仅在显式请求时解密导出，默认保持脱敏。
                     room.CameraHost.Length == 0
                         ? null
                         : new ConfigCamera(
@@ -109,7 +112,9 @@ public sealed class ConfigTransferService(
                             room.CameraChannel,
                             room.CameraStream,
                             room.CameraUsername,
-                            room.CameraPassword)))
+                            includeSecrets && room.CameraPassword.Length > 0
+                                ? secretProtector.Unprotect(room.CameraPassword)
+                                : null)))
                 .ToList(),
             ExportSchedules(schedules),
             manualTasks
@@ -130,7 +135,7 @@ public sealed class ConfigTransferService(
     /// <returns>导入结果汇总。</returns>
     public async Task<ConfigImportSummary> ReplaceAsync(ConfigDocument? document, CancellationToken cancellationToken)
     {
-        var plan = BuildPlan(document);
+        var plan = BuildPlan(document, secretProtector);
 
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 旧任务删除后 Quartz Job 仍会按原计划触发，先记下 ID 供导入完成后清理。
@@ -251,7 +256,7 @@ public sealed class ConfigTransferService(
             : new ConfigTarget(room.Building, room.Floor, room.Name, mapping.Name);
     }
 
-    private static ImportPlan BuildPlan(ConfigDocument? document)
+    private static ImportPlan BuildPlan(ConfigDocument? document, ICameraSecretProtector secretProtector)
     {
         if (document is null)
         {
@@ -336,6 +341,7 @@ public sealed class ConfigTransferService(
                     cameraEntry.Stream,
                     cameraEntry.Username,
                     cameraEntry.Password,
+                    secretProtector,
                     subject: $"教室「{roomName}」");
             }
             rooms.Add(room);

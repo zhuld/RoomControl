@@ -126,7 +126,7 @@ public sealed class ControlDbContext(
         modelBuilder.Entity<Room>().Property(room => room.Floor).HasMaxLength(Limits.MaxLocationNameLength);
         modelBuilder.Entity<Room>().Property(room => room.CameraHost).HasMaxLength(Limits.MaxHostLength);
         modelBuilder.Entity<Room>().Property(room => room.CameraUsername).HasMaxLength(Limits.MaxCameraUsernameLength);
-        modelBuilder.Entity<Room>().Property(room => room.CameraPassword).HasMaxLength(Limits.MaxCameraPasswordLength);
+        modelBuilder.Entity<Room>().Property(room => room.CameraPassword).HasMaxLength(Limits.MaxCameraPasswordCipherLength);
         modelBuilder.Entity<Building>().Property(building => building.Name).HasMaxLength(Limits.MaxLocationNameLength);
         modelBuilder.Entity<Floor>().Property(floor => floor.Name).HasMaxLength(Limits.MaxLocationNameLength);
         modelBuilder.Entity<SiteSettings>().Property(settings => settings.DisplayName).HasMaxLength(Limits.MaxDisplayNameLength);

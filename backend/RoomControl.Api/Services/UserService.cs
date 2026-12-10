@@ -77,7 +77,7 @@ public sealed class UserService
         var username = NormalizeUsername(request.Username);
         var role = ParseRole(request.Role);
         var password = request.Password ?? string.Empty;
-        EnsurePasswordLength(password);
+        EnsurePasswordLength(password, role);
 
         if (_db.Users.Any(u => u.Username == username))
         {
@@ -137,7 +137,8 @@ public sealed class UserService
 
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            EnsurePasswordLength(request.Password);
+            // 按变更后的角色校验：把普通账号提升为管理员时同样要求更长的密码。
+            EnsurePasswordLength(request.Password, newRole ?? user.Role);
             SetPassword(user, request.Password);
         }
 
@@ -187,13 +188,14 @@ public sealed class UserService
     public bool ChangePassword(string username, string? oldPassword, string? newPassword)
     {
         var password = newPassword ?? string.Empty;
-        EnsurePasswordLength(password);
 
         var user = _db.Users.SingleOrDefault(u => u.Username == username);
         if (user is null || !user.IsActive || !IsPasswordMatch(user, oldPassword))
         {
             return false;
         }
+
+        EnsurePasswordLength(password, user.Role);
 
         // 修改密码即轮换安全戳，使此前签发的所有会话立即失效。
         SetPassword(user, password);
@@ -216,10 +218,10 @@ public sealed class UserService
             return;
         }
 
-        if (adminPassword.Length is < Limits.MinPasswordLength or > Limits.MaxPasswordLength)
+        if (adminPassword.Length is < Limits.MinAdminPasswordLength or > Limits.MaxPasswordLength)
         {
             throw new InvalidOperationException(
-                $"默认管理员密码长度需在 {Limits.MinPasswordLength}–{Limits.MaxPasswordLength} 个字符之间。");
+                $"默认管理员密码长度需在 {Limits.MinAdminPasswordLength}–{Limits.MaxPasswordLength} 个字符之间。");
         }
 
         var user = new User
@@ -263,11 +265,14 @@ public sealed class UserService
         return CryptographicOperations.FixedTimeEquals(candidate, expectedHash);
     }
 
-    private static void EnsurePasswordLength(string password)
+    private static void EnsurePasswordLength(string password, UserRole role)
     {
-        if (password.Length < Limits.MinPasswordLength)
+        var minimum = role == UserRole.Admin ? Limits.MinAdminPasswordLength : Limits.MinPasswordLength;
+        if (password.Length < minimum)
         {
-            throw new ArgumentException($"密码长度至少需要 {Limits.MinPasswordLength} 个字符。");
+            throw new ArgumentException(role == UserRole.Admin
+                ? $"管理员密码长度至少需要 {minimum} 个字符。"
+                : $"密码长度至少需要 {minimum} 个字符。");
         }
         if (password.Length > Limits.MaxPasswordLength)
         {

@@ -32,7 +32,7 @@ public sealed record ConfigRoom(
     ConfigController? Controller,
     ConfigCamera? Camera);
 
-/// <summary>海康摄像头连接参数；密码随备份文件导出，便于整体恢复。</summary>
+/// <summary>海康摄像头连接参数；密码默认脱敏，仅在显式请求 includeSecrets 时导出。</summary>
 public sealed record ConfigCamera(
     string? Host,
     int Port,

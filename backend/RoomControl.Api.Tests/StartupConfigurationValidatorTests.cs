@@ -1,0 +1,79 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using RoomControl.Api.Services;
+
+namespace RoomControl.Api.Tests;
+
+/// <summary>验证启动配置校验在部署前拦截明显错误，同时保持开发环境可用。</summary>
+public sealed class StartupConfigurationValidatorTests
+{
+    [Fact]
+    public void Validate_RejectsMissingConnectionString()
+    {
+        var configuration = BuildConfiguration(("Database:Provider", "Sqlite"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
+
+        Assert.Contains("ConnectionStrings:RoomControl", error.Message);
+    }
+
+    [Fact]
+    public void Validate_RejectsUnsupportedProvider()
+    {
+        var configuration = BuildConfiguration(
+            ("Database:Provider", "Oracle"),
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
+
+        Assert.Contains("Oracle", error.Message);
+    }
+
+    [Fact]
+    public void Validate_RejectsProductionWithoutAdminUser()
+    {
+        var configuration = BuildConfiguration(
+            ("Database:Provider", "Sqlite"),
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
+
+        Assert.Contains("Authentication:AdminUser", error.Message);
+    }
+
+    [Fact]
+    public void Validate_AllowsDevelopmentWithoutAdminUser()
+    {
+        var configuration = BuildConfiguration(
+            ("Database:Provider", "Sqlite"),
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"));
+
+        StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Development"));
+    }
+
+    [Fact]
+    public void ResolveKeysDirectory_UsesConfiguredPath()
+    {
+        var expected = Path.Combine(Path.GetTempPath(), "roomcontrol-keys");
+        var configuration = BuildConfiguration(("DataProtection:KeysPath", expected));
+
+        Assert.Equal(Path.GetFullPath(expected), StartupConfigurationValidator.ResolveKeysDirectory(configuration));
+    }
+
+    private static IConfiguration BuildConfiguration(params (string Key, string Value)[] values) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(values.Select(item => new KeyValuePair<string, string?>(item.Key, item.Value)))
+            .Build();
+
+    private sealed class FakeEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "RoomControl.Api.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}

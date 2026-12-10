@@ -1,0 +1,296 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RoomControl.Api.Data;
+
+namespace RoomControl.Api.Tests;
+
+/// <summary>集成测试会改写进程级环境变量，因此与其它测试集合串行执行。</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ApiIntegrationCollection
+{
+    public const string Name = "api-integration";
+}
+
+/// <summary>用临时 SQLite 文件启动真实 API，覆盖认证、授权、限流与凭据保护链路。</summary>
+public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
+{
+    public const string AdminPassword = "Admin-pass-2026";
+
+    private readonly string _root = Path.Combine(
+        Path.GetTempPath(),
+        "roomcontrol-api-tests",
+        Guid.NewGuid().ToString("N"));
+    private readonly Dictionary<string, string?> _previousEnvironment = [];
+
+    public RoomControlApiFactory()
+    {
+        Directory.CreateDirectory(_root);
+        SetEnvironment("Database__Provider", "Sqlite");
+        SetEnvironment("ConnectionStrings__RoomControl", $"Data Source={Path.Combine(_root, "roomcontrol.db")}");
+        SetEnvironment("Authentication__AdminUser", "admin");
+        SetEnvironment("Authentication__AdminPassword", AdminPassword);
+        SetEnvironment("DataProtection__KeysPath", Path.Combine(_root, "keys"));
+        SetEnvironment("Security__AllowedOrigins__0", "http://allowed.example");
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            RestoreEnvironment();
+        }
+    }
+
+    // xUnit 可能优先调用 DisposeAsync；同样不释放宿主：Quartz 的日志提供程序是进程级静态状态，
+    // 宿主释放后其它测试集合的调度器会引用已释放的 LoggerFactory。
+    public override ValueTask DisposeAsync()
+    {
+        RestoreEnvironment();
+        return ValueTask.CompletedTask;
+    }
+
+    private void RestoreEnvironment()
+    {
+        foreach (var (name, value) in _previousEnvironment)
+        {
+            Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    private void SetEnvironment(string name, string value)
+    {
+        _previousEnvironment[name] = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, value);
+    }
+}
+
+/// <summary>验证真实请求管线上的认证、权限、CSRF 纵深与摄像头凭据保护。</summary>
+[Collection(ApiIntegrationCollection.Name)]
+public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassFixture<RoomControlApiFactory>
+{
+    [Fact]
+    public async Task AnonymousApiRequest_ReturnsUnauthorized()
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/rooms");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_WithWrongPassword_ReturnsUnauthorized()
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username = "admin", password = "wrong-password" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Responses_ContainSecurityHeaders()
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/health/live");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        var csp = response.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("default-src 'self'", csp);
+        Assert.Contains("frame-ancestors 'none'", csp);
+    }
+
+    [Fact]
+    public async Task CrossSiteOrigin_IsRejected()
+    {
+        using var client = await LoginAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/buildings")
+        {
+            Content = JsonContent.Create(new { name = $"跨站楼栋-{Guid.NewGuid():N}", floorCount = 0 })
+        };
+        request.Headers.Add("Origin", "http://evil.example");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConfiguredAllowedOrigin_IsAccepted()
+    {
+        using var client = await LoginAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/buildings")
+        {
+            Content = JsonContent.Create(new { name = $"代理楼栋-{Guid.NewGuid():N}", floorCount = 0 })
+        };
+        request.Headers.Add("Origin", "http://allowed.example");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Viewer_CannotCreateBuilding()
+    {
+        using var admin = await LoginAsync();
+        var username = $"viewer-{Guid.NewGuid():N}";
+        var created = await admin.PostAsJsonAsync(
+            "/api/users",
+            new { username, password = "viewer-pass", role = "viewer", isActive = true });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var viewer = factory.CreateClient();
+        var login = await viewer.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username, password = "viewer-pass" });
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+
+        var response = await viewer.PostAsJsonAsync(
+            "/api/buildings",
+            new { name = $"观看员楼栋-{Guid.NewGuid():N}", floorCount = 0 });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_CanCreateBuildingAndRoom_AndAuditLogRecordsIt()
+    {
+        using var client = await LoginAsync();
+        var building = $"测试楼-{Guid.NewGuid():N}";
+        var created = await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var floor = await ReadSingleFloorAsync(client, building);
+        var room = $"教室-{Guid.NewGuid():N}";
+        var roomResponse = await client.PostAsJsonAsync(
+            "/api/rooms",
+            new { name = room, building, floor });
+        Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
+
+        var logs = await client.GetStringAsync("/api/logs?limit=100");
+        using var document = JsonDocument.Parse(logs);
+        Assert.Contains(
+            document.RootElement.EnumerateArray(),
+            entry => entry.GetProperty("statusCode").GetInt32() == (int)HttpStatusCode.Created &&
+                entry.GetProperty("actor").GetString() == "admin");
+    }
+
+    [Fact]
+    public async Task PasswordPolicy_RequiresLongerAdminAndAcceptsEightCharacterOperator()
+    {
+        using var client = await LoginAsync();
+        var username = $"ops-{Guid.NewGuid():N}";
+
+        var tooShort = await client.PostAsJsonAsync(
+            "/api/users",
+            new { username, password = "short12", role = "operator", isActive = true });
+        Assert.Equal(HttpStatusCode.BadRequest, tooShort.StatusCode);
+
+        var accepted = await client.PostAsJsonAsync(
+            "/api/users",
+            new { username, password = "eight-ch", role = "operator", isActive = true });
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraPassword_IsEncryptedAtRestAndRedactedFromDefaultExport()
+    {
+        using var client = await LoginAsync();
+        var building = $"摄像头楼-{Guid.NewGuid():N}";
+        await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 });
+        var floor = await ReadSingleFloorAsync(client, building);
+        var roomName = $"摄像头教室-{Guid.NewGuid():N}";
+        var roomResponse = await client.PostAsJsonAsync(
+            "/api/rooms",
+            new { name = roomName, building, floor });
+        Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
+        using var roomDocument = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        var roomId = roomDocument.RootElement.GetProperty("id").GetGuid();
+
+        var saveCamera = await client.PutAsJsonAsync(
+            $"/api/rooms/{roomId}/camera",
+            new
+            {
+                host = "192.168.1.64",
+                port = 8000,
+                channel = 1,
+                stream = 2,
+                username = "camera-admin",
+                password = "Camera#2024"
+            });
+        Assert.Equal(HttpStatusCode.NoContent, saveCamera.StatusCode);
+
+        var defaultExport = await client.GetStringAsync("/api/config/export");
+        Assert.Null(ReadCameraPassword(defaultExport, roomName));
+
+        var secretExport = await client.GetStringAsync("/api/config/export?includeSecrets=true");
+        Assert.Equal("Camera#2024", ReadCameraPassword(secretExport, roomName));
+
+        var contextFactory = factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        await using var db = await contextFactory.CreateDbContextAsync();
+        var stored = await db.Rooms.AsNoTracking()
+            .Where(item => item.Id == roomId)
+            .Select(item => item.CameraPassword)
+            .SingleAsync();
+        Assert.StartsWith("dp:v1:", stored);
+        Assert.DoesNotContain("Camera#2024", stored);
+    }
+
+    [Fact]
+    public async Task HealthEndpoints_ReportLivenessAndDatabaseReadiness()
+    {
+        using var client = factory.CreateClient();
+
+        var live = await client.GetAsync("/health/live");
+        var ready = await client.GetAsync("/health/ready");
+        var legacy = await client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, legacy.StatusCode);
+    }
+
+    private async Task<HttpClient> LoginAsync()
+    {
+        var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username = "admin", password = RoomControlApiFactory.AdminPassword });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        return client;
+    }
+
+    private static async Task<string> ReadSingleFloorAsync(HttpClient client, string building)
+    {
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/api/buildings"));
+        var entry = document.RootElement.EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == building);
+        return entry.GetProperty("floors")[0].GetProperty("name").GetString()!;
+    }
+
+    private static string? ReadCameraPassword(string json, string roomName)
+    {
+        using var document = JsonDocument.Parse(json);
+        var room = document.RootElement.GetProperty("rooms").EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == roomName);
+        return room.GetProperty("camera").GetProperty("password").GetString();
+    }
+}

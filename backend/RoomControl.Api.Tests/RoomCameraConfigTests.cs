@@ -15,12 +15,14 @@ public sealed class RoomCameraConfigTests
     {
         var room = new Room();
 
-        RoomCameraConfig.Apply(room, host, 8000, 2, 1, "admin", "pwd", string.Empty);
+        RoomCameraConfig.Apply(room, host, 8000, 2, 1, "admin", "pwd", TestSecrets.Protector, string.Empty);
 
         Assert.Equal(host, room.CameraHost);
         Assert.Equal(8000, room.CameraPort);
         Assert.Equal("admin", room.CameraUsername);
-        Assert.Equal("pwd", room.CameraPassword);
+        // 数据库只保存密文，读取时通过同一密钥环解密。
+        Assert.NotEqual("pwd", room.CameraPassword);
+        Assert.Equal("pwd", TestSecrets.Protector.Unprotect(room.CameraPassword));
     }
 
     [Theory]
@@ -34,7 +36,7 @@ public sealed class RoomCameraConfigTests
         var room = new Room();
 
         Assert.Throws<ArgumentException>(
-            () => RoomCameraConfig.Apply(room, host, 80, 1, 2, "admin", "pwd", string.Empty));
+            () => RoomCameraConfig.Apply(room, host, 80, 1, 2, "admin", "pwd", TestSecrets.Protector, string.Empty));
     }
 
     [Fact]
@@ -48,7 +50,7 @@ public sealed class RoomCameraConfigTests
             CameraPassword = "pwd"
         };
 
-        RoomCameraConfig.Apply(room, "  ", 80, 1, 2, null, null, string.Empty);
+        RoomCameraConfig.Apply(room, "  ", 80, 1, 2, null, null, TestSecrets.Protector, string.Empty);
 
         Assert.Equal(string.Empty, room.CameraHost);
         Assert.Equal(80, room.CameraPort);

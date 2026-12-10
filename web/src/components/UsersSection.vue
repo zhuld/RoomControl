@@ -7,6 +7,7 @@ import { menuSeparator, type MenuItem } from '../lib/menu'
 import {
   MAX_PASSWORD_LENGTH,
   MAX_USERNAME_LENGTH,
+  MIN_ADMIN_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
   type CurrentUser,
   type User,
@@ -94,6 +95,10 @@ const editingRole = computed({
     else form.role = value
   },
 })
+// 管理员权限更大，密码下限与服务端保持一致。
+const minimumPasswordLength = computed(() =>
+  editingRole.value === 'admin' ? MIN_ADMIN_PASSWORD_LENGTH : MIN_PASSWORD_LENGTH,
+)
 const editingIsActive = computed({
   get: () => (editingId.value ? editForm.isActive : form.isActive),
   set: (value: boolean) => {
@@ -377,7 +382,10 @@ onMounted(() => {
               密码
               <input name="password" v-model="editingPassword" class="input" type="password"
                 :placeholder="editingId ? '留空表示不修改密码' : '设置初始密码'"
-                :minlength="MIN_PASSWORD_LENGTH" :maxlength="MAX_PASSWORD_LENGTH" />
+                :minlength="minimumPasswordLength" :maxlength="MAX_PASSWORD_LENGTH" />
+              <span class="form-note">
+                {{ editingRole === 'admin' ? '管理员密码至少 12 个字符' : '密码至少 8 个字符' }}
+              </span>
             </label>
             <div class="field">
               角色
