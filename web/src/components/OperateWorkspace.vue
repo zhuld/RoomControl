@@ -576,7 +576,7 @@ function roomMenuLabel(room: Room) {
             </aside>
 
             <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
-              :loading="trafficLoading" :error="trafficError" :hub-state="hubState" @close="closeTrafficPanel" />
+              :loading="trafficLoading" :error="trafficError" @close="closeTrafficPanel" />
           </div>
         </template>
       </main>

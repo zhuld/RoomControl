@@ -929,7 +929,7 @@ onBeforeUnmount(() => {
     </header>
 
     <TaskRail :current-user="currentUser" :workspace="workspace" :room-count="rooms.length"
-      :online-count="onlineRoomCount" :attention-count="attentionCount" :hub-state="hubState"
+      :online-count="onlineRoomCount" :attention-count="attentionCount"
       :rail-collapsed="railCollapsed" @navigate="navigate" @logout="logout"
       @toggle-collapse="railCollapsed = !railCollapsed" />
 

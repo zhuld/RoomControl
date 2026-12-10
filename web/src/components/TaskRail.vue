@@ -13,7 +13,6 @@ const props = defineProps<{
   roomCount: number
   onlineCount: number
   attentionCount: number
-  hubState: 'connecting' | 'connected' | 'disconnected'
   railCollapsed: boolean
 }>()
 

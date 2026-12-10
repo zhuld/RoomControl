@@ -1821,5 +1821,3 @@ static async Task SeedLocationsAsync(ControlDbContext db, CancellationToken canc
 }
 
 await app.RunAsync();
-
-public partial class Program;

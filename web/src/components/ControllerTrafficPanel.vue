@@ -9,7 +9,6 @@ const props = defineProps<{
   entries: ControllerTrafficEntry[]
   loading: boolean
   error: string
-  hubState: 'connecting' | 'connected' | 'disconnected'
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -99,7 +98,6 @@ onMounted(scrollToLatest)
           :aria-pressed="showHeartbeats" :aria-label="showHeartbeats ? '隐藏心跳报文' : '显示心跳报文'"
           :title="showHeartbeats ? '隐藏心跳请求与应答' : '显示心跳请求与应答'" @click="showHeartbeats = !showHeartbeats">
           心跳
-          <!-- <span v-if="hiddenHeartbeatCount && !showHeartbeats" class="btn-count">{{ hiddenHeartbeatCount }}</span> -->
         </button>
         <button v-if="visibleEntries.length" type="button" class="btn btn-sm btn-ghost" title="清空当前显示"
           @click="clearEntries">
