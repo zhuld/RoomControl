@@ -194,9 +194,12 @@ public sealed class ControllerConnectionService(
     {
         // 网络故障采用有上限的指数退避，避免离线设备导致紧密重试。
         var delay = TimeSpan.FromSeconds(2);
+        // 跟踪是否已发出「已连接」，用于把异常归类为连接失败、超时还是断线。
+        var connected = false;
         while (!cancellationToken.IsCancellationRequested)
         {
             IControllerAdapter? adapter = null;
+            trafficMonitor.RecordEvent(controller.Id, $"开始连接 {controller.Host}:{controller.Port}");
             try
             {
                 adapter = adapterFactory.Create(controller);
@@ -208,8 +211,10 @@ public sealed class ControllerConnectionService(
                     return Task.CompletedTask;
                 };
                 await adapter.ConnectAsync(cancellationToken);
+                connected = true;
                 _connectedAdapters[controller.Id] = adapter;
                 await stateStore.SetConnectionAsync(controller.Id, true, null, cancellationToken);
+                trafficMonitor.RecordEvent(controller.Id, "已连接");
                 delay = TimeSpan.FromSeconds(2);
                 await adapter.RunAsync(cancellationToken);
                 throw new IOException("CIP 连接已断开，正在重试。");
@@ -228,6 +233,14 @@ public sealed class ControllerConnectionService(
                     OperationCanceledException => "连接中控超时或已取消。",
                     _ => exception.Message
                 };
+                var timedOut = exception is OperationCanceledException ||
+                    exception is SocketException { SocketErrorCode: SocketError.TimedOut };
+                trafficMonitor.RecordEvent(
+                    controller.Id,
+                    connected ? $"连接断开：{reason}"
+                        : timedOut ? $"连接超时：{reason}"
+                        : $"连接失败：{reason}");
+                connected = false;
                 await SetConnectionSafelyAsync(controller.Id, false, reason);
             }
             finally
@@ -248,6 +261,11 @@ public sealed class ControllerConnectionService(
             {
                 break;
             }
+        }
+
+        if (connected)
+        {
+            trafficMonitor.RecordEvent(controller.Id, "连接断开：连接已停止。");
         }
 
         await SetConnectionSafelyAsync(controller.Id, false, "连接已停止。");

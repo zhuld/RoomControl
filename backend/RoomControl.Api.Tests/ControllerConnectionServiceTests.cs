@@ -63,6 +63,40 @@ public sealed class ControllerConnectionServiceTests
         await harness.Adapter.Running.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public async Task Connect_RecordsStartAndConnectedEvents()
+    {
+        await using var harness = await Harness.CreateAsync();
+
+        var events = harness.TrafficMonitor.GetRecent(harness.ControllerId)
+            .Where(entry => entry.Direction == ControllerTrafficMonitor.EventDirection)
+            .ToList();
+
+        Assert.Contains(events, entry => entry.Summary.StartsWith("开始连接") && entry.Hex.Length == 0);
+        Assert.Contains(events, entry => entry.Summary == "已连接");
+    }
+
+    [Fact]
+    public async Task Connect_RecordsTimeoutWhenHandshakeTimesOut()
+    {
+        await using var harness = await Harness.CreateAsync(
+            configureAdapter: adapter => adapter.ConnectFailure = new OperationCanceledException(),
+            waitForRunning: false);
+
+        var entry = await harness.WaitForEventAsync("连接超时");
+        Assert.Equal(ControllerTrafficMonitor.EventDirection, entry.Direction);
+    }
+
+    [Fact]
+    public async Task Connect_RecordsDisconnectWhenRunningLoopEnds()
+    {
+        await using var harness = await Harness.CreateAsync(
+            configureAdapter: adapter => adapter.RunCompletes = true);
+
+        var entry = await harness.WaitForEventAsync("连接断开");
+        Assert.StartsWith("连接断开：", entry.Summary);
+    }
+
     private sealed class Harness : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
@@ -71,12 +105,16 @@ public sealed class ControllerConnectionServiceTests
             SqliteConnection connection,
             ControllerConnectionService service,
             TestAdapters.Adapter adapter,
+            ControllerTrafficMonitor trafficMonitor,
+            Guid controllerId,
             Guid mappingId,
             TestApplicationLifetime lifetime)
         {
             _connection = connection;
             Service = service;
             Adapter = adapter;
+            TrafficMonitor = trafficMonitor;
+            ControllerId = controllerId;
             MappingId = mappingId;
             Lifetime = lifetime;
         }
@@ -85,13 +123,39 @@ public sealed class ControllerConnectionServiceTests
 
         public TestAdapters.Adapter Adapter { get; }
 
+        public ControllerTrafficMonitor TrafficMonitor { get; }
+
+        public Guid ControllerId { get; }
+
         public Guid MappingId { get; }
 
         public TestApplicationLifetime Lifetime { get; }
 
+        public async Task<ControllerTrafficEntry> WaitForEventAsync(string prefix)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < deadline)
+            {
+                var entry = TrafficMonitor.GetRecent(ControllerId)
+                    .FirstOrDefault(item =>
+                        item.Direction == ControllerTrafficMonitor.EventDirection &&
+                        item.Summary.StartsWith(prefix));
+                if (entry is not null)
+                {
+                    return entry;
+                }
+
+                await Task.Delay(50);
+            }
+
+            throw new TimeoutException($"未等到以「{prefix}」开头的通讯记录。");
+        }
+
         public static async Task<Harness> CreateAsync(
             bool enableHigh = false,
-            TestApplicationLifetime? lifetime = null)
+            TestApplicationLifetime? lifetime = null,
+            Action<TestAdapters.Adapter>? configureAdapter = null,
+            bool waitForRunning = true)
         {
             var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -100,6 +164,7 @@ public sealed class ControllerConnectionServiceTests
                 .Options;
             var contextFactory = new TestContextFactory(options);
             var adapter = new TestAdapters.Adapter();
+            configureAdapter?.Invoke(adapter);
             Guid mappingId;
             Guid controllerId;
 
@@ -143,10 +208,10 @@ public sealed class ControllerConnectionServiceTests
                 NullLogger<ControllerConnectionService>.Instance);
 
             await service.StartAsync(CancellationToken.None);
-            var harness = new Harness(connection, service, adapter, mappingId, lifetime);
-            if (!lifetime.IsStarted)
+            var harness = new Harness(connection, service, adapter, trafficMonitor, controllerId, mappingId, lifetime);
+            if (!lifetime.IsStarted || !waitForRunning)
             {
-                // 未启动的宿主下不等待连接，由用例自行验证"启动前不连接"。
+                // 未启动的宿主或预期连接失败的用例自行验证，不在创建阶段等待运行循环。
                 return harness;
             }
 
@@ -249,12 +314,28 @@ public sealed class ControllerConnectionServiceTests
 
             public int StateRequestCount => Volatile.Read(ref _stateRequestCount);
 
-            public Task ConnectAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+            /// <summary>模拟握手失败；为 null 时连接立即成功。</summary>
+            public Exception? ConnectFailure { get; set; }
+
+            /// <summary>运行循环是否立即结束，用于模拟连接断开。</summary>
+            public bool RunCompletes { get; set; }
+
+            public Task ConnectAsync(CancellationToken cancellationToken)
+            {
+                if (ConnectFailure is not null)
+                {
+                    throw ConnectFailure;
+                }
+
+                return Task.CompletedTask;
+            }
 
             public Task RunAsync(CancellationToken cancellationToken)
             {
                 _running.TrySetResult();
-                return Task.Delay(Timeout.Infinite, cancellationToken);
+                return RunCompletes
+                    ? Task.CompletedTask
+                    : Task.Delay(Timeout.Infinite, cancellationToken);
             }
 
             public Task SendDigitalPulseAsync(int joinNumber, CancellationToken cancellationToken)

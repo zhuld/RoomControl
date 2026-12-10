@@ -610,7 +610,7 @@
 
 ### `GET /api/controllers/{controllerId}/traffic`
 
-仅 `admin`。返回该中控最近保留的原始收发报文（最多 200 条，按时间升序），用于「教室操作 · 通讯数据」面板打开时回填历史；后续实时报文通过 SignalR 的 `controllerTraffic` 事件推送。
+仅 `admin`。返回该中控最近保留的原始收发报文与连接事件（最多 200 条，按时间升序），用于「教室操作 · 通讯数据」面板打开时回填历史；后续实时报文通过 SignalR 的 `controllerTraffic` 事件推送。`direction` 为 `in`（设备上报）、`out`（服务端下发）或 `event`（连接生命周期：开始连接、已连接、连接超时、连接失败、连接断开，此时 `hex` 为空字符串）。
 
 ```json
 [
@@ -1186,7 +1186,7 @@
 }
 ```
 
-**`controllerTraffic`**：管理员订阅的中控收到或发出原始报文时推送；只有加入对应 `controller-traffic:{controllerId}` 分组的连接会收到。
+**`controllerTraffic`**：管理员订阅的中控收到、发出原始报文或产生连接生命周期事件时推送；只有加入对应 `controller-traffic:{controllerId}` 分组的连接会收到。连接事件使用 `direction: "event"` 且 `hex` 为空字符串。
 
 ```json
 {
@@ -1199,8 +1199,19 @@
 }
 ```
 
-- `direction`：`in` 为设备上报，`out` 为服务端下发。
-- `summary` 为协议解码摘要；一次写入包含多帧时以中文分号连接。
+```json
+{
+  "controllerId": "…",
+  "sequence": 130,
+  "timestampUtc": "2026-12-08T12:00:02.000+00:00",
+  "direction": "event",
+  "summary": "已连接",
+  "hex": ""
+}
+```
+
+- `direction`：`in` 为设备上报，`out` 为服务端下发，`event` 为连接生命周期记录（此时 `hex` 为空字符串）。
+- `summary` 为协议解码摘要或连接事件描述；一次写入包含多帧时以中文分号连接。
 - 仅 `admin` 可调用 `SubscribeControllerTraffic`；其他角色会收到订阅错误。
 - 打开监视面板时应先调用 `GET /api/controllers/{controllerId}/traffic` 回填最近缓存，再订阅实时推送；两者用 `sequence` 合并去重。
 

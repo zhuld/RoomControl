@@ -25,6 +25,8 @@ public sealed class ControllerTrafficMonitor : BackgroundService
     private const int MaxRetainedEntries = 200;
     private const int MaxPendingBroadcasts = 2_048;
     private const string GroupPrefix = "controller-traffic:";
+    /// <summary>连接生命周期记录的方向标记，前端据此与原始收发区分。</summary>
+    public const string EventDirection = "event";
 
     private readonly IHubContext<ControlHub> _hubContext;
     private readonly ILogger<ControllerTrafficMonitor> _logger;
@@ -57,17 +59,16 @@ public sealed class ControllerTrafficMonitor : BackgroundService
             return;
         }
 
-        var entry = new ControllerTrafficEntry(
+        RecordEntry(
             controllerId,
-            Interlocked.Increment(ref _sequence),
-            DateTimeOffset.UtcNow,
             frame.Direction == AdapterTrafficDirection.Sent ? "out" : "in",
             CipProtocolCodec.DescribeRaw(frame.Data),
             FormatHex(frame.Data));
-
-        _buffers.GetOrAdd(controllerId, _ => new TrafficBuffer(MaxRetainedEntries)).Add(entry);
-        _pending.Writer.TryWrite(entry);
     }
+
+    /// <summary>记录一条中控连接生命周期事件（开始连接、已连接、超时、断开等），与原始报文共用缓存与推送。</summary>
+    public void RecordEvent(Guid controllerId, string summary) =>
+        RecordEntry(controllerId, EventDirection, summary, string.Empty);
 
     /// <summary>按时间顺序返回该中控最近保留的通讯记录。</summary>
     public IReadOnlyList<ControllerTrafficEntry> GetRecent(Guid controllerId) =>
@@ -75,6 +76,20 @@ public sealed class ControllerTrafficMonitor : BackgroundService
 
     /// <summary>中控删除后丢弃缓存，避免诊断数据长期驻留。</summary>
     public void Remove(Guid controllerId) => _buffers.TryRemove(controllerId, out _);
+
+    private void RecordEntry(Guid controllerId, string direction, string summary, string hex)
+    {
+        var entry = new ControllerTrafficEntry(
+            controllerId,
+            Interlocked.Increment(ref _sequence),
+            DateTimeOffset.UtcNow,
+            direction,
+            summary,
+            hex);
+
+        _buffers.GetOrAdd(controllerId, _ => new TrafficBuffer(MaxRetainedEntries)).Add(entry);
+        _pending.Writer.TryWrite(entry);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

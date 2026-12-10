@@ -1236,7 +1236,7 @@
 
 .traffic-row {
   display: grid;
-  grid-template-columns: 70px 18px minmax(0, 1fr);
+  grid-template-columns: 70px 24px minmax(0, 1fr);
   gap: 4px;
   padding: 5px;
   border-top: 1px solid var(--border);
@@ -1250,6 +1250,11 @@
 
 .traffic-row.is-out {
   background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+
+/* 连接生命周期记录不属于收发报文，用中性底色与「事件」标记区分。 */
+.traffic-row.is-event {
+  background: var(--surface-subtle);
 }
 
 .traffic-time {
@@ -1267,6 +1272,11 @@
 
 .traffic-row.is-out .traffic-direction {
   color: var(--accent-strong);
+}
+
+.traffic-row.is-event .traffic-direction {
+  color: var(--text-muted);
+  font-weight: 600;
 }
 
 .traffic-body {

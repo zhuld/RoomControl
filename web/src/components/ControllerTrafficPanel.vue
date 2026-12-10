@@ -122,12 +122,13 @@ onMounted(scrollToLatest)
         <template v-else>{{ loading ? '正在读取最近通讯…' : '等待通讯数据…' }}</template>
       </p>
       <div v-for="entry in visibleEntries" :key="entry.sequence" class="traffic-row"
-        :class="entry.direction === 'out' ? 'is-out' : 'is-in'">
+        :class="entry.direction === 'out' ? 'is-out' : entry.direction === 'in' ? 'is-in' : 'is-event'">
         <span class="traffic-time mono">{{ formatTrafficTime(entry.timestampUtc) }}</span>
-        <span class="traffic-direction">{{ entry.direction === 'out' ? '发' : '收' }}</span>
+        <span class="traffic-direction">{{ entry.direction === 'out' ? '发' : entry.direction === 'in' ? '收' : '事件'
+        }}</span>
         <div class="traffic-body">
           <span class="traffic-summary">{{ entry.summary }}</span>
-          <code class="traffic-hex">{{ entry.hex }}</code>
+          <code v-if="entry.hex" class="traffic-hex">{{ entry.hex }}</code>
         </div>
       </div>
     </div>

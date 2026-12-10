@@ -202,11 +202,7 @@ export const themeOptions = [
   { value: 'midnight', label: '深夜蓝', swatch: 'var(--swatch-midnight)' },
   { value: 'slate', label: '石板灰', swatch: 'var(--swatch-slate)' },
   { value: 'charcoal', label: '木炭黑', swatch: 'var(--swatch-charcoal)' },
-  { value: 'teal', label: '青蓝', swatch: 'var(--swatch-teal)' },
-  { value: 'orange', label: '橙色', swatch: 'var(--swatch-orange)' },
-  { value: 'crimson', label: '深红', swatch: 'var(--swatch-crimson)' },
-  { value: 'indigo', label: '靛蓝', swatch: 'var(--swatch-indigo)' },
-  { value: 'lime', label: '柠檬绿', swatch: 'var(--swatch-lime)' },
+
 ] as const
 
 export type ThemeName = (typeof themeOptions)[number]['value']
@@ -249,12 +245,12 @@ export interface ControllerInfo {
   joins: JoinMapping[]
 }
 
-// 管理员通讯监视看到的原始收发记录；direction 与后端一致，in 为设备上报，out 为服务端下发。
+// 管理员通讯监视看到的记录；direction 与后端一致，in 为设备上报，out 为服务端下发，event 为连接生命周期事件。
 export interface ControllerTrafficEntry {
   controllerId: string
   sequence: number
   timestampUtc: string
-  direction: 'in' | 'out'
+  direction: 'in' | 'out' | 'event'
   summary: string
   hex: string
 }
