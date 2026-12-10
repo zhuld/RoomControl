@@ -537,32 +537,6 @@
   max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 54px);
 }
 
-@media (max-width: 840px) {
-  .operate-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .operate-layout > .room-finder {
-    position: static;
-    max-height: none;
-  }
-
-  .operate-layout .room-finder > .room-tree {
-    display: none;
-  }
-
-  .operate-layout .room-finder-head .room-cascader.is-stacked {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 841px) {
-  .operate-layout .room-finder-head .room-cascader .select-field:nth-child(3) {
-    display: none;
-  }
-}
-
-
 
 .room-finder-head {
   display: flex;
@@ -2172,13 +2146,13 @@
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  
+
   .setup-nav {
     position: relative;
     max-height: none;
     flex-direction: row;
     overflow-x: auto;
-    padding:  var(--space-1);
+    padding: var(--space-1);
     margin-bottom: var(--space-3);
   }
 
@@ -2533,6 +2507,7 @@
   }
 
 }
+
 @media (max-width: 840px) {
   .login-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -2554,5 +2529,27 @@
     justify-content: flex-start;
   }
 
+  .operate-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
+  .operate-layout>.room-finder {
+    position: static;
+    max-height: none;
+  }
+
+  .operate-layout .room-finder>.room-tree {
+    display: none;
+  }
+
+  .operate-layout .room-finder-head .room-cascader.is-stacked {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 桌面端房间树已经承担选教室，隐藏重复的第三个下拉；窄屏树隐藏时才显示它。 */
+@media (min-width: 841px) {
+  .operate-layout .room-finder-head .room-cascader .room-cascader-room {
+    display: none;
+  }
 }

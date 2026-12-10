@@ -1173,37 +1173,24 @@ kbd {
   box-shadow: var(--shadow-md);
 }
 
-/* 下拉菜单展开/收缩动画 */
-.select-popover[data-state="open"] {
-  animation: popover-in var(--motion-base);
+/* 展开/收起：入场略带回缩，离场更快且不接收指针事件，避免淡出期间挡住下一次点击。 */
+.select-popover-enter-active {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
 }
 
-.select-popover[data-state="close"] {
-  animation: popover-out var(--motion-base);
+.select-popover-enter-from {
+  opacity: 0;
+  transform: scale(0.97) translateY(-4px);
 }
 
-@keyframes popover-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+.select-popover-leave-active {
+  pointer-events: none;
+  transition: opacity var(--motion-exit), transform var(--motion-exit);
 }
 
-@keyframes popover-out {
-  from {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(0.96) translateY(-4px);
-  }
+.select-popover-leave-to {
+  opacity: 0;
+  transform: scale(0.98) translateY(-2px);
 }
 
 .select-option {
