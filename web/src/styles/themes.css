@@ -6,11 +6,11 @@
 /* 默认主题（松绿）及 swatch 预览色 */
 :root {
   --canvas: #eef1f4;
-  --surface: #ffffff;
-  --surface-subtle: #f7f9fb;
-  --surface-raised: #ffffff;
-  --surface-inset: #f1f4f8;
-  --surface-hover: #f3f6fa;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #0f1720;
   --text-secondary: #45525f;
@@ -83,11 +83,11 @@
 
 [data-theme='sand'] {
   --canvas: #f4f1ea;
-  --surface: #fffdf8;
-  --surface-subtle: #faf6ee;
-  --surface-raised: #fffdf8;
-  --surface-inset: #f0ebe1;
-  --surface-hover: #f7f2e9;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #221d16;
   --text-secondary: #4f463b;
@@ -143,11 +143,11 @@
 
 [data-theme='iris'] {
   --canvas: #f1eff6;
-  --surface: #ffffff;
-  --surface-subtle: #faf9fc;
-  --surface-raised: #ffffff;
-  --surface-inset: #efecf5;
-  --surface-hover: #f6f4fa;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #181322;
   --text-secondary: #4a4358;
@@ -203,11 +203,11 @@
 
 [data-theme='rose'] {
   --canvas: #f7f0f1;
-  --surface: #ffffff;
-  --surface-subtle: #fcf8f9;
-  --surface-raised: #ffffff;
-  --surface-inset: #f4eaec;
-  --surface-hover: #fbf4f5;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #241519;
   --text-secondary: #57434a;
@@ -263,11 +263,11 @@
 
 [data-theme='ocean'] {
   --canvas: #edf2f6;
-  --surface: #ffffff;
-  --surface-subtle: #f6f9fb;
-  --surface-raised: #ffffff;
-  --surface-inset: #edf2f6;
-  --surface-hover: #f1f6fa;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #0f1a21;
   --text-secondary: #43525c;
@@ -587,11 +587,11 @@
 
 [data-theme='teal'] {
   --canvas: #eef6f6;
-  --surface: #ffffff;
-  --surface-subtle: #f7fafa;
-  --surface-raised: #ffffff;
-  --surface-inset: #f1f5f5;
-  --surface-hover: #f3f7f7;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #0e3b3c;
   --text-secondary: #355b5c;
@@ -647,11 +647,11 @@
 
 [data-theme='orange'] {
   --canvas: #fbf4ea;
-  --surface: #ffffff;
-  --surface-subtle: #fdf7ee;
-  --surface-raised: #ffffff;
-  --surface-inset: #f5ece0;
-  --surface-hover: #faf2e9;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #4d2f0a;
   --text-secondary: #6f4712;
@@ -707,11 +707,11 @@
 
 [data-theme='crimson'] {
   --canvas: #fbf0f0;
-  --surface: #ffffff;
-  --surface-subtle: #fdf6f6;
-  --surface-raised: #ffffff;
-  --surface-inset: #f5eaea;
-  --surface-hover: #faf1f1;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #4b1414;
   --text-secondary: #6d2424;
@@ -767,11 +767,11 @@
 
 [data-theme='indigo'] {
   --canvas: #f2f0fb;
-  --surface: #ffffff;
-  --surface-subtle: #faf8fc;
-  --surface-raised: #ffffff;
-  --surface-inset: #ece9f6;
-  --surface-hover: #f6f4fa;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #22184a;
   --text-secondary: #44386e;
@@ -827,11 +827,11 @@
 
 [data-theme='lime'] {
   --canvas: #f8fbe9;
-  --surface: #ffffff;
-  --surface-subtle: #fbfcf0;
-  --surface-raised: #ffffff;
-  --surface-inset: #f2f5e2;
-  --surface-hover: #f9fce9;
+  --surface: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-raised: #fafafa;
+  --surface-inset: #f2f5fc;
+  --surface-hover: #f4f8fc;
 
   --text: #3d4d0a;
   --text-secondary: #5f6f12;

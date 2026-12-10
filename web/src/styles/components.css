@@ -1037,7 +1037,7 @@ kbd {
 }
 
 .room-cascader.is-stacked {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 .room-cascader .select {
