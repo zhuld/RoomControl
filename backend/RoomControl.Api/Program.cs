@@ -596,7 +596,7 @@ api.MapGet("/buildings", async (ControlDbContext db, CancellationToken cancellat
         building.Name,
         building.SortOrder,
         Floors = building.Floors
-            .OrderBy(floor => floor.Name)
+            .OrderBy(floor => floor.Name, FloorOrdering.NameComparer)
             .Select(floor => new { floor.Id, floor.Name })
     }));
 });

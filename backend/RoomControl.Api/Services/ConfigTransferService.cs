@@ -71,7 +71,7 @@ public sealed class ConfigTransferService(
                 .Select(building => new ConfigBuilding(
                     building.Name,
                     building.Floors
-                        .OrderBy(floor => floor.Name)
+                        .OrderBy(floor => floor.Name, FloorOrdering.NameComparer)
                         .Select(floor => floor.Name)
                         .ToList(),
                     building.SortOrder))

@@ -17,4 +17,14 @@ public sealed class FloorNamingTests
     [InlineData(null, FloorNaming.DefaultSuffix)]
     public void InferSuffix_RemovesLeadingFloorNumber(string? sample, string expected) =>
         Assert.Equal(expected, FloorNaming.InferSuffix(sample));
+
+    [Fact]
+    public void NameComparer_SortsFloorNumbersNumerically()
+    {
+        var names = new[] { "1F", "10F", "2F", "11F", "3F" };
+
+        Assert.Equal(
+            new[] { "1F", "2F", "3F", "10F", "11F" },
+            names.OrderBy(name => name, FloorOrdering.NameComparer));
+    }
 }
