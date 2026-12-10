@@ -344,7 +344,7 @@ function roomMenuLabel(room: Room) {
 
 <template>
   <div class="workspace-inner">
-    <div class="operate-layout" :class="{ 'is-rail-open': receiptRailOpen, 'is-traffic-open': trafficPanelOpen }">
+    <div class="operate-layout">
       <aside v-if="rooms.length" class="panel room-finder" aria-label="选择教室">
         <strong class="panel-head">选择教室</strong>
         <div class="room-finder-head">
@@ -456,132 +456,133 @@ function roomMenuLabel(room: Room) {
               </p>
             </div>
           </div>
-
-          <section class="panel" aria-label="设备控制">
-            <div v-if="joins.length" class="panel-body control-stage">
-              <!-- 视频区：接入海康摄像头时显示服务端转发的 MJPEG 画面，否则保留占位说明。 -->
-              <figure class="control-video" aria-label="教室视频画面">
-                <div class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
-                  <span class="control-video-caption">{{ selectedRoom.name }}</span>
-                  <img v-if="camera" :key="cameraStreamKey" class="control-video-stream" :src="cameraStreamSrc"
-                    :alt="`${selectedRoom.name} 摄像头画面`" referrerpolicy="no-referrer" @error="cameraError = true"
-                    @load="cameraError = false" />
-                  <span v-if="!camera || cameraError" class="control-video-empty">
-                    <UiIcon name="video" :size="26" />
-                    <strong>{{ cameraError ? '摄像头画面无法显示' : '视频窗口' }}</strong>
-                    <span>
-                      {{
-                        cameraError
-                          ? '请确认摄像头电源、网络与账号密码后重试。'
-                          : '在「教室设备」接入海康网络摄像头后在此显示画面'
-                      }}
-                    </span>
-                    <button v-if="cameraError" type="button" class="btn btn-outline btn-sm" @click="reloadCamera">
-                      重新连接
-                    </button>
-                  </span>
-                  <button v-else type="button" class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头"
-                    @click="reloadCamera">
-                    <UiIcon name="refresh" :size="14" />
-                  </button>
-                </div>
-              </figure>
-
-              <!-- 控制点按后端排序（SortOrder）自上而下排列在视频窗口右侧，与视频同高并独立滚动。 -->
-              <div class="control-buttons">
-                <div class="command-list">
-                  <ContextMenu v-for="join in joins" :key="join.id" :items="joinMenuItems(join)"
-                    :label="`控制点 ${join.name} 快捷操作`" @open-change="contextKey = $event ? `join-${join.id}` : ''">
-                    <article class="command-card" :class="{
-                      'is-on': join.stateSnapshot.digitalValue,
-                      'is-disabled': gatingReason(join) !== null,
-                      'is-sending': isSending(join),
-                      'is-context-target': contextKey === `join-${join.id}`,
-                    }">
-                      <button type="button" class="command-main" :disabled="commandDisabled(join)"
-                        :title="gatingReason(join) ?? `发送「${join.name}」指令\n发送数字Join： ${join.sendJoinNumber}\n状态数字Join： ${join.stateJoinNumber}\n使能数字Join： ${join.enableJoinNumber}`"
-                        @click="emit('sendCommand', selectedRoom, join)">
-                        <div class="command-top">
-                          <span class="command-name">{{ join.name }}</span>
-                          <span class="command-right">
-                            <span v-if="join.showConfirmationPopup" class="command-guard" title="下发前需二次确认"
-                              aria-label="下发前需二次确认">
-                              <UiIcon name="alert" :size="13" />
-                            </span>
-                          </span>
-                        </div>
-                        <div class="command-foot">
-                          <span v-if="planFor(join)" class="command-plan"
-                            :title="`${planFor(join)?.name} · ${planFor(join)?.countdown}`">
-                            <span class="command-plan-time">{{ planFor(join)?.countdown }}</span>
-                            <span class="command-plan-name">{{ planFor(join)?.name }}</span>
-                          </span>
-                          <span v-else class="command-plan is-empty">无自动任务</span>
-
-                          <span v-if="planFor(join)" class="command-schedule">
-                            <UiIcon name="clock" :size="12" />
-                          </span>
-                        </div>
+          <div class="operate-panel" :class="{ 'is-rail-open': receiptRailOpen, 'is-traffic-open': trafficPanelOpen }">
+            <section class="panel operate-panel" aria-label="设备控制">
+              <div v-if="joins.length" class="panel-body control-stage">
+                <!-- 视频区：接入海康摄像头时显示服务端转发的 MJPEG 画面，否则保留占位说明。 -->
+                <figure class="control-video" aria-label="教室视频画面">
+                  <div class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
+                    <span class="control-video-caption">{{ selectedRoom.name }}</span>
+                    <img v-if="camera" :key="cameraStreamKey" class="control-video-stream" :src="cameraStreamSrc"
+                      :alt="`${selectedRoom.name} 摄像头画面`" referrerpolicy="no-referrer" @error="cameraError = true"
+                      @load="cameraError = false" />
+                    <span v-if="!camera || cameraError" class="control-video-empty">
+                      <UiIcon name="video" :size="26" />
+                      <strong>{{ cameraError ? '摄像头画面无法显示' : '视频窗口' }}</strong>
+                      <span>
+                        {{
+                          cameraError
+                            ? '请确认摄像头电源、网络与账号密码后重试。'
+                            : '在「教室设备」接入海康网络摄像头后在此显示画面'
+                        }}
+                      </span>
+                      <button v-if="cameraError" type="button" class="btn btn-outline btn-sm" @click="reloadCamera">
+                        重新连接
                       </button>
+                    </span>
+                    <button v-else type="button" class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头"
+                      @click="reloadCamera">
+                      <UiIcon name="refresh" :size="14" />
+                    </button>
+                  </div>
+                </figure>
 
-                    </article>
-                  </ContextMenu>
+                <!-- 控制点按后端排序（SortOrder）自上而下排列在视频窗口右侧，与视频同高并独立滚动。 -->
+                <div class="control-buttons">
+                  <div class="command-list">
+                    <ContextMenu v-for="join in joins" :key="join.id" :items="joinMenuItems(join)"
+                      :label="`控制点 ${join.name} 快捷操作`" @open-change="contextKey = $event ? `join-${join.id}` : ''">
+                      <article class="command-card" :class="{
+                        'is-on': join.stateSnapshot.digitalValue,
+                        'is-disabled': gatingReason(join) !== null,
+                        'is-sending': isSending(join),
+                        'is-context-target': contextKey === `join-${join.id}`,
+                      }">
+                        <button type="button" class="command-main" :disabled="commandDisabled(join)"
+                          :title="gatingReason(join) ?? `发送「${join.name}」指令\n发送数字Join： ${join.sendJoinNumber}\n状态数字Join： ${join.stateJoinNumber}\n使能数字Join： ${join.enableJoinNumber}`"
+                          @click="emit('sendCommand', selectedRoom, join)">
+                          <div class="command-top">
+                            <span class="command-name">{{ join.name }}</span>
+                            <span class="command-right">
+                              <span v-if="join.showConfirmationPopup" class="command-guard" title="下发前需二次确认"
+                                aria-label="下发前需二次确认">
+                                <UiIcon name="alert" :size="13" />
+                              </span>
+                            </span>
+                          </div>
+                          <div class="command-foot">
+                            <span v-if="planFor(join)" class="command-plan"
+                              :title="`${planFor(join)?.name} · ${planFor(join)?.countdown}`">
+                              <span class="command-plan-time">{{ planFor(join)?.countdown }}</span>
+                              <span class="command-plan-name">{{ planFor(join)?.name }}</span>
+                            </span>
+                            <span v-else class="command-plan is-empty">无自动任务</span>
+
+                            <span v-if="planFor(join)" class="command-schedule">
+                              <UiIcon name="clock" :size="12" />
+                            </span>
+                          </div>
+                        </button>
+
+                      </article>
+                    </ContextMenu>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <EmptyState v-else icon="bolt" title="这间教室还没有控制点"
-              :description="controller ? '在中控配置中添加发送、状态与使能 Join 映射后，即可在此下发指令。' : '先完成中控接入，再添加控制点。'">
-              <button v-if="canManage" type="button" class="btn btn-primary empty-action"
-                @click="emit('openSettings', 'controllers', selectedRoom.id)">
-                添加控制点
-              </button>
-            </EmptyState>
-          </section>
+              <EmptyState v-else icon="bolt" title="这间教室还没有控制点"
+                :description="controller ? '在中控配置中添加发送、状态与使能 Join 映射后，即可在此下发指令。' : '先完成中控接入，再添加控制点。'">
+                <button v-if="canManage" type="button" class="btn btn-primary empty-action"
+                  @click="emit('openSettings', 'controllers', selectedRoom.id)">
+                  添加控制点
+                </button>
+              </EmptyState>
+            </section>
+            <aside v-if="receiptRailOpen" id="operate-receipts" class="panel receipt-rail" aria-label="操作回执">
+              <header class="panel-head">
+                <div class="panel-head-copy">
+                  <p class="eyebrow">可追踪反馈</p>
+                  <h2>操作回执</h2>
+                </div>
+                <div class="receipt-rail-actions">
+                  <button v-if="receipts.length" type="button" class="btn btn-ghost btn-sm" title="清空当前会话回执"
+                    @click="emit('clearReceipts')">
+                    清空
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm receipt-rail-close" title="收起操作回执"
+                    aria-label="收起操作回执" @click="receiptRailOpen = false">
+                    <UiIcon name="x" :size="14" />
+                  </button>
+                </div>
+              </header>
+
+              <div v-if="receipts.length" class="receipt-list">
+                <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
+                  <span class="dot receipt-dot" :class="`is-${receiptTone(receipt.status)}`"></span>
+                  <div class="receipt-copy">
+                    <strong>{{ receipt.roomName }}</strong>
+                    <div class="receipt-meta">
+                      <span>{{ receipt.joinName }}</span>
+                      <StatusPill :tone="receiptTone(receipt.status)" :label="receiptLabel(receipt.status)" />
+                      <span class="tabular">{{ formatClock(receipt.at) }}</span>
+                    </div>
+                    <p v-if="receipt.message" class="receipt-error">{{ receipt.message }}</p>
+                  </div>
+                </article>
+              </div>
+              <EmptyState v-else icon="inbox" title="本会话尚无回执" description="发送指令后，这里会显示发送中、已发送或失败原因。" />
+
+              <p class="receipt-rail-foot">
+                本次浏览会话内的下发结果，按时间倒序，用于即时核对。服务端审计记录可在「操作记录」中查询。
+              </p>
+            </aside>
+
+            <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
+              :loading="trafficLoading" :error="trafficError" :hub-state="hubState" @close="closeTrafficPanel" />
+          </div>
         </template>
       </main>
 
-      <aside v-if="receiptRailOpen" id="operate-receipts" class="panel receipt-rail" aria-label="操作回执">
-        <header class="panel-head">
-          <div class="panel-head-copy">
-            <p class="eyebrow">可追踪反馈</p>
-            <h2>操作回执</h2>
-          </div>
-          <div class="receipt-rail-actions">
-            <button v-if="receipts.length" type="button" class="btn btn-ghost btn-sm" title="清空当前会话回执"
-              @click="emit('clearReceipts')">
-              清空
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm receipt-rail-close" title="收起操作回执" aria-label="收起操作回执"
-              @click="receiptRailOpen = false">
-              <UiIcon name="x" :size="14" />
-            </button>
-          </div>
-        </header>
-
-        <div v-if="receipts.length" class="receipt-list">
-          <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
-            <span class="dot receipt-dot" :class="`is-${receiptTone(receipt.status)}`"></span>
-            <div class="receipt-copy">
-              <strong>{{ receipt.roomName }}</strong>
-              <div class="receipt-meta">
-                <span>{{ receipt.joinName }}</span>
-                <StatusPill :tone="receiptTone(receipt.status)" :label="receiptLabel(receipt.status)" />
-                <span class="tabular">{{ formatClock(receipt.at) }}</span>
-              </div>
-              <p v-if="receipt.message" class="receipt-error">{{ receipt.message }}</p>
-            </div>
-          </article>
-        </div>
-        <EmptyState v-else icon="inbox" title="本会话尚无回执" description="发送指令后，这里会显示发送中、已发送或失败原因。" />
-
-        <p class="receipt-rail-foot">
-          本次浏览会话内的下发结果，按时间倒序，用于即时核对。服务端审计记录可在「操作记录」中查询。
-        </p>
-      </aside>
-
-      <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
-        :loading="trafficLoading" :error="trafficError" :hub-state="hubState" @close="closeTrafficPanel" />
     </div>
   </div>
 </template>

@@ -251,6 +251,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
+  container-type: inline-size;
+  container-name: panel;
 }
 
 /* 面板头统一为桌面工具条：固定高度、中线对齐、底部发丝线。 */

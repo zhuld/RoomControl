@@ -545,14 +545,19 @@
 }
 
 /* 回执默认收起，展开后才占用第三列。 */
-.operate-layout.is-rail-open {
-  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) var(--traffic-width);
+
+.operate-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
 }
 
-/* 通讯监视与管理侧栏互斥，展开时用更宽的一列承载原始报文。 */
-.operate-layout.is-traffic-open {
-  grid-template-columns: var(--room-finder-width) minmax(0, 1fr) var(--traffic-width);
+.operate-panel.is-rail-open,
+.operate-panel.is-traffic-open {
+  grid-template-columns: minmax(0, 1fr) var(--traffic-width);
 }
+
 
 .room-finder,
 .receipt-rail {
@@ -940,7 +945,7 @@
 }
 
 /* 窄屏下视频在上、按钮在下，避免右侧列表被压得过窄。 */
-@media (max-width: 880px) {
+@container panel (max-width: 800px) {
   .control-stage {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1303,7 +1308,7 @@
 
   .receipt-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   }
 
   .receipt {
@@ -2459,27 +2464,21 @@
 
 /* 中小屏回退：操作台回执栏移到主区下方。 */
 @media (max-width: 1280px) {
-  .operate-layout.is-rail-open {
-    grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
+
+  .operate-panel.is-rail-open,
+  .operate-panel.is-traffic-open {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .operate-layout.is-rail-open .receipt-rail {
-    grid-column: 2 / -1;
+  .operate-panel.is-rail-open .receipt-rail,
+  .operate-panel.is-traffic-open .traffic-panel {
+    grid-column: 1 / -1;
     position: static;
     max-height: none;
   }
 
-  .operate-layout.is-traffic-open {
-    grid-template-columns: var(--room-finder-width) minmax(0, 1fr);
-  }
 
-  .operate-layout.is-traffic-open .traffic-panel {
-    grid-column: 2 / -1;
-    position: static;
-    max-height: none;
-  }
-
-  .operate-layout.is-traffic-open .traffic-list {
+  .operate-panel.is-traffic-open .traffic-list {
     max-height: 340px;
   }
 }
