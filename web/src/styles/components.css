@@ -481,9 +481,9 @@
 .kpi {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto ;
-  align-items: center;
+  align-items:start;
   gap: 10px;
-  min-height: 70px;
+  min-height: 0px;
   padding: 11px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -494,53 +494,8 @@
   transition: border-color var(--motion-base), box-shadow var(--motion-base);
 }
 
-/* 可折叠的 KPI 卡片多出一列开关，指标数值仍靠右对齐。 */
-.kpi.is-collapsible {
-  grid-template-columns: 28px minmax(0, 1fr) auto auto;
-}
-
-.kpi-toggle-button {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text-muted);
-  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast),
-    transform var(--motion-fast);
-}
-
-.kpi-toggle-button:active {
-  transform: scale(0.94);
-}
-
-.kpi-toggle-button:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-
-/* 展开时箭头朝上表示可收起，收起时朝下表示可展开。 */
-.kpi-toggle-button svg {
-  transform: rotate(90deg);
-  transition: transform var(--motion-fast);
-}
-
-.kpi-toggle-button[aria-expanded='true'] svg {
-  transform: rotate(-90deg);
-
-}
-
-.kpi-toggle-button[aria-expanded='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-strong);
-}
-
 .kpi-toggle{
+   position: relative;
   cursor: pointer;
 }
 .kpi-toggle:active {
@@ -552,6 +507,16 @@
   border-color: var(--border-strong);
   color: var(--text);
 }
+.kpi-toggle .kpi-dots{
+   position: absolute;
+   right: 12px;
+   bottom: 2px;
+   display: grid;
+   place-items: center;
+   opacity: 1;
+   transition: opacity var(--motion-base);
+   font-size: var(--text-2xl);
+ }
 
 .kpi-toggle[aria-expanded='true'] {
   background: var(--accent-soft);
@@ -614,10 +579,9 @@
   min-width: 0;
   margin-top: 0;
   font-family: var(--font-data);
-  font-size: var(--text-xl);
+  font-size: var(--text-2xl);
   font-weight: 650;
   line-height: 1.1;
-  letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
   text-align: right;
