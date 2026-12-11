@@ -13,6 +13,8 @@ public sealed class ManualTask
     public bool ConfirmBeforeRun { get; set; } = true;
     /// <summary>任务在列表中的显示顺序。</summary>
     public int SortOrder { get; set; }
+    /// <summary>乐观并发版本；每次定义或排序变更递增。</summary>
+    public int Version { get; set; }
     /// <summary>任务覆盖的教室与控制点目标集合。</summary>
     public List<ManualTaskTarget> Targets { get; set; } = [];
 }

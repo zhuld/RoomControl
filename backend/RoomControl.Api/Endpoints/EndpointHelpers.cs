@@ -53,6 +53,15 @@ internal static class EndpointHelpers
         return (request.Name.Trim(), runAtUtc);
     }
 
+    internal static void EnsureVersion(int currentVersion, int? requestedVersion)
+    {
+        // 未携带版本视为旧客户端，保持兼容；携带旧版本时拒绝覆盖他人修改。
+        if (requestedVersion is { } version && version != currentVersion)
+        {
+            throw new ConflictException("数据已被其他用户修改，请刷新后重试。");
+        }
+    }
+
     internal static (string Name, string Building, string Floor) NormalizeRoom(CreateRoomRequest request)
     {
         var name = DefinitionValidation.RequiredName(request.Name, Limits.MaxNameLength, "教室");
@@ -262,6 +271,7 @@ internal static class EndpointHelpers
         task.JoinName,
         task.ConfirmBeforeRun,
         task.SortOrder,
+        task.Version,
         Targets = task.Targets
             .OrderBy(target => target.RoomName, StringComparer.Ordinal)
             .Select(target => new

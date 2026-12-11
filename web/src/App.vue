@@ -24,25 +24,21 @@ import {
   defaultSettingsSection,
 } from './lib/settings'
 import BrandLogo from './components/ui/BrandLogo.vue'
+import { useAppearance } from './composables/useAppearance'
+import { useCommandReceipts } from './composables/useCommandReceipts'
 import {
   defaultBranding,
-  resolveMotionPreference,
-  resolveThemeName,
-  themeOptions,
   workspaceMeta,
   type AutomationTarget,
   type Branding,
   type CommandReceipt,
   type ControllerTrafficEntry,
   type CurrentUser,
-  type Density,
   type JoinMapping,
   type ManualTask,
-  type MotionPreference,
   type Room,
   type Schedule,
   type SettingsSection,
-  type ThemeName,
   type UserRole,
   type Workspace,
 } from './types'
@@ -77,10 +73,7 @@ const canOperate = computed(() => currentUser.value?.role !== 'viewer')
 
 const activeWorkspace = computed(() => workspaceMeta[workspace.value])
 
-const theme = ref<ThemeName>('pine')
-const density = ref<Density>('comfortable')
-const motion = ref<MotionPreference>('auto')
-const themePickerOptions = themeOptions.map(({ value, label, swatch }) => ({ value, label, swatch }))
+const { theme, density, motion, themePickerOptions, initializeAppearance, setTheme } = useAppearance()
 // 各工作区的页头操作统一传送到顶部栏。
 const actionSlot = ref<HTMLElement | null>(null)
 provide(actionSlotKey, actionSlot)
@@ -98,8 +91,8 @@ const HUB_RETRY_MS = 5_000
 let hubRetryTimer: ReturnType<typeof setTimeout> | undefined
 let hubConnectToken = 0
 
-const receipts = ref<CommandReceipt[]>([])
-const RECEIPT_STORAGE_KEY = 'roomcontrol.receipts'
+const { receipts, loadStoredReceipts, clearReceipts, addReceipt, updateReceipt, createReceiptId } =
+  useCommandReceipts()
 
 // 管理员通讯监视：只保留单个中控的最近记录，关闭面板立即退订。
 const TRAFFIC_MAX_ENTRIES = 400
@@ -166,56 +159,21 @@ function handleGlobalKeydown(event: KeyboardEvent) {
   }
 }
 
-function applyTheme() {
-  document.documentElement.setAttribute('data-theme', theme.value)
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-  if (meta) {
-    meta.content = getComputedStyle(document.documentElement).getPropertyValue('--rail').trim()
-  }
-}
-
-function applyDensity() {
-  document.documentElement.setAttribute('data-density', density.value)
-}
-
-// 跟随系统时不写属性，交给样式表的媒体查询决定；显式选择才写 on/off。
-function applyMotion() {
-  if (motion.value === 'auto') {
-    document.documentElement.removeAttribute('data-motion')
-    return
-  }
-  document.documentElement.setAttribute('data-motion', motion.value)
-}
-
-watch(
-  theme,
-  (newTheme) => {
-    localStorage.setItem('theme', newTheme)
-    applyTheme()
-  },
-)
-
-watch(
-  density,
-  (newDensity) => {
-    localStorage.setItem('roomcontrol.density', newDensity)
-    applyDensity()
-  },
-)
-
-watch(
-  motion,
-  (newMotion) => {
-    localStorage.setItem('roomcontrol.motion', newMotion)
-    applyMotion()
-  },
-)
-
 watch(workspace, (value) => {
   localStorage.setItem('roomcontrol.workspace', value)
   railOpen.value = false
   // 切换到总览或配置页时立即同步一次计划，避免显示已执行任务的旧时间。
   if (value === 'overview' || value === 'settings') void refreshSchedulesInBackground()
+})
+
+// 工作区与配置步骤写入 hash，刷新或分享链接后可回到同一页面。
+watch([workspace, settingsSection], () => {
+  const hash = workspace.value === 'settings'
+    ? `#settings/${settingsSection.value}`
+    : `#${workspace.value}`
+  if (window.location.hash !== hash) {
+    window.history.replaceState(null, '', hash)
+  }
 })
 
 watch(railCollapsed, (collapsed) => {
@@ -225,19 +183,6 @@ watch(railCollapsed, (collapsed) => {
 watch(selectedRoomId, (roomId) => {
   if (roomId) localStorage.setItem('roomcontrol.room', roomId)
 })
-
-// 回执只保留当前会话；刷新后仍可核对最近的发送结果。
-watch(
-  receipts,
-  (value) => {
-    try {
-      sessionStorage.setItem(RECEIPT_STORAGE_KEY, JSON.stringify(value))
-    } catch {
-      // 存储不可用时仍保留内存中的回执。
-    }
-  },
-  { deep: true },
-)
 
 watch(currentUser, (user) => {
   if (!user) return
@@ -327,26 +272,6 @@ function showError(error: unknown) {
 
 function showSuccess(message: string) {
   showToast(message, false)
-}
-
-function loadStoredReceipts() {
-  try {
-    const parsed = JSON.parse(sessionStorage.getItem(RECEIPT_STORAGE_KEY) ?? '[]') as CommandReceipt[]
-    receipts.value = parsed
-      .filter((receipt) => receipt && (receipt.status === 'sent' || receipt.status === 'failed'))
-      .slice(0, 50)
-  } catch {
-    receipts.value = []
-  }
-}
-
-function clearReceipts() {
-  receipts.value = []
-  try {
-    sessionStorage.removeItem(RECEIPT_STORAGE_KEY)
-  } catch {
-    // 忽略存储失败。
-  }
 }
 
 async function loadBranding() {
@@ -502,9 +427,19 @@ async function bootstrap() {
         showError(error)
       }
       const stored = localStorage.getItem('roomcontrol.workspace')
-      // 只恢复当前存在且有权访问的工作区，避免使用过期或无效的存储值。
-      if (stored && stored in workspaceMeta && canAccessWorkspace(stored as Workspace, currentUser.value?.role)) {
-        workspace.value = stored as Workspace
+      // 优先使用 URL hash（可分享/刷新保持），其次恢复上次工作区；两者都必须有权访问。
+      const [hashWorkspace, hashSection] = window.location.hash.replace(/^#/, '').split('/')
+      const hashValid = Boolean(hashWorkspace) && hashWorkspace in workspaceMeta &&
+        canAccessWorkspace(hashWorkspace as Workspace, currentUser.value?.role)
+      const storedValid = stored !== null && stored in workspaceMeta &&
+        canAccessWorkspace(stored as Workspace, currentUser.value?.role)
+      const requested = hashValid ? hashWorkspace as Workspace : storedValid ? stored as Workspace : null
+      if (requested) {
+        workspace.value = requested
+        if (requested === 'settings' && hashSection &&
+            canAccessSettingsSection(hashSection as SettingsSection, currentUser.value?.role)) {
+          settingsSection.value = hashSection as SettingsSection
+        }
       }
     }
   } catch {
@@ -606,24 +541,8 @@ function handleBrandingSaved(saved: Branding) {
   applyBrandingTitle()
 }
 
-function handleThemeChanged(newTheme: ThemeName) {
-  theme.value = newTheme
-}
-
 function handleSettingsNotify(payload: { message: string; isError: boolean }) {
   showToast(payload.message, payload.isError)
-}
-
-function updateReceipt(id: string, patch: Partial<CommandReceipt>) {
-  receipts.value = receipts.value.map((receipt) =>
-    receipt.id === id ? { ...receipt, ...patch } : receipt,
-  )
-}
-
-function createReceiptId() {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 async function sendDigitalPulse(room: Room, join: JoinMapping) {
@@ -646,7 +565,7 @@ async function sendDigitalPulse(room: Room, join: JoinMapping) {
     status: 'sending',
     message: null,
   }
-  receipts.value = [receipt, ...receipts.value].slice(0, 50)
+  addReceipt(receipt)
 
   try {
     await request(`/api/joins/${join.id}/pulse`, { method: 'POST' })
@@ -868,13 +787,7 @@ watch(
 )
 
 onMounted(() => {
-  // 主题与密度先应用，避免登录页出现闪烁。
-  theme.value = resolveThemeName(localStorage.getItem('theme'))
-  density.value = localStorage.getItem('roomcontrol.density') === 'compact' ? 'compact' : 'comfortable'
-  motion.value = resolveMotionPreference(localStorage.getItem('roomcontrol.motion'))
-  applyTheme()
-  applyDensity()
-  applyMotion()
+  initializeAppearance()
   loadStoredReceipts()
   void bootstrap()
   clockInterval = setInterval(() => {
@@ -985,7 +898,7 @@ onBeforeUnmount(() => {
             :focus-room-id="settingsFocusRoomId" :schedules="schedules" :manual-tasks="manualTasks"
             :selected-room-id="selectedRoomId" :automation-target="automationTarget" :now="currentDateTime"
             @rooms-changed="handleRoomsChanged" @branding-saved="handleBrandingSaved"
-            @theme-changed="handleThemeChanged" @density-changed="density = $event" @motion-changed="motion = $event"
+            @theme-changed="setTheme" @density-changed="density = $event" @motion-changed="motion = $event"
             @notify="handleSettingsNotify" @automation-changed="handleAutomationChanged"
             @manual-tasks-changed="handleManualTasksChanged" @section-changed="handleSettingsSection"
             @config-imported="handleConfigImported" />

@@ -130,7 +130,8 @@ internal static class ControllerEndpoints
                 mapping.SendJoinNumber,
                 mapping.StateJoinNumber,
                 mapping.EnableJoinNumber,
-                mapping.ShowConfirmationPopup
+                mapping.ShowConfirmationPopup,
+                mapping.Version
             });
         }).RequireAuthorization("AdminOnly");
 
@@ -149,6 +150,7 @@ internal static class ControllerEndpoints
             {
                 throw new ConflictException("模拟与串口控制点已不再支持。");
             }
+            EndpointHelpers.EnsureVersion(mapping.Version, request.Version);
 
             if (await EndpointHelpers.FindJoinConflictAsync(
                     db, mapping.ControllerId, mappingId, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
@@ -284,6 +286,7 @@ internal static class ControllerEndpoints
 
         api.MapDelete("/joins/{mappingId:guid}", async (
             Guid mappingId,
+            int? version,
             ControlDbContext db,
             ScheduleService scheduleService,
             ManualTaskService manualTaskService,
@@ -291,6 +294,7 @@ internal static class ControllerEndpoints
         {
             var mapping = await db.JoinMappings.SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
                 ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+            EndpointHelpers.EnsureVersion(mapping.Version, version);
 
             await scheduleService.DeleteForJoinMappingAsync(mappingId, cancellationToken);
             await manualTaskService.DeleteForJoinMappingAsync(mappingId, cancellationToken);

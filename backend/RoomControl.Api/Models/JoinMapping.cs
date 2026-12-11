@@ -26,6 +26,8 @@ public sealed class JoinMapping
     // 控制台按钮的显示顺序，由配置页拖拽排序维护
     /// <summary>控制台按钮的显示顺序，由配置页拖拽排序维护。</summary>
     public int SortOrder { get; set; }
+    /// <summary>乐观并发版本；每次配置变更递增。</summary>
+    public int Version { get; set; }
 }
 
 /// <summary>Join 的信号类型；当前仅支持数字 Join。</summary>

@@ -41,10 +41,17 @@ public sealed class RoomControlDiagnostics
         _pulseCounter.Add(1, new KeyValuePair<string, object?>("result", succeeded ? "success" : "failure"));
     }
 
-    public void RecordJoinUpdate()
+    public void RecordJoinUpdate() => RecordJoinUpdates(1);
+
+    public void RecordJoinUpdates(int count)
     {
-        Interlocked.Increment(ref _joinUpdates);
-        _joinUpdateCounter.Add(1);
+        if (count <= 0)
+        {
+            return;
+        }
+
+        Interlocked.Add(ref _joinUpdates, count);
+        _joinUpdateCounter.Add(count);
     }
 
     public void RecordConnectionChange()

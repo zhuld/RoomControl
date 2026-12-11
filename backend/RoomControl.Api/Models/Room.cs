@@ -11,6 +11,8 @@ public sealed class Room
     public string Building { get; set; } = string.Empty;
     /// <summary>楼层名称快照。</summary>
     public string Floor { get; set; } = string.Empty;
+    /// <summary>乐观并发版本；每次配置变更递增，客户端提交旧版本时返回 409。</summary>
+    public int Version { get; set; }
     /// <summary>关联的中控设备。</summary>
     public Controller? Controller { get; set; }
 

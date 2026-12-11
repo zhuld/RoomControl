@@ -66,6 +66,7 @@ const form = reactive({
   joinName: '',
   name: '',
   confirmBeforeRun: true,
+  version: 0,
 })
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
@@ -112,6 +113,7 @@ function resetForm() {
   form.editingId = ''
   form.name = ''
   form.confirmBeforeRun = true
+  form.version = 0
   form.joinName = commonJoinNames.value[0] ?? ''
 }
 
@@ -165,6 +167,7 @@ async function submitForm() {
     joinMappingIds: selectedTargets.value.map((join) => join.id),
     name: form.name.trim(),
     confirmBeforeRun: form.confirmBeforeRun,
+    version: form.mode === 'edit' ? form.version : undefined,
   }
   const editing = form.mode === 'edit' && form.editingId
   formBusy.value = true
@@ -199,6 +202,7 @@ function startEdit(task: ManualTask) {
   form.joinName = task.joinName
   form.name = task.name
   form.confirmBeforeRun = task.confirmBeforeRun
+  form.version = task.version
   void nextTick(() => document.getElementById('manual-form')?.focus())
 }
 
@@ -313,7 +317,7 @@ async function confirmDelete() {
   if (!task) return
   deleteBusy.value = true
   try {
-    await request(`/api/manual-tasks/${task.id}`, { method: 'DELETE' })
+    await request(`/api/manual-tasks/${task.id}?version=${task.version}`, { method: 'DELETE' })
     if (form.editingId === task.id) closeForm()
     pendingDelete.value = null
     historyCache[task.id] = []

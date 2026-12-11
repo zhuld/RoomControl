@@ -67,11 +67,20 @@ public sealed class ManualTaskService(
         return await GetAsync(db, task.Id, cancellationToken);
     }
 
+    public Task<ManualTask> UpdateAsync(
+        Guid taskId,
+        IReadOnlyList<Guid>? mappingIds,
+        string name,
+        bool confirmBeforeRun,
+        CancellationToken cancellationToken) =>
+        UpdateAsync(taskId, mappingIds, name, confirmBeforeRun, null, cancellationToken);
+
     /// <summary>覆盖任务定义与目标集合；执行记录保留。</summary>
     /// <param name="taskId">任务主键。</param>
     /// <param name="mappingIds">控制点映射 ID 列表。</param>
     /// <param name="name">任务名称。</param>
     /// <param name="confirmBeforeRun">执行前是否要求二次确认。</param>
+    /// <param name="expectedVersion">客户端读取到的版本；为空表示不校验。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>更新后的手动任务。</returns>
     public async Task<ManualTask> UpdateAsync(
@@ -79,6 +88,7 @@ public sealed class ManualTaskService(
         IReadOnlyList<Guid>? mappingIds,
         string name,
         bool confirmBeforeRun,
+        int? expectedVersion,
         CancellationToken cancellationToken)
     {
         var mappings = await LoadMappingsAsync(mappingIds, cancellationToken);
@@ -86,6 +96,10 @@ public sealed class ManualTaskService(
         var task = await db.ManualTasks
             .SingleOrDefaultAsync(item => item.Id == taskId, cancellationToken)
             ?? throw new KeyNotFoundException("手动任务不存在，可能已被删除。");
+        if (expectedVersion is { } version && version != task.Version)
+        {
+            throw new ConflictException("数据已被其他用户修改，请刷新后重试。");
+        }
 
         var normalizedName = NormalizeName(name);
         if (await db.ManualTasks.AnyAsync(
@@ -115,11 +129,19 @@ public sealed class ManualTaskService(
     /// <summary>删除任务及其全部目标与执行记录。</summary>
     /// <param name="taskId">任务主键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    public async Task DeleteAsync(Guid taskId, CancellationToken cancellationToken)
+    public async Task DeleteAsync(Guid taskId, CancellationToken cancellationToken) =>
+        await DeleteAsync(taskId, null, cancellationToken);
+
+    /// <summary>删除任务及其全部目标与执行记录；expectedVersion 非空时校验乐观并发版本。</summary>
+    public async Task DeleteAsync(Guid taskId, int? expectedVersion, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var task = await db.ManualTasks.SingleOrDefaultAsync(item => item.Id == taskId, cancellationToken)
             ?? throw new KeyNotFoundException("手动任务不存在，可能已被删除。");
+        if (expectedVersion is { } version && version != task.Version)
+        {
+            throw new ConflictException("数据已被其他用户修改，请刷新后重试。");
+        }
         await DeleteTasksAsync(db, [task], cancellationToken);
     }
 

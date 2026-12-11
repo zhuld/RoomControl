@@ -15,6 +15,8 @@ public sealed class ControllerConnectionService(
     IControllerAdapterFactory adapterFactory,
     /// <summary>中控状态存储。</summary>
     ControllerStateStore stateStore,
+        /// <summary>状态写入管道。</summary>
+        JoinStatePipeline joinStatePipeline,
     /// <summary>中控通讯监视器。</summary>
     ControllerTrafficMonitor trafficMonitor,
     /// <summary>运行期计数。</summary>
@@ -316,7 +318,7 @@ public sealed class ControllerConnectionService(
     {
         try
         {
-            await stateStore.SaveJoinUpdateAsync(controllerId, update, cancellationToken);
+            await joinStatePipeline.EnqueueAsync(controllerId, update, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -334,7 +336,7 @@ public sealed class ControllerConnectionService(
     {
         try
         {
-            await stateStore.ReconcileStateSnapshotsAsync(controllerId, reportedJoinNumbers, cancellationToken);
+            await joinStatePipeline.ReconcileAsync(controllerId, reportedJoinNumbers, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

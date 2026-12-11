@@ -25,6 +25,41 @@ public sealed class ControlDbContext(
     public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        BumpVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        BumpVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void BumpVersions()
+    {
+        foreach (var entry in ChangeTracker.Entries<Room>()
+                     .Where(entry => entry.State == EntityState.Modified))
+        {
+            entry.Entity.Version++;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<JoinMapping>()
+                     .Where(entry => entry.State == EntityState.Modified))
+        {
+            entry.Entity.Version++;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<ManualTask>()
+                     .Where(entry => entry.State == EntityState.Modified))
+        {
+            entry.Entity.Version++;
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // SQLite 不原生支持 DateTimeOffset；以 UTC ticks 存储可保持精度和时区语义。
@@ -64,6 +99,10 @@ public sealed class ControlDbContext(
         modelBuilder.Entity<Room>()
             .HasIndex(room => new { room.Building, room.Floor, room.Name })
             .IsUnique();
+        // SQLite 没有 rowversion；应用层递增 Version，并把它作为更新条件防止最后写入覆盖他人修改。
+        modelBuilder.Entity<Room>().Property(room => room.Version).IsConcurrencyToken();
+        modelBuilder.Entity<JoinMapping>().Property(join => join.Version).IsConcurrencyToken();
+        modelBuilder.Entity<ManualTask>().Property(task => task.Version).IsConcurrencyToken();
         modelBuilder.Entity<ManualTask>().HasIndex(task => task.Name).IsUnique();
         modelBuilder.Entity<AuditLog>().HasIndex(log => new { log.Category, log.OccurredAtUtc });
         // 保留策略与日期区间查询按时间过滤，单独索引避免扫全表。

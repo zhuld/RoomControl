@@ -4,6 +4,13 @@
     [string]$InstallDir = (Join-Path $env:ProgramFiles "RoomControl"),
     [string]$DataDir = (Join-Path $env:ProgramData "RoomControl"),
     [string]$ListenUrl = "http://0.0.0.0:5000",
+    # 注册为 Windows 服务并随系统自动启动；托盘不再负责拉起 API。
+    [switch]$InstallAsService,
+    # 仅停止并删除已注册的 Windows 服务，不改动安装文件与数据。
+    [switch]$RemoveService,
+    [string]$ServiceName = "RoomControl",
+    # 站点时区（Windows 时区 ID，例如 China Standard Time）；仅服务模式写入 appsettings.Production.json。
+    [string]$TimeZoneId = "",
     # 由 install.ps1 传入已校验的管理员凭据；发布包内首次安装且未提供时交互输入，已有数据库时忽略。
     [System.Management.Automation.PSCredential]$Credential
 )
@@ -15,6 +22,22 @@ $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.Wind
 # 默认安装目录位于 Program Files，且稍后需要设置数据目录 ACL，因此要求管理员权限。
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw "请以管理员身份运行 PowerShell，再执行此安装脚本。"
+}
+
+if ($RemoveService) {
+    $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($null -eq $existingService) {
+        Write-Host "未找到名为 $ServiceName 的 Windows 服务。"
+        return
+    }
+    if ($existingService.Status -ne "Stopped") {
+        Stop-Service -Name $ServiceName -Force
+        $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+    }
+    & sc.exe delete $ServiceName | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "无法删除 Windows 服务 $ServiceName。" }
+    Write-Host "已停止并删除 Windows 服务：$ServiceName（安装文件与数据保持不变）。"
+    return
 }
 
 if ([string]::IsNullOrWhiteSpace($SourceDirectory) -or -not (Test-Path -LiteralPath $SourceDirectory)) {
@@ -122,6 +145,37 @@ if (Get-ChildItem -LiteralPath $dataPath -Force -ErrorAction SilentlyContinue) {
 }
 
 $installPath = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+# 升级前停止服务与占用安装目录的旧进程，避免覆盖正在使用的 DLL。
+$existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+$restartExistingService = $false
+if ($null -ne $existingService) {
+    if ($existingService.Status -ne "Stopped") {
+        Stop-Service -Name $ServiceName -Force
+        $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+        $restartExistingService = -not $InstallAsService
+    }
+    elseif (-not $InstallAsService) {
+        $restartExistingService = $true
+    }
+}
+$apiDllPath = Join-Path $installPath "RoomControl.Api.dll"
+Get-CimInstance Win32_Process | Where-Object {
+    $_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Tray.exe") -and
+    $_.ProcessId -ne $PID -and
+    $_.CommandLine -like "*$installPath*"
+} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
+# 保存升级前的完整安装目录，供 Rollback-RoomControl.ps1 原子回滚。
+$rollbackRoot = Join-Path $InstallDir "previous"
+if (Test-Path -LiteralPath $apiDllPath) {
+    if (Test-Path -LiteralPath $rollbackRoot) {
+        Remove-Item -LiteralPath $rollbackRoot -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $rollbackRoot | Out-Null
+    Get-ChildItem -LiteralPath $InstallDir -Force -Exclude "previous" |
+        Copy-Item -Destination $rollbackRoot -Recurse -Force
+}
+
 # 发布包内的安装脚本与安装目录不同；同路径重复安装时跳过复制自身。
 if (-not [string]::Equals($sourcePath.TrimEnd('\'), $installPath, [StringComparison]::OrdinalIgnoreCase)) {
     # 网页资源带内容哈希，先移除旧 wwwroot 避免升级后残留过期文件。
@@ -154,6 +208,10 @@ if ($null -ne $existingLauncher) {
     if ($null -ne $existingLauncher.PSObject.Properties['startPlatformOnTrayLaunch']) {
         $startPlatformOnTrayLaunch = [bool]$existingLauncher.startPlatformOnTrayLaunch
     }
+}
+# 服务模式由 Windows 服务负责 API 生命周期，托盘只做监控，避免重复启动触发单实例保护。
+if ($InstallAsService) {
+    $startPlatformOnTrayLaunch = $false
 }
 
 # ListenUrl 也允许 Kestrel 的通配符写法 http://+:5000、http://*:5000，不能用 [Uri] 解析。
@@ -219,6 +277,94 @@ if (-not $hasExistingDatabase) {
     }
 }
 
+# 服务模式使用独立的生产配置；环境变量在 Windows 服务下不可继承，必须落盘。
+$productionSettingsPath = Join-Path $InstallDir "appsettings.Production.json"
+if ($InstallAsService) {
+    $siteTimeZone = $TimeZoneId
+    # 升级且未显式传时区时保留原有设置，避免覆盖站点管理员的选择。
+    if ([string]::IsNullOrWhiteSpace($siteTimeZone) -and (Test-Path -LiteralPath $productionSettingsPath)) {
+        try {
+            $currentSettings = Get-Content -LiteralPath $productionSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -ne $currentSettings.PSObject.Properties['Site'] -and
+                $null -ne $currentSettings.Site.PSObject.Properties['TimeZoneId']) {
+                $siteTimeZone = [string]$currentSettings.Site.TimeZoneId
+            }
+        }
+        catch {
+            Write-Warning "现有 appsettings.Production.json 无法解析，将重建：$productionSettingsPath"
+        }
+    }
+    $productionSettings = [ordered]@{
+        ConnectionStrings = [ordered]@{ RoomControl = "Data Source=$databasePath" }
+        Authentication    = [ordered]@{ AdminUser = $adminUsername; AdminPassword = "" }
+        DataProtection    = [ordered]@{ KeysPath = (Join-Path $DataDir "keys") }
+        Diagnostics       = [ordered]@{ LogDirectory = (Join-Path $DataDir "logs") }
+        Backup            = [ordered]@{ Directory = (Join-Path $DataDir "backups"); RetentionCount = 14 }
+        Site              = [ordered]@{ TimeZoneId = $siteTimeZone }
+    }
+    [System.IO.File]::WriteAllText(
+        $productionSettingsPath,
+        ($productionSettings | ConvertTo-Json -Depth 5),
+        (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# 生成回滚脚本：恢复上一次安装文件并重启服务；数据库结构不随文件回滚。
+$rollbackScript = Join-Path $InstallDir "Rollback-RoomControl.ps1"
+$quotedServiceName = $ServiceName.Replace("'", "''")
+$rollbackContent = @"
+`$ErrorActionPreference = "Stop"
+`$installDir = `$PSScriptRoot
+`$previous = Join-Path `$installDir "previous"
+if (-not (Test-Path -LiteralPath `$previous)) { throw "没有可用的回滚备份：`$previous" }
+`$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
+if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
+    Stop-Service -Name '$quotedServiceName' -Force
+    `$service.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+}
+Get-CimInstance Win32_Process | Where-Object {
+    `$_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Tray.exe") -and
+    `$_.CommandLine -like "*`$installDir*"
+} | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force }
+Copy-Item -Path (Join-Path `$previous "*") -Destination `$installDir -Recurse -Force
+if (`$null -ne `$service) { Start-Service -Name '$quotedServiceName' }
+Write-Host "已回滚到上一版本安装文件。数据库结构未回滚；如升级已迁移数据库，请从 backups 目录恢复对应备份。"
+"@
+Set-Content -Path $rollbackScript -Value $rollbackContent -Encoding UTF8
+
+if ($InstallAsService) {
+    $serviceExe = Join-Path $InstallDir "RoomControl.Api.exe"
+    if (-not (Test-Path -LiteralPath $serviceExe)) {
+        throw "服务模式需要 RoomControl.Api.exe，但安装目录中不存在：$serviceExe"
+    }
+    # 同名服务存在时先删除再重建，确保 binPath 与启动参数跟随本次部署。
+    $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($null -ne $existing) {
+        if ($existing.Status -ne "Stopped") {
+            Stop-Service -Name $ServiceName -Force
+            $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+        }
+        & sc.exe delete $ServiceName | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "无法删除旧的 Windows 服务 $ServiceName。" }
+        # SCM 删除是异步的，等待名称真正释放后再创建。
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            if ($null -eq (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    $serviceBinPath = '"' + $serviceExe + '" --urls "' + $ListenUrl + '"'
+    & sc.exe create $ServiceName binPath= $serviceBinPath start= auto DisplayName= "RoomControl 教室控制平台" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $ServiceName 失败。" }
+    & sc.exe description $ServiceName "RoomControl 教室集中控制平台" | Out-Null
+    & sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
+    Start-Service -Name $ServiceName
+    (Get-Service -Name $ServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+}
+elseif ($restartExistingService) {
+    # 普通升级也恢复此前由服务托管的后端。
+    Start-Service -Name $ServiceName
+    (Get-Service -Name $ServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+}
+
 $startScript = Join-Path $InstallDir "Start-RoomControl.ps1"
 $quotedDataDir = $DataDir.Replace("'", "''")
 $quotedListenUrl = $ListenUrl.Replace("'", "''")
@@ -226,6 +372,12 @@ $quotedAdminUsername = $adminUsername.Replace("'", "''")
 # 生成不含明文密码的重启脚本；数据库已有管理员时，空密码不会重置该账号。
 $startScriptContent = @"
 `$ErrorActionPreference = "Stop"
+`$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
+if (`$null -ne `$service) {
+    Start-Service -Name '$quotedServiceName'
+    Write-Host "RoomControl Windows 服务已启动。"
+    exit 0
+}
 `$env:ASPNETCORE_ENVIRONMENT = "Production"
 `$env:ConnectionStrings__RoomControl = 'Data Source=$quotedDataDir\roomcontrol.db'
 # Cookie 与摄像头密码共用 Data Protection 密钥环；放在数据目录内随备份一起保留。
@@ -244,6 +396,17 @@ Set-Content -Path $startScript -Value $startScriptContent -Encoding UTF8
 $stopScript = Join-Path $InstallDir "Stop-RoomControl.ps1"
 $stopScriptContent = @"
 `$ErrorActionPreference = "Stop"
+`$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
+if (`$null -ne `$service) {
+    if (`$service.Status -eq "Stopped") {
+        Write-Host "RoomControl Windows 服务当前未运行。"
+        exit 0
+    }
+    Stop-Service -Name '$quotedServiceName' -Force
+    `$service.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+    Write-Host "RoomControl Windows 服务已停止。"
+    exit 0
+}
 `$installPath = (Resolve-Path -LiteralPath "`$PSScriptRoot\RoomControl.Api.dll").Path
 # 按应用 DLL 路径匹配，避免误停机器上的其他 dotnet 进程。
 `$process = Get-CimInstance Win32_Process | Where-Object {
@@ -262,8 +425,16 @@ Set-Content -Path $stopScript -Value $stopScriptContent -Encoding UTF8
 Write-Host ""
 Write-Host "RoomControl 已安装：$installPath"
 Write-Host "SQLite 数据库：$databasePath"
+if ($InstallAsService) {
+    Write-Host "Windows 服务：$ServiceName（已启动，随系统自动启动）"
+}
 Write-Host "启动命令：powershell -ExecutionPolicy Bypass -File `"$startScript`""
 Write-Host "停止命令：powershell -ExecutionPolicy Bypass -File `"$stopScript`""
+Write-Host "回滚命令：powershell -ExecutionPolicy Bypass -File `"$rollbackScript`""
+if ($InstallAsService) {
+    Write-Host "生产配置：$productionSettingsPath（站点时区、日志、备份路径）"
+    Write-Host "卸载服务：powershell -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -RemoveService -ServiceName `"$ServiceName`""
+}
 if (Test-Path -LiteralPath $trayPath) {
     Write-Host "托盘程序：$trayPath"
     if ($null -ne $startMenuPath) {

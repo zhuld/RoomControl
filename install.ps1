@@ -2,7 +2,12 @@
     # 应用文件、持久数据和监听地址可按部署环境覆盖。
     [string]$InstallDir = (Join-Path $env:ProgramFiles "RoomControl"),
     [string]$DataDir = (Join-Path $env:ProgramData "RoomControl"),
-    [string]$ListenUrl = "http://0.0.0.0:5000"
+    [string]$ListenUrl = "http://0.0.0.0:5000",
+    # 注册为 Windows 服务；删除服务时可只运行 -RemoveService。
+    [switch]$InstallAsService,
+    [switch]$RemoveService,
+    [string]$ServiceName = "RoomControl",
+    [string]$TimeZoneId = ""
 )
 
 # 任何非零错误都终止安装，避免失败后继续启动不完整的发布目录。
@@ -24,6 +29,12 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 if (-not (Test-Path $apiProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
     -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements)) {
     throw "请从项目根目录运行 install.ps1。"
+}
+
+# 仅卸载服务时无需重新构建或输入管理员凭据。
+if ($RemoveService) {
+    & $deployScript -RemoveService -ServiceName $ServiceName
+    exit
 }
 
 . $buildRequirements
@@ -98,6 +109,9 @@ try {
         InstallDir      = $InstallDir
         DataDir         = $DataDir
         ListenUrl       = $ListenUrl
+        InstallAsService = $InstallAsService
+        ServiceName     = $ServiceName
+        TimeZoneId      = $TimeZoneId
     }
     if ($null -ne $credential) {
         $deployArgs.Credential = $credential

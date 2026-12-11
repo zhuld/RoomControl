@@ -80,8 +80,26 @@ public sealed class ControllerStateStore(
     /// <param name="controllerId">中控主键。</param>
     /// <param name="update">设备上报的 Join 更新。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    public async Task SaveJoinUpdateAsync(Guid controllerId, AdapterJoinUpdate update, CancellationToken cancellationToken)
+    public Task SaveJoinUpdateAsync(Guid controllerId, AdapterJoinUpdate update, CancellationToken cancellationToken) =>
+        SaveJoinUpdatesAsync(controllerId, [update], cancellationToken);
+
+    /// <summary>
+    /// 批量保存同一中控的一批 Join 更新，整批只查询和提交一次数据库。
+    /// 审计与推送仍按上报顺序逐条产生，保证界面与日志顺序一致。
+    /// </summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="updates">按上报顺序排列的 Join 更新。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    public async Task SaveJoinUpdatesAsync(
+        Guid controllerId,
+        IReadOnlyList<AdapterJoinUpdate> updates,
+        CancellationToken cancellationToken)
     {
+        if (updates.Count == 0)
+        {
+            return;
+        }
+
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var controller = await db.Controllers.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken);
@@ -90,56 +108,74 @@ public sealed class ControllerStateStore(
             return;
         }
 
+        var joinNumbers = updates.Select(update => update.JoinNumber).Distinct().ToArray();
         // 以控制器、信号类型、Join 编号组成的复合键更新最新快照。
-        var snapshot = await db.JoinSnapshots.FindAsync(
-            [controllerId, JoinKind.Digital, update.JoinNumber], cancellationToken);
-        // 从未上报过的 Join 按低电平处理，首次低电平回报不算状态变化。
-        var previousValue = snapshot?.DigitalValue ?? false;
-        if (snapshot is null)
-        {
-            snapshot = new JoinSnapshot
-            {
-                ControllerId = controllerId,
-                Kind = JoinKind.Digital,
-                JoinNumber = update.JoinNumber
-            };
-            db.JoinSnapshots.Add(snapshot);
-        }
-
-        snapshot.DigitalValue = update.Value;
-        snapshot.LastReportedAtUtc = DateTimeOffset.UtcNow;
+        var snapshots = await db.JoinSnapshots
+            .Where(snapshot =>
+                snapshot.ControllerId == controllerId &&
+                snapshot.Kind == JoinKind.Digital &&
+                joinNumbers.Contains(snapshot.JoinNumber))
+            .ToDictionaryAsync(snapshot => snapshot.JoinNumber, cancellationToken);
 
         var mappings = await db.JoinMappings.AsNoTracking()
             .Where(join =>
                 join.ControllerId == controllerId &&
                 join.Kind == JoinKind.Digital &&
-                (join.StateJoinNumber == update.JoinNumber || join.EnableJoinNumber == update.JoinNumber))
-            .Select(join => new { join.Id, join.Name })
+                (joinNumbers.Contains(join.StateJoinNumber) || joinNumbers.Contains(join.EnableJoinNumber)))
+            .Select(join => new { join.Id, join.Name, join.StateJoinNumber, join.EnableJoinNumber })
             .ToArrayAsync(cancellationToken);
 
-        // 只有电平真正变化时才记录，避免设备周期回报刷满日志。
-        if (previousValue != update.Value)
+        Room? room = null;
+        var reportedAt = DateTimeOffset.UtcNow;
+        foreach (var update in updates)
         {
-            var room = await db.Rooms.AsNoTracking()
-                .SingleOrDefaultAsync(item => item.Id == controller.RoomId, cancellationToken);
-            AddStateAuditLog(
-                db,
-                room,
-                mappings.Select(join => join.Name),
-                update.JoinNumber,
-                $"状态变更 Join {update.JoinNumber}：{AuditLogFormatting.FormatLevel(previousValue)} → {AuditLogFormatting.FormatLevel(update.Value)}");
+            if (!snapshots.TryGetValue(update.JoinNumber, out var snapshot))
+            {
+                snapshot = new JoinSnapshot
+                {
+                    ControllerId = controllerId,
+                    Kind = JoinKind.Digital,
+                    JoinNumber = update.JoinNumber
+                };
+                db.JoinSnapshots.Add(snapshot);
+                snapshots[update.JoinNumber] = snapshot;
+            }
+
+            // 从未上报过的 Join 按低电平处理，首次低电平回报不算状态变化。
+            var previousValue = snapshot.DigitalValue;
+            if (previousValue != update.Value)
+            {
+                room ??= await db.Rooms.AsNoTracking()
+                    .SingleOrDefaultAsync(item => item.Id == controller.RoomId, cancellationToken);
+                AddStateAuditLog(
+                    db,
+                    room,
+                    mappings
+                        .Where(join => join.StateJoinNumber == update.JoinNumber || join.EnableJoinNumber == update.JoinNumber)
+                        .Select(join => join.Name),
+                    update.JoinNumber,
+                    $"状态变更 Join {update.JoinNumber}：{AuditLogFormatting.FormatLevel(previousValue)} → {AuditLogFormatting.FormatLevel(update.Value)}");
+            }
+
+            snapshot.DigitalValue = update.Value;
+            snapshot.LastReportedAtUtc = reportedAt;
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        diagnostics.RecordJoinUpdate();
-        var mappingIds = mappings.Select(join => join.Id).ToArray();
-        await BroadcastJoinStateAsync(
-            controller.RoomId,
-            controllerId,
-            mappingIds,
-            update.JoinNumber,
-            update.Value,
-            snapshot.LastReportedAtUtc);
+        diagnostics.RecordJoinUpdates(updates.Count);
+        foreach (var update in updates)
+        {
+            await BroadcastJoinStateAsync(
+                controller.RoomId,
+                controllerId,
+                mappings
+                    .Where(join => join.StateJoinNumber == update.JoinNumber || join.EnableJoinNumber == update.JoinNumber)
+                    .Select(join => join.Id)
+                    .ToArray(),
+                update.JoinNumber,
+                update.Value,
+                snapshots[update.JoinNumber].LastReportedAtUtc);
+        }
     }
 
     /// <summary>

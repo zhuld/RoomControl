@@ -465,6 +465,7 @@
     "name": "R101",
     "building": "A楼",
     "floor": "1F",
+    "version": 2,
     "camera": {
       "cameraHost": "192.168.1.64",
       "cameraPort": 80,
@@ -490,6 +491,7 @@
           "stateJoinNumber": 6,
           "enableJoinNumber": 0,
           "showConfirmationPopup": true,
+          "version": 1,
           "stateSnapshot": { "digitalValue": false, "lastReportedAtUtc": null },
           "enableSnapshot": null
         }
@@ -526,11 +528,11 @@
 
 ### `PUT /api/rooms/{roomId}`
 
-仅 `admin`。请求体同创建，返回 `204`；教室不存在返回 `404`，与同楼层其他教室重名返回 `409`。
+仅 `admin`。请求体同创建，可附带 `version`（`GET /api/rooms` 返回的乐观并发版本）；版本落后时返回 `409` 并提示刷新。返回 `204`；教室不存在返回 `404`，与同楼层其他教室重名返回 `409`。
 
 ### `DELETE /api/rooms/{roomId}`
 
-仅 `admin`。删除教室时一并删除其控制点、状态快照，以及指向这些控制点的自动任务与执行记录。返回 `204`。
+仅 `admin`。可附带查询参数 `?version={version}` 做乐观并发校验。删除教室时一并删除其控制点、状态快照，以及指向这些控制点的自动任务与执行记录。返回 `204`。
 
 ### `PUT /api/rooms/{roomId}/camera`
 
@@ -564,6 +566,8 @@
 `http://{host}:{port}/ISAPI/Streaming/channels/{channel × 100 + stream}/httpPreview`，
 把摄像头的 MJPEG 长连接原样转发给浏览器（`Content-Type: multipart/x-mixed-replace`），供前端 `<img>` 直接显示。
 
+- 同一教室的多个浏览器标签共享一条摄像头上游连接；服务端按完整 MJPEG 帧分发，避免重复占用摄像头连接。
+- 单教室同时观看人数默认 4，可用 `Camera:MaxViewersPerRoom` 调整；超过上限返回 `503`。
 - 浏览器无法播放 RTSP，因此画面必须由服务端转发；前端通过 `<img>` 持续读取该流。
 - 未配置摄像头返回 `404`，摄像头不可达或认证失败返回 `503`（`title` 为 `Camera unavailable`，`detail` 为中文原因）。
 - 连接建立只限制 10 秒响应头超时；建连后随摄像头节奏持续推送，客户端断开即结束。
@@ -714,11 +718,11 @@
 
 ### `PUT /api/joins/{mappingId}`
 
-仅 `admin`。请求体与创建相同，返回 `204`；控制点名称或发送 Join 与其他控制点冲突时返回 `409`。
+仅 `admin`。请求体与创建相同，可附带 `version` 做乐观并发校验，返回 `204`；控制点名称或发送 Join 与其他控制点冲突、版本落后时返回 `409`。
 
 ### `DELETE /api/joins/{mappingId}`
 
-仅 `admin`。删除控制点，同时删除指向它的自动任务与执行记录，返回 `204`。
+仅 `admin`。可附带查询参数 `?version={version}` 做乐观并发校验。删除控制点，同时删除指向它的自动任务与执行记录，返回 `204`。
 
 ### `PUT /api/controllers/{controllerId}/joins/order`
 
@@ -916,7 +920,8 @@
 {
   "joinMappingIds": ["…控制点1…", "…控制点2…"],
   "name": "全场上课",
-  "confirmBeforeRun": true
+  "confirmBeforeRun": true,
+  "version": 3
 }
 ```
 
@@ -925,6 +930,7 @@
 | `joinMappingIds` | GUID[] | 至少一项；重复项自动去重；所有控制点必须同名 |
 | `name` | string | 必填，≤ 120 字符；不得与其他手动任务重名（重名返回 `409`） |
 | `confirmBeforeRun` | bool | 执行前是否要求二次确认，默认 `true` |
+| `version` | number | 修改时可选；传入 `GET /api/manual-tasks` 返回的版本，落后时返回 `409` |
 
 响应（创建 `201 Created`，`Location: /api/manual-tasks/{taskId}`；修改 `200 OK`）：
 

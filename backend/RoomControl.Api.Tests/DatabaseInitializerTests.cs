@@ -42,10 +42,14 @@ public sealed class DatabaseInitializerTests
             {
                 // 模拟旧版 EnsureCreated 建库：有业务表但没有迁移历史，且尚未包含后续新增的表。
                 await legacy.Database.EnsureCreatedAsync();
-                await legacy.Database.ExecuteSqlRawAsync("DROP TABLE \"LoginAttempts\";");
                 legacy.Buildings.Add(new Building { Name = "A 栋", Floors = [new Floor { Name = "1F" }] });
                 legacy.Rooms.Add(new Room { Name = "A101", Building = "A 栋", Floor = "1F" });
                 await legacy.SaveChangesAsync();
+                await legacy.Database.ExecuteSqlRawAsync("DROP TABLE \"LoginAttempts\";");
+                // 模拟加入乐观并发前的旧库，让后续迁移负责补齐 Version 列。
+                await legacy.Database.ExecuteSqlRawAsync("ALTER TABLE \"Rooms\" DROP COLUMN \"Version\";");
+                await legacy.Database.ExecuteSqlRawAsync("ALTER TABLE \"JoinMappings\" DROP COLUMN \"Version\";");
+                await legacy.Database.ExecuteSqlRawAsync("ALTER TABLE \"ManualTasks\" DROP COLUMN \"Version\";");
             }
 
             await using (var db = new ControlDbContext(options))

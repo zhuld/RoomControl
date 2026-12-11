@@ -38,16 +38,18 @@ internal static class ManualTaskEndpoints
                 request.JoinMappingIds,
                 request.Name,
                 request.ConfirmBeforeRun,
+                request.Version,
                 cancellationToken);
             return Results.Ok(EndpointHelpers.ManualTaskPayload(task));
         }).RequireAuthorization("OperatorOrAdmin");
 
         api.MapDelete("/manual-tasks/{taskId:guid}", async (
             Guid taskId,
+            int? version,
             ManualTaskService service,
             CancellationToken cancellationToken) =>
         {
-            await service.DeleteAsync(taskId, cancellationToken);
+            await service.DeleteAsync(taskId, version, cancellationToken);
             return Results.NoContent();
         }).RequireAuthorization("OperatorOrAdmin");
 

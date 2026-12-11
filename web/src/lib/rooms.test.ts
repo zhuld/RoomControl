@@ -15,6 +15,7 @@ function makeRoom(overrides: Partial<Room> = {}): Room {
     building: 'A 栋',
     buildingSortOrder: 0,
     floor: '1F',
+    version: 0,
     camera: null,
     controller: null,
     ...overrides,

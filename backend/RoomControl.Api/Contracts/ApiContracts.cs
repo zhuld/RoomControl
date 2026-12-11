@@ -5,8 +5,8 @@ namespace RoomControl.Api.Contracts;
 /// <summary>请求与 API 响应模型；不承载 EF Core 实体。</summary>
 public sealed record LoginRequest(string Username, string Password);
 
-/// <summary>创建教室时提交的名称及所属楼栋和楼层。</summary>
-public sealed record CreateRoomRequest(string Name, string? Building, string? Floor);
+/// <summary>创建教室时提交的名称及所属楼栋和楼层；更新时 Version 用于乐观并发校验。</summary>
+public sealed record CreateRoomRequest(string Name, string? Building, string? Floor, int? Version = null);
 
 /// <summary>配置教室网络摄像头（海康威视 ISAPI）；主机地址留空表示不接入，密码留空表示沿用已保存的密码。</summary>
 public sealed record SaveRoomCameraRequest(
@@ -50,7 +50,8 @@ public sealed record JoinMappingDefinitionRequest(
     int SendJoinNumber,
     int StateJoinNumber,
     int? EnableJoinNumber,
-    bool ShowConfirmationPopup = true);
+    bool ShowConfirmationPopup = true,
+    int? Version = null);
 
 /// <summary>按给定顺序重排某中控下的全部控制点。</summary>
 public sealed record ReorderJoinMappingsRequest(IReadOnlyList<Guid> MappingIds);
@@ -71,7 +72,8 @@ public sealed record ScheduleDefinitionRequest(
 public sealed record ManualTaskDefinitionRequest(
     IReadOnlyList<Guid> JoinMappingIds,
     string Name,
-    bool ConfirmBeforeRun = true);
+    bool ConfirmBeforeRun = true,
+    int? Version = null);
 
 /// <summary>按给定顺序重排全部手动任务，系统总览按钮按此顺序渲染。</summary>
 public sealed record ReorderManualTasksRequest(IReadOnlyList<Guid> TaskIds);

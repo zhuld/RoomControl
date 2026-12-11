@@ -45,6 +45,7 @@ internal static class RoomEndpoints
                 room.Building,
                 BuildingSortOrder = buildingSortOrders.GetValueOrDefault(room.Building, int.MaxValue),
                 room.Floor,
+                room.Version,
                 // 摄像头只返回连接参数，密码不出网；是否接入由 host 是否为空判断。
                 Camera = room.CameraHost.Length == 0
                     ? null
@@ -79,6 +80,7 @@ internal static class RoomEndpoints
                             join.StateJoinNumber,
                             join.EnableJoinNumber,
                             join.ShowConfirmationPopup,
+                            join.Version,
                             StateSnapshot = ReadSnapshot(room.Controller.Id, join.StateJoinNumber),
                             EnableSnapshot = join.EnableJoinNumber > 0
                                 ? ReadSnapshot(room.Controller.Id, join.EnableJoinNumber)
@@ -126,6 +128,7 @@ internal static class RoomEndpoints
             await EndpointHelpers.EnsureLocationAsync(db, building, floor, cancellationToken);
             var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            EndpointHelpers.EnsureVersion(room.Version, request.Version);
             if (await db.Rooms.AnyAsync(item =>
                     item.Id != roomId &&
                     item.Building == building &&
@@ -145,6 +148,7 @@ internal static class RoomEndpoints
 
         api.MapDelete("/rooms/{roomId:guid}", async (
             Guid roomId,
+            int? version,
             ControlDbContext db,
             ScheduleService scheduleService,
             ManualTaskService manualTaskService,
@@ -153,6 +157,7 @@ internal static class RoomEndpoints
             var room = await db.Rooms.Include(item => item.Controller)
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            EndpointHelpers.EnsureVersion(room.Version, version);
             if (room.Controller is { } controller)
             {
                 await EndpointHelpers.DeleteControllerDependentsAsync(
@@ -191,7 +196,7 @@ internal static class RoomEndpoints
         api.MapGet("/rooms/{roomId:guid}/camera/stream", async (
             Guid roomId,
             ControlDbContext db,
-            HikvisionCameraClient cameraClient,
+            CameraStreamHub cameraStreamHub,
             ICameraSecretProtector secretProtector,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
@@ -211,7 +216,7 @@ internal static class RoomEndpoints
                 room.CameraStream,
                 room.CameraUsername,
                 secretProtector.Unprotect(room.CameraPassword));
-            using var preview = await cameraClient.OpenPreviewAsync(settings, cancellationToken);
+            using var preview = await cameraStreamHub.SubscribeAsync(room.Id, settings, cancellationToken);
             httpContext.Response.StatusCode = StatusCodes.Status200OK;
             httpContext.Response.ContentType = preview.ContentType;
             httpContext.Response.Headers.CacheControl = "no-store";
@@ -220,7 +225,10 @@ internal static class RoomEndpoints
 
             try
             {
-                await preview.Content.CopyToAsync(httpContext.Response.Body, 64 * 1024, cancellationToken);
+                await foreach (var frame in preview.Frames.ReadAllAsync(cancellationToken))
+                {
+                    await httpContext.Response.Body.WriteAsync(frame, cancellationToken);
+                }
             }
             catch (OperationCanceledException)
             {

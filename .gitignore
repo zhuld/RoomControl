@@ -9,6 +9,7 @@ backend/**/obj/
 backend/**/*.db
 backend/**/*.db-shm
 backend/**/*.db-wal
+backend/**/*.db.lock
 
 web/node_modules/
 web/dist/

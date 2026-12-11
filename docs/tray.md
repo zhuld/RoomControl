@@ -31,6 +31,8 @@ C:\Program Files\RoomControl\
 
 安装进程以管理员身份运行，因此不会直接启动托盘程序，避免通知区域出现提权实例。安装完成后从开始菜单启动即可；托盘程序会识别安装脚本已经启动的平台进程。
 
+使用 `-InstallAsService` 部署时，API 由 Windows 服务托管，`launcher.json` 中的“托盘启动时自动启动平台”会强制写为 `false`，避免托盘再启动一个进程触发单实例保护。日常启停请使用服务管理器、`Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，或 `Deploy-RoomControl.ps1 -RemoveService` 卸载服务；托盘保留状态查看、打开管理界面与日志等监控功能。
+
 ## 使用
 
 启动后通知区域出现 RoomControl 图标。右键菜单包括：

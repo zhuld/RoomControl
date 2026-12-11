@@ -266,6 +266,7 @@ export interface JoinMapping {
   stateSnapshot: JoinSnapshot
   enableSnapshot: JoinSnapshot | null
   showConfirmationPopup: boolean
+  version: number
 }
 
 export interface ControllerInfo {
@@ -306,6 +307,7 @@ export interface Room {
   building: string
   buildingSortOrder: number
   floor: string
+  version: number
   camera: RoomCamera | null
   controller: ControllerInfo | null
 }
@@ -352,6 +354,7 @@ export interface ManualTask {
   joinName: string
   confirmBeforeRun: boolean
   sortOrder: number
+  version: number
   targets: ManualTaskTarget[]
 }
 

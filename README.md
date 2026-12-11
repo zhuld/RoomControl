@@ -84,17 +84,31 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1
 ```
 
-首次安装时按提示设置管理员用户名和至少 12 位密码；检测到 `$DataDir\roomcontrol.db` 已存在时视为升级安装，不再提示凭据。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库；安装完成后**不会自动启动 API**，也不会自动打开浏览器。默认监听 `http://0.0.0.0:5000`，可用参数指定其他监听地址：
+首次安装时按提示设置管理员用户名和至少 12 位密码；检测到 `$DataDir\roomcontrol.db` 已存在时视为升级安装，不再提示凭据。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库；默认安装完成后**不会自动启动 API**，也不会自动打开浏览器。默认监听 `http://0.0.0.0:5000`，可用参数指定其他监听地址：
 
 ```powershell
 .\install.ps1 -ListenUrl "http://0.0.0.0:5000"
 ```
 
-默认安装目录为 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`。升级时再次运行脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码；初始管理员密码只在数据库首次创建管理员时生效。可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止服务。
+如需由 Windows 服务托管 API（随系统自动启动、崩溃自动重启），加 `-InstallAsService`，并按需指定 Windows 时区 ID：
 
-安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作。详细说明见 [docs/tray.md](./docs/tray.md)。
+```powershell
+.\install.ps1 -InstallAsService -TimeZoneId "China Standard Time"
+```
 
-如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。平台每天凌晨 2 点（站点时区）自动在 `<数据目录>\backups` 生成一致性备份（默认保留 14 份），管理员也可调用 `POST /api/backups` 手动触发；建议仍定期整体备份数据目录（含 `roomcontrol.db` 与 `keys`）。目前一键脚本不会启动应用进程，也不会注册 Windows 服务或自动配置防火墙。
+服务模式会生成 `C:\Program Files\RoomControl\appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径与站点时区），服务默认以 LocalSystem 运行；托盘程序只负责监控，不再拉起 API，避免与单实例保护冲突。停止或卸载服务：
+
+```powershell
+.\install.ps1 -RemoveService
+```
+
+默认安装目录为 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`。升级时再次运行脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码；初始管理员密码只在数据库首次创建管理员时生效。升级前脚本会停止旧进程/服务并把当前安装文件复制到 `安装目录\previous`，同时生成 `Rollback-RoomControl.ps1`；回滚只恢复程序文件，不降级数据库结构，如升级已执行迁移，请从 `备份目录` 恢复对应数据库备份。可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止；检测到 Windows 服务时这两个脚本会操作服务。
+
+同一 SQLite 数据库只允许一个 API 进程（数据库旁的 `.lock` 文件提供跨进程保护），避免定时任务和设备连接重复执行。若确需多实例，请为每个实例配置独立数据库并评估 SignalR/定时任务的分工；当前版本不提供多节点横向扩展。
+
+安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台（Windows 服务模式下仅保留监控与打开管理界面），修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作。详细说明见 [docs/tray.md](./docs/tray.md)。
+
+如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。平台每天凌晨 2 点（站点时区）自动在 `<数据目录>\backups` 生成一致性备份（默认保留 14 份），管理员也可调用 `POST /api/backups` 手动触发；建议仍定期整体备份数据目录（含 `roomcontrol.db` 与 `keys`）。一键脚本默认不注册 Windows 服务，需要时显式使用 `-InstallAsService`；防火墙仍需按实际网络策略单独配置。
 
 数据库结构由 EF Core migrations 管理；生产环境升级前仍应备份数据库、配置 HTTPS 反向代理与访问策略。
 
@@ -124,7 +138,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\Install-RoomControl.ps1
 ```
 
-安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式；安装完成后**不会自动启动 API**，也不会自动打开浏览器；同样支持 `-InstallDir`、`-DataDir`、`-ListenUrl` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据，托盘配置的安装目录、数据目录和监听设置会同步为本次安装参数。托盘程序详见 [docs/tray.md](./docs/tray.md)。
+安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式；默认**不会自动启动 API**，也不会自动打开浏览器；支持 `-InstallDir`、`-DataDir`、`-ListenUrl`、`-InstallAsService`、`-ServiceName`、`-TimeZoneId`、`-RemoveService` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据，托盘配置的安装目录、数据目录和监听设置会同步为本次安装参数。服务模式会生成 `appsettings.Production.json` 并注册 `RoomControl` 服务；升级文件保存在 `previous` 目录，可运行 `Rollback-RoomControl.ps1` 回滚程序文件。托盘程序详见 [docs/tray.md](./docs/tray.md)。
 
 ## 功能与 API
 

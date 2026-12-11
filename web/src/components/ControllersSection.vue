@@ -95,6 +95,7 @@ const joinForm = reactive({
 })
 const joinDialogOpen = ref(false)
 const joinDialogTargetId = ref('')
+const joinDialogVersion = ref<number | null>(null)
 const copyingJoin = ref<JoinMapping | null>(null)
 const copyingAll = ref(false)
 const copyTargetControllerIds = ref<string[]>([])
@@ -271,6 +272,7 @@ function nextAvailableSendJoinNumber(): number {
 
 function openCreateJoin() {
   joinDialogTargetId.value = ''
+  joinDialogVersion.value = null
   joinForm.name = ''
   // 默认使用下一个未占用的发送 Join，状态 Join 顺延一位。
   joinForm.sendJoinNumber = nextAvailableSendJoinNumber()
@@ -282,6 +284,7 @@ function openCreateJoin() {
 
 function openEditJoin(join: JoinMapping) {
   joinDialogTargetId.value = join.id
+  joinDialogVersion.value = join.version
   joinForm.name = join.name
   joinForm.sendJoinNumber = join.sendJoinNumber
   joinForm.stateJoinNumber = join.stateJoinNumber
@@ -293,6 +296,7 @@ function openEditJoin(join: JoinMapping) {
 function closeJoinDialog() {
   joinDialogOpen.value = false
   joinDialogTargetId.value = ''
+  joinDialogVersion.value = null
 }
 
 async function submitJoin() {
@@ -334,6 +338,7 @@ async function submitJoin() {
     stateJoinNumber: joinForm.stateJoinNumber,
     enableJoinNumber: Number(joinForm.enableJoinNumber) || 0,
     showConfirmationPopup: joinForm.showConfirmationPopup,
+    version: targetId ? joinDialogVersion.value : undefined,
   }
   await run(async () => {
     if (targetId) {
@@ -349,7 +354,7 @@ async function submitJoin() {
 async function deleteJoin(join: JoinMapping) {
   if (!(await confirmAction(`删除控制点「${join.name}」？关联的自动任务会一并删除。`))) return
   await run(async () => {
-    await request(`/api/joins/${join.id}`, { method: 'DELETE' })
+    await request(`/api/joins/${join.id}?version=${join.version}`, { method: 'DELETE' })
     emit('roomsChanged')
   }, `控制点「${join.name}」已删除`)
 }

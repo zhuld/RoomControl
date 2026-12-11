@@ -30,6 +30,8 @@ var initializeDatabaseOnly = args.Any(argument =>
     string.Equals(argument, "--init-database", StringComparison.OrdinalIgnoreCase));
 
 var builder = WebApplication.CreateBuilder(args);
+// 以 Windows 服务运行时自动切换内容根目录与生命周期；普通进程启动不受影响。
+builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl");
 // 所有接口均为小体积 JSON；限制请求体大小，避免超长正文占用内存和 CPU。
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
 
@@ -61,6 +63,20 @@ builder.Host.UseSerilog((_, services, loggerConfiguration) =>
 // 配置错误在启动阶段直接失败，避免部署完成后才在首个请求上暴露。
 StartupConfigurationValidator.Validate(builder.Configuration, builder.Environment);
 var siteTimeZone = new SiteTimeZone(builder.Configuration);
+// 单实例约束：同一 SQLite 文件只允许一个 API 进程，避免定时任务与设备连接重复执行。
+SingleInstanceLock singleInstanceLock;
+try
+{
+    singleInstanceLock = SingleInstanceLock.Acquire(builder.Configuration);
+}
+catch (InvalidOperationException exception)
+{
+    // 双实例启动属于可预期运维错误，输出中文原因并返回非零退出码，不打印堆栈。
+    Console.Error.WriteLine(exception.Message);
+    Environment.ExitCode = 1;
+    return;
+}
+builder.Services.AddSingleton(singleInstanceLock);
 
 // Cookie 与摄像头密码都依赖 Data Protection；密钥环必须持久化到可写目录，否则重启会丢失会话和密文。
 var dataProtectionKeys = StartupConfigurationValidator.PrepareKeysDirectory(builder.Configuration);
@@ -218,12 +234,15 @@ builder.Services.AddSingleton<ICameraSecretProtector, CameraSecretProtector>();
 builder.Services.AddSingleton<RoomControlDiagnostics>();
 builder.Services.AddSingleton<BackupService>();
 builder.Services.AddSingleton<ControllerStateStore>();
+builder.Services.AddSingleton<JoinStatePipeline>();
 builder.Services.AddSingleton<ControllerTrafficMonitor>();
 builder.Services.AddSingleton<ControllerConnectionService>();
 // 摄像头预览是长连接，客户端复用同一个 HttpClient。
 builder.Services.AddSingleton<HikvisionCameraClient>();
+builder.Services.AddSingleton<CameraStreamHub>();
 builder.Services.AddSingleton<IControlCommandSender>(services =>
     services.GetRequiredService<ControllerConnectionService>());
+builder.Services.AddHostedService(services => services.GetRequiredService<JoinStatePipeline>());
 builder.Services.AddHostedService(services => services.GetRequiredService<ControllerConnectionService>());
 builder.Services.AddHostedService(services => services.GetRequiredService<ControllerTrafficMonitor>());
 builder.Services.AddSingleton<ScheduleService>();
@@ -352,6 +371,8 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         ControllerUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Controller unavailable"),
         CameraUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Camera unavailable"),
         ConflictException => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
+        // 乐观并发令牌不匹配说明其他请求已先更新同一资源。
+        DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
         // 唯一约束冲突来自并发写入，属于可预期的 409；其余数据库更新失败仍按服务端故障处理。
         DbUpdateException dbUpdate when DatabaseErrorClassifier.IsUniqueConstraintViolation(dbUpdate)
             => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
@@ -371,6 +392,7 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         BadHttpRequestException => statusCode == StatusCodes.Status413PayloadTooLarge
             ? "请求内容过大。"
             : "请求内容格式不正确。",
+        DbUpdateConcurrencyException => "数据已被其他用户修改，请刷新后重试。",
         DbUpdateException => "数据与现有记录冲突，请刷新后重试。",
         _ => exception?.Message
     };

@@ -46,7 +46,7 @@ const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
 
 const roomForm = reactive({ name: '', building: '', floor: '' })
 const editingRoomId = ref('')
-const roomEdit = reactive({ name: '', building: '', floor: '' })
+const roomEdit = reactive({ name: '', building: '', floor: '', version: 0 })
 
 const sortedRooms = computed(() => sortRoomsByLocation(props.rooms))
 
@@ -168,6 +168,7 @@ function startEditRoom(room: Room) {
   roomEdit.name = room.name
   roomEdit.building = room.building
   roomEdit.floor = room.floor
+  roomEdit.version = room.version
 }
 
 async function saveRoom(room: Room) {
@@ -188,7 +189,7 @@ async function saveRoom(room: Room) {
 async function deleteRoom(room: Room) {
   if (!(await confirmAction(`删除教室「${room.name}」及其中控、控制点？关联的自动任务会一并删除。`))) return
   await run(async () => {
-    await request(`/api/rooms/${room.id}`, { method: 'DELETE' })
+    await request(`/api/rooms/${room.id}?version=${room.version}`, { method: 'DELETE' })
     emit('roomsChanged')
   }, `教室「${room.name}」已删除`)
 }

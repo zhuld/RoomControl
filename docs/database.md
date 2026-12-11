@@ -24,6 +24,7 @@
 
 - 数据库结构由 [Data/Migrations](../backend/RoomControl.Api/Data/Migrations) 中的 EF Core 迁移管理；新库启动时自动建表，迁移历史记录在 `__EFMigrationsHistory`。
 - 旧版 `EnsureCreated` 创建的数据库没有迁移历史：启动时会先由 `SchemaUpgrader.UpgradeAsync()` 以幂等 DDL 补齐到基线结构，再把首条迁移登记为已应用，后续只执行新增迁移。
+- `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
 - 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
 
@@ -77,6 +78,7 @@
 | `Name` | string(120) | 教室名称；同一楼栋同一楼层内唯一（唯一索引 `IX_Rooms_Building_Floor_Name`） |
 | `Building` | string(60) | 楼栋名称**快照**；重命名楼栋时由接口同步更新 |
 | `Floor` | string(60) | 楼层名称**快照**；重命名楼层时由接口同步更新 |
+| `Version` | int | 乐观并发版本，默认 0；每次修改递增 |
 | `CameraHost` | string(255) | 摄像头 IP 或主机名；空串表示未接入 |
 | `CameraPort` | int | 海康 HTTP 端口，默认 `80` |
 | `CameraChannel` | int | 通道号，默认 `1`；ISAPI 通道编号 = `CameraChannel × 100 + CameraStream` |
@@ -119,6 +121,7 @@
 | `EnableJoinNumber` | int | 使能接收 Join，`0` 表示未配置（手动操作默认放行） |
 | `ShowConfirmationPopup` | bool | 下发/删除前是否二次确认，默认 `true` |
 | `SortOrder` | int | 控制台按钮顺序，由配置页拖拽维护，默认 `0` |
+| `Version` | int | 乐观并发版本，默认 0；每次修改或排序递增 |
 
 唯一索引 `(ControllerId, Kind, JoinNumber)`：同一中控下同类型发送 Join 不可重复。
 
@@ -183,6 +186,7 @@
 | `JoinName` | string(120) | 聚合的控制点名称快照（一个任务只对应同名控制点） |
 | `ConfirmBeforeRun` | bool | 执行前是否二次确认，默认 `true` |
 | `SortOrder` | int | 新建任务追加在末尾时使用的顺序号 |
+| `Version` | int | 乐观并发版本，默认 0；每次修改或排序递增 |
 
 ### `ManualTaskTargets` 手动任务目标
 

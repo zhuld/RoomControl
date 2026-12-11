@@ -106,6 +106,7 @@ public sealed class ControllerConnectionServiceTests
             ControllerConnectionService service,
             TestAdapters.Adapter adapter,
             ControllerTrafficMonitor trafficMonitor,
+            JoinStatePipeline joinStatePipeline,
             Guid controllerId,
             Guid mappingId,
             TestApplicationLifetime lifetime)
@@ -114,12 +115,15 @@ public sealed class ControllerConnectionServiceTests
             Service = service;
             Adapter = adapter;
             TrafficMonitor = trafficMonitor;
+            JoinStatePipeline = joinStatePipeline;
             ControllerId = controllerId;
             MappingId = mappingId;
             Lifetime = lifetime;
         }
 
         public ControllerConnectionService Service { get; }
+
+        public JoinStatePipeline JoinStatePipeline { get; }
 
         public TestAdapters.Adapter Adapter { get; }
 
@@ -199,18 +203,21 @@ public sealed class ControllerConnectionServiceTests
             var trafficMonitor = new ControllerTrafficMonitor(
                 new TestHubContext(),
                 NullLogger<ControllerTrafficMonitor>.Instance);
+            var joinStatePipeline = new JoinStatePipeline(stateStore, NullLogger<JoinStatePipeline>.Instance);
+            await joinStatePipeline.StartAsync(CancellationToken.None);
             lifetime ??= TestApplicationLifetime.Started();
             var service = new ControllerConnectionService(
                 contextFactory,
                 new TestAdapters.Factory(adapter),
                 stateStore,
+                joinStatePipeline,
                 trafficMonitor,
                 new RoomControlDiagnostics(),
                 lifetime,
                 NullLogger<ControllerConnectionService>.Instance);
 
             await service.StartAsync(CancellationToken.None);
-            var harness = new Harness(connection, service, adapter, trafficMonitor, controllerId, mappingId, lifetime);
+            var harness = new Harness(connection, service, adapter, trafficMonitor, joinStatePipeline, controllerId, mappingId, lifetime);
             if (!lifetime.IsStarted || !waitForRunning)
             {
                 // 未启动的宿主或预期连接失败的用例自行验证，不在创建阶段等待运行循环。
@@ -249,6 +256,7 @@ public sealed class ControllerConnectionServiceTests
         {
             await Service.StopAsync(CancellationToken.None);
             Service.Dispose();
+            await JoinStatePipeline.StopAsync(CancellationToken.None);
             await _connection.DisposeAsync();
         }
     }

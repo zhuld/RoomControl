@@ -26,6 +26,36 @@ public sealed class ManualTaskTests
     }
 
     [Fact]
+    public async Task StaleTaskVersionIsRejected()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var created = await harness.Service.CreateAsync(
+            [harness.MappingIds[0]],
+            "一键上课",
+            true,
+            CancellationToken.None);
+
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.Service.UpdateAsync(
+                created.Id,
+                [harness.MappingIds[0]],
+                "一键上课（旧版本）",
+                true,
+                created.Version + 1,
+                CancellationToken.None));
+        Assert.Contains("刷新", conflict.Message);
+
+        var updated = await harness.Service.UpdateAsync(
+            created.Id,
+            [harness.MappingIds[0]],
+            "一键上课（新版本）",
+            true,
+            created.Version,
+            CancellationToken.None);
+        Assert.True(updated.Version > created.Version);
+    }
+
+    [Fact]
     public async Task UpdatingTaskReplacesTargetsAndKeepsDefinition()
     {
         await using var harness = await Harness.CreateAsync();
