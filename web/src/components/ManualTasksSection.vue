@@ -213,7 +213,22 @@ function requestDelete(task: ManualTask) {
 async function copyValue(value: string, label: string) {
   emit('notify', await copyTextNotice(value, label))
 }
-
+async function testTask(task: ManualTask) {
+  const taskId = task.id
+  if (!taskId) {
+    emit('notify', { message: '无法获取任务ID', isError: true })
+    return
+  }
+  formBusy.value = true
+  try {
+    await request(`/api/manual-tasks/${taskId}/run`, { method: 'POST' })
+    emit('notify', { message: `任务「${task.name}」测试执行已触发`, isError: false })
+  } catch (error) {
+    emit('notify', { message: toErrorMessage(error), isError: true })
+  } finally {
+    formBusy.value = false
+  }
+}
 function taskMenuItems(task: ManualTask): MenuItem[] {
   return [
     {
@@ -240,6 +255,12 @@ function taskMenuItems(task: ManualTask): MenuItem[] {
       label: '复制目标教室',
       icon: 'room',
       onSelect: () => copyValue(taskRoomsLabel(task), '目标教室'),
+    },
+    {
+      key: 'test',
+      label: '测试',
+      icon: 'play',
+      onSelect: () => void testTask(task),
     },
     menuSeparator('sep-delete'),
     {

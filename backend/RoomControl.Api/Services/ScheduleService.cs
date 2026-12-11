@@ -225,6 +225,44 @@ public sealed class ScheduleService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>立即触发整组任务一次，不改变任务定义、启停状态或下次计划时间。</summary>
+    public async Task<int> RunGroupOnceAsync(Guid groupId, CancellationToken cancellationToken)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var schedules = await LoadGroupAsync(db, groupId, cancellationToken);
+        if (schedules.Count == 0)
+        {
+            throw new KeyNotFoundException("任务不存在，可能已被删除。");
+        }
+
+        var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+        foreach (var schedule in schedules)
+        {
+            var jobKey = new JobKey(schedule.Id.ToString());
+            if (schedule.Enabled && await scheduler.CheckExists(jobKey, cancellationToken))
+            {
+                var overrideData = new JobDataMap { ["runOnce"] = "true" };
+                await scheduler.TriggerJob(jobKey, overrideData, cancellationToken);
+                continue;
+            }
+
+            // 暂停或已完成的一次性任务没有注册 Job；用临时 Job 仍复用相同执行与审计逻辑。
+            var temporaryJob = JobBuilder.Create<ScheduledControlJob>()
+                .WithIdentity($"run-once-{Guid.NewGuid():N}")
+                .UsingJobData("scheduleId", schedule.Id.ToString())
+                .UsingJobData("runOnce", "true")
+                .Build();
+            var trigger = TriggerBuilder.Create()
+                .WithIdentity($"run-once-trigger-{Guid.NewGuid():N}")
+                .ForJob(temporaryJob)
+                .StartNow()
+                .Build();
+            await scheduler.ScheduleJob(temporaryJob, trigger, cancellationToken);
+        }
+
+        return schedules.Count;
+    }
+
     /// <summary>删除整组任务及其全部执行记录；组不存在时抛出 <see cref="KeyNotFoundException"/>。</summary>
     public async Task DeleteGroupAsync(Guid groupId, CancellationToken cancellationToken)
     {

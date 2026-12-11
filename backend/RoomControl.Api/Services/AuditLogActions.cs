@@ -42,6 +42,7 @@ public static partial class AuditLogActions
         ["DELETE /api/schedules/{scheduleId}"] = "删除自动任务",
         ["POST /api/schedules/groups/{groupId}/pause"] = "暂停自动任务",
         ["POST /api/schedules/groups/{groupId}/resume"] = "恢复自动任务",
+        ["POST /api/schedules/groups/{groupId}/run"] = "立即执行自动任务",
         ["POST /api/manual-tasks"] = "创建手动任务",
         ["PUT /api/manual-tasks/{taskId}"] = "更新手动任务",
         ["DELETE /api/manual-tasks/{taskId}"] = "删除手动任务",

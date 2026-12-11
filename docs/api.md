@@ -56,7 +56,7 @@
 | 角色标识 | 显示名 | 权限范围 |
 | --- | --- | --- |
 | `admin` | 管理员 | 全部配置、用户管理、操作日志、控制指令、自动任务 |
-| `operator` | 操作员 | 查看状态、查看操作日志、发送控制指令、创建/修改/暂停/恢复/删除自动任务 |
+| `operator` | 操作员 | 查看状态、查看操作日志、发送控制指令、创建/修改/暂停/恢复/触发/删除自动任务 |
 | `viewer` | 观看员 | 只读：查看教室、控制点状态与中控在线情况（无操作日志） |
 
 ### 2.3 权限策略
@@ -115,6 +115,7 @@
 - 设备上报引起的电平变化与中控上下线由后台写入，操作者分别为「设备」和「系统」。
 - 自动任务（自动任务）与手动任务的创建、修改、删除等改动统一写入 `schedule` 分类（操作记录页显示为「任务」）；手动任务的执行仍按人工下发记入 `control` 分类。
 - 自动任务由 Quartz 后台触发，不经过上述中间件；每次下发指令都会写入一条 `schedule` 分类记录（动作如「自动执行自动任务 Join 7」，对象包含教室、控制点与任务名称，操作者为「系统」），逐教室结果仍保留在执行记录中。停机期间错过的一次性任务按组记录一条。
+- API 手动触发自动任务时，请求本身记入 `schedule` 分类；实际下发复用 Quartz 执行逻辑，逐个目标记录命令结果与执行记录。
 - 审计写入失败只记录服务端告警，不影响原请求结果。
 - 系统每天凌晨 3 点（站点时区）按「日志保留天数」清理过期记录，启动时也会清理一次；默认保留 60 天，设为 `0` 表示永久保留。
 
@@ -169,6 +170,7 @@
 | DELETE | `/api/schedules/groups/{groupId}` | operator / admin | 删除整组任务 |
 | POST | `/api/schedules/groups/{groupId}/pause` | operator / admin | 暂停整组任务 |
 | POST | `/api/schedules/groups/{groupId}/resume` | operator / admin | 恢复整组任务 |
+| POST | `/api/schedules/groups/{groupId}/run` | operator / admin | 立即触发整组自动任务一次 |
 | DELETE | `/api/schedules/{scheduleId}` | operator / admin | 删除单个任务目标 |
 | GET | `/api/schedules/{scheduleId}/executions` | 已登录 | 单个任务目标的执行记录 |
 | GET | `/api/manual-tasks` | 已登录 | 全部手动任务及目标 |
@@ -895,6 +897,19 @@
 ### `POST /api/schedules/groups/{groupId}/resume`
 
 `operator` 或 `admin`。恢复整组并按当前时间重算下一次执行。一次性任务若执行时间已过，返回 `409`，需先修改执行时间。返回 `204`。
+
+### `POST /api/schedules/groups/{groupId}/run`
+
+`operator` 或 `admin`。立即异步触发整组全部目标执行一次，返回 `202 Accepted`：
+
+```json
+{
+  "groupId": "…",
+  "targetCount": 2
+}
+```
+
+该操作不更改任务的周期定义、启停状态或下次计划时间；暂停中的任务组也可手动触发。每个目标的执行结果仍写入自动任务执行记录，任务组不存在返回 `404`。
 
 ### `DELETE /api/schedules/groups/{groupId}`
 

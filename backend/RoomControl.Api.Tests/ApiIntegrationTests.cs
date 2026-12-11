@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RoomControl.Api.Data;
+using RoomControl.Api.Models;
+using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
@@ -230,6 +232,105 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             new { name = $"观看员楼栋-{Guid.NewGuid():N}", floorCount = 0 });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var groupId = Guid.NewGuid();
+        var missingTask = await admin.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
+        Assert.Equal(HttpStatusCode.NotFound, missingTask.StatusCode);
+        var forbidden = await viewer.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
+
+    private async Task AssertAdminCanRunPausedScheduleOnceAsync(HttpClient client)
+    {
+        var contextFactory = factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        Guid mappingId;
+        await using (var db = await contextFactory.CreateDbContextAsync())
+        {
+            var room = new Room { Name = $"一次执行-{Guid.NewGuid():N}" };
+            var controller = new RoomControl.Api.Models.Controller
+            {
+                Room = room,
+                Name = "disabled-test-controller",
+                Host = "127.0.0.1",
+                Enabled = false
+            };
+            room.Controller = controller;
+            controller.JoinMappings.Add(new JoinMapping
+            {
+                Controller = controller,
+                Name = "上课",
+                Kind = JoinKind.Digital,
+                SendJoinNumber = 1,
+                StateJoinNumber = 2
+            });
+            db.Rooms.Add(room);
+            await db.SaveChangesAsync();
+            mappingId = controller.JoinMappings.Single().Id;
+        }
+
+        var scheduleService = factory.Services.GetRequiredService<ScheduleService>();
+        var created = await scheduleService.CreateGroupAsync(
+            [mappingId],
+            $"立即执行-{Guid.NewGuid():N}",
+            ScheduleKind.Weekly,
+            null,
+            1,
+            TimeSpan.Zero,
+            CancellationToken.None);
+        var groupId = created[0].GroupId!.Value;
+        var scheduleId = created[0].Id;
+        var nextRunAtUtc = created[0].NextRunAtUtc;
+
+        async Task<ScheduleExecution[]> WaitForExecutionsAsync(int count)
+        {
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+            ScheduleExecution[] found = [];
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                await using var db = await contextFactory.CreateDbContextAsync();
+                found = await db.ScheduleExecutions.AsNoTracking()
+                    .Where(item => item.ScheduleId == scheduleId)
+                    .ToArrayAsync();
+                if (found.Length >= count && found.All(item => item.CompletedAtUtc is not null))
+                {
+                    return found;
+                }
+
+                await Task.Delay(50);
+            }
+
+            return found;
+        }
+
+        var response = await client.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        using (var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(groupId, payload.RootElement.GetProperty("groupId").GetGuid());
+            Assert.Equal(1, payload.RootElement.GetProperty("targetCount").GetInt32());
+        }
+
+        var executions = await WaitForExecutionsAsync(1);
+        var execution = Assert.Single(executions);
+        Assert.Equal("Failed", execution.Status);
+
+        await using (var activeDb = await contextFactory.CreateDbContextAsync())
+        {
+            var activeSchedule = await activeDb.Schedules.SingleAsync(item => item.Id == scheduleId);
+            Assert.True(activeSchedule.Enabled);
+            Assert.Equal(nextRunAtUtc, activeSchedule.NextRunAtUtc);
+        }
+
+        await scheduleService.SetGroupEnabledAsync(groupId, false, CancellationToken.None);
+        var pausedResponse = await client.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
+        Assert.Equal(HttpStatusCode.Accepted, pausedResponse.StatusCode);
+        var pausedExecutions = await WaitForExecutionsAsync(2);
+        Assert.Equal(2, pausedExecutions.Length);
+        Assert.All(pausedExecutions, item => Assert.Equal("Failed", item.Status));
+
+        await using var verifyDb = await contextFactory.CreateDbContextAsync();
+        var schedule = await verifyDb.Schedules.SingleAsync(item => item.Id == scheduleId);
+        Assert.False(schedule.Enabled);
+        Assert.Null(schedule.NextRunAtUtc);
     }
 
     [Fact]
@@ -253,6 +354,8 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             document.RootElement.EnumerateArray(),
             entry => entry.GetProperty("statusCode").GetInt32() == (int)HttpStatusCode.Created &&
                 entry.GetProperty("actor").GetString() == "admin");
+
+        await AssertAdminCanRunPausedScheduleOnceAsync(client);
     }
 
     [Fact]

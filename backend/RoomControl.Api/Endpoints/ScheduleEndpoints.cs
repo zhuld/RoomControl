@@ -112,6 +112,21 @@ internal static class ScheduleEndpoints
             return Results.NoContent();
         }).RequireAuthorization("OperatorOrAdmin");
 
+        api.MapPost("/schedules/groups/{groupId:guid}/run", async (
+            Guid groupId,
+            ScheduleService service,
+            CancellationToken cancellationToken) =>
+        {
+            var targetCount = await service.RunGroupOnceAsync(groupId, cancellationToken);
+            return Results.Accepted(value: new { groupId, targetCount });
+        })
+            .WithName("RunScheduleGroupOnce")
+            .WithSummary("立即执行自动任务组一次")
+            .WithDescription("触发任务组的全部目标执行一次，不改变任务定义、启停状态或下次计划时间。")
+            .Produces(StatusCodes.Status202Accepted)
+            .Produces(StatusCodes.Status404NotFound)
+            .RequireAuthorization("OperatorOrAdmin");
+
         // 执行记录只读，保留最近 100 条供自动任务页展开查看；任务删除后记录一同清除。
         api.MapGet("/schedules/{scheduleId:guid}/executions", async (
             Guid scheduleId,

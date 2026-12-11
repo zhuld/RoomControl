@@ -380,6 +380,23 @@ async function copyValue(value: string, label: string) {
   emit('notify', await copyTextNotice(value, label))
 }
 
+async function testTask(task: ScheduleGroup) {
+  const groupId = task.groupId ?? task.targets[0]?.id
+  if (!groupId) {
+    emit('notify', { message: '无法获取任务ID', isError: true })
+    return
+  }
+  formBusy.value = true
+  try {
+    await request(`/api/schedules/groups/${groupId}/run`, { method: 'POST' })
+    emit('notify', { message: `任务「${task.name}」测试执行已触发`, isError: false })
+  } catch (error) {
+    emit('notify', { message: toErrorMessage(error), isError: true })
+  } finally {
+    formBusy.value = false
+  }
+  
+}
 function taskMenuItems(task: ScheduleGroup): MenuItem[] {
   return [
     {
@@ -407,6 +424,12 @@ function taskMenuItems(task: ScheduleGroup): MenuItem[] {
       label: '复制任务名称',
       icon: 'copy',
       onSelect: () => copyValue(task.name, '任务名称'),
+    },
+    {
+      key: 'test',
+      label: '测试',
+      icon: 'play',
+      onSelect: () => void testTask(task),
     },
     menuSeparator('sep-delete'),
     {
@@ -546,81 +569,81 @@ watch(
           :label="`自动任务 ${task.name} 快捷操作`">
           <article :id="`auto-task-${task.key}`" class="auto-task" :class="{ 'is-focus': focusTaskKey === task.key }">
             <div class="main-table-body auto-task">
-            <div class="auto-task-title">
-              <strong>{{ task.name }}</strong>
-              <span>{{ planLabel(task) }} · {{ task.joinName }}</span>
-            </div>
-            <div class="auto-task-cell">
-              {{ roomNameListLabel(task.roomNames) }}
-              <span>{{ task.roomNames.length }} 间教室</span>
-            </div>
-            <div class="auto-task-cell" :class="{ 'is-overdue': isTaskOverdue(task.nextRunAtUtc) }">
-              {{ formatRelative(task.nextRunAtUtc, now.getTime()) }}
-              <span>
-                {{ task.nextRunAtUtc ? formatDateTime(task.nextRunAtUtc) : '无计划时间' }}
-              </span>
-            </div>
-            <div class="auto-task-cell">
-              <span>{{ getWeekdayLabel(task.kind, task.weekdayMask) }}</span>
-            </div>
-            <div>
-              <StatusPill :tone="task.enabled ? 'success' : 'neutral'" :label="task.enabled ? '已启用' : '已暂停'" dot />
-            </div>
-            <div class="auto-task-actions">
-              <button type="button" class="btn btn-quiet btn-sm" title="查看执行记录" @click="toggleHistory(task)">
-                {{ openTaskKey === task.key ? '收起' : '记录' }}
-              </button>
-              <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="修改任务时间、范围与目标"
-                @click="startEdit(task)">
-                编辑
-              </button>
-              <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" :disabled="stateBusyKey === task.key"
-                :title="task.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
-                @click="toggleTaskState(task)">
-                {{ task.enabled ? '暂停' : '恢复' }}
-              </button>
-              <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
-                @click="requestDelete(task)">
-                删除
-              </button>
-            </div>
-          </div>
-
-          <section v-if="openTaskKey === task.key" class="execution-panel">
-            <div class="execution-head">
-              <span>执行记录</span>
-              <button type="button" class="btn btn-ghost btn-sm" :disabled="historyLoadingKey === task.key"
-                @click="loadHistory(task, true)">
-                <UiIcon name="refresh" :size="13" />刷新
-              </button>
-            </div>
-            <div v-if="historyLoadingKey === task.key" class="loading-inline">
-              <span class="spinner"></span>正在读取执行记录…
-            </div>
-            <p v-else-if="historyError" class="execution-error" role="alert">{{ historyError }}</p>
-            <template v-else-if="historyCache[task.key]?.length">
-              <div v-for="execution in historyCache[task.key]" :key="execution.id" class="execution-row">
-                <StatusPill :tone="executionTone(execution.status)" :label="executionLabel(execution.status)" />
-                <span class="tabular">
-                  {{ formatDateTime(execution.scheduledAtUtc) }}
-                </span>
+              <div class="auto-task-title">
+                <strong>{{ task.name }}</strong>
+                <span>{{ planLabel(task) }} · {{ task.joinName }}</span>
+              </div>
+              <div class="auto-task-cell">
+                {{ roomNameListLabel(task.roomNames) }}
+                <span>{{ task.roomNames.length }} 间教室</span>
+              </div>
+              <div class="auto-task-cell" :class="{ 'is-overdue': isTaskOverdue(task.nextRunAtUtc) }">
+                {{ formatRelative(task.nextRunAtUtc, now.getTime()) }}
                 <span>
-                  <span v-if="execution.error" class="execution-error">
-                    {{ execution.roomName }} · {{ execution.error }}
-                  </span>
-                  <template v-else>{{ execution.roomName }} · 数字控制指令已下发</template>
-                </span>
-                <span class="text-xs muted tabular">
-                  {{
-                    execution.completedAtUtc
-                      ? formatClock(execution.completedAtUtc)
-                      : '—'
-                  }}
+                  {{ task.nextRunAtUtc ? formatDateTime(task.nextRunAtUtc) : '无计划时间' }}
                 </span>
               </div>
-            </template>
-            <p v-else class="execution-empty">暂无执行记录。任务触发后会在此显示结果。</p>
-          </section>
+              <div class="auto-task-cell">
+                <span>{{ getWeekdayLabel(task.kind, task.weekdayMask) }}</span>
+              </div>
+              <div>
+                <StatusPill :tone="task.enabled ? 'success' : 'neutral'" :label="task.enabled ? '已启用' : '已暂停'" dot />
+              </div>
+              <div class="auto-task-actions">
+                <button type="button" class="btn btn-quiet btn-sm" title="查看执行记录" @click="toggleHistory(task)">
+                  {{ openTaskKey === task.key ? '收起' : '记录' }}
+                </button>
+                <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="修改任务时间、范围与目标"
+                  @click="startEdit(task)">
+                  编辑
+                </button>
+                <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm"
+                  :disabled="stateBusyKey === task.key" :title="task.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
+                  @click="toggleTaskState(task)">
+                  {{ task.enabled ? '暂停' : '恢复' }}
+                </button>
+                <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
+                  @click="requestDelete(task)">
+                  删除
+                </button>
+              </div>
+            </div>
+
+            <section v-if="openTaskKey === task.key" class="execution-panel">
+              <div class="execution-head">
+                <span>执行记录</span>
+                <button type="button" class="btn btn-ghost btn-sm" :disabled="historyLoadingKey === task.key"
+                  @click="loadHistory(task, true)">
+                  <UiIcon name="refresh" :size="13" />刷新
+                </button>
+              </div>
+              <div v-if="historyLoadingKey === task.key" class="loading-inline">
+                <span class="spinner"></span>正在读取执行记录…
+              </div>
+              <p v-else-if="historyError" class="execution-error" role="alert">{{ historyError }}</p>
+              <template v-else-if="historyCache[task.key]?.length">
+                <div v-for="execution in historyCache[task.key]" :key="execution.id" class="execution-row">
+                  <StatusPill :tone="executionTone(execution.status)" :label="executionLabel(execution.status)" />
+                  <span class="tabular">
+                    {{ formatDateTime(execution.scheduledAtUtc) }}
+                  </span>
+                  <span>
+                    <span v-if="execution.error" class="execution-error">
+                      {{ execution.roomName }} · {{ execution.error }}
+                    </span>
+                    <template v-else>{{ execution.roomName }} · 数字控制指令已下发</template>
+                  </span>
+                  <span class="text-xs muted tabular">
+                    {{
+                      execution.completedAtUtc
+                        ? formatClock(execution.completedAtUtc)
+                        : '—'
+                    }}
+                  </span>
+                </div>
+              </template>
+              <p v-else class="execution-empty">暂无执行记录。任务触发后会在此显示结果。</p>
+            </section>
           </article>
         </ContextMenu>
       </div>
@@ -673,8 +696,7 @@ watch(
                 <label class="field">
                   任务名称
                   <input name="taskName" v-model="form.name" class="input" :maxlength="MAX_NAME_LENGTH"
-                    placeholder="例如：工作日上课"
-                    required />
+                    placeholder="例如：工作日上课" required />
                   <span v-if="duplicateTaskName" class="form-note is-error">已存在同名任务，请换一个名称</span>
                 </label>
 
@@ -731,7 +753,8 @@ watch(
                   中控离线时会记为失败，不会自动补发。
                 </p>
                 <div class="form-actions is-start">
-                  <button class="btn btn-primary" :disabled="formBusy || !selectedTargets.length || !!duplicateTaskName">
+                  <button class="btn btn-primary"
+                    :disabled="formBusy || !selectedTargets.length || !!duplicateTaskName">
                     {{ formBusy ? '正在保存…' : form.mode === 'edit' ? '保存' : '创建' }}
                   </button>
                   <button v-if="form.mode === 'edit'" type="button" class="btn btn-quiet" @click="closeForm">

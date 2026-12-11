@@ -30,7 +30,11 @@ public sealed class ScheduledControlJob(
         await using var db = await contextFactory.CreateDbContextAsync(context.CancellationToken);
         var schedule = await db.Schedules.Include(item => item.JoinMapping)
             .SingleOrDefaultAsync(item => item.Id == scheduleId, context.CancellationToken);
-        if (schedule is null || !schedule.Enabled || schedule.JoinMapping is null)
+        var runOnce = string.Equals(
+            context.MergedJobDataMap.GetString("runOnce"),
+            "true",
+            StringComparison.Ordinal);
+        if (schedule is null || (!schedule.Enabled && !runOnce) || schedule.JoinMapping is null)
         {
             return;
         }
@@ -68,14 +72,14 @@ public sealed class ScheduledControlJob(
         }
         finally
         {
-            // 无论指令成功或失败都落执行记录；重复任务根据完成时刻重新计算下次时间。
+            // 手动触发只额外执行一次，不推进周期任务，也不改变原任务的启停状态。
             execution.CompletedAtUtc = DateTimeOffset.UtcNow;
-            if (schedule.Kind == ScheduleKind.Once)
+            if (!runOnce && schedule.Kind == ScheduleKind.Once)
             {
                 schedule.Enabled = false;
                 schedule.NextRunAtUtc = null;
             }
-            else
+            else if (!runOnce)
             {
                 schedule.NextRunAtUtc = WeeklyScheduleCalculator.GetNextOccurrence(
                     execution.CompletedAtUtc.Value,

@@ -1,0 +1,9 @@
+@baseUrl = http://localhost:5000
+@groupId = 00000000-0000-0000-0000-000000000000
+
+# Authenticate first and replace groupId with an existing automatic task group.
+### Run an automatic task group once
+POST {{baseUrl}}/api/schedules/groups/{{groupId}}/run
+
+### Nonexistent task group returns 404
+POST {{baseUrl}}/api/schedules/groups/00000000-0000-0000-0000-000000000000/run
