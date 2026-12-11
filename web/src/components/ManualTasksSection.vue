@@ -19,6 +19,8 @@ import EmptyState from './ui/EmptyState.vue'
 import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
+import { useConfirmDialog } from '../lib/confirm.ts'
+import ConfirmHost from './ui/ConfirmHost.vue'
 
 // 手动任务面板：配置总览按钮覆盖的教室与控制点，并查看每次批量下发的结果。
 const props = defineProps<{
@@ -67,6 +69,11 @@ const form = reactive({
   name: '',
   confirmBeforeRun: true,
   version: 0,
+})
+
+const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
+  actionLabel: '确认执行',
+  tone: 'danger',
 })
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
@@ -214,6 +221,7 @@ async function copyValue(value: string, label: string) {
   emit('notify', await copyTextNotice(value, label))
 }
 async function testTask(task: ManualTask) {
+  if (!(await confirmAction(`确定要测试任务「${task.name}」吗？\n此操作将向选中的教室下发控制指令。`))) return
   const taskId = task.id
   if (!taskId) {
     emit('notify', { message: '无法获取任务ID', isError: true })
@@ -258,7 +266,7 @@ function taskMenuItems(task: ManualTask): MenuItem[] {
     },
     {
       key: 'test',
-      label: '测试',
+      label: '测试任务',
       icon: 'play',
       onSelect: () => void testTask(task),
     },
@@ -458,6 +466,10 @@ function executionLabel(status: string) {
                   @click="requestDelete(task)">
                   删除
                 </button>
+                <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="测试任务，立即执行一次"
+                  @click="testTask(task)">
+                  测试
+                </button>
               </div>
             </div>
 
@@ -543,8 +555,7 @@ function executionLabel(status: string) {
               <label class="field">
                 任务名称
                 <input name="manualTaskName" v-model="form.name" class="input" :maxlength="MAX_NAME_LENGTH"
-                  placeholder="例如：全场上课"
-                  required />
+                  placeholder="例如：全场上课" required />
                 <span v-if="duplicateTaskName" class="form-note is-error">已存在同名任务，请换一个名称</span>
               </label>
 
@@ -579,4 +590,5 @@ function executionLabel(status: string) {
     : ''" confirm-label="确认删除" tone="danger" @cancel="pendingDelete = null" @confirm="confirmDelete" />
   <span v-if="deleteBusy" class="sr-only" role="status">正在删除手动任务</span>
 
+  <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
 </template>

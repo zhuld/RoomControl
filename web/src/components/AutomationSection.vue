@@ -23,6 +23,8 @@ import EmptyState from './ui/EmptyState.vue'
 import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
+import { useConfirmDialog } from '../lib/confirm.ts'
+import ConfirmHost from './ui/ConfirmHost.vue'
 
 // 自动任务面板：先看计划与执行结果，再创建、修改、暂停、恢复或删除任务。
 const props = defineProps<{
@@ -118,6 +120,12 @@ const {
   selectAllRooms,
   clearRooms,
 } = useRoomSelection(props, form, computed(() => tasks.value.flatMap((task) => task.roomNames)))
+
+
+const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
+  actionLabel: '确认执行',
+  tone: 'danger',
+})
 
 const roomFilterOptions = computed(() => [
   { value: '', label: '全部教室' },
@@ -381,6 +389,7 @@ async function copyValue(value: string, label: string) {
 }
 
 async function testTask(task: ScheduleGroup) {
+  if (!(await confirmAction(`确定要测试任务「${task.name}」吗？自动任务将立刻执行。`))) return
   const groupId = task.groupId ?? task.targets[0]?.id
   if (!groupId) {
     emit('notify', { message: '无法获取任务ID', isError: true })
@@ -395,7 +404,7 @@ async function testTask(task: ScheduleGroup) {
   } finally {
     formBusy.value = false
   }
-  
+
 }
 function taskMenuItems(task: ScheduleGroup): MenuItem[] {
   return [
@@ -427,7 +436,7 @@ function taskMenuItems(task: ScheduleGroup): MenuItem[] {
     },
     {
       key: 'test',
-      label: '测试',
+      label: '测试任务',
       icon: 'play',
       onSelect: () => void testTask(task),
     },
@@ -606,6 +615,10 @@ watch(
                   @click="requestDelete(task)">
                   删除
                 </button>
+                <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="测试任务，立即执行一次"
+                  @click="testTask(task)">
+                  测试
+                </button>
               </div>
             </div>
 
@@ -773,6 +786,8 @@ watch(
     <ConfirmDialog :open="pendingDelete !== null" title="删除自动任务" :message="pendingDelete
       ? `删除「${pendingDelete.name}」将移除 ${pendingDelete.roomNames.length} 间教室的目标与全部执行记录，此操作不可撤销。`
       : ''" confirm-label="确认删除" tone="danger" @cancel="pendingDelete = null" @confirm="confirmDelete" />
+
     <span v-if="deleteBusy" class="sr-only" role="status">正在删除任务</span>
+    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>
