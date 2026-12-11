@@ -12,9 +12,6 @@ internal static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapPublicAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/auth/accounts", (UserService userService) =>
-            Results.Ok(userService.GetLoginAccounts())).AllowAnonymous().RequireRateLimiting("accounts");
-
         app.MapPost("/api/auth/login", async (
             LoginRequest request,
             UserService userService,

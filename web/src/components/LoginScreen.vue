@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { ApiError, readJson, request, toErrorMessage } from '../api'
 import {
   MAX_PASSWORD_LENGTH,
   MAX_USERNAME_LENGTH,
-  userRoles,
   type Branding,
   type CurrentUser,
-  type LoginAccount,
 } from '../types'
 import BrandLogo from './ui/BrandLogo.vue'
 import CanvasNest from './ui/CanvasNest.vue'
-import SelectField from './ui/SelectField.vue'
 import UiIcon from './ui/UiIcon.vue'
 
 // 登录页自行管理表单与请求，成功后把会话身份交给根组件继续加载站点数据。
@@ -26,25 +23,6 @@ const password = ref('')
 const showPassword = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
-const loginAccounts = ref<LoginAccount[]>([])
-
-const selectedLoginRole = computed(() => {
-  const account = loginAccounts.value.find((item) => item.username === username.value)
-  return userRoles.find((role) => role.value === account?.role) ?? null
-})
-
-const accountOptions = computed(() =>
-  loginAccounts.value.map((account) => ({ value: account.username, label: account.username })),
-)
-
-// 账号列表只用于提示可登录的账号与角色；接口不可用时回退为手工输入。
-async function loadAccounts() {
-  try {
-    loginAccounts.value = await readJson<LoginAccount[]>('/api/auth/accounts')
-  } catch {
-    loginAccounts.value = []
-  }
-}
 
 // 登录接口的 401 表示账号或密码无效，通用提示容易误导为会话过期。
 function loginFailureMessage(error: unknown) {
@@ -54,11 +32,6 @@ function loginFailureMessage(error: unknown) {
 }
 
 async function login() {
-  // 账号下拉不再是原生控件，required 由这里补上。
-  if (loginAccounts.value.length && !username.value) {
-    errorMessage.value = '请选择账号。'
-    return
-  }
   busy.value = true
   errorMessage.value = ''
   try {
@@ -83,10 +56,6 @@ async function login() {
     busy.value = false
   }
 }
-
-onMounted(() => {
-  void loadAccounts()
-})
 </script>
 
 <template>
@@ -124,20 +93,12 @@ onMounted(() => {
           <p class="panel-sub">使用管理员分配的账号进入。</p>
         </div>
         <form class="login-form" @submit.prevent="login">
-          <div v-if="loginAccounts.length" class="field">
-            用户名
-            <SelectField v-model="username" :options="accountOptions" label="用户名" placeholder="请选择账号" />
-          </div>
-          <label v-else class="field">
+          <label class="field">
             用户名
             <input name="username" v-model="username" class="input" :maxlength="MAX_USERNAME_LENGTH"
-              autocomplete="username" required />
+              autocomplete="off" required />
           </label>
-          <div v-if="selectedLoginRole" class="login-role">
-            <strong>{{ selectedLoginRole.label }}</strong>
-            <span>{{ selectedLoginRole.description }}</span>
-          </div>
-          <div v-else class="login-role">
+          <div class="login-role">
             <strong>提示</strong>
             <span>请联系管理员确认账号权限</span>
           </div>

@@ -61,16 +61,6 @@ public sealed class UserService
                 u.CreatedAt));
     }
 
-    /// <summary>登录页账号下拉框：仅返回启用账号的用户名与角色，不暴露其他信息。</summary>
-    public IEnumerable<LoginAccountDto> GetLoginAccounts()
-    {
-        return _db.Users.AsNoTracking()
-            .Where(u => u.IsActive)
-            .OrderBy(u => u.Username)
-            .Select(u => new LoginAccountDto(u.Username, u.Role.ToName()))
-            .ToList();
-    }
-
     /// <summary>创建账号；用户名全局唯一，密码至少 6 个字符，角色必须是受支持值。</summary>
     public UserDto CreateUser(CreateUserRequest request)
     {
@@ -331,8 +321,3 @@ public sealed record UserDto(
     string RoleDisplayName,
     bool IsActive,
     DateTimeOffset CreatedAt);
-
-/// <summary>登录页账号选择列表返回的最小字段集。</summary>
-public sealed record LoginAccountDto(
-    string Username,
-    string Role);

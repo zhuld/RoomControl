@@ -100,7 +100,6 @@
 | 端点 | 维度 | 限制 | 超出时 |
 | --- | --- | --- | --- |
 | `POST /api/auth/login` | 来源 IP | 每分钟 20 次 | `429` |
-| `GET /api/auth/accounts` | 来源 IP | 每分钟 60 次 | `429` |
 
 另有账号级登录保护：同一账号在 15 分钟内连续失败 5 次后锁定 5 分钟；锁定期间与凭据错误一样返回 `401`，不暴露账号状态。登录成功即清除失败计数。失败记录持久化在 `LoginAttempts` 表，服务重启后锁定仍然有效。
 
@@ -129,7 +128,6 @@
 | GET | `/api/version` | 匿名 | 后端版本号 |
 | GET | `/api/branding` | 匿名 | 读取站点名称、副标题与 Logo |
 | PUT | `/api/branding` | admin | 保存站点品牌 |
-| GET | `/api/auth/accounts` | 匿名（限流 60/分钟/IP） | 登录页账号列表 |
 | POST | `/api/auth/login` | 匿名（限流 20/分钟/IP） | 登录并建立会话 |
 | POST | `/api/auth/logout` | 已登录 | 退出登录 |
 | GET | `/api/auth/me` | 已登录 | 当前账号与角色 |
@@ -276,17 +274,6 @@
 响应：`200`，返回保存后的 `{ displayName, subtitle, logoDataUrl }`。
 
 ## 6. 认证与会话
-
-### `GET /api/auth/accounts`
-
-匿名，按 IP 限流（60 次/分钟）。供登录页账号下拉框使用，仅返回启用账号：
-
-```json
-[
-  { "username": "admin", "role": "admin" },
-  { "username": "operator1", "role": "operator" }
-]
-```
 
 ### `POST /api/auth/login`
 

@@ -59,11 +59,6 @@ export interface AuditLogDayCount {
   count: number
 }
 
-export interface LoginAccount {
-  username: string
-  role: UserRole
-}
-
 // 角色的唯一定义来源：新增或调整角色只需修改这里。
 export const userRoles = [
   {

@@ -126,21 +126,6 @@ public sealed class UserServiceTests
         Assert.NotEqual(before.Value.SecurityStamp, after.Value.SecurityStamp);
     }
 
-    [Fact]
-    public async Task GetLoginAccounts_ReturnsOnlyActiveAccountsOrderedByUsername()
-    {
-        await using var fixture = await UserServiceFixture.CreateAsync();
-        fixture.Service.CreateUser(new CreateUserRequest("zoe", "secret123456", UserRoleExtensions.ViewerName, true));
-        var disabled = fixture.Service.CreateUser(new CreateUserRequest("bob", "secret123456", UserRoleExtensions.OperatorName, false));
-        fixture.Service.CreateUser(new CreateUserRequest("amy", "secret123456", UserRoleExtensions.AdminName, true));
-
-        var accounts = fixture.Service.GetLoginAccounts().ToList();
-
-        Assert.Equal(["amy", "zoe"], accounts.Select(account => account.Username));
-        Assert.DoesNotContain(accounts, account => account.Username == disabled.Username);
-        Assert.Equal(UserRoleExtensions.AdminName, accounts[0].Role);
-    }
-
     [Theory]
     [InlineData(UserRoleExtensions.ViewerName)]
     [InlineData(UserRoleExtensions.OperatorName)]
