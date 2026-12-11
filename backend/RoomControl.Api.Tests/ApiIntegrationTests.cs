@@ -103,6 +103,57 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task UiPreferences_AreSavedForTheCurrentUserOnly()
+    {
+        using var admin = await LoginAsync();
+        using (var initial = JsonDocument.Parse(await admin.GetStringAsync("/api/auth/ui-preferences")))
+        {
+            Assert.Equal(JsonValueKind.Null, initial.RootElement.GetProperty("preferences").ValueKind);
+        }
+
+        var saved = await admin.PutAsJsonAsync(
+            "/api/auth/ui-preferences",
+            new { preferences = new { theme = "ocean", railCollapsed = true } });
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        using (var loaded = JsonDocument.Parse(await admin.GetStringAsync("/api/auth/ui-preferences")))
+        {
+            var preferences = loaded.RootElement.GetProperty("preferences");
+            Assert.Equal("ocean", preferences.GetProperty("theme").GetString());
+            Assert.True(preferences.GetProperty("railCollapsed").GetBoolean());
+        }
+
+        var username = $"preferences-viewer-{Guid.NewGuid():N}";
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await admin.PostAsJsonAsync(
+                "/api/users",
+                new { username, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        using var viewer = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await viewer.PostAsJsonAsync(
+                "/api/auth/login",
+                new { username, password = "viewer-pass" })).StatusCode);
+        using var viewerPreferences = JsonDocument.Parse(
+            await viewer.GetStringAsync("/api/auth/ui-preferences"));
+        Assert.Equal(
+            JsonValueKind.Null,
+            viewerPreferences.RootElement.GetProperty("preferences").ValueKind);
+    }
+
+    [Fact]
+    public async Task UiPreferences_RejectsNonObjectPayload()
+    {
+        using var client = await LoginAsync();
+
+        var response = await client.PutAsJsonAsync(
+            "/api/auth/ui-preferences",
+            new { preferences = new[] { "invalid" } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Responses_ContainSecurityHeaders()
     {
         using var client = factory.CreateClient();

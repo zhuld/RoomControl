@@ -1,7 +1,11 @@
 using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Contracts;
+using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
@@ -67,6 +71,53 @@ internal static class AuthEndpoints
             username = user.Identity?.Name,
             role = user.FindFirst(ClaimTypes.Role)?.Value ?? "viewer",
         }));
+
+        api.MapGet("/auth/ui-preferences", async (
+            ClaimsPrincipal user,
+            IDbContextFactory<ControlDbContext> dbFactory,
+            CancellationToken cancellationToken) =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var username = user.Identity?.Name ?? string.Empty;
+            var preferences = await db.Users
+                .Where(account => account.Username == username)
+                .Select(account => account.UiPreferencesJson)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (preferences is null)
+            {
+                return Results.Ok(new { preferences = (JsonElement?)null });
+            }
+
+            using var document = JsonDocument.Parse(preferences);
+            return Results.Ok(new { preferences = (JsonElement?)document.RootElement.Clone() });
+        });
+
+        api.MapPut("/auth/ui-preferences", async (
+            UpdateUiPreferencesRequest request,
+            ClaimsPrincipal user,
+            IDbContextFactory<ControlDbContext> dbFactory,
+            CancellationToken cancellationToken) =>
+        {
+            if (request.Preferences.ValueKind != JsonValueKind.Object ||
+                Encoding.UTF8.GetByteCount(request.Preferences.GetRawText()) > 8192)
+            {
+                return Results.BadRequest(new { detail = "界面偏好必须是 8 KiB 以内的 JSON 对象。" });
+            }
+
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var username = user.Identity?.Name ?? string.Empty;
+            var account = await db.Users.SingleOrDefaultAsync(
+                item => item.Username == username,
+                cancellationToken);
+            if (account is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            account.UiPreferencesJson = request.Preferences.GetRawText();
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        });
 
         api.MapPost("/auth/change-password", async (
             ChangePasswordRequest request,

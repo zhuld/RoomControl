@@ -1,16 +1,11 @@
 import { computed, ref, watch } from 'vue'
 import {
-  resolveMotionPreference,
-  resolveThemeName,
   themeOptions,
   type Density,
   type MotionPreference,
   type ThemeName,
 } from '../types'
-
-const THEME_KEY = 'theme'
-const DENSITY_KEY = 'roomcontrol.density'
-const MOTION_KEY = 'roomcontrol.motion'
+import { useUiPreferences, type UiPreferences } from './useUiPreferences'
 
 function applyTheme(theme: ThemeName) {
   document.documentElement.setAttribute('data-theme', theme)
@@ -35,6 +30,7 @@ function applyMotion(motion: MotionPreference) {
 
 // 主题、密度与动效偏好；统一负责持久化与根元素属性同步。
 export function useAppearance() {
+  const { preferences } = useUiPreferences()
   const theme = ref<ThemeName>('pine')
   const density = ref<Density>('comfortable')
   const motion = ref<MotionPreference>('auto')
@@ -43,25 +39,24 @@ export function useAppearance() {
   )
 
   watch(theme, (value) => {
-    localStorage.setItem(THEME_KEY, value)
+    preferences.theme = value
     applyTheme(value)
   })
 
   watch(density, (value) => {
-    localStorage.setItem(DENSITY_KEY, value)
+    preferences.density = value
     applyDensity(value)
   })
 
   watch(motion, (value) => {
-    localStorage.setItem(MOTION_KEY, value)
+    preferences.motion = value
     applyMotion(value)
   })
 
-  function initializeAppearance() {
-    // 先读取并应用，避免登录页出现主题闪烁。
-    theme.value = resolveThemeName(localStorage.getItem(THEME_KEY))
-    density.value = localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable'
-    motion.value = resolveMotionPreference(localStorage.getItem(MOTION_KEY))
+  function initializeAppearance(value: UiPreferences = preferences) {
+    theme.value = value.theme
+    density.value = value.density
+    motion.value = value.motion
     applyTheme(theme.value)
     applyDensity(density.value)
     applyMotion(motion.value)

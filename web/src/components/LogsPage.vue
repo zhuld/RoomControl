@@ -5,6 +5,7 @@ import { formatClock, formatDateTime, formatRelative } from '../lib/format'
 import { actionSlotKey } from '../lib/layout'
 import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
+import { useUiPreferences } from '../composables/useUiPreferences'
 import { showToast } from '../lib/toast'
 import type { AuditLog, AuditLogDayCount } from '../types'
 import ContextMenu from './ui/ContextMenu.vue'
@@ -80,7 +81,7 @@ function logMenuItems(log: AuditLog): MenuItem[] {
 
 // 页面停留期间定时静默拉取；页面隐藏或暂停时停止，切回时立即刷新。
 const AUTO_REFRESH_MS = 5000
-const AUTO_REFRESH_STORAGE_KEY = 'roomcontrol.audit.autorefresh'
+const { preferences } = useUiPreferences()
 
 const selectedCategory = ref('')
 const actionSlot = inject(actionSlotKey, ref<HTMLElement | null>(null))
@@ -104,17 +105,15 @@ function resolveDefaultRange() {
 const defaultRange = resolveDefaultRange()
 const dateFrom = ref(defaultRange.from)
 const dateTo = ref(defaultRange.to)
-// 每页固定行数，管理员可按需要切换；选择保存在当前浏览器。
+// 每页固定行数，选择跟随当前用户保存。
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200]
-const PAGE_SIZE_STORAGE_KEY = 'roomcontrol.audit.pagesize'
-const storedPageSize = Number(localStorage.getItem(PAGE_SIZE_STORAGE_KEY))
-const pageSize = ref(PAGE_SIZE_OPTIONS.includes(storedPageSize) ? storedPageSize : 100)
+const pageSize = ref(preferences.auditPageSize)
 const currentPage = ref(1)
 const logs = ref<AuditLog[]>([])
 const loading = ref(false)
 const errorMessage = ref('')
 const lastRefreshedAt = ref<Date | null>(null)
-const autoRefresh = ref(localStorage.getItem(AUTO_REFRESH_STORAGE_KEY) !== '0')
+const autoRefresh = ref(preferences.auditAutoRefresh)
 const detailLog = ref<AuditLog | null>(null)
 
 function handleDetailKeydown(event: KeyboardEvent) {
@@ -136,11 +135,11 @@ const dateRangeInvalid = computed(
 )
 
 watch(autoRefresh, (enabled) => {
-  localStorage.setItem(AUTO_REFRESH_STORAGE_KEY, enabled ? '1' : '0')
+  preferences.auditAutoRefresh = enabled
 })
 
 watch(pageSize, (size) => {
-  localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(size))
+  preferences.auditPageSize = size
   currentPage.value = 1
 })
 

@@ -18,6 +18,7 @@ import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
 import { useChangeFlash, useTweenedNumber } from '../lib/motion'
 import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
+import { useUiPreferences } from '../composables/useUiPreferences'
 import type {
   CurrentUser,
   ManualTask,
@@ -66,27 +67,9 @@ const statusFilter = ref<StatusFilter>('all')
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 const canManage = computed(() => props.currentUser?.role === 'admin')
 
-// 概览的三块面板可从对应 KPI 卡片折叠；偏好保存在当前浏览器。
-const OVERVIEW_COLLAPSE_STORAGE_KEY = 'roomcontrol.overview.collapsed'
-
-function readCollapsedPanels() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(OVERVIEW_COLLAPSE_STORAGE_KEY) ?? '{}') as {
-      attention?: boolean
-      upcoming?: boolean
-      manual?: boolean
-    }
-    return {
-      attention: stored.attention === true,
-      upcoming: stored.upcoming === true,
-      manual: stored.manual === true,
-    }
-  } catch {
-    return { attention: false, upcoming: false, manual: false }
-  }
-}
-
-const collapsedPanels = reactive(readCollapsedPanels())
+// 概览面板的折叠状态保存在当前用户的服务端偏好中。
+const { preferences } = useUiPreferences()
+const collapsedPanels = preferences.overviewCollapsed
 const visiblePanelCount = computed(
   () =>
     (collapsedPanels.attention ? 0 : 1) +
@@ -147,18 +130,6 @@ function toggleOverviewPanel(key: OverviewPanelKey) {
     window.setTimeout(() => movingPanels.delete(key), PANEL_MOTION_MS)
   })
 }
-
-watch(
-  collapsedPanels,
-  (value) => {
-    try {
-      localStorage.setItem(OVERVIEW_COLLAPSE_STORAGE_KEY, JSON.stringify(value))
-    } catch {
-      // 存储不可用时仅保留本次会话的折叠状态。
-    }
-  },
-  { deep: true },
-)
 
 const configuredRooms = computed(() => props.rooms.filter((room) => room.controller))
 const onlineRooms = computed(() => configuredRooms.value.filter((room) => room.controller?.isOnline))

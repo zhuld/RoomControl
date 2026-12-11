@@ -27,6 +27,7 @@ import {
 import BrandLogo from './components/ui/BrandLogo.vue'
 import { useAppearance } from './composables/useAppearance'
 import { useCommandReceipts } from './composables/useCommandReceipts'
+import { useUiPreferences } from './composables/useUiPreferences'
 import {
   defaultBranding,
   workspaceMeta,
@@ -54,6 +55,7 @@ const rooms = ref<Room[]>([])
 const schedules = ref<Schedule[]>([])
 const manualTasks = ref<ManualTask[]>([])
 const selectedRoomId = ref('')
+const { preferences, loadUiPreferences } = useUiPreferences()
 const snapshotError = ref('')
 const currentUser = ref<CurrentUser | null>(null)
 const workspace = ref<Workspace>('overview')
@@ -64,7 +66,7 @@ const branding = ref<Branding>({ ...defaultBranding })
 const webVersion = __APP_VERSION__
 const apiVersion = ref('…')
 const railOpen = ref(false)
-const railCollapsed = ref(localStorage.getItem('roomcontrol.rail.collapsed') === '1')
+const railCollapsed = ref(false)
 const workspaceScroll = ref<HTMLElement | null>(null)
 const roomJumpQuery = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
@@ -161,7 +163,7 @@ function handleGlobalKeydown(event: KeyboardEvent) {
 }
 
 watch(workspace, (value) => {
-  localStorage.setItem('roomcontrol.workspace', value)
+  if (authenticated.value) preferences.workspace = value
   railOpen.value = false
   // 切换到总览或配置页时立即同步一次计划，避免显示已执行任务的旧时间。
   if (value === 'overview' || value === 'settings') void refreshSchedulesInBackground()
@@ -169,6 +171,7 @@ watch(workspace, (value) => {
 
 // 工作区与配置步骤写入 hash，刷新或分享链接后可回到同一页面。
 watch([workspace, settingsSection], () => {
+  if (authenticated.value) preferences.settingsSection = settingsSection.value
   const hash = workspace.value === 'settings'
     ? `#settings/${settingsSection.value}`
     : `#${workspace.value}`
@@ -187,11 +190,11 @@ function handleHashChange() {
 }
 
 watch(railCollapsed, (collapsed) => {
-  localStorage.setItem('roomcontrol.rail.collapsed', collapsed ? '1' : '0')
+  preferences.railCollapsed = collapsed
 })
 
 watch(selectedRoomId, (roomId) => {
-  if (roomId) localStorage.setItem('roomcontrol.room', roomId)
+  if (roomId) preferences.room = roomId
 })
 
 watch(currentUser, (user) => {
@@ -201,7 +204,10 @@ watch(currentUser, (user) => {
     workspace.value = 'overview'
   }
   // 角色变化后把当前配置步骤收敛到该角色可访问的步骤。
-  if (!canAccessSettingsSection(settingsSection.value, user.role)) {
+  if (
+    canAccessWorkspace('settings', user.role) &&
+    !canAccessSettingsSection(settingsSection.value, user.role)
+  ) {
     settingsSection.value = defaultSettingsSection(user.role)
   }
 })
@@ -315,9 +321,8 @@ async function loadRooms() {
 
 function ensureSelectedRoom() {
   if (rooms.value.some((room) => room.id === selectedRoomId.value)) return
-  const storedRoom = localStorage.getItem('roomcontrol.room') ?? ''
   selectedRoomId.value =
-    rooms.value.find((room) => room.id === storedRoom)?.id ?? rooms.value[0]?.id ?? ''
+    rooms.value.find((room) => room.id === preferences.room)?.id ?? rooms.value[0]?.id ?? ''
 }
 
 // 实时推送只覆盖变化：握手、重连或断流期间的推送会丢失，
@@ -429,23 +434,34 @@ async function bootstrap() {
   await loadApiVersion()
   try {
     await loadCurrentUser()
-    authenticated.value = !!currentUser.value
-    if (authenticated.value) {
+    if (currentUser.value) {
+      try {
+        await loadUiPreferences()
+      } catch (error) {
+        showError(error)
+      }
+      initializeAppearance(preferences)
+      railCollapsed.value = preferences.railCollapsed
+      selectedRoomId.value = preferences.room
+      authenticated.value = true
       try {
         await loadSnapshot()
       } catch (error) {
         showError(error)
       }
-      const stored = localStorage.getItem('roomcontrol.workspace')
-      // 优先使用 URL hash（可分享/刷新保持），其次恢复上次工作区；两者都必须有权访问。
+      // 优先使用 URL hash（可分享/刷新保持），其次恢复账号上次工作区；两者都必须有权访问。
       const parsedHash = parseWorkspaceHash(window.location.hash, currentUser.value?.role)
-      const storedValid = stored !== null && stored in workspaceMeta &&
-        canAccessWorkspace(stored as Workspace, currentUser.value?.role)
-      const requested = parsedHash?.workspace ?? (storedValid ? stored as Workspace : null)
+      const savedValid = canAccessWorkspace(preferences.workspace, currentUser.value?.role)
+      const requested = parsedHash?.workspace ?? (savedValid ? preferences.workspace : null)
       if (requested) {
         workspace.value = requested
         if (parsedHash?.section) {
           settingsSection.value = parsedHash.section
+        } else if (
+          requested === 'settings' &&
+          canAccessSettingsSection(preferences.settingsSection, currentUser.value?.role)
+        ) {
+          settingsSection.value = preferences.settingsSection
         }
       }
     }
@@ -469,6 +485,14 @@ async function loadSnapshot() {
 // 登录页完成凭据校验后把身份交回根组件，由这里加载站点数据并进入主界面。
 async function handleAuthenticated(user: CurrentUser) {
   currentUser.value = user
+  try {
+    await loadUiPreferences()
+  } catch (error) {
+    showError(error)
+  }
+  initializeAppearance(preferences)
+  railCollapsed.value = preferences.railCollapsed
+  selectedRoomId.value = preferences.room
   authenticated.value = true
   dismissToasts()
   try {
@@ -478,7 +502,13 @@ async function handleAuthenticated(user: CurrentUser) {
   }
   clearReceipts()
   resetTraffic()
-  workspace.value = 'overview'
+  workspace.value = canAccessWorkspace(preferences.workspace, user.role)
+    ? preferences.workspace
+    : 'overview'
+  if (workspace.value === 'settings' &&
+      canAccessSettingsSection(preferences.settingsSection, user.role)) {
+    settingsSection.value = preferences.settingsSection
+  }
 }
 
 // 登出时同步停止 SignalR 并清空会话数据，避免切换账号后显示旧状态。

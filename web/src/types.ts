@@ -153,7 +153,7 @@ export const settingsSections = [
     eyebrow: '显示偏好',
     title: '外观与显示',
     icon: 'palette',
-    description: '调整主题与显示密度；仅保存在当前浏览器，管理员、操作员和观看员均可修改。',
+    description: '调整主题、显示密度与界面偏好；自动保存到当前账号，管理员、操作员和观看员均可修改。',
   },
 ] as const
 

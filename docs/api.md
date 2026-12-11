@@ -131,6 +131,8 @@
 | POST | `/api/auth/login` | 匿名（限流 20/分钟/IP） | 登录并建立会话 |
 | POST | `/api/auth/logout` | 已登录 | 退出登录 |
 | GET | `/api/auth/me` | 已登录 | 当前账号与角色 |
+| GET | `/api/auth/ui-preferences` | 已登录 | 读取当前账号的界面偏好 |
+| PUT | `/api/auth/ui-preferences` | 已登录 | 保存当前账号的界面偏好 |
 | POST | `/api/auth/change-password` | 已登录 | 修改自己的密码 |
 | GET | `/api/users` | admin | 账号列表 |
 | POST | `/api/users` | admin | 创建账号 |
@@ -303,6 +305,31 @@
 
 ```json
 { "username": "admin", "role": "admin" }
+```
+
+### `GET /api/auth/ui-preferences` / `PUT /api/auth/ui-preferences`
+
+界面偏好与当前登录账号关联，在不同电脑或浏览器登录时保持一致。读取时未设置过的账号返回 `{"preferences": null}`；更新请求必须是 8 KiB 以内的 JSON 对象，成功返回 `204`。前端会在首次登录时把旧浏览器本地保存的偏好迁移到该账号。
+
+```json
+{
+  "preferences": {
+    "theme": "pine",
+    "density": "comfortable",
+    "motion": "auto",
+    "railCollapsed": false,
+    "workspace": "overview",
+    "settingsSection": "branding",
+    "room": "",
+    "auditAutoRefresh": true,
+    "auditPageSize": 100,
+    "overviewCollapsed": {
+      "attention": false,
+      "upcoming": false,
+      "manual": false
+    }
+  }
+}
 ```
 
 ### `POST /api/auth/change-password`

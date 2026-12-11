@@ -27,7 +27,7 @@ const errorMessage = ref('')
 // 登录接口的 401 表示账号或密码无效，通用提示容易误导为会话过期。
 function loginFailureMessage(error: unknown) {
   return error instanceof ApiError && error.status === 401
-    ? new Error('密码错误，请与系统管理员联系。')
+    ? new Error('用户名或密码错误，请与系统管理员联系。')
     : error
 }
 

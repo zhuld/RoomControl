@@ -5,6 +5,9 @@ namespace RoomControl.Api.Contracts;
 /// <summary>请求与 API 响应模型；不承载 EF Core 实体。</summary>
 public sealed record LoginRequest(string Username, string Password);
 
+/// <summary>更新当前登录用户的界面偏好；内容必须是 JSON 对象且不超过 8 KiB。</summary>
+public sealed record UpdateUiPreferencesRequest(System.Text.Json.JsonElement Preferences);
+
 /// <summary>创建教室时提交的名称及所属楼栋和楼层；更新时 Version 用于乐观并发校验。</summary>
 public sealed record CreateRoomRequest(string Name, string? Building, string? Floor, int? Version = null);
 
