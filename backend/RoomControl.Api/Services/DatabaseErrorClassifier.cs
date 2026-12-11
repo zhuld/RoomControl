@@ -1,6 +1,5 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace RoomControl.Api.Services;
 
@@ -12,7 +11,6 @@ public static class DatabaseErrorClassifier
         {
             // 19 = SQLITE_CONSTRAINT；1555 主键、2067 唯一索引。
             SqliteException { SqliteErrorCode: 19, SqliteExtendedErrorCode: 1555 or 2067 } => true,
-            PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } => true,
             _ => false
         };
 }

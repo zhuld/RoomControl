@@ -22,10 +22,10 @@
 
 ## 1. 维护方式
 
-- 数据库结构由 EF Core 的 `EnsureCreatedAsync()` 首次创建，**不使用迁移包**，因此库中不存在 `__EFMigrationsHistory` 表。
-- 已有数据库的增量变更由 `SchemaUpgrader.UpgradeAsync()` 在每次启动时以幂等 DDL 补齐，分别提供 SQLite 与 PostgreSQL 两套语句。
+- 数据库结构由 [Data/Migrations](../backend/RoomControl.Api/Data/Migrations) 中的 EF Core 迁移管理；新库启动时自动建表，迁移历史记录在 `__EFMigrationsHistory`。
+- 旧版 `EnsureCreated` 创建的数据库没有迁移历史：启动时会先由 `SchemaUpgrader.UpgradeAsync()` 以幂等 DDL 补齐到基线结构，再把首条迁移登记为已应用，后续只执行新增迁移。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
-- 支持两种 Provider：`Sqlite`（默认开发/单站点部署）与 `PostgreSQL`（`Database:Provider`），两者表结构等价。
+- 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
 
 ## 2. 表清单
 
@@ -282,7 +282,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ## 9. 通用约定
 
-- **时间存储**：SQLite 不支持 `DateTimeOffset`，统一通过 ValueConverter 存为 **UTC ticks（INTEGER）**；PostgreSQL 存 `timestamptz`。
+- **时间存储**：SQLite 不支持 `DateTimeOffset`，统一通过 ValueConverter 存为 **UTC ticks（INTEGER）**。
 - **名称快照**：`Rooms.Building/Floor`、`Schedules.RoomName/JoinName`、`ManualTaskTargets.RoomName/JoinName` 为冗余快照，保证楼栋/楼层/控制点删除后历史记录仍可读；重命名由接口同步。
 - **运行态数据**：`Controllers.IsOnline/LastError` 与 `JoinSnapshots` 会在进程启动时重置（离线 / 低电平），不属于持久业务数据。
 - **单行表**：`SiteSettings` 只存在固定 ID 的一行，读写都按单例处理。
@@ -290,12 +290,15 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ## 10. 变更须知
 
-新增或修改实体时，请同步以下位置，保持 SQLite 与 PostgreSQL 结构一致：
+数据库结构由 EF Core 迁移管理。新增或修改实体时：
 
 1. `Models/` 中的实体属性（含中文注释）。
 2. `ControlDbContext.OnModelCreating`：键、关系、索引、长度与列名映射。
-3. `SchemaUpgrader.UpgradeAsync` 的 **SQLite 与 PostgreSQL 两个分支**：`CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN` 等幂等语句。
-4. `RoomControl.Api.Tests/SchemaUpgraderTests.cs`：覆盖旧库升级路径。
-5. 本文档与 [docs/api.md](./api.md)（若对外字段有变化）。
+3. 生成迁移：`dotnet tool restore` 后执行
+   `dotnet ef migrations add <名称> --project backend/RoomControl.Api --startup-project backend/RoomControl.Api --output-dir Data/Migrations`。
+   提交生成的 `<时间戳>_<名称>.cs`、`.Designer.cs` 与更新后的 `ControlDbContextModelSnapshot.cs`。
+4. `SchemaUpgrader.UpgradeAsync` 仅用于旧库基线补齐；若旧库缺少新列，需同时在这里补一条幂等 DDL，保证升级后能顺利进入迁移基线。
+5. `RoomControl.Api.Tests/SchemaUpgraderTests.cs` 与 `DatabaseInitializerTests.cs`：覆盖旧库升级与迁移基线路径。
+6. 本文档与 [docs/api.md](./api.md)（若对外字段有变化）。
 
 唯一索引升级：`SchemaUpgrader` 仅在目标表没有重复数据时创建 `IX_Rooms_Building_Floor_Name` 与 `IX_ManualTasks_Name`；存在历史重复数据时跳过并记录警告，清理重复后重启服务即可生效，避免升级失败导致无法启动。

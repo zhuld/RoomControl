@@ -30,13 +30,15 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     public RoomControlApiFactory()
     {
         Directory.CreateDirectory(_root);
-        SetEnvironment("Database__Provider", "Sqlite");
         SetEnvironment("ConnectionStrings__RoomControl", $"Data Source={Path.Combine(_root, "roomcontrol.db")}");
         SetEnvironment("Authentication__AdminUser", "admin");
         SetEnvironment("Authentication__AdminPassword", AdminPassword);
         SetEnvironment("DataProtection__KeysPath", Path.Combine(_root, "keys"));
         SetEnvironment("Security__AllowedOrigins__0", "http://allowed.example");
+        SetEnvironment("Diagnostics__LogDirectory", Path.Combine(_root, "logs"));
     }
+
+    public string LogDirectory => Path.Combine(_root, "logs");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -255,6 +257,20 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task OpenApiDocument_RequiresAdminAndListsEndpoints()
+    {
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync("/api/openapi/v1.json")).StatusCode);
+
+        using var admin = await LoginAsync();
+        var response = await admin.GetAsync("/api/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("/api/rooms", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task HealthEndpoints_ReportLivenessAndDatabaseReadiness()
     {
         using var client = factory.CreateClient();
@@ -266,6 +282,51 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
         Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
         Assert.Equal(HttpStatusCode.OK, legacy.StatusCode);
+        Assert.Contains("\"disk\":\"ok\"", await ready.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task RequestId_IsGeneratedOrEchoed()
+    {
+        using var client = factory.CreateClient();
+
+        var generated = await client.GetAsync("/health/live");
+        Assert.True(generated.Headers.TryGetValues("X-Request-Id", out var generatedValues));
+        Assert.False(string.IsNullOrWhiteSpace(generatedValues!.Single()));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/health/live");
+        request.Headers.Add("X-Request-Id", "client-request-1");
+        var echoed = await client.SendAsync(request);
+        Assert.Equal("client-request-1", echoed.Headers.GetValues("X-Request-Id").Single());
+    }
+
+    [Fact]
+    public async Task DiagnosticsEndpoint_RequiresAdminAndReturnsCounters()
+    {
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync("/api/diagnostics")).StatusCode);
+
+        using var admin = await LoginAsync();
+        var response = await admin.GetAsync("/api/diagnostics");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"pulses\"", json);
+        Assert.Contains("\"pendingMigrations\":0", json);
+        Assert.Contains("\"logDirectory\"", json);
+    }
+
+    [Fact]
+    public async Task Serilog_WritesRollingLogFile()
+    {
+        using var client = factory.CreateClient();
+        await client.GetAsync("/health/live");
+
+        string[] files = Directory.Exists(factory.LogDirectory)
+            ? Directory.GetFiles(factory.LogDirectory, "api-*.log")
+            : [];
+        Assert.NotEmpty(files);
     }
 
     private async Task<HttpClient> LoginAsync()

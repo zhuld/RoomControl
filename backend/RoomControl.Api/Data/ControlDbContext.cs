@@ -26,20 +26,17 @@ public sealed class ControlDbContext(
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        if (Database.IsSqlite())
+        // SQLite 不原生支持 DateTimeOffset；以 UTC ticks 存储可保持精度和时区语义。
+        var utcTicksConverter = new ValueConverter<DateTimeOffset, long>(
+            value => value.UtcDateTime.Ticks,
+            ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
+        foreach (var property in modelBuilder.Model.GetEntityTypes()
+                     .SelectMany(entity => entity.GetProperties())
+                     .Where(property =>
+                         property.ClrType == typeof(DateTimeOffset) ||
+                         property.ClrType == typeof(DateTimeOffset?)))
         {
-            // SQLite 不原生支持 DateTimeOffset；以 UTC ticks 存储可保持精度和时区语义。
-            var utcTicksConverter = new ValueConverter<DateTimeOffset, long>(
-                value => value.UtcDateTime.Ticks,
-                ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
-            foreach (var property in modelBuilder.Model.GetEntityTypes()
-                         .SelectMany(entity => entity.GetProperties())
-                         .Where(property =>
-                             property.ClrType == typeof(DateTimeOffset) ||
-                             property.ClrType == typeof(DateTimeOffset?)))
-            {
-                property.SetValueConverter(utcTicksConverter);
-            }
+            property.SetValueConverter(utcTicksConverter);
         }
 
         // 删除教室时级联删除中控；删除映射时任务脱离映射但执行记录继续保留。

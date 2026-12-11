@@ -10,9 +10,11 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="Quartz.Extensions.Hosting" Version="3.22.12" />
+    <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
+    <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
     <!-- 覆盖 Quartz 传递引用的 9.0.0（含已知漏洞）。 -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
   </ItemGroup>

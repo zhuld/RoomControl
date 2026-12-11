@@ -17,6 +17,8 @@ public sealed class ControllerConnectionService(
     ControllerStateStore stateStore,
     /// <summary>中控通讯监视器。</summary>
     ControllerTrafficMonitor trafficMonitor,
+    /// <summary>运行期计数。</summary>
+    RoomControlDiagnostics diagnostics,
     /// <summary>宿主应用程序生命周期。</summary>
     IHostApplicationLifetime applicationLifetime,
     /// <summary>日志记录器。</summary>
@@ -72,9 +74,11 @@ public sealed class ControllerConnectionService(
         try
         {
             await adapter.SendDigitalPulseAsync(mapping.SendJoinNumber, cancellationToken);
+            diagnostics.RecordPulse(succeeded: true);
         }
         catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
         {
+            diagnostics.RecordPulse(succeeded: false);
             throw new ControllerUnavailableException(
                 "发送指令时中控连接已断开，请以设备实际状态为准。",
                 exception);

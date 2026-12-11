@@ -13,6 +13,8 @@ public sealed class ControllerStateStore(
     IDbContextFactory<ControlDbContext> contextFactory,
     /// <summary>控制器 SignalR Hub 上下文。</summary>
     IHubContext<ControlHub> hubContext,
+    /// <summary>运行期计数。</summary>
+    RoomControlDiagnostics diagnostics,
     /// <summary>日志记录器。</summary>
     ILogger<ControllerStateStore> logger)
 {
@@ -36,6 +38,11 @@ public sealed class ControllerStateStore(
         }
 
         var wasOnline = controller.IsOnline;
+        if (wasOnline != isOnline)
+        {
+            diagnostics.RecordConnectionChange();
+        }
+
         controller.IsOnline = isOnline;
         controller.LastError = error;
         controller.UpdatedAtUtc = DateTimeOffset.UtcNow;
@@ -124,6 +131,7 @@ public sealed class ControllerStateStore(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        diagnostics.RecordJoinUpdate();
         var mappingIds = mappings.Select(join => join.Id).ToArray();
         await BroadcastJoinStateAsync(
             controller.RoomId,

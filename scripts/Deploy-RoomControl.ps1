@@ -205,9 +205,9 @@ if (Test-Path -LiteralPath $trayPath) {
 if (-not $hasExistingDatabase) {
     Write-Host "正在初始化数据库并创建管理员..."
     $env:ASPNETCORE_ENVIRONMENT = "Production"
-    $env:Database__Provider = "Sqlite"
     $env:ConnectionStrings__RoomControl = "Data Source=$databasePath"
     $env:DataProtection__KeysPath = Join-Path $DataDir "keys"
+    $env:Diagnostics__LogDirectory = Join-Path $DataDir "logs"
     $env:Authentication__AdminUser = $adminUsername
     $env:Authentication__AdminPassword = $plainPassword
     try {
@@ -227,10 +227,10 @@ $quotedAdminUsername = $adminUsername.Replace("'", "''")
 $startScriptContent = @"
 `$ErrorActionPreference = "Stop"
 `$env:ASPNETCORE_ENVIRONMENT = "Production"
-`$env:Database__Provider = "Sqlite"
 `$env:ConnectionStrings__RoomControl = 'Data Source=$quotedDataDir\roomcontrol.db'
 # Cookie 与摄像头密码共用 Data Protection 密钥环；放在数据目录内随备份一起保留。
 `$env:DataProtection__KeysPath = '$quotedDataDir\keys'
+`$env:Diagnostics__LogDirectory = '$quotedDataDir\logs'
 `$env:Authentication__AdminUser = '$quotedAdminUsername'
 # 数据库首次启动时已创建管理员；重启时留空密码，避免把密码保存到磁盘。
 `$env:Authentication__AdminPassword = ""

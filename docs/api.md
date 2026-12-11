@@ -184,6 +184,8 @@
 | PUT | `/api/logs/settings` | admin | 更新日志保留天数并立即清理 |
 | GET | `/api/config/export` | admin | 导出全部业务配置（不含账号与日志；摄像头密码默认脱敏） |
 | POST | `/api/config/import` | admin | 导入配置文件并整体替换现有配置 |
+| GET | `/api/openapi/v1.json` | admin | 从端点元数据生成的 OpenAPI 契约 |
+| GET | `/api/diagnostics` | admin | 运行诊断：在线中控、脉冲计数、迁移与磁盘 |
 | WebSocket | `/hubs/control` | 已登录 | SignalR 实时状态推送 |
 
 ## 5. 运行状态与站点品牌
@@ -196,7 +198,30 @@
 { "status": "ok", "database": "ok" }
 ```
 
-数据库不可用时 `/health/ready` 与 `/health` 返回 `503` ProblemDetails。
+数据库不可用或数据库所在磁盘剩余空间低于 `Diagnostics:MinimumFreeDiskMegabytes`（默认 512 MB）时，`/health/ready` 与 `/health` 返回 `503` ProblemDetails。
+
+### `GET /api/diagnostics`
+
+仅 `admin`。返回进程与运行期计数，便于现场排查：
+
+```json
+{
+  "uptimeSeconds": 3600,
+  "controllers": { "online": 2, "total": 3 },
+  "pulses": { "success": 120, "failure": 1 },
+  "joinUpdates": 8842,
+  "connectionChanges": 6,
+  "database": {
+    "appliedMigrations": 1,
+    "pendingMigrations": 0,
+    "sizeBytes": 245760,
+    "freeDiskBytes": 53687091200
+  },
+  "logDirectory": "C:\\ProgramData\\RoomControl\\logs"
+}
+```
+
+同时通过 `System.Diagnostics.Metrics` 暴露 `roomcontrol.pulses`、`roomcontrol.join_updates`、`roomcontrol.connection_changes` 三个指标，便于外部采集器订阅。
 
 ### `GET /api/version`
 
@@ -1318,6 +1343,6 @@
 
 ## 版本与兼容性
 
-- API 的路径、字段名与枚举字符串是前后端和历史数据共享的契约，修改时需同步更新前端类型（[types.ts](../web/src/types.ts)）与本文档。
-- 数据库为 SQLite 或 PostgreSQL，启动时自动补齐增量结构（见 [SchemaUpgrader.cs](../backend/RoomControl.Api/Data/SchemaUpgrader.cs)）；接口层不暴露数据库差异。
+- API 的路径、字段名与枚举字符串是前后端和历史数据共享的契约，修改时需同步更新前端类型（[types.ts](../web/src/types.ts)）与本文档；`GET /api/openapi/v1.json` 会从端点元数据生成当前契约，便于比对差异。
+- 数据库为 SQLite，启动时自动应用 EF Core 迁移；旧版 `EnsureCreated` 数据库会先基线化（见 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs)）。接口层不暴露数据库差异。
 - 老的模拟/串口控制点保留在数据库中但不再通过 API 展示或操作，其自动任务会在启动时清理。

@@ -20,16 +20,17 @@ public sealed class StartupConfigurationValidatorTests
     }
 
     [Fact]
-    public void Validate_RejectsUnsupportedProvider()
+    public void Validate_RejectsNonSqliteProvider()
     {
         var configuration = BuildConfiguration(
-            ("Database:Provider", "Oracle"),
+            ("Database:Provider", "PostgreSQL"),
             ("ConnectionStrings:RoomControl", "Data Source=test.db"));
 
         var error = Assert.Throws<InvalidOperationException>(
             () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
 
-        Assert.Contains("Oracle", error.Message);
+        Assert.Contains("PostgreSQL", error.Message);
+        Assert.Contains("SQLite", error.Message);
     }
 
     [Fact]

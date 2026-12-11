@@ -4,16 +4,17 @@ namespace RoomControl.Api.Services;
 public static class StartupConfigurationValidator
 {
     private const string SqliteProvider = "Sqlite";
-    private const string PostgreSqlProvider = "PostgreSQL";
 
     /// <summary>发现不可继续启动的配置时抛出带中文原因的异常。</summary>
     public static void Validate(IConfiguration configuration, IHostEnvironment environment)
     {
-        var provider = configuration["Database:Provider"] ?? PostgreSqlProvider;
-        if (!IsSupportedProvider(provider))
+        // 平台已统一使用 SQLite；旧部署若仍配置 PostgreSQL 等 Provider，直接提示迁移而不是静默忽略。
+        var provider = configuration["Database:Provider"];
+        if (!string.IsNullOrWhiteSpace(provider) &&
+            !string.Equals(provider, SqliteProvider, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                $"不支持的数据库 Provider「{provider}」，可选值为 {SqliteProvider} 或 {PostgreSqlProvider}。");
+                $"已不再支持数据库 Provider「{provider}」；RoomControl 仅使用 SQLite，请删除 Database:Provider 或设置为 {SqliteProvider}。");
         }
 
         if (string.IsNullOrWhiteSpace(configuration.GetConnectionString("RoomControl")))
@@ -65,7 +66,4 @@ public static class StartupConfigurationValidator
         }
     }
 
-    private static bool IsSupportedProvider(string provider) =>
-        string.Equals(provider, SqliteProvider, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(provider, PostgreSqlProvider, StringComparison.OrdinalIgnoreCase);
 }

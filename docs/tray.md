@@ -101,8 +101,8 @@ C:\Program Files\RoomControl\
 ## 进程与日志
 
 - 托盘只管理命令行中引用了当前安装目录 `RoomControl.Api.dll` 或 `RoomControl.Api.exe` 的进程，避免误停机器上的其他 `dotnet` 进程。
-- 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`Database__Provider=Sqlite`、`ConnectionStrings__RoomControl`、`Authentication__AdminUser` 和 `ASPNETCORE_URLS`。一键安装和离线包使用 SQLite；如果部署使用 PostgreSQL，请用 `Start-RoomControl.ps1` 或自行配置的服务启动平台，不要用托盘的“启动/重启平台”（托盘的停止和状态检查仍可用）。
-- API 输出追加到 `<数据目录>\logs\api-out.log` 和 `api-error.log`。
+- 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`ConnectionStrings__RoomControl`、`Authentication__AdminUser`、`DataProtection__KeysPath` 和 `ASPNETCORE_URLS`。
+- API 结构化日志写入 `<数据目录>\logs\api-YYYYMMDD.log`（按天或 20 MB 滚动，保留 14 天）；控制台输出仍由托盘追加到 `api-out.log` 与 `api-error.log`。
 - 托盘自身日志位于 `%LocalAppData%\RoomControl\logs\tray.log`，超过 1 MB 时轮转为 `tray.log.1`。
 
 ## 命令行参数

@@ -1,0 +1,314 @@
+using Microsoft.EntityFrameworkCore;
+using RoomControl.Api.Contracts;
+using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
+using RoomControl.Api.Models;
+using RoomControl.Api.Services;
+
+namespace RoomControl.Api.Endpoints;
+
+internal static class ControllerEndpoints
+{
+    public static IEndpointRouteBuilder MapControllerEndpoints(this IEndpointRouteBuilder api)
+    {
+        // 中控类型清单供配置页与教室接入表单使用。
+        api.MapGet("/controller-types", () => Results.Ok(ControllerAdapterTypes.All));
+
+        api.MapPost("/rooms/{roomId:guid}/controller", async (
+            Guid roomId,
+            CreateControllerRequest request,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var adapterType = DefinitionValidation.ValidateController(
+                request.AdapterType, request.Host, request.Port, request.Ipid);
+            var room = await db.Rooms.Include(item => item.Controller)
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (room.Controller is not null)
+            {
+                throw new ConflictException("该教室已接入中控，请先移除原有中控。");
+            }
+
+            var controller = new Controller { RoomId = roomId, Framing = CipFraming.Raw };
+            EndpointHelpers.ApplyControllerDefinition(controller, adapterType, request.Host, request.Port, request.Ipid);
+            db.Controllers.Add(controller);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Created($"/api/controllers/{controller.Id}", new
+            {
+                controller.Id,
+                controller.RoomId,
+                controller.Name,
+                controller.AdapterType,
+                controller.Host,
+                controller.Port,
+                controller.Ipid,
+                controller.Enabled
+            });
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapPut("/controllers/{controllerId:guid}", async (
+            Guid controllerId,
+            UpdateControllerRequest request,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var adapterType = DefinitionValidation.ValidateController(
+                request.AdapterType, request.Host, request.Port, request.Ipid);
+
+            var controller = await db.Controllers.SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken)
+                ?? throw new KeyNotFoundException("中控不存在，可能已被删除。");
+            EndpointHelpers.ApplyControllerDefinition(controller, adapterType, request.Host, request.Port, request.Ipid);
+            controller.Enabled = request.Enabled;
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapDelete("/controllers/{controllerId:guid}", async (
+            Guid controllerId,
+            ControlDbContext db,
+            ControllerTrafficMonitor trafficMonitor,
+            ScheduleService scheduleService,
+            ManualTaskService manualTaskService,
+            CancellationToken cancellationToken) =>
+        {
+            var controller = await db.Controllers.SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken)
+                ?? throw new KeyNotFoundException("中控不存在，可能已被删除。");
+
+            await EndpointHelpers.DeleteControllerDependentsAsync(
+                db, scheduleService, manualTaskService, controllerId, cancellationToken);
+            db.Controllers.Remove(controller);
+            await db.SaveChangesAsync(cancellationToken);
+            trafficMonitor.Remove(controllerId);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        // 管理员通讯监视：先返回最近缓存，再通过 SignalR 订阅后续实时报文。
+        api.MapGet("/controllers/{controllerId:guid}/traffic", (
+            Guid controllerId,
+            ControllerTrafficMonitor trafficMonitor) =>
+            Results.Ok(trafficMonitor.GetRecent(controllerId)))
+            .RequireAuthorization("AdminOnly");
+
+        // Join 映射支持脉冲发送与状态/使能反馈；自动任务复用同一发送服务。
+        api.MapPost("/controllers/{controllerId:guid}/joins", async (
+            Guid controllerId,
+            JoinMappingDefinitionRequest request,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var trimmedName = DefinitionValidation.ValidateJoin(
+                request.Name, request.SendJoinNumber, request.StateJoinNumber, request.EnableJoinNumber);
+
+            if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
+            {
+                throw new KeyNotFoundException("中控不存在，可能已被删除。");
+            }
+            if (await EndpointHelpers.FindJoinConflictAsync(
+                    db, controllerId, null, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
+            {
+                return conflict;
+            }
+
+            var mapping = new JoinMapping
+            {
+                ControllerId = controllerId,
+                Kind = JoinKind.Digital,
+                // 新控制点排在当前列表末尾。
+                SortOrder = (await db.JoinMappings
+                    .Where(item => item.ControllerId == controllerId)
+                    .MaxAsync(item => (int?)item.SortOrder, cancellationToken) ?? -1) + 1
+            };
+            EndpointHelpers.ApplyJoinDefinition(mapping, trimmedName, request);
+            db.JoinMappings.Add(mapping);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Created($"/api/joins/{mapping.Id}", new
+            {
+                mapping.Id,
+                mapping.ControllerId,
+                mapping.Name,
+                mapping.SendJoinNumber,
+                mapping.StateJoinNumber,
+                mapping.EnableJoinNumber,
+                mapping.ShowConfirmationPopup
+            });
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapPut("/joins/{mappingId:guid}", async (
+            Guid mappingId,
+            JoinMappingDefinitionRequest request,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var trimmedName = DefinitionValidation.ValidateJoin(
+                request.Name, request.SendJoinNumber, request.StateJoinNumber, request.EnableJoinNumber);
+
+            var mapping = await db.JoinMappings.SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
+                ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+            if (mapping.Kind != JoinKind.Digital)
+            {
+                throw new ConflictException("模拟与串口控制点已不再支持。");
+            }
+
+            if (await EndpointHelpers.FindJoinConflictAsync(
+                    db, mapping.ControllerId, mappingId, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
+            {
+                return conflict;
+            }
+
+            EndpointHelpers.ApplyJoinDefinition(mapping, trimmedName, request);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapPost("/joins/{mappingId:guid}/copy", async (
+            Guid mappingId,
+            CopyJoinMappingsRequest request,
+            ControlDbContext db,
+            ScheduleService scheduleService,
+            ManualTaskService manualTaskService,
+            CancellationToken cancellationToken) =>
+        {
+            var source = await db.JoinMappings
+                .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
+                ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+            if (source.Kind != JoinKind.Digital)
+            {
+                throw new ConflictException("模拟与串口控制点已不再支持。");
+            }
+
+            var targets = await EndpointHelpers.LoadCopyTargetControllersAsync(
+                db, request.ControllerIds, source.ControllerId, cancellationToken);
+
+            foreach (var target in targets)
+            {
+                var conflicts = await db.JoinMappings
+                    .Where(item =>
+                        item.ControllerId == target.Id &&
+                        item.Kind == JoinKind.Digital &&
+                        item.SendJoinNumber == source.SendJoinNumber)
+                    .ToListAsync(cancellationToken);
+                await EndpointHelpers.RemoveJoinMappingsAsync(db, scheduleService, manualTaskService, conflicts, cancellationToken);
+
+                var sortOrder = (await db.JoinMappings
+                    .Where(item => item.ControllerId == target.Id)
+                    .MaxAsync(item => (int?)item.SortOrder, cancellationToken) ?? -1) + 1;
+                db.JoinMappings.Add(EndpointHelpers.CloneMapping(source, target.Id, sortOrder));
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Ok(new { copiedCount = targets.Count });
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapPost("/controllers/{controllerId:guid}/joins/copy-all", async (
+            Guid controllerId,
+            CopyJoinMappingsRequest request,
+            ControlDbContext db,
+            ScheduleService scheduleService,
+            ManualTaskService manualTaskService,
+            CancellationToken cancellationToken) =>
+        {
+            // 中控不存在与「存在但没有控制点」是两种不同结果，分别返回 404 与 409。
+            if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
+            {
+                throw new KeyNotFoundException("中控不存在，可能已被删除。");
+            }
+
+            var sourceMappings = await db.JoinMappings
+                .Where(item => item.ControllerId == controllerId && item.Kind == JoinKind.Digital)
+                .OrderBy(item => item.SortOrder)
+                .ThenBy(item => item.Name)
+                .ToListAsync(cancellationToken);
+            if (sourceMappings.Count == 0)
+            {
+                throw new ConflictException("当前教室没有可复制的控制点。");
+            }
+
+            var targets = await EndpointHelpers.LoadCopyTargetControllersAsync(
+                db, request.ControllerIds, controllerId, cancellationToken);
+
+            foreach (var target in targets)
+            {
+                var existingMappings = await db.JoinMappings
+                    .Where(item => item.ControllerId == target.Id)
+                    .ToListAsync(cancellationToken);
+                await EndpointHelpers.RemoveJoinMappingsAsync(db, scheduleService, manualTaskService, existingMappings, cancellationToken);
+
+                for (var index = 0; index < sourceMappings.Count; index++)
+                {
+                    db.JoinMappings.Add(EndpointHelpers.CloneMapping(sourceMappings[index], target.Id, index));
+                }
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Ok(new { copiedCount = targets.Count, controlPointCount = sourceMappings.Count });
+        }).RequireAuthorization("AdminOnly");
+
+        // 配置页拖拽排序后提交完整顺序，控制台按钮按此顺序渲染。
+        api.MapPut("/controllers/{controllerId:guid}/joins/order", async (
+            Guid controllerId,
+            ReorderJoinMappingsRequest request,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
+            {
+                throw new KeyNotFoundException("中控不存在，可能已被删除。");
+            }
+
+            var mappings = await db.JoinMappings
+                .Where(join => join.ControllerId == controllerId && join.Kind == JoinKind.Digital)
+                .ToListAsync(cancellationToken);
+            if (mappings.Count == 0)
+            {
+                throw new KeyNotFoundException("中控还没有控制点。");
+            }
+
+            var requestedIds = request.MappingIds ?? [];
+            if (requestedIds.Count != mappings.Count ||
+                requestedIds.Distinct().Count() != mappings.Count ||
+                requestedIds.Any(id => mappings.All(mapping => mapping.Id != id)))
+            {
+                throw new ArgumentException("排序必须包含全部控制点且不能重复。");
+            }
+
+            var byId = mappings.ToDictionary(mapping => mapping.Id);
+            for (var index = 0; index < requestedIds.Count; index++)
+            {
+                byId[requestedIds[index]].SortOrder = index;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapDelete("/joins/{mappingId:guid}", async (
+            Guid mappingId,
+            ControlDbContext db,
+            ScheduleService scheduleService,
+            ManualTaskService manualTaskService,
+            CancellationToken cancellationToken) =>
+        {
+            var mapping = await db.JoinMappings.SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
+                ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+
+            await scheduleService.DeleteForJoinMappingAsync(mappingId, cancellationToken);
+            await manualTaskService.DeleteForJoinMappingAsync(mappingId, cancellationToken);
+            db.JoinMappings.Remove(mapping);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapPost("/joins/{mappingId:guid}/pulse", async (
+            Guid mappingId,
+            ControllerConnectionService connectionService,
+            CancellationToken cancellationToken) =>
+        {
+            await connectionService.SendDigitalPulseAsync(mappingId, enforceEnableJoin: true, cancellationToken);
+            return Results.Accepted();
+        }).RequireAuthorization("OperatorOrAdmin");
+
+        return api;
+    }
+}
+

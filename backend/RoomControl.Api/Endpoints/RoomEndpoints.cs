@@ -1,0 +1,240 @@
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.EntityFrameworkCore;
+using RoomControl.Api.Contracts;
+using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
+using RoomControl.Api.Models;
+using RoomControl.Api.Services;
+
+namespace RoomControl.Api.Endpoints;
+
+internal static class RoomEndpoints
+{
+    public static IEndpointRouteBuilder MapRoomEndpoints(this IEndpointRouteBuilder api)
+    {
+        api.MapGet("/rooms", async (ControlDbContext db, CancellationToken cancellationToken) =>
+        {
+            var rooms = await db.Rooms.AsNoTracking()
+                .Include(room => room.Controller)
+                .ThenInclude(controller => controller!.JoinMappings)
+                .OrderBy(room => room.Name)
+                .ToListAsync(cancellationToken);
+            var buildingSortOrders = await db.Buildings.AsNoTracking()
+                .ToDictionaryAsync(building => building.Name, building => building.SortOrder, cancellationToken);
+            var controllerIds = rooms.Where(room => room.Controller is not null)
+                .Select(room => room.Controller!.Id)
+                .ToArray();
+            var snapshots = await db.JoinSnapshots.AsNoTracking()
+                .Where(snapshot =>
+                    controllerIds.Contains(snapshot.ControllerId) &&
+                    snapshot.Kind == JoinKind.Digital)
+                .ToDictionaryAsync(
+                    snapshot => $"{snapshot.ControllerId}:{snapshot.JoinNumber}",
+                    cancellationToken);
+
+            JoinStateSnapshotResponse ReadSnapshot(Guid controllerId, int joinNumber)
+            {
+                var snapshot = snapshots.GetValueOrDefault($"{controllerId}:{joinNumber}");
+                return new JoinStateSnapshotResponse(snapshot?.DigitalValue ?? false, snapshot?.LastReportedAtUtc);
+            }
+
+            return Results.Ok(rooms.Select(room => new
+            {
+                room.Id,
+                room.Name,
+                room.Building,
+                BuildingSortOrder = buildingSortOrders.GetValueOrDefault(room.Building, int.MaxValue),
+                room.Floor,
+                // 摄像头只返回连接参数，密码不出网；是否接入由 host 是否为空判断。
+                Camera = room.CameraHost.Length == 0
+                    ? null
+                    : new
+                    {
+                        room.CameraHost,
+                        room.CameraPort,
+                        room.CameraChannel,
+                        room.CameraStream,
+                        room.CameraUsername
+                    },
+                Controller = room.Controller is null ? null : new
+                {
+                    room.Controller.Id,
+                    room.Controller.Name,
+                    room.Controller.AdapterType,
+                    room.Controller.Host,
+                    room.Controller.Port,
+                    room.Controller.Ipid,
+                    room.Controller.Enabled,
+                    room.Controller.IsOnline,
+                    room.Controller.LastError,
+                    Joins = room.Controller.JoinMappings
+                        .Where(join => join.Kind == JoinKind.Digital)
+                        .OrderBy(join => join.SortOrder)
+                        .ThenBy(join => join.Name)
+                        .Select(join => new
+                        {
+                            join.Id,
+                            join.Name,
+                            join.SendJoinNumber,
+                            join.StateJoinNumber,
+                            join.EnableJoinNumber,
+                            join.ShowConfirmationPopup,
+                            StateSnapshot = ReadSnapshot(room.Controller.Id, join.StateJoinNumber),
+                            EnableSnapshot = join.EnableJoinNumber > 0
+                                ? ReadSnapshot(room.Controller.Id, join.EnableJoinNumber)
+                                : null
+                        })
+                }
+            }));
+        });
+
+        api.MapPost("/rooms", async (
+            CreateRoomRequest request,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var (name, building, floor) = EndpointHelpers.NormalizeRoom(request);
+            await EndpointHelpers.EnsureLocationAsync(db, building, floor, cancellationToken);
+            // 同一楼栋同一楼层内教室名称唯一，避免列表中无法区分。
+            if (await db.Rooms.AnyAsync(room =>
+                    room.Building == building &&
+                    room.Floor == floor &&
+                    room.Name == name,
+                    cancellationToken))
+            {
+                throw new ConflictException($"「{building} · {floor}」已存在教室「{name}」，请使用其他名称。");
+            }
+
+            var room = new Room
+            {
+                Name = name,
+                Building = building,
+                Floor = floor
+            };
+            db.Rooms.Add(room);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Created($"/api/rooms/{room.Id}", room);
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapPut("/rooms/{roomId:guid}", async (
+            Guid roomId,
+            CreateRoomRequest request,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var (name, building, floor) = EndpointHelpers.NormalizeRoom(request);
+            await EndpointHelpers.EnsureLocationAsync(db, building, floor, cancellationToken);
+            var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (await db.Rooms.AnyAsync(item =>
+                    item.Id != roomId &&
+                    item.Building == building &&
+                    item.Floor == floor &&
+                    item.Name == name,
+                    cancellationToken))
+            {
+                throw new ConflictException($"「{building} · {floor}」已存在教室「{name}」，请使用其他名称。");
+            }
+
+            room.Name = name;
+            room.Building = building;
+            room.Floor = floor;
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapDelete("/rooms/{roomId:guid}", async (
+            Guid roomId,
+            ControlDbContext db,
+            ScheduleService scheduleService,
+            ManualTaskService manualTaskService,
+            CancellationToken cancellationToken) =>
+        {
+            var room = await db.Rooms.Include(item => item.Controller)
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (room.Controller is { } controller)
+            {
+                await EndpointHelpers.DeleteControllerDependentsAsync(
+                    db, scheduleService, manualTaskService, controller.Id, cancellationToken);
+            }
+
+            db.Rooms.Remove(room);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        // 网络摄像头：配置挂在教室上；浏览器无法播放 RTSP，由服务端代理海康 ISAPI 的 MJPEG 预览流。
+        api.MapPut("/rooms/{roomId:guid}/camera", async (
+            Guid roomId,
+            SaveRoomCameraRequest request,
+            ControlDbContext db,
+            ICameraSecretProtector secretProtector,
+            CancellationToken cancellationToken) =>
+        {
+            var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            RoomCameraConfig.Apply(
+                room,
+                request.Host,
+                request.Port,
+                request.Channel,
+                request.Stream,
+                request.Username,
+                request.Password,
+                secretProtector,
+                subject: string.Empty);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        api.MapGet("/rooms/{roomId:guid}/camera/stream", async (
+            Guid roomId,
+            ControlDbContext db,
+            HikvisionCameraClient cameraClient,
+            ICameraSecretProtector secretProtector,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            var room = await db.Rooms.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (room.CameraHost.Length == 0)
+            {
+                throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
+            }
+
+            var settings = new HikvisionCameraSettings(
+                room.CameraHost,
+                room.CameraPort,
+                room.CameraChannel,
+                room.CameraStream,
+                room.CameraUsername,
+                secretProtector.Unprotect(room.CameraPassword));
+            using var preview = await cameraClient.OpenPreviewAsync(settings, cancellationToken);
+            httpContext.Response.StatusCode = StatusCodes.Status200OK;
+            httpContext.Response.ContentType = preview.ContentType;
+            httpContext.Response.Headers.CacheControl = "no-store";
+            // 关闭响应缓冲，让 MJPEG 帧按摄像头节奏实时下发给浏览器。
+            httpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+            try
+            {
+                await preview.Content.CopyToAsync(httpContext.Response.Body, 64 * 1024, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // 关闭预览窗口或切换教室时前端会中断长连接，属于正常结束。
+            }
+            catch (IOException)
+            {
+                // 摄像头断流或客户端提前断开。
+            }
+
+            return Results.Empty;
+        });
+
+        return api;
+    }
+}
+

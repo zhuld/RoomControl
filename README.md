@@ -11,7 +11,8 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 - **托盘管理器**：.NET 10 WPF，随安装包部署，用于通知区域启停平台和维护端口等本机设置；设置窗口支持 PerMonitorV2 DPI 缩放。
 - **状态链路**：CIP 中控 → 后端适配器 → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页。
 - **状态持久化**：数据库保存 Join 最新快照、最后上报时间、自动任务和执行记录；在线连接保存在后端进程内。中控断开后状态会标记离线，界面保留最近一次状态及时间。API 完全启动（开始监听并完成数据库初始化）后才建立中控连接，避免启动阶段的连接失败记录干扰排查。
-- **数据库**：默认 SQLite，适合单站点内网部署，无需单独安装数据库服务；也支持 PostgreSQL（设置 `Database:Provider=PostgreSQL` 与 `ConnectionStrings:RoomControl` ，仓库根目录的 `compose.yaml` 可拉起 PostgreSQL 17）。两种 Provider 共用同一套模型与启动升级逻辑。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
+- **数据库**：SQLite（WAL），单文件随安装包部署，适合单站点内网部署，无需单独安装数据库服务；结构由 EF Core migrations 管理，旧版 `EnsureCreated` 数据库会在启动时自动补齐并登记迁移基线。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
+- **可观测性**：Serilog 结构化日志（控制台 + `<数据目录>\logs\api-YYYYMMDD.log`，按天/20 MB 滚动、保留 14 天）、请求关联 ID（`X-Request-Id`）、管理端 `GET /api/diagnostics`，以及 `/health/live`、`/health/ready`（数据库 + 磁盘）探针。
 - **CIP 首期**：TCP 客户端仅支持 CIP Raw，对接现有 CIP 模拟器。协议实现以模拟器代码为互操作性依据，不代表通过真实设备认证。
 - **协议与接口文档**：中控协议说明集中维护在 [docs/controller-protocols/](./docs/controller-protocols/)，新增协议时请同时登记索引并添加对应 Markdown 文件；REST 与 SignalR 契约、字段约束和错误码见 [docs/api.md](./docs/api.md)；数据库表结构、索引与删除行为见 [docs/database.md](./docs/database.md)。
 
@@ -38,7 +39,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
    dotnet run --urls http://localhost:5000
    ```
 
-   Development 环境默认使用 `backend\RoomControl.Api\roomcontrol.db`。数据库首次启动时由 EF Core 创建。如需改用 PostgreSQL，按 `.env.example` 设置 `Database__Provider=PostgreSQL` 与 `ConnectionStrings__RoomControl`，并准备可访问的 PostgreSQL 数据库。
+   Development 环境默认使用 `backend\RoomControl.Api\roomcontrol.db`，数据库首次启动时由 EF Core 迁移创建。
 
 2. 另开 PowerShell 启动网页：
 
@@ -90,13 +91,13 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 默认安装目录为 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`。升级时再次运行脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码；初始管理员密码只在数据库首次创建管理员时生效。可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止服务。
 
-安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作；使用 PostgreSQL 时请通过 `Start-RoomControl.ps1` 或自行配置的服务启动平台。详细说明见 [docs/tray.md](./docs/tray.md)。
+安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作。详细说明见 [docs/tray.md](./docs/tray.md)。
 
 如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db` 与 `C:\ProgramData\RoomControl\keys`（Data Protection 密钥环）。目前一键脚本不会启动应用进程，也不会注册 Windows 服务或自动配置防火墙。
 
-`EnsureCreated` 仅用于首期原型初始化；生产环境升级前应补齐并应用 EF Core migrations、HTTPS 反向代理、数据保护密钥持久化、备份与访问策略。
+数据库结构由 EF Core migrations 管理；生产环境升级前仍应备份数据库、配置 HTTPS 反向代理与访问策略。
 
-启动时会自动补齐已有数据库缺失的增量结构（教室的楼栋/楼层列、`SiteSettings` 及其日志保留天数、`Buildings`/`Floors` 表），因此从初始化版本升级无需手工迁移；若数据库中已有带楼栋、楼层的教室且尚未配置楼栋，会按教室数据自动生成对应的楼栋与楼层。SQLite 与 PostgreSQL 均会在升级时尝试补建 `Rooms(Building, Floor, Name)` 与 `ManualTasks(Name)` 唯一索引；历史数据已有重复名称时跳过建索引并写入警告，清理重复后重启即可生效。
+旧版 `EnsureCreated` 数据库启动时会先由 `SchemaUpgrader` 补齐缺失的增量结构（教室的楼栋/楼层列、`SiteSettings` 及其日志保留天数、`Buildings`/`Floors` 表等），再写入首条迁移历史；若数据库中已有带楼栋、楼层的教室且尚未配置楼栋，会按教室数据自动生成对应的楼栋与楼层。旧库升级时还会尝试补建 `Rooms(Building, Floor, Name)` 与 `ManualTasks(Name)` 唯一索引；历史数据已有重复名称时跳过建索引并写入警告，清理重复后重启即可生效。
 
 ## 打包发布（离线部署包）
 
@@ -126,7 +127,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ## 功能与 API
 
-REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健康检查为 `/health`，并提供 `/health/live`（进程存活）与 `/health/ready`（数据库就绪）。所有接口共用同源 HttpOnly Cookie 会话，JSON 属性名为 camelCase、枚举序列化为字符串。未捕获异常统一返回 ProblemDetails（`KeyNotFoundException` → `404`、`ArgumentException` → `400`、业务冲突 → `409`、中控/摄像头不可用 → `503`），少数端点返回自定义 `{ "detail": "…" }`。完整的请求/响应示例、字段约束、权限矩阵、限流规则、SignalR 事件与业务规则见 **[docs/api.md](./docs/api.md)**；数据库表结构、约束与删除行为见 [docs/database.md](./docs/database.md)。
+REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健康检查为 `/health`，并提供 `/health/live`（进程存活）与 `/health/ready`（数据库就绪）；机器可读契约位于 `GET /api/openapi/v1.json`，运行诊断位于 `GET /api/diagnostics`（均仅管理员）。所有接口共用同源 HttpOnly Cookie 会话，JSON 属性名为 camelCase、枚举序列化为字符串。未捕获异常统一返回 ProblemDetails（`KeyNotFoundException` → `404`、`ArgumentException` → `400`、业务冲突 → `409`、中控/摄像头不可用 → `503`），少数端点返回自定义 `{ "detail": "…" }`。完整的请求/响应示例、字段约束、权限矩阵、限流规则、SignalR 事件与业务规则见 **[docs/api.md](./docs/api.md)**；数据库表结构、约束与删除行为见 [docs/database.md](./docs/database.md)。
 
 | 分类 | 端点 | 权限 |
 | --- | --- | --- |

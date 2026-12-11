@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -194,6 +194,7 @@ public sealed class ControllerConnectionServiceTests
             var stateStore = new ControllerStateStore(
                 contextFactory,
                 new TestHubContext(),
+                new RoomControlDiagnostics(),
                 NullLogger<ControllerStateStore>.Instance);
             var trafficMonitor = new ControllerTrafficMonitor(
                 new TestHubContext(),
@@ -204,6 +205,7 @@ public sealed class ControllerConnectionServiceTests
                 new TestAdapters.Factory(adapter),
                 stateStore,
                 trafficMonitor,
+                new RoomControlDiagnostics(),
                 lifetime,
                 NullLogger<ControllerConnectionService>.Instance);
 

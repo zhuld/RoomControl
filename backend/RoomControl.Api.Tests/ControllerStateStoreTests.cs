@@ -65,6 +65,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SetConnectionAsync(controllerId, true, null, CancellationToken.None);
 
@@ -136,6 +137,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.ReconcileStateSnapshotsAsync(controllerId, [], CancellationToken.None);
 
@@ -188,6 +190,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SetConnectionAsync(controllerId, false, "连接已停止。", CancellationToken.None);
         await store.SetConnectionAsync(controllerId, false, "连接已停止。", CancellationToken.None);
@@ -227,6 +230,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         // 重复上报同一状态不应重复记录，只在在线状态真正切换时写连接日志。
         await store.SetConnectionAsync(controllerId, true, null, CancellationToken.None);
@@ -285,6 +289,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, true), CancellationToken.None);
         await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, true), CancellationToken.None);
@@ -333,6 +338,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, false), CancellationToken.None);
 
@@ -387,6 +393,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.MarkAllOfflineAsync(CancellationToken.None);
 
@@ -428,6 +435,7 @@ public sealed class ControllerStateStoreTests
         var store = new ControllerStateStore(
             contextFactory,
             new TestHubContext(clients),
+            new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
 
         await store.SetConnectionAsync(controllerId, true, null, CancellationToken.None);
