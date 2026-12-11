@@ -11,7 +11,10 @@ internal static class PublicEndpoints
     public static IEndpointRouteBuilder MapPublicEndpoints(this IEndpointRouteBuilder app, string apiVersion)
     {
         // 登录页可匿名读取品牌；账号列表同样公开，但单独受限流保护。
-        app.MapGet("/api/branding", async (ControlDbContext db, CancellationToken cancellationToken) =>
+        app.MapGet("/api/branding", async (
+            ControlDbContext db,
+            SiteTimeZone siteTimeZone,
+            CancellationToken cancellationToken) =>
         {
             var settings = await db.SiteSettings.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
@@ -19,7 +22,9 @@ internal static class PublicEndpoints
             {
                 DisplayName = settings?.DisplayName ?? SiteSettings.DefaultDisplayName,
                 Subtitle = settings?.Subtitle ?? SiteSettings.DefaultSubtitle,
-                LogoDataUrl = settings?.LogoDataUrl
+                LogoDataUrl = settings?.LogoDataUrl,
+                // 任务时间按站点时区解释，界面据此提示用户。
+                TimeZoneId = siteTimeZone.Id
             });
         }).AllowAnonymous();
 

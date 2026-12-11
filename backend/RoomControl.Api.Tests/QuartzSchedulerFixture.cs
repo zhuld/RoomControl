@@ -20,6 +20,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
         var collection = new ServiceCollection();
         collection.AddLogging();
         collection.AddQuartz();
+        collection.AddSingleton(SiteTimeZone.ForTimeZone(TimeZoneInfo.Local));
         services = collection.BuildServiceProvider();
     }
 
@@ -27,6 +28,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
         new(
             contextFactory,
             services.GetRequiredService<ISchedulerFactory>(),
+            services.GetRequiredService<SiteTimeZone>(),
             services.GetRequiredService<ILogger<ScheduleService>>());
 
     public ConfigTransferService CreateConfigTransferService(
@@ -36,6 +38,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
             contextFactory,
             scheduleService,
             services.GetRequiredService<ISchedulerFactory>(),
+            services.GetRequiredService<SiteTimeZone>(),
             TestSecrets.Protector,
             services.GetRequiredService<ILogger<ConfigTransferService>>());
 

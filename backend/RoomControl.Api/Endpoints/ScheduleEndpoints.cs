@@ -37,9 +37,10 @@ internal static class ScheduleEndpoints
         api.MapPost("/schedules", async (
             ScheduleDefinitionRequest request,
             ScheduleService service,
+            SiteTimeZone siteTimeZone,
             CancellationToken cancellationToken) =>
         {
-            var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request);
+            var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request, siteTimeZone);
             var schedules = await service.CreateGroupAsync(
                 request.JoinMappingIds,
                 name,
@@ -58,9 +59,10 @@ internal static class ScheduleEndpoints
             Guid groupId,
             ScheduleDefinitionRequest request,
             ScheduleService service,
+            SiteTimeZone siteTimeZone,
             CancellationToken cancellationToken) =>
         {
-            var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request);
+            var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request, siteTimeZone);
             var schedules = await service.UpdateGroupAsync(
                 groupId,
                 request.JoinMappingIds,

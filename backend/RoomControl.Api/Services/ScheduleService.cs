@@ -11,6 +11,8 @@ public sealed class ScheduleService(
     IDbContextFactory<ControlDbContext> contextFactory,
     /// <summary>Quartz 调度器工厂。</summary>
     ISchedulerFactory schedulerFactory,
+    /// <summary>站点时区；任务墙上时间按此解释。</summary>
+    SiteTimeZone siteTimeZone,
     /// <summary>日志记录器。</summary>
     ILogger<ScheduleService> logger)
 {
@@ -42,7 +44,7 @@ public sealed class ScheduleService(
             if (schedule.Kind == ScheduleKind.Weekly)
             {
                 schedule.NextRunAtUtc = WeeklyScheduleCalculator.GetNextOccurrence(
-                    now, schedule.WeekdayMask, schedule.LocalTime);
+                    now, schedule.WeekdayMask, schedule.LocalTime, siteTimeZone.TimeZone);
             }
 
             await ScheduleAsync(schedule, cancellationToken);
@@ -74,7 +76,8 @@ public sealed class ScheduleService(
         // 同一任务的多间教室共享 GroupId，各自保留独立 Job 与执行记录。
         var groupId = Guid.NewGuid();
         var schedules = mappings
-            .Select(mapping => NewSchedule(groupId, mapping, normalizedName, kind, runAtUtc, weekdayMask, localTime))
+            .Select(mapping => NewSchedule(
+                groupId, mapping, normalizedName, kind, runAtUtc, weekdayMask, localTime, siteTimeZone.TimeZone))
             .ToList();
         db.Schedules.AddRange(schedules);
         await db.SaveChangesAsync(cancellationToken);
@@ -140,7 +143,7 @@ public sealed class ScheduleService(
             schedule.GroupId = groupId;
             ApplyDefinition(
                 schedule, normalizedName, kind, runAtUtc, weekdayMask, localTime,
-                DateTimeOffset.UtcNow, schedule.Enabled);
+                siteTimeZone.TimeZone, DateTimeOffset.UtcNow, schedule.Enabled);
         }
 
         var keptMappingIds = kept
@@ -150,7 +153,8 @@ public sealed class ScheduleService(
         var groupEnabled = kept.Count > 0 ? kept[0].Enabled : true;
         var created = mappings
             .Where(mapping => !keptMappingIds.Contains(mapping.Id))
-            .Select(mapping => NewSchedule(groupId, mapping, normalizedName, kind, runAtUtc, weekdayMask, localTime))
+            .Select(mapping => NewSchedule(
+                groupId, mapping, normalizedName, kind, runAtUtc, weekdayMask, localTime, siteTimeZone.TimeZone))
             .ToList();
         foreach (var schedule in created)
         {
@@ -207,7 +211,7 @@ public sealed class ScheduleService(
         {
             if (enabled)
             {
-                Resume(schedule);
+                Resume(schedule, siteTimeZone.TimeZone);
                 await ScheduleAsync(schedule, cancellationToken);
             }
             else
@@ -283,7 +287,8 @@ public sealed class ScheduleService(
         ScheduleKind kind,
         DateTimeOffset? runAtUtc,
         int weekdayMask,
-        TimeSpan localTime)
+        TimeSpan localTime,
+        TimeZoneInfo timeZone)
     {
         var schedule = new ControlSchedule
         {
@@ -293,7 +298,8 @@ public sealed class ScheduleService(
             RoomName = mapping.Controller.Room.Name,
             Enabled = true,
         };
-        ApplyDefinition(schedule, name, kind, runAtUtc, weekdayMask, localTime, DateTimeOffset.UtcNow, enabled: true);
+        ApplyDefinition(
+            schedule, name, kind, runAtUtc, weekdayMask, localTime, timeZone, DateTimeOffset.UtcNow, enabled: true);
         return schedule;
     }
 
@@ -305,6 +311,7 @@ public sealed class ScheduleService(
         DateTimeOffset? runAtUtc,
         int weekdayMask,
         TimeSpan localTime,
+        TimeZoneInfo timeZone,
         DateTimeOffset now,
         bool enabled)
     {
@@ -317,7 +324,7 @@ public sealed class ScheduleService(
             ? null
             : kind == ScheduleKind.Once
                 ? runAtUtc
-                : WeeklyScheduleCalculator.GetNextOccurrence(now, weekdayMask, localTime);
+                : WeeklyScheduleCalculator.GetNextOccurrence(now, weekdayMask, localTime, timeZone);
     }
 
     private async Task ScheduleAsync(ControlSchedule schedule, CancellationToken cancellationToken)
@@ -343,7 +350,7 @@ public sealed class ScheduleService(
             var cron = BuildWeeklyCron(schedule.WeekdayMask, schedule.LocalTime);
             triggerBuilder
                 .StartAt(DateTimeOffset.UtcNow)
-                .WithCronSchedule(cron);
+                .WithCronSchedule(cron, options => options.InTimeZone(siteTimeZone.TimeZone));
         }
 
         await scheduler.ScheduleJob(job, triggerBuilder.Build(), cancellationToken);
@@ -385,7 +392,7 @@ public sealed class ScheduleService(
     }
 
     // 恢复任务时重算下一次执行时间；一次性任务的时间已过则拒绝恢复。
-    private static void Resume(ControlSchedule schedule)
+    private static void Resume(ControlSchedule schedule, TimeZoneInfo timeZone)
     {
         if (schedule.Kind == ScheduleKind.Once)
         {
@@ -401,7 +408,8 @@ public sealed class ScheduleService(
             schedule.NextRunAtUtc = WeeklyScheduleCalculator.GetNextOccurrence(
                 DateTimeOffset.UtcNow,
                 schedule.WeekdayMask,
-                schedule.LocalTime);
+                schedule.LocalTime,
+                timeZone);
         }
 
         schedule.Enabled = true;

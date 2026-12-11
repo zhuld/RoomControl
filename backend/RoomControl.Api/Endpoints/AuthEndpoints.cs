@@ -22,7 +22,7 @@ internal static class AuthEndpoints
             HttpContext context) =>
         {
             // 锁定期间返回与凭据错误一致的 401，避免暴露账号是否存在或已触发锁定。
-            if (loginThrottle.IsBlocked(request.Username))
+            if (await loginThrottle.IsBlockedAsync(request.Username, context.RequestAborted))
             {
                 return Results.Unauthorized();
             }
@@ -30,11 +30,11 @@ internal static class AuthEndpoints
             var authResult = userService.Authenticate(request.Username, request.Password);
             if (authResult is null)
             {
-                loginThrottle.RecordFailure(request.Username);
+                await loginThrottle.RecordFailureAsync(request.Username, context.RequestAborted);
                 return Results.Unauthorized();
             }
 
-            loginThrottle.Reset(request.Username);
+            await loginThrottle.ResetAsync(request.Username, context.RequestAborted);
             var (role, username, securityStamp) = authResult.Value;
             // 登录成功后当前请求尚未带上身份，把账号交给审计日志记录到对象栏。
             context.Items[AuditLogAuthTarget.UsernameItemKey] = username;

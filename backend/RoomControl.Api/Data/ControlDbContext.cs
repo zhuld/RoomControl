@@ -22,6 +22,7 @@ public sealed class ControlDbContext(
     public DbSet<Building> Buildings => Set<Building>();
     public DbSet<Floor> Floors => Set<Floor>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -56,6 +57,9 @@ public sealed class ControlDbContext(
         modelBuilder.Entity<Floor>().HasIndex(floor => new { floor.BuildingId, floor.Name }).IsUnique();
         modelBuilder.Entity<User>().HasIndex(user => user.Username).IsUnique();
         modelBuilder.Entity<User>().Property(user => user.SecurityStamp).HasMaxLength(64);
+        modelBuilder.Entity<LoginAttempt>().HasKey(attempt => attempt.Username);
+        modelBuilder.Entity<LoginAttempt>().Property(attempt => attempt.Username)
+            .HasMaxLength(Limits.MaxUsernameLength);
         // 名称唯一性除服务层预检外，再由唯一索引兜底并发写入。
         modelBuilder.Entity<Room>()
             .HasIndex(room => new { room.Building, room.Floor, room.Name })

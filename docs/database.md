@@ -44,6 +44,7 @@
 | `ManualTaskExecutions` | `ManualTaskExecution` | 手动任务的执行摘要 |
 | `SiteSettings` | `SiteSettings` | 站点品牌与日志保留天数（单行表） |
 | `Users` | `User` | 登录账号 |
+| `LoginAttempts` | `LoginAttempt` | 登录失败计数与锁定（按用户名） |
 | `AuditLogs` | `AuditLog` | 操作日志（追加写） |
 
 共 14 张表。
@@ -151,7 +152,7 @@
 | `Name` | string(120) | 任务名称；同组目标共享，不同任务组之间不可重名（服务层校验） |
 | `Enabled` | bool | 是否启用；暂停后保留定义与执行记录 |
 | `Kind` | int（枚举） | `Once`（一次性）或 `Weekly`（按周重复） |
-| `RunAtUtc` | 时间 \| null | 一次性任务的执行时刻（按服务器本地时间换算后的 UTC） |
+| `RunAtUtc` | 时间 \| null | 一次性任务的执行时刻（按站点时区换算后的 UTC） |
 | `WeekdayMask` | int | 每周重复的星期位掩码，位号与 `DayOfWeek` 一致（周日为位 0） |
 | `LocalTime` | time | 每周重复的本地执行时刻 |
 | `NextRunAtUtc` | 时间 \| null | 下一次执行时间；暂停或一次性任务执行完毕后为 `null` |
@@ -228,6 +229,18 @@
 | --- | --- | --- |
 | `Id` | GUID / uuid | 主键 |
 | `Username` | string | 登录名，唯一索引 `IX_Users_Username`；长度与字符校验由 `UserService` 负责（≤60，不含控制字符） |
+
+### `LoginAttempts` 登录失败记录
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| `Username` | string(60) | 主键；已规范化并限制长度 |
+| `FailureCount` | int | 当前失败窗口内的连续失败次数 |
+| `LastFailureAtUtc` | 时间 | 最近一次登录失败时间 |
+| `LockedUntilUtc` | 时间 | 锁定截止时间；未锁定为默认值 |
+| `UpdatedAtUtc` | 时间 | 最后更新时间 |
+
+登录成功会删除对应行；失败记录写入数据库，服务重启后锁定仍然有效。不存在的用户名同样累计，避免通过锁定行为判断账号是否存在。
 | `PasswordHash` | BLOB / bytea | PBKDF2-SHA256 派生结果（210,000 次迭代，32 字节） |
 | `PasswordSalt` | BLOB / bytea | 每个账号独立的 16 字节随机盐 |
 | `SecurityStamp` | TEXT / varchar(64) | 密码变更时轮换，旧认证 Cookie 立即失效；默认空串，旧库升级时补齐 |

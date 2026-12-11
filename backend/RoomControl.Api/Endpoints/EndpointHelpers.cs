@@ -10,7 +10,9 @@ namespace RoomControl.Api.Endpoints;
 /// <summary>端点共用的校验、映射与级联清理逻辑。</summary>
 internal static class EndpointHelpers
 {
-    internal static (string Name, DateTimeOffset? RunAtUtc) ValidateScheduleDefinition(ScheduleDefinitionRequest request)
+    internal static (string Name, DateTimeOffset? RunAtUtc) ValidateScheduleDefinition(
+        ScheduleDefinitionRequest request,
+        SiteTimeZone siteTimeZone)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > Limits.MaxNameLength)
         {
@@ -33,9 +35,8 @@ internal static class EndpointHelpers
                 throw new ArgumentException("一次性任务需要填写执行时间。");
             }
 
-            // 项目只服务单一本地时区，提交的墙上时间直接按服务器本地时间解释。
-            var localRunAt = DateTime.SpecifyKind(request.RunAtLocal.Value, DateTimeKind.Unspecified);
-            runAtUtc = new DateTimeOffset(localRunAt);
+            // 界面上填写的是站点本地墙上时间，按 Site:TimeZoneId 转换为 UTC 后存储与调度。
+            runAtUtc = siteTimeZone.ToUtc(request.RunAtLocal.Value);
             if (runAtUtc <= DateTimeOffset.UtcNow)
             {
                 throw new ArgumentException("一次性任务的执行时间必须晚于当前时间。");

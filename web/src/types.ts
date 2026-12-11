@@ -388,6 +388,8 @@ export interface Branding {
   displayName: string
   subtitle: string
   logoDataUrl: string | null
+  /** 站点时区 ID；任务时间按此时区解释。 */
+  timeZoneId?: string
 }
 
 export interface FloorOption {
@@ -437,4 +439,5 @@ export const defaultBranding: Branding = {
   displayName: 'RoomControl',
   subtitle: '教室中控平台',
   logoDataUrl: null,
+  timeZoneId: '',
 }

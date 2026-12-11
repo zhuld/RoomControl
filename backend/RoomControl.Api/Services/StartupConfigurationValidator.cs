@@ -23,6 +23,14 @@ public static class StartupConfigurationValidator
                 "缺少数据库连接串 ConnectionStrings:RoomControl，请在环境变量或 appsettings 中配置。");
         }
 
+        var timeZoneId = configuration["Site:TimeZoneId"];
+        if (!string.IsNullOrWhiteSpace(timeZoneId) &&
+            !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId.Trim(), out _))
+        {
+            throw new InvalidOperationException(
+                $"站点时区「{timeZoneId.Trim()}」无效，请检查 Site:TimeZoneId（支持 IANA 或 Windows 时区 ID）。");
+        }
+
         // 生产环境必须由部署配置提供管理员用户名：首次启动要用它创建管理员。
         // 升级安装允许密码为空（数据库已有管理员），因此只强制用户名。
         if (environment.IsProduction() &&

@@ -57,6 +57,21 @@ public sealed class StartupConfigurationValidatorTests
     }
 
     [Fact]
+    public void Validate_RejectsUnknownSiteTimeZone()
+    {
+        var configuration = BuildConfiguration(
+            ("Database:Provider", "Sqlite"),
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"),
+            ("Authentication:AdminUser", "admin"),
+            ("Site:TimeZoneId", "Not/A-TimeZone"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
+
+        Assert.Contains("Site:TimeZoneId", error.Message);
+    }
+
+    [Fact]
     public void ResolveKeysDirectory_UsesConfiguredPath()
     {
         var expected = Path.Combine(Path.GetTempPath(), "roomcontrol-keys");

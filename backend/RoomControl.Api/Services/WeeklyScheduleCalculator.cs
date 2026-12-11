@@ -4,13 +4,15 @@ namespace RoomControl.Api.Services;
 public static class WeeklyScheduleCalculator
 {
     /// <summary>
-    /// 以服务器本地时间从给定时刻之后搜索下一个匹配日期。
+    /// 以站点时区从给定时刻之后搜索下一个匹配日期；未指定时区时沿用服务器本地时区。
     /// </summary>
     public static DateTimeOffset GetNextOccurrence(
         DateTimeOffset after,
         int weekdayMask,
-        TimeSpan localTime)
+        TimeSpan localTime,
+        TimeZoneInfo? timeZone = null)
     {
+        var zone = timeZone ?? TimeZoneInfo.Local;
         if (weekdayMask is < 1 or > 127)
         {
             throw new ArgumentOutOfRangeException(nameof(weekdayMask));
@@ -21,18 +23,18 @@ public static class WeeklyScheduleCalculator
             throw new ArgumentOutOfRangeException(nameof(localTime));
         }
 
-        var afterLocal = after.ToLocalTime();
+        var afterLocal = TimeZoneInfo.ConvertTime(after, zone);
         for (var daysAhead = 0; daysAhead < 8; daysAhead++)
         {
             var date = afterLocal.Date.AddDays(daysAhead);
             var localDateTime = DateTime.SpecifyKind(date.Add(localTime), DateTimeKind.Unspecified);
             var dayBit = 1 << (int)localDateTime.DayOfWeek;
-            if ((weekdayMask & dayBit) == 0)
+            if ((weekdayMask & dayBit) == 0 || zone.IsInvalidTime(localDateTime))
             {
                 continue;
             }
 
-            var next = new DateTimeOffset(localDateTime);
+            var next = new DateTimeOffset(localDateTime, zone.GetUtcOffset(localDateTime));
             if (next > after)
             {
                 return next.ToUniversalTime();

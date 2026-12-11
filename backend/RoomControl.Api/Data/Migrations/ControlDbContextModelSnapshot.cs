@@ -271,6 +271,29 @@ namespace RoomControl.Api.Data.Migrations
                     b.ToTable("JoinSnapshots");
                 });
 
+            modelBuilder.Entity("RoomControl.Api.Models.LoginAttempt", b =>
+                {
+                    b.Property<string>("Username")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FailureCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LastFailureAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LockedUntilUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("UpdatedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Username");
+
+                    b.ToTable("LoginAttempts");
+                });
+
             modelBuilder.Entity("RoomControl.Api.Models.ManualTask", b =>
                 {
                     b.Property<Guid>("Id")

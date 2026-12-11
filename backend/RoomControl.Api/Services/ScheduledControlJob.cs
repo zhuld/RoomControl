@@ -14,6 +14,8 @@ public sealed class ScheduledControlJob(
     IControlCommandSender connectionService,
     /// <summary>审计日志写入器。</summary>
     AuditLogWriter auditLogWriter,
+    /// <summary>站点时区。</summary>
+    SiteTimeZone siteTimeZone,
     /// <summary>日志记录器。</summary>
     ILogger<ScheduledControlJob> logger) : IJob
 {
@@ -78,7 +80,8 @@ public sealed class ScheduledControlJob(
                 schedule.NextRunAtUtc = WeeklyScheduleCalculator.GetNextOccurrence(
                     execution.CompletedAtUtc.Value,
                     schedule.WeekdayMask,
-                    schedule.LocalTime);
+                    schedule.LocalTime,
+                    siteTimeZone.TimeZone);
             }
 
             // 一次性任务执行后自动停用；执行记录与下次执行时间一并落库。

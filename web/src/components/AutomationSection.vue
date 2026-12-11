@@ -32,6 +32,7 @@ const props = defineProps<{
   selectedRoomId: string
   target: AutomationTarget | null
   now: Date
+  timeZoneId?: string
 }>()
 
 const emit = defineEmits<{
@@ -689,6 +690,7 @@ watch(
 
                 <div v-if="form.kind === 'Once'" class="field">
                   执行日期与时间
+                  <span v-if="timeZoneId" class="form-note">站点时区：{{ timeZoneId }}</span>
                   <div class="date-time-row">
                     <DateField v-model="form.runDate" label="执行日期" :clearable="false" class="run-date-field" />
                     <div class="time-selects" role="group" aria-label="执行时间">
@@ -703,6 +705,7 @@ watch(
                 <template v-else>
                   <div class="field">
                     本地执行时间
+                    <span v-if="timeZoneId" class="form-note">站点时区：{{ timeZoneId }}</span>
                     <div class="time-selects" role="group" aria-label="本地执行时间">
                       <SelectField :model-value="String(form.localHour)" :options="hourOptions" label="执行小时"
                         @update:model-value="form.localHour = Number($event)" />

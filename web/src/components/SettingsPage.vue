@@ -392,6 +392,7 @@ function jumpTo(section: SettingsSection, roomId?: string) {
 
               <AutomationSection v-if="activeSection === 'automation'" :rooms="rooms" :schedules="schedules"
                 :current-user="currentUser" :selected-room-id="selectedRoomId" :target="automationTarget" :now="now"
+                :time-zone-id="branding.timeZoneId ?? ''"
                 @changed="emit('automationChanged')" @notify="emit('notify', $event)" />
 
               <ManualTasksSection v-if="activeSection === 'manual-tasks'" :rooms="rooms" :manual-tasks="manualTasks"

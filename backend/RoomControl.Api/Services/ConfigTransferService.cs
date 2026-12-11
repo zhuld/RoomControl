@@ -17,6 +17,8 @@ public sealed class ConfigTransferService(
     ScheduleService scheduleService,
     /// <summary>Quartz 调度器工厂。</summary>
     ISchedulerFactory schedulerFactory,
+    /// <summary>站点时区。</summary>
+    SiteTimeZone siteTimeZone,
     /// <summary>摄像头密码加密器。</summary>
     ICameraSecretProtector secretProtector,
     /// <summary>日志记录器。</summary>
@@ -135,7 +137,7 @@ public sealed class ConfigTransferService(
     /// <returns>导入结果汇总。</returns>
     public async Task<ConfigImportSummary> ReplaceAsync(ConfigDocument? document, CancellationToken cancellationToken)
     {
-        var plan = BuildPlan(document, secretProtector);
+        var plan = BuildPlan(document, secretProtector, siteTimeZone);
 
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 旧任务删除后 Quartz Job 仍会按原计划触发，先记下 ID 供导入完成后清理。
@@ -256,7 +258,10 @@ public sealed class ConfigTransferService(
             : new ConfigTarget(room.Building, room.Floor, room.Name, mapping.Name);
     }
 
-    private static ImportPlan BuildPlan(ConfigDocument? document, ICameraSecretProtector secretProtector)
+    private static ImportPlan BuildPlan(
+        ConfigDocument? document,
+        ICameraSecretProtector secretProtector,
+        SiteTimeZone siteTimeZone)
     {
         if (document is null)
         {
@@ -458,6 +463,7 @@ public sealed class ConfigTransferService(
                     runAtUtc,
                     entry.WeekdayMask,
                     entry.LocalTime,
+                    siteTimeZone.TimeZone,
                     now,
                     enabled);
                 schedules.Add(schedule);

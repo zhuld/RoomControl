@@ -60,6 +60,7 @@ builder.Host.UseSerilog((_, services, loggerConfiguration) =>
 
 // 配置错误在启动阶段直接失败，避免部署完成后才在首个请求上暴露。
 StartupConfigurationValidator.Validate(builder.Configuration, builder.Environment);
+var siteTimeZone = new SiteTimeZone(builder.Configuration);
 
 // Cookie 与摄像头密码都依赖 Data Protection；密钥环必须持久化到可写目录，否则重启会丢失会话和密文。
 var dataProtectionKeys = StartupConfigurationValidator.PrepareKeysDirectory(builder.Configuration);
@@ -190,14 +191,15 @@ builder.Services.AddQuartz(quartz =>
 {
     var auditLogCleanupJobKey = new JobKey("audit-log-cleanup");
     quartz.AddJob<AuditLogCleanupJob>(options => options.WithIdentity(auditLogCleanupJobKey));
-    // 每日凌晨 3 点按站点保留天数清理过期日志，避免审计表无限增长。
+    // 每日凌晨 3 点（站点时区）按保留天数清理过期日志，避免审计表无限增长。
     quartz.AddTrigger(options => options
         .ForJob(auditLogCleanupJobKey)
         .WithIdentity("audit-log-cleanup-trigger")
-        .WithCronSchedule("0 0 3 * * ?"));
+        .WithCronSchedule("0 0 3 * * ?", schedule => schedule.InTimeZone(siteTimeZone.TimeZone)));
 });
 builder.Services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(siteTimeZone);
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddSingleton<AuditLogWriter>();

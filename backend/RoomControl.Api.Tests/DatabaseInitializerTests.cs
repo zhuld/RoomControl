@@ -20,7 +20,7 @@ public sealed class DatabaseInitializerTests
 
             await DatabaseInitializer.InitializeAsync(db, NullLogger.Instance, CancellationToken.None);
 
-            Assert.Single(db.Database.GetAppliedMigrations());
+            Assert.Equal(db.Database.GetMigrations().Count(), db.Database.GetAppliedMigrations().Count());
             db.Rooms.Add(new Room { Name = "A101", Building = "A 栋", Floor = "1F" });
             await db.SaveChangesAsync();
             Assert.Equal(1, await db.Rooms.CountAsync());
@@ -40,8 +40,9 @@ public sealed class DatabaseInitializerTests
             var options = CreateOptions(path);
             await using (var legacy = new ControlDbContext(options))
             {
-                // 模拟旧版 EnsureCreated 建库：有业务表但没有迁移历史。
+                // 模拟旧版 EnsureCreated 建库：有业务表但没有迁移历史，且尚未包含后续新增的表。
                 await legacy.Database.EnsureCreatedAsync();
+                await legacy.Database.ExecuteSqlRawAsync("DROP TABLE \"LoginAttempts\";");
                 legacy.Buildings.Add(new Building { Name = "A 栋", Floors = [new Floor { Name = "1F" }] });
                 legacy.Rooms.Add(new Room { Name = "A101", Building = "A 栋", Floor = "1F" });
                 await legacy.SaveChangesAsync();
@@ -51,7 +52,7 @@ public sealed class DatabaseInitializerTests
             {
                 await DatabaseInitializer.InitializeAsync(db, NullLogger.Instance, CancellationToken.None);
 
-                Assert.Single(db.Database.GetAppliedMigrations());
+                Assert.Equal(db.Database.GetMigrations().Count(), db.Database.GetAppliedMigrations().Count());
                 Assert.Equal("A101", (await db.Rooms.SingleAsync()).Name);
             }
 
@@ -60,7 +61,7 @@ public sealed class DatabaseInitializerTests
             {
                 await DatabaseInitializer.InitializeAsync(db, NullLogger.Instance, CancellationToken.None);
 
-                Assert.Single(db.Database.GetAppliedMigrations());
+                Assert.Equal(db.Database.GetMigrations().Count(), db.Database.GetAppliedMigrations().Count());
                 Assert.Equal(1, await db.Rooms.CountAsync());
             }
         }

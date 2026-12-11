@@ -102,6 +102,7 @@ public sealed class ScheduledControlJobTests
             harness.ContextFactory,
             harness.Sender,
             new AuditLogWriter(harness.ContextFactory, TimeProvider.System),
+            SiteTimeZone.ForTimeZone(TimeZoneInfo.Local),
             NullLogger<ScheduledControlJob>.Instance);
 
     private sealed class Harness : IAsyncDisposable
