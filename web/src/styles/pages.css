@@ -2082,7 +2082,7 @@
 }
 
 .join-config-row {
-  grid-template-columns: minmax(0, 20px) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 180px);
+  grid-template-columns: minmax(0, 20px) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 240px);
   transition: opacity var(--motion-fast);
 }
 
@@ -2525,11 +2525,7 @@
     padding: var(--space-6);
   }
 
-  .join-config-actions {
-    justify-content: flex-start;
-  }
-
-  .operate-layout {
+   .operate-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 

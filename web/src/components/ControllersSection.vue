@@ -359,6 +359,14 @@ async function deleteJoin(join: JoinMapping) {
   }, `控制点「${join.name}」已删除`)
 }
 
+
+async function testJoin(join: JoinMapping) {
+  if (!(await confirmAction(`测试控制点「${join.name}」？将发送一次脉冲指令。`))) return
+  await run(async () => {
+    await request(`/api/joins/${join.id}/pulse`, { method: 'POST' })
+    emit('notify', { message: `已测试控制点「${join.name}」`, isError: false })
+  }, `控制点「${join.name}」测试已发送`)
+}
 function startJoinDrag(event: DragEvent, join: JoinMapping) {
   draggingJoinId.value = join.id
   dragOverJoinId.value = ''
@@ -688,6 +696,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                     <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
                     <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
                     <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
+                    <button class="btn btn-quiet btn-sm" :disabled="!configuredRoom.controller?.isOnline" @click="testJoin(join)">测试</button>
                   </div>
                 </div>
               </div>
