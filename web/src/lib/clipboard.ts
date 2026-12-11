@@ -18,7 +18,7 @@ function writeWithTextArea(value: string): boolean {
   textarea.setAttribute('readonly', '')
   textarea.classList.add('clipboard-textarea')
 
-  let copied = false
+  let copied: boolean
   try {
     document.body.append(textarea)
     textarea.focus({ preventScroll: true })

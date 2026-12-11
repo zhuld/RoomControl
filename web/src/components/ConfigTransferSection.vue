@@ -104,7 +104,7 @@ async function onFileSelected(event: Event) {
 
   error.value = ''
   pendingFile.value = null
-  let text = ''
+  let text: string
   let preview: ConfigPreview
   try {
     text = await file.text()

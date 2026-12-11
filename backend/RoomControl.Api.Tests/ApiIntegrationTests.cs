@@ -318,6 +318,22 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task BackupEndpoints_RequireAdminAndCreateBackup()
+    {
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.PostAsync("/api/backups", content: null)).StatusCode);
+
+        using var admin = await LoginAsync();
+        var created = await admin.PostAsync("/api/backups", content: null);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var json = await admin.GetStringAsync("/api/backups");
+        Assert.Contains("roomcontrol-", json);
+        Assert.Contains(".db", json);
+    }
+
+    [Fact]
     public async Task Serilog_WritesRollingLogFile()
     {
         using var client = factory.CreateClient();

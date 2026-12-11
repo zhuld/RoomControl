@@ -56,7 +56,7 @@ C:\Program Files\RoomControl\
 | 设置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | 安装目录 | 安装目录本身 | 必须包含 `RoomControl.Api.dll` |
-| 数据目录 | `C:\ProgramData\RoomControl` | SQLite 数据库、`keys` 密钥环与 API 日志所在目录 |
+| 数据目录 | `C:\ProgramData\RoomControl` | SQLite 数据库、`keys` 密钥环、`backups` 备份与 API 日志所在目录 |
 | 监听端口 | `5000` | 1–65535；保存后需要重启平台 |
 | 监听地址 | `0.0.0.0` | `0.0.0.0` 允许局域网访问，`127.0.0.1` 仅本机访问 |
 | 管理员用户名 | 安装时设置的用户名 | 启动 API 时作为 `Authentication__AdminUser`，不会写入密码 |

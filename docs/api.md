@@ -186,6 +186,8 @@
 | POST | `/api/config/import` | admin | 导入配置文件并整体替换现有配置 |
 | GET | `/api/openapi/v1.json` | admin | 从端点元数据生成的 OpenAPI 契约 |
 | GET | `/api/diagnostics` | admin | 运行诊断：在线中控、脉冲计数、迁移与磁盘 |
+| POST | `/api/backups` | admin | 立即生成数据库一致性备份 |
+| GET | `/api/backups` | admin | 列出已有数据库备份 |
 | WebSocket | `/hubs/control` | 已登录 | SignalR 实时状态推送 |
 
 ## 5. 运行状态与站点品牌
@@ -222,6 +224,10 @@
 ```
 
 同时通过 `System.Diagnostics.Metrics` 暴露 `roomcontrol.pulses`、`roomcontrol.join_updates`、`roomcontrol.connection_changes` 三个指标，便于外部采集器订阅。
+
+### `POST /api/backups`、`GET /api/backups`
+
+仅 `admin`。`POST` 立即使用 SQLite `VACUUM INTO` 生成一致性快照并返回 `{ fileName, sizeBytes, createdAtUtc }`；`GET` 按时间倒序列出已有备份。默认写入 `<数据目录>\backups`（可通过 `Backup:Directory` 覆盖），保留 `Backup:RetentionCount`（默认 14）份，超出后自动删除最旧文件。调度器每天凌晨 2 点（站点时区）自动执行一次。
 
 ### `GET /api/version`
 

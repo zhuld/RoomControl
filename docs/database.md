@@ -300,6 +300,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 - **运行态数据**：`Controllers.IsOnline/LastError` 与 `JoinSnapshots` 会在进程启动时重置（离线 / 低电平），不属于持久业务数据。
 - **单行表**：`SiteSettings` 只存在固定 ID 的一行，读写都按单例处理。
 - **追加写**：`AuditLogs` 与执行记录只插入、不修改，仅由保留策略或所属任务删除时清理。
+- **备份**：通过 SQLite `VACUUM INTO` 生成一致性快照（避免直接复制 WAL 文件），默认目录 `<数据目录>\backups`，保留 `Backup:RetentionCount` 份；每天凌晨 2 点（站点时区）自动执行，管理员也可调用 `POST /api/backups`。
 
 ## 10. 变更须知
 

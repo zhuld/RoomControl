@@ -196,6 +196,14 @@ builder.Services.AddQuartz(quartz =>
         .ForJob(auditLogCleanupJobKey)
         .WithIdentity("audit-log-cleanup-trigger")
         .WithCronSchedule("0 0 3 * * ?", schedule => schedule.InTimeZone(siteTimeZone.TimeZone)));
+
+    // 每日凌晨 2 点（站点时区）生成一致性备份，按保留份数自动清理旧文件。
+    var backupJobKey = new JobKey("database-backup");
+    quartz.AddJob<BackupJob>(options => options.WithIdentity(backupJobKey));
+    quartz.AddTrigger(options => options
+        .ForJob(backupJobKey)
+        .WithIdentity("database-backup-trigger")
+        .WithCronSchedule("0 0 2 * * ?", schedule => schedule.InTimeZone(siteTimeZone.TimeZone)));
 });
 builder.Services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -208,6 +216,7 @@ builder.Services.AddScoped<AuditLogTargetResolver>();
 builder.Services.AddSingleton<IControllerAdapterFactory, ControllerAdapterFactory>();
 builder.Services.AddSingleton<ICameraSecretProtector, CameraSecretProtector>();
 builder.Services.AddSingleton<RoomControlDiagnostics>();
+builder.Services.AddSingleton<BackupService>();
 builder.Services.AddSingleton<ControllerStateStore>();
 builder.Services.AddSingleton<ControllerTrafficMonitor>();
 builder.Services.AddSingleton<ControllerConnectionService>();
@@ -448,6 +457,7 @@ api.MapScheduleEndpoints();
 api.MapManualTaskEndpoints();
 api.MapConfigEndpoints();
 api.MapDiagnosticsEndpoints();
+api.MapBackupEndpoints();
 
 // 机器可读的接口契约；与管理接口一致，仅管理员可读取。
 app.MapOpenApi("/api/openapi/{documentName}.json").RequireAuthorization("AdminOnly");

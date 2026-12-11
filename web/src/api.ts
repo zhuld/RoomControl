@@ -71,7 +71,7 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
       signal: init.signal ?? AbortSignal.timeout(RequestTimeoutMs),
     })
   } catch (error) {
-    throw new Error(toRequestFailureMessage(error))
+    throw new Error(toRequestFailureMessage(error), { cause: error })
   }
   if (!response.ok) {
     let message = describeStatus(response.status)

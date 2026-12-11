@@ -13,6 +13,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 - **状态持久化**：数据库保存 Join 最新快照、最后上报时间、自动任务和执行记录；在线连接保存在后端进程内。中控断开后状态会标记离线，界面保留最近一次状态及时间。API 完全启动（开始监听并完成数据库初始化）后才建立中控连接，避免启动阶段的连接失败记录干扰排查。
 - **数据库**：SQLite（WAL），单文件随安装包部署，适合单站点内网部署，无需单独安装数据库服务；结构由 EF Core migrations 管理，旧版 `EnsureCreated` 数据库会在启动时自动补齐并登记迁移基线。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
 - **可观测性**：Serilog 结构化日志（控制台 + `<数据目录>\logs\api-YYYYMMDD.log`，按天/20 MB 滚动、保留 14 天）、请求关联 ID（`X-Request-Id`）、管理端 `GET /api/diagnostics`，以及 `/health/live`、`/health/ready`（数据库 + 磁盘）探针。
+- **备份**：用 SQLite `VACUUM INTO` 生成一致性快照，每天凌晨 2 点自动执行到 `<数据目录>\backups`，按 `Backup:RetentionCount` 保留；管理员也可通过 `POST /api/backups` 手动触发。
 - **CIP 首期**：TCP 客户端仅支持 CIP Raw，对接现有 CIP 模拟器。协议实现以模拟器代码为互操作性依据，不代表通过真实设备认证。
 - **协议与接口文档**：中控协议说明集中维护在 [docs/controller-protocols/](./docs/controller-protocols/)，新增协议时请同时登记索引并添加对应 Markdown 文件；REST 与 SignalR 契约、字段约束和错误码见 [docs/api.md](./docs/api.md)；数据库表结构、索引与删除行为见 [docs/database.md](./docs/database.md)。
 
@@ -93,7 +94,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 安装完成后可从开始菜单启动 `RoomControl 管理器`。托盘程序常驻通知区域，右键可启动、停止、重启平台，修改监听端口、安装目录、数据目录和开机自启动；退出托盘时会停止平台。安装进程以管理员身份运行，因此不会自动拉起托盘程序。托盘启动按一键部署的 SQLite 配置工作。详细说明见 [docs/tray.md](./docs/tray.md)。
 
-如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。定期备份 `C:\ProgramData\RoomControl\roomcontrol.db` 与 `C:\ProgramData\RoomControl\keys`（Data Protection 密钥环）。目前一键脚本不会启动应用进程，也不会注册 Windows 服务或自动配置防火墙。
+如需从其他电脑访问，请配置 HTTPS 反向代理并转发 `X-Forwarded-For`、`X-Forwarded-Proto`；不要将 HTTP 服务直接暴露到公网。平台每天凌晨 2 点（站点时区）自动在 `<数据目录>\backups` 生成一致性备份（默认保留 14 份），管理员也可调用 `POST /api/backups` 手动触发；建议仍定期整体备份数据目录（含 `roomcontrol.db` 与 `keys`）。目前一键脚本不会启动应用进程，也不会注册 Windows 服务或自动配置防火墙。
 
 数据库结构由 EF Core migrations 管理；生产环境升级前仍应备份数据库、配置 HTTPS 反向代理与访问策略。
 

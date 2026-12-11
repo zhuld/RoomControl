@@ -50,6 +50,8 @@ export function useSlidingIndicator(activeKey: () => string) {
     snapScheduled = true
     const apply = () => {
       snapScheduled = false
+      // 读取布局属性以强制回流，让关闭过渡前的样式先生效。
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
       trackEl.value?.querySelector<HTMLElement>('.slide-indicator')?.offsetHeight
       if (state.value.snapping) state.value = { ...state.value, snapping: false }
     }
