@@ -57,7 +57,7 @@
 | --- | --- | --- |
 | `admin` | 管理员 | 全部配置、用户管理、操作日志、控制指令、自动任务 |
 | `operator` | 操作员 | 查看状态、查看操作日志、发送控制指令、创建/修改/暂停/恢复/删除自动任务 |
-| `viewer` | 观看员 | 只读：查看教室、控制点状态、中控在线情况与操作日志 |
+| `viewer` | 观看员 | 只读：查看教室、控制点状态与中控在线情况（无操作日志） |
 
 ### 2.3 权限策略
 
@@ -178,8 +178,8 @@
 | DELETE | `/api/manual-tasks/{taskId}` | operator / admin | 删除手动任务 |
 | POST | `/api/manual-tasks/{taskId}/run` | operator / admin | 立即向全部目标教室下发 |
 | GET | `/api/manual-tasks/{taskId}/executions` | 已登录 | 手动任务执行记录 |
-| GET | `/api/logs` | 已登录 | 操作日志 |
-| GET | `/api/logs/days` | 已登录 | 有记录的日期汇总（日期选择器标记） |
+| GET | `/api/logs` | operator / admin | 操作日志 |
+| GET | `/api/logs/days` | operator / admin | 有记录的日期汇总（日期选择器标记） |
 | GET | `/api/logs/settings` | admin | 读取日志保留天数 |
 | PUT | `/api/logs/settings` | admin | 更新日志保留天数并立即清理 |
 | GET | `/api/config/export` | admin | 导出全部业务配置（不含账号与日志；摄像头密码默认脱敏） |
@@ -213,6 +213,7 @@
   "pulses": { "success": 120, "failure": 1 },
   "joinUpdates": 8842,
   "connectionChanges": 6,
+  "cameras": { "activeSessions": 1, "rejectedRequests": 0 },
   "database": {
     "appliedMigrations": 1,
     "pendingMigrations": 0,
@@ -524,7 +525,7 @@
 | `building` | string | 必填，≤ 60 字符，必须存在于 `/api/buildings` |
 | `floor` | string | 必填，≤ 60 字符，必须属于该楼栋 |
 
-响应：`201 Created`，`Location: /api/rooms/{id}`。楼栋/楼层未定义时返回 `400`。
+响应：`201 Created`，`Location: /api/rooms/{id}`，正文只包含 `{ "id", "name", "building", "floor", "version" }`（不返回摄像头等内部字段）。楼栋/楼层未定义时返回 `400`。
 
 ### `PUT /api/rooms/{roomId}`
 
@@ -568,6 +569,8 @@
 
 - 同一教室的多个浏览器标签共享一条摄像头上游连接；服务端按完整 MJPEG 帧分发，避免重复占用摄像头连接。
 - 单教室同时观看人数默认 4，可用 `Camera:MaxViewersPerRoom` 调整；超过上限返回 `503`。
+- 全局预览会话默认上限 32（`Camera:MaxSessions`），避免多个教室同时预览耗尽摄像头连接；超限返回 `503`。
+- 首帧超时默认 15 秒（`Camera:FirstFrameTimeoutSeconds`）；摄像头连通但不出图时返回 `503`，不会让请求一直悬挂。
 - 浏览器无法播放 RTSP，因此画面必须由服务端转发；前端通过 `<img>` 持续读取该流。
 - 未配置摄像头返回 `404`，摄像头不可达或认证失败返回 `503`（`title` 为 `Camera unavailable`，`detail` 为中文原因）。
 - 连接建立只限制 10 秒响应头超时；建连后随摄像头节奏持续推送，客户端断开即结束。
@@ -1023,7 +1026,7 @@
 
 ### `GET /api/logs`
 
-任意已登录角色（`admin` / `operator` / `viewer`）均可查看。
+仅 `admin` 与 `operator` 可查看；`viewer` 调用时返回 `403`。
 
 | 查询参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -1061,7 +1064,7 @@
 
 ### `GET /api/logs/days`
 
-任意已登录角色。按调用方时区汇总指定区间内有记录的日期，供操作记录页的日期选择器在日历上标记。
+仅 `admin` 与 `operator`。按调用方时区汇总指定区间内有记录的日期，供操作记录页的日期选择器在日历上标记。
 
 | 查询参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -1353,7 +1356,7 @@
 - **手动任务**：一个任务只对应同名控制点，可覆盖多间教室；点击总览按钮立即逐个下发，单间失败不影响其余教室，结果按次保存。任务可配置执行前二次确认。
 - **使能 Join**：只限制 `POST /api/joins/{mappingId}/pulse` 等人工单点操作，自动任务与手动任务不受限，只要求中控在线。
 - **密码与账号**：密码使用 PBKDF2-SHA256（210,000 次迭代、每账号独立随机盐）存储，管理员密码 12–128 个字符、其他角色 8–128 个字符；登录时对不存在账号也执行同样的 KDF 与固定时间比较，避免通过响应差异判断账号是否存在，超长输入在 KDF 之前直接拒绝。初始管理员仅在数据库无任何账号时创建。
-- **浏览器侧纵深**：所有响应带 CSP、`X-Content-Type-Options`、`X-Frame-Options` 与 `Referrer-Policy`；HTTPS 请求额外带 HSTS。对 `/api` 与 `/hubs` 请求校验 `Origin`，与站点不一致时返回 `403`，作为 `SameSite=Strict` Cookie 之外的 CSRF 防护；非浏览器客户端未带 `Origin` 时保持兼容。反向代理改写 `Host` 时，用 `Security:AllowedOrigins`（数组）补充浏览器实际访问的来源。
+- **浏览器侧纵深**：所有响应带 CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Cross-Origin-Opener-Policy`、`Cross-Origin-Resource-Policy` 与 `X-Permitted-Cross-Domain-Policies`；HTTPS 请求额外带 HSTS。`connect-src` 默认只允许同源与当前主机的 WebSocket，特殊代理场景可用 `Security:AllowedConnectSources` 追加来源，或用 `Security:AllowAnyWebSocket=true` 放行任意 ws/wss。对 `/api` 与 `/hubs` 请求校验 `Origin`，与站点不一致时返回 `403`，作为 `SameSite=Strict` Cookie 之外的 CSRF 防护；非浏览器客户端未带 `Origin` 时保持兼容。反向代理改写 `Host` 时，用 `Security:AllowedOrigins`（数组）补充浏览器实际访问的来源。
 - **凭据与密钥**：摄像头密码使用 Data Protection 加密落库（`dp:v1:` 前缀），导出默认脱敏；密钥环通过 `DataProtection:KeysPath` 持久化，安装包指向 `<数据目录>\keys`，需与数据库一起备份。密钥丢失后会话失效且摄像头密码无法解密。
 
 ## 版本与兼容性

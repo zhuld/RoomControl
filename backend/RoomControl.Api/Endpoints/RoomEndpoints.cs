@@ -115,7 +115,14 @@ internal static class RoomEndpoints
             };
             db.Rooms.Add(room);
             await db.SaveChangesAsync(cancellationToken);
-            return Results.Created($"/api/rooms/{room.Id}", room);
+            return Results.Created($"/api/rooms/{room.Id}", new
+            {
+                room.Id,
+                room.Name,
+                room.Building,
+                room.Floor,
+                room.Version
+            });
         }).RequireAuthorization("AdminOnly");
 
         api.MapPut("/rooms/{roomId:guid}", async (

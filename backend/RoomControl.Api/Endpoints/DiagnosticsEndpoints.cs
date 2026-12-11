@@ -55,6 +55,11 @@ internal static class DiagnosticsEndpoints
                 pulses = new { success = snapshot.PulseSuccess, failure = snapshot.PulseFailure },
                 joinUpdates = snapshot.JoinUpdates,
                 connectionChanges = snapshot.ConnectionChanges,
+                cameras = new
+                {
+                    activeSessions = snapshot.CameraSessions,
+                    rejectedRequests = snapshot.CameraSessionsRejected
+                },
                 database = new
                 {
                     appliedMigrations,

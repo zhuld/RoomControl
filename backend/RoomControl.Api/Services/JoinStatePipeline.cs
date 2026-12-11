@@ -12,6 +12,7 @@ public sealed class JoinStatePipeline(
     ILogger<JoinStatePipeline> logger) : BackgroundService
 {
     private const int MaxBatchSize = 500;
+    private static readonly TimeSpan ShutdownDrainTimeout = TimeSpan.FromSeconds(5);
     private readonly Channel<Command> _commands = Channel.CreateBounded<Command>(
         new BoundedChannelOptions(10_000)
         {
@@ -75,18 +76,27 @@ public sealed class JoinStatePipeline(
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
-        // 先停止接收新命令并排空队列，避免停机时丢失最后一批状态。
+        // 先停止接收新命令并排空队列，避免停机时丢失最后一批状态；
+        // 但排空必须有上限，数据库被长时间占用时不能让停机无限等待。
         _commands.Writer.TryComplete();
-        try
+        if (ExecuteTask is { } executeTask)
         {
-            if (ExecuteTask is { } executeTask)
+            try
             {
-                await executeTask.WaitAsync(cancellationToken);
+                await executeTask.WaitAsync(ShutdownDrainTimeout, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+                logger.LogWarning(
+                    "Join 状态管道在 {Seconds} 秒内未排空，剩余状态更新可能丢失。",
+                    ShutdownDrainTimeout.TotalSeconds);
+            }
+            catch (OperationCanceledException)
+            {
             }
         }
-        catch (OperationCanceledException)
-        {
-        }
+
+        await base.StopAsync(cancellationToken);
     }
 
     private async Task ProcessBatchAsync(List<Command> batch, CancellationToken cancellationToken)

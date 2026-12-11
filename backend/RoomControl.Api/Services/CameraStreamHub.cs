@@ -41,6 +41,7 @@ public sealed class CameraStreamSubscription : IDisposable
 public sealed class CameraStreamHub(
     HikvisionCameraClient cameraClient,
     IConfiguration configuration,
+    RoomControlDiagnostics diagnostics,
     ILogger<CameraStreamHub> logger) : IAsyncDisposable
 {
     private const int MaxFrameBytes = 8 * 1024 * 1024;
@@ -48,6 +49,10 @@ public sealed class CameraStreamHub(
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
     private readonly int _maxViewers = Math.Max(1, configuration.GetValue("Camera:MaxViewersPerRoom", 4));
+    // 每个会话对应一条摄像头上游连接，全局上限避免累积请求把摄像头连接数耗尽。
+    private readonly int _maxSessions = Math.Max(1, configuration.GetValue("Camera:MaxSessions", 32));
+    private readonly TimeSpan _firstFrameTimeout = TimeSpan.FromSeconds(
+        Math.Max(1, configuration.GetValue("Camera:FirstFrameTimeoutSeconds", 15)));
 
     public async Task<CameraStreamSubscription> SubscribeAsync(
         Guid roomId,
@@ -55,9 +60,23 @@ public sealed class CameraStreamHub(
         CancellationToken cancellationToken)
     {
         var key = BuildKey(roomId, settings);
+        if (!_sessions.ContainsKey(key) && _sessions.Count >= _maxSessions)
+        {
+            diagnostics.RecordCameraSessionRejected();
+            throw new CameraUnavailableException(
+                $"同时预览的摄像头数量已达上限（{_maxSessions}），请先关闭其他教室的预览。");
+        }
+
         var session = _sessions.GetOrAdd(
             key,
-            _ => new Session(cameraClient, settings, _maxViewers, logger, closed => Remove(key, closed)));
+            _ => new Session(
+                cameraClient,
+                settings,
+                _maxViewers,
+                _firstFrameTimeout,
+                diagnostics,
+                logger,
+                closed => Remove(key, closed)));
         return await session.SubscribeAsync(cancellationToken);
     }
 
@@ -91,6 +110,8 @@ public sealed class CameraStreamHub(
         private readonly HikvisionCameraClient _cameraClient;
         private readonly HikvisionCameraSettings _settings;
         private readonly int _maxViewers;
+        private readonly TimeSpan _firstFrameTimeout;
+        private readonly RoomControlDiagnostics _diagnostics;
         private readonly ILogger _logger;
         private readonly Action<Session> _onClosed;
         private readonly object _gate = new();
@@ -101,17 +122,22 @@ public sealed class CameraStreamHub(
         private byte[]? _lastFrame;
         private string _contentType = "application/octet-stream";
         private bool _closed;
+        private bool _pumpStarted;
 
         public Session(
             HikvisionCameraClient cameraClient,
             HikvisionCameraSettings settings,
             int maxViewers,
+            TimeSpan firstFrameTimeout,
+            RoomControlDiagnostics diagnostics,
             ILogger logger,
             Action<Session> onClosed)
         {
             _cameraClient = cameraClient;
             _settings = settings;
             _maxViewers = maxViewers;
+            _firstFrameTimeout = firstFrameTimeout;
+            _diagnostics = diagnostics;
             _logger = logger;
             _onClosed = onClosed;
         }
@@ -140,13 +166,25 @@ public sealed class CameraStreamHub(
                     subscriber.Channel.Writer.TryWrite(_lastFrame);
                 }
 
-                _pump ??= Task.Run(PumpAsync, CancellationToken.None);
+                if (_pump is null)
+                {
+                    _pumpStarted = true;
+                    _diagnostics.RecordCameraSessionStarted();
+                    _pump = Task.Run(PumpAsync, CancellationToken.None);
+                }
             }
 
             try
             {
-                // 首帧或上游错误到达后再返回，让端点能把连接失败映射为 503。
-                await _started.Task.WaitAsync(cancellationToken);
+                // 首帧或上游错误到达后再返回，让端点能把连接失败映射为 503；
+                // 摄像头连通却长期不出图时不能无限等待，否则请求会一直占住连接。
+                await _started.Task.WaitAsync(_firstFrameTimeout, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+                Remove(subscriber);
+                throw new CameraUnavailableException(
+                    $"摄像头 {_settings.Host}:{_settings.Port} 在 {_firstFrameTimeout.TotalSeconds:0} 秒内没有返回画面，请检查通道号与码流。");
             }
             catch
             {
@@ -160,6 +198,7 @@ public sealed class CameraStreamHub(
         public void Close()
         {
             Subscriber[] subscribers;
+            var countedSession = false;
             lock (_gate)
             {
                 if (_closed)
@@ -168,9 +207,16 @@ public sealed class CameraStreamHub(
                 }
 
                 _closed = true;
+                countedSession = _pumpStarted;
+                _pumpStarted = false;
                 subscribers = [.. _subscribers];
                 _subscribers.Clear();
                 _lifetime.Cancel();
+            }
+
+            if (countedSession)
+            {
+                _diagnostics.RecordCameraSessionEnded();
             }
 
             foreach (var subscriber in subscribers)

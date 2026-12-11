@@ -11,6 +11,12 @@
     [string]$ServiceName = "RoomControl",
     # 站点时区（Windows 时区 ID，例如 China Standard Time）；仅服务模式写入 appsettings.Production.json。
     [string]$TimeZoneId = "",
+    # 强制会话 Cookie 仅经 HTTPS 传输；反向代理终止 TLS 时建议开启。
+    [switch]$RequireHttps,
+    # 反向代理改写 Host 时补充浏览器实际访问的来源，例如 https://room.example.com。
+    [string[]]$AllowedOrigins = @(),
+    # Windows 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
+    [string]$ServiceAccount = "LocalSystem",
     # 由 install.ps1 传入已校验的管理员凭据；发布包内首次安装且未提供时交互输入，已有数据库时忽略。
     [System.Management.Automation.PSCredential]$Credential
 )
@@ -55,6 +61,24 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 $runtimeList = & dotnet --list-runtimes
 if ($LASTEXITCODE -ne 0 -or -not ($runtimeList -match 'Microsoft\.AspNetCore\.App 10\.')) {
     throw "需要 .NET 10 ASP.NET Core 运行时。请安装后重新运行此安装脚本。"
+}
+
+# 部署一旦停止或新建了服务，后续任一步骤失败都要把服务重新拉起来，避免中断后平台一直停着。
+$restoreServiceOnFailure = $false
+trap {
+    if ($restoreServiceOnFailure) {
+        $interruptedService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($null -ne $interruptedService -and $interruptedService.Status -eq "Stopped") {
+            try {
+                Start-Service -Name $ServiceName -ErrorAction Stop
+                Write-Warning "部署中断，已重新启动 Windows 服务 $ServiceName。"
+            }
+            catch {
+                Write-Warning "部署中断且无法重新启动 Windows 服务 $ServiceName，请手动执行：Start-Service $ServiceName"
+            }
+        }
+    }
+    throw
 }
 
 function Read-AdminCredential {
@@ -153,9 +177,11 @@ if ($null -ne $existingService) {
         Stop-Service -Name $ServiceName -Force
         $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
         $restartExistingService = -not $InstallAsService
+        $restoreServiceOnFailure = $true
     }
     elseif (-not $InstallAsService) {
         $restartExistingService = $true
+        $restoreServiceOnFailure = $true
     }
 }
 $apiDllPath = Join-Path $installPath "RoomControl.Api.dll"
@@ -165,15 +191,26 @@ Get-CimInstance Win32_Process | Where-Object {
     $_.CommandLine -like "*$installPath*"
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
-# 保存升级前的完整安装目录，供 Rollback-RoomControl.ps1 原子回滚。
+# 保存升级前的完整安装目录，供 Rollback-RoomControl.ps1 回滚。
 $rollbackRoot = Join-Path $InstallDir "previous"
 if (Test-Path -LiteralPath $apiDllPath) {
     if (Test-Path -LiteralPath $rollbackRoot) {
         Remove-Item -LiteralPath $rollbackRoot -Recurse -Force
     }
     New-Item -ItemType Directory -Force -Path $rollbackRoot | Out-Null
-    Get-ChildItem -LiteralPath $InstallDir -Force -Exclude "previous" |
-        Copy-Item -Destination $rollbackRoot -Recurse -Force
+    try {
+        # Get-ChildItem 的 -Exclude 仅在通配路径或 -Recurse 时生效，这里显式过滤备份目录自身。
+        Get-ChildItem -LiteralPath $InstallDir -Force |
+            Where-Object { $_.Name -ne "previous" } |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $rollbackRoot -Recurse -Force }
+        # 只有整套文件复制成功才写标记，回滚脚本据此拒绝使用不完整的备份。
+        Set-Content -LiteralPath (Join-Path $rollbackRoot "backup-complete.txt") `
+            -Value ("backupAt=" + (Get-Date -Format "o")) -Encoding UTF8
+    }
+    catch {
+        Remove-Item -LiteralPath $rollbackRoot -Recurse -Force -ErrorAction SilentlyContinue
+        throw "备份现有安装文件失败，当前安装未被替换。请关闭占用安装目录的程序后重试：$($_.Exception.Message)"
+    }
 }
 
 # 发布包内的安装脚本与安装目录不同；同路径重复安装时跳过复制自身。
@@ -281,13 +318,35 @@ if (-not $hasExistingDatabase) {
 $productionSettingsPath = Join-Path $InstallDir "appsettings.Production.json"
 if ($InstallAsService) {
     $siteTimeZone = $TimeZoneId
-    # 升级且未显式传时区时保留原有设置，避免覆盖站点管理员的选择。
-    if ([string]::IsNullOrWhiteSpace($siteTimeZone) -and (Test-Path -LiteralPath $productionSettingsPath)) {
+    $requireHttpsValue = [bool]$RequireHttps
+    # 允许逗号分隔或多值数组两种写法，避免把 "https://a,https://b" 当成一个来源。
+    $allowedOriginValues = @(
+        $AllowedOrigins |
+            ForEach-Object { $_ -split ',' } |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_.Length -gt 0 })
+    # 升级且未显式传参时保留原有安全设置，避免覆盖站点管理员在配置文件里的调整。
+    if (Test-Path -LiteralPath $productionSettingsPath) {
         try {
             $currentSettings = Get-Content -LiteralPath $productionSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($null -ne $currentSettings.PSObject.Properties['Site'] -and
+            if ([string]::IsNullOrWhiteSpace($siteTimeZone) -and
+                $null -ne $currentSettings.PSObject.Properties['Site'] -and
                 $null -ne $currentSettings.Site.PSObject.Properties['TimeZoneId']) {
                 $siteTimeZone = [string]$currentSettings.Site.TimeZoneId
+            }
+            if (-not $PSBoundParameters.ContainsKey('RequireHttps') -and
+                $null -ne $currentSettings.PSObject.Properties['Authentication'] -and
+                $null -ne $currentSettings.Authentication.PSObject.Properties['RequireHttps']) {
+                $requireHttpsValue = [bool]$currentSettings.Authentication.RequireHttps
+            }
+            if ($allowedOriginValues.Count -eq 0 -and
+                $null -ne $currentSettings.PSObject.Properties['Security'] -and
+                $null -ne $currentSettings.Security.PSObject.Properties['AllowedOrigins']) {
+                $allowedOriginValues = @(
+                    $currentSettings.Security.AllowedOrigins |
+                        ForEach-Object { $_ -split ',' } |
+                        ForEach-Object { $_.Trim() } |
+                        Where-Object { $_.Length -gt 0 })
             }
         }
         catch {
@@ -296,7 +355,8 @@ if ($InstallAsService) {
     }
     $productionSettings = [ordered]@{
         ConnectionStrings = [ordered]@{ RoomControl = "Data Source=$databasePath" }
-        Authentication    = [ordered]@{ AdminUser = $adminUsername; AdminPassword = "" }
+        Authentication    = [ordered]@{ AdminUser = $adminUsername; AdminPassword = ""; RequireHttps = $requireHttpsValue }
+        Security          = [ordered]@{ AllowedOrigins = $allowedOriginValues }
         DataProtection    = [ordered]@{ KeysPath = (Join-Path $DataDir "keys") }
         Diagnostics       = [ordered]@{ LogDirectory = (Join-Path $DataDir "logs") }
         Backup            = [ordered]@{ Directory = (Join-Path $DataDir "backups"); RetentionCount = 14 }
@@ -315,7 +375,8 @@ $rollbackContent = @"
 `$ErrorActionPreference = "Stop"
 `$installDir = `$PSScriptRoot
 `$previous = Join-Path `$installDir "previous"
-if (-not (Test-Path -LiteralPath `$previous)) { throw "没有可用的回滚备份：`$previous" }
+`$marker = Join-Path `$previous "backup-complete.txt"
+if (-not (Test-Path -LiteralPath `$marker)) { throw "没有完整的升级备份，无法自动回滚：`$previous" }
 `$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
 if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
     Stop-Service -Name '$quotedServiceName' -Force
@@ -325,7 +386,24 @@ Get-CimInstance Win32_Process | Where-Object {
     `$_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Tray.exe") -and
     `$_.CommandLine -like "*`$installDir*"
 } | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force }
+
+# 记录备份中的文件，用于清理上一版不存在的程序文件；配置文件与脚本一律保留。
+`$backedUp = @{}
+Get-ChildItem -LiteralPath `$previous -Recurse -File -Force | ForEach-Object {
+    `$backedUp[`$_.FullName.Substring(`$previous.Length + 1)] = `$true
+}
+`$previousPrefix = `$previous.TrimEnd('\') + '\'
+Get-ChildItem -LiteralPath `$installDir -Recurse -File -Force | Where-Object {
+    -not `$_.FullName.StartsWith(`$previousPrefix, [StringComparison]::OrdinalIgnoreCase) -and
+    `$_.Extension -notin @(".config", ".ps1") -and
+    `$_.Name -notlike "appsettings*.json" -and
+    -not `$backedUp.ContainsKey(`$_.FullName.Substring(`$installDir.TrimEnd('\').Length + 1))
+} | ForEach-Object { Remove-Item -LiteralPath `$_.FullName -Force }
+
 Copy-Item -Path (Join-Path `$previous "*") -Destination `$installDir -Recurse -Force
+# 备份只能回滚一次，避免覆盖之后的正常升级。
+Remove-Item -LiteralPath `$marker -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path `$installDir "backup-complete.txt") -Force -ErrorAction SilentlyContinue
 if (`$null -ne `$service) { Start-Service -Name '$quotedServiceName' }
 Write-Host "已回滚到上一版本安装文件。数据库结构未回滚；如升级已迁移数据库，请从 backups 目录恢复对应备份。"
 "@
@@ -352,17 +430,45 @@ if ($InstallAsService) {
         }
     }
     $serviceBinPath = '"' + $serviceExe + '" --urls "' + $ListenUrl + '"'
-    & sc.exe create $ServiceName binPath= $serviceBinPath start= auto DisplayName= "RoomControl 教室控制平台" | Out-Null
+    $serviceAccountName = $ServiceAccount.Trim()
+    $serviceAccountSid = switch ($serviceAccountName.ToLowerInvariant()) {
+        'localsystem' { 'S-1-5-18' }
+        'localservice' { 'S-1-5-19' }
+        'nt authority\localservice' { 'S-1-5-19' }
+        'networkservice' { 'S-1-5-20' }
+        'nt authority\networkservice' { 'S-1-5-20' }
+        default { $null }
+    }
+    if ($serviceAccountSid -ne 'S-1-5-18') {
+        # 数据目录此前只授予当前用户、SYSTEM 与管理员；换成低权限或自定义账户时必须补授权。
+        $grantTarget = if ($null -ne $serviceAccountSid) { "*$serviceAccountSid" } else { $serviceAccountName }
+        & icacls.exe $dataPath /grant:r "$($grantTarget):(OI)(CI)F" /C | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "无法为服务账户 $serviceAccountName 授予数据目录访问权限。"
+        }
+    }
+    $createArguments = @(
+        'create', $ServiceName,
+        'binPath=', $serviceBinPath,
+        'start=', 'auto',
+        'DisplayName=', 'RoomControl 教室控制平台')
+    if ($serviceAccountSid -ne 'S-1-5-18') {
+        $createArguments += @('obj=', $serviceAccountName)
+    }
+    & sc.exe @createArguments | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $ServiceName 失败。" }
+    $restoreServiceOnFailure = $true
     & sc.exe description $ServiceName "RoomControl 教室集中控制平台" | Out-Null
     & sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
     Start-Service -Name $ServiceName
     (Get-Service -Name $ServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+    $restoreServiceOnFailure = $false
 }
 elseif ($restartExistingService) {
     # 普通升级也恢复此前由服务托管的后端。
     Start-Service -Name $ServiceName
     (Get-Service -Name $ServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+    $restoreServiceOnFailure = $false
 }
 
 $startScript = Join-Path $InstallDir "Start-RoomControl.ps1"
@@ -426,13 +532,17 @@ Write-Host ""
 Write-Host "RoomControl 已安装：$installPath"
 Write-Host "SQLite 数据库：$databasePath"
 if ($InstallAsService) {
-    Write-Host "Windows 服务：$ServiceName（已启动，随系统自动启动）"
+    Write-Host "Windows 服务：$ServiceName（运行账户 $serviceAccountName，随系统自动启动）"
 }
 Write-Host "启动命令：powershell -ExecutionPolicy Bypass -File `"$startScript`""
 Write-Host "停止命令：powershell -ExecutionPolicy Bypass -File `"$stopScript`""
 Write-Host "回滚命令：powershell -ExecutionPolicy Bypass -File `"$rollbackScript`""
 if ($InstallAsService) {
-    Write-Host "生产配置：$productionSettingsPath（站点时区、日志、备份路径）"
+    Write-Host "生产配置：$productionSettingsPath（站点时区、RequireHttps、AllowedOrigins、日志与备份路径）"
+    if ($requireHttpsValue) { Write-Host "会话 Cookie：强制 HTTPS（RequireHttps=true）" }
+    if ($allowedOriginValues.Count -gt 0) {
+        Write-Host "允许的来源：$($allowedOriginValues -join ', ')"
+    }
     Write-Host "卸载服务：powershell -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -RemoveService -ServiceName `"$ServiceName`""
 }
 if (Test-Path -LiteralPath $trayPath) {

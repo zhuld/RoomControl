@@ -71,7 +71,7 @@ internal static class LogEndpoints
                 log.StatusCode,
                 log.OccurredAtUtc
             }));
-        });
+        }).RequireAuthorization("OperatorOrAdmin");
 
         // 操作记录页的日期选择器用：按调用方时区汇总区间内有记录的日期。
         api.MapGet("/logs/days", async (
@@ -101,7 +101,7 @@ internal static class LogEndpoints
                 .Select(log => log.OccurredAtUtc)
                 .ToListAsync(cancellationToken);
             return Results.Ok(AuditLogDaySummary.Build(timestamps, TimeSpan.FromMinutes(offsetMinutes)));
-        });
+        }).RequireAuthorization("OperatorOrAdmin");
 
         api.MapGet("/logs/settings", async (
             AuditLogRetentionService retentionService,

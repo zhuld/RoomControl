@@ -8,7 +8,7 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
-/// <summary>验证多个浏览器标签共享同一条摄像头上游连接，并限制单教室观看人数。</summary>
+/// <summary>验证多个浏览器标签共享同一条摄像头上游连接，并限制观看人数与会话总数。</summary>
 public sealed class CameraStreamHubTests
 {
     [Fact]
@@ -20,7 +20,12 @@ public sealed class CameraStreamHubTests
             "--frame\r\n");
         var handler = new CountingHandler(payload);
         using var client = new HikvisionCameraClient(handler);
-        await using var hub = new CameraStreamHub(client, BuildConfiguration(maxViewers: 4), NullLogger<CameraStreamHub>.Instance);
+        var diagnostics = new RoomControlDiagnostics();
+        await using var hub = new CameraStreamHub(
+            client,
+            BuildConfiguration(maxViewers: 4),
+            diagnostics,
+            NullLogger<CameraStreamHub>.Instance);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var settings = new HikvisionCameraSettings("127.0.0.1", 80, 1, 2, "admin", "password");
         var roomId = Guid.NewGuid();
@@ -29,6 +34,7 @@ public sealed class CameraStreamHubTests
         using var second = await hub.SubscribeAsync(roomId, settings, cancellation.Token);
 
         Assert.Equal(1, handler.RequestCount);
+        Assert.Equal(1, diagnostics.Snapshot().CameraSessions);
         var firstFrame = await first.Frames.ReadAsync(cancellation.Token);
         var secondFrame = await second.Frames.ReadAsync(cancellation.Token);
         Assert.Contains("Content-Type: image/jpeg", Encoding.ASCII.GetString(firstFrame));
@@ -43,7 +49,11 @@ public sealed class CameraStreamHubTests
             "--frame\r\n");
         var handler = new CountingHandler(payload);
         using var client = new HikvisionCameraClient(handler);
-        await using var hub = new CameraStreamHub(client, BuildConfiguration(maxViewers: 1), NullLogger<CameraStreamHub>.Instance);
+        await using var hub = new CameraStreamHub(
+            client,
+            BuildConfiguration(maxViewers: 1),
+            new RoomControlDiagnostics(),
+            NullLogger<CameraStreamHub>.Instance);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var roomId = Guid.NewGuid();
         var settings = new HikvisionCameraSettings("127.0.0.1", 80, 1, 2, "admin", "password");
@@ -55,11 +65,62 @@ public sealed class CameraStreamHubTests
         Assert.Equal(1, handler.RequestCount);
     }
 
-    private static IConfiguration BuildConfiguration(int maxViewers) =>
+    [Fact]
+    public async Task RejectsNewSessionAboveGlobalSessionLimit()
+    {
+        var payload = Encoding.ASCII.GetBytes(
+            "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 3\r\n\r\nabc\r\n" +
+            "--frame\r\n");
+        var handler = new CountingHandler(payload);
+        using var client = new HikvisionCameraClient(handler);
+        var diagnostics = new RoomControlDiagnostics();
+        await using var hub = new CameraStreamHub(
+            client,
+            BuildConfiguration(maxViewers: 4, maxSessions: 1),
+            diagnostics,
+            NullLogger<CameraStreamHub>.Instance);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var settings = new HikvisionCameraSettings("127.0.0.1", 80, 1, 2, "admin", "password");
+
+        using var first = await hub.SubscribeAsync(Guid.NewGuid(), settings, cancellation.Token);
+        var exception = await Assert.ThrowsAsync<CameraUnavailableException>(
+            () => hub.SubscribeAsync(Guid.NewGuid(), settings, cancellation.Token));
+
+        Assert.Contains("上限", exception.Message);
+        Assert.Equal(1, handler.RequestCount);
+        Assert.Equal(1, diagnostics.Snapshot().CameraSessionsRejected);
+    }
+
+    [Fact]
+    public async Task FirstFrameTimeoutReportsUnavailableInsteadOfHanging()
+    {
+        // 上游已建立连接但一直不出图：必须按首帧超时失败，而不是让请求悬挂。
+        var handler = new CountingHandler([]);
+        using var client = new HikvisionCameraClient(handler);
+        await using var hub = new CameraStreamHub(
+            client,
+            BuildConfiguration(maxViewers: 4, firstFrameTimeoutSeconds: 1),
+            new RoomControlDiagnostics(),
+            NullLogger<CameraStreamHub>.Instance);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var settings = new HikvisionCameraSettings("127.0.0.1", 80, 1, 2, "admin", "password");
+
+        var exception = await Assert.ThrowsAsync<CameraUnavailableException>(
+            () => hub.SubscribeAsync(Guid.NewGuid(), settings, cancellation.Token));
+
+        Assert.Contains("没有返回画面", exception.Message);
+    }
+
+    private static IConfiguration BuildConfiguration(
+        int maxViewers,
+        int maxSessions = 32,
+        int firstFrameTimeoutSeconds = 15) =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Camera:MaxViewersPerRoom"] = maxViewers.ToString()
+                ["Camera:MaxViewersPerRoom"] = maxViewers.ToString(),
+                ["Camera:MaxSessions"] = maxSessions.ToString(),
+                ["Camera:FirstFrameTimeoutSeconds"] = firstFrameTimeoutSeconds.ToString()
             })
             .Build();
 

@@ -113,7 +113,9 @@ public sealed class ManualTaskService(
         task.JoinName = mappings[0].Name;
         task.ConfirmBeforeRun = confirmBeforeRun;
 
-        // 定义更新以请求中的控制点集合为准，直接重建目标列表。
+        // 目标重建是“先删后插”的多条语句，必须与任务本身一起提交；
+        // 否则插入失败会让任务丢失全部目标。
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.ManualTaskTargets
             .Where(item => item.ManualTaskId == taskId)
             .ExecuteDeleteAsync(cancellationToken);
@@ -123,6 +125,7 @@ public sealed class ManualTaskService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await GetAsync(db, task.Id, cancellationToken);
     }
 

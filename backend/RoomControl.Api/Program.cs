@@ -301,6 +301,8 @@ app.UseWhen(
 
 // 统一附加安全响应头；页面不嵌入 iframe，也不依赖外部引荐来源。
 // 通过 OnStarting 写入，确保异常处理清空响应后仍会带上这些头。
+var allowAnyWebSocket = builder.Configuration.GetValue("Security:AllowAnyWebSocket", false);
+var allowedConnectSources = builder.Configuration.GetSection("Security:AllowedConnectSources").Get<string[]>() ?? [];
 app.Use(async (context, next) =>
 {
     context.Response.OnStarting(() =>
@@ -309,12 +311,17 @@ app.Use(async (context, next) =>
         headers["X-Content-Type-Options"] = "nosniff";
         headers["X-Frame-Options"] = "DENY";
         headers["Referrer-Policy"] = "no-referrer";
-        // 前端由同源静态资源构成，SignalR 走同源 WebSocket；禁止内联脚本与外部资源。
+        // 跨源隔离：页面、脚本与接口都不应被外部文档嵌入或跨源读取。
+        headers["Cross-Origin-Opener-Policy"] = "same-origin";
+        headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        headers["X-Permitted-Cross-Domain-Policies"] = "none";
+        // 前端由同源静态资源构成，SignalR 走同源 WebSocket；默认只允许同源连接，
+        // 避免 CSP 形同虚设地放行任意 ws/wss 主机。特殊代理场景可用配置显式放宽。
         headers["Content-Security-Policy"] =
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; " +
-            // SignalR 使用同源 WebSocket；显式列出 ws/wss 以兼容尚未按 CSP3 处理 'self' 的浏览器。
-            "connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+            $"connect-src {BuildConnectSources(context)}; " +
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
         // 仅在 TLS 终止后的请求上声明 HSTS，纯 HTTP 局域网部署保持兼容。
         if (context.Request.IsHttps)
@@ -330,6 +337,28 @@ app.Use(async (context, next) =>
     });
     await next();
 });
+
+// connect-src 只放行同源与当前主机的 WebSocket，其余来源需通过配置显式添加。
+string BuildConnectSources(HttpContext context)
+{
+    if (allowAnyWebSocket)
+    {
+        return "'self' ws: wss:";
+    }
+
+    var sources = new List<string> { "'self'" };
+    var host = context.Request.Host.Value;
+    if (!string.IsNullOrWhiteSpace(host))
+    {
+        var scheme = context.Request.IsHttps ? "wss" : "ws";
+        sources.Add($"{scheme}://{host}");
+    }
+    sources.AddRange(
+        allowedConnectSources
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item.Trim()));
+    return string.Join(' ', sources.Distinct(StringComparer.OrdinalIgnoreCase));
+}
 
 // 浏览器会为跨站 API/Hub 请求带上 Origin。与站点不一致时直接拒绝，
 // 作为 SameSite=Strict Cookie 之外的 CSRF 纵深；非浏览器客户端未带 Origin 时保持兼容。

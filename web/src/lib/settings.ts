@@ -1,6 +1,7 @@
 import {
   settingsSubPermissions,
   userPermissions,
+  workspaceMeta,
   type SettingsSection,
   type UserRole,
   type Workspace,
@@ -27,4 +28,30 @@ export function canAccessWorkspace(workspace: Workspace, role: UserRole | undefi
   if (!userPermissions[role].includes(workspace)) return false
   if (workspace === 'settings' && settingsSubPermissions[role].length === 0) return false
   return true
+}
+
+export interface ParsedWorkspaceHash {
+  workspace: Workspace
+  section: SettingsSection | null
+}
+
+// 解析 #workspace 与 #settings/section；未知或当前角色无权访问的地址返回 null。
+export function parseWorkspaceHash(
+  hash: string,
+  role: UserRole | undefined,
+): ParsedWorkspaceHash | null {
+  const raw = hash.replace(/^#/, '').trim()
+  if (!raw) return null
+  const [workspacePart, sectionPart] = raw.split('/')
+  if (!Object.prototype.hasOwnProperty.call(workspaceMeta, workspacePart)) return null
+  const workspace = workspacePart as Workspace
+  if (!canAccessWorkspace(workspace, role)) return null
+  if (
+    workspace === 'settings' &&
+    sectionPart &&
+    canAccessSettingsSection(sectionPart as SettingsSection, role)
+  ) {
+    return { workspace, section: sectionPart as SettingsSection }
+  }
+  return { workspace, section: null }
 }

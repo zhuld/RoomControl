@@ -7,7 +7,12 @@
     [switch]$InstallAsService,
     [switch]$RemoveService,
     [string]$ServiceName = "RoomControl",
-    [string]$TimeZoneId = ""
+    [string]$TimeZoneId = "",
+    # 反向代理终止 TLS 时强制会话 Cookie 带 Secure，并补充浏览器实际访问的来源。
+    [switch]$RequireHttps,
+    [string[]]$AllowedOrigins = @(),
+    # 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
+    [string]$ServiceAccount = "LocalSystem"
 )
 
 # 任何非零错误都终止安装，避免失败后继续启动不完整的发布目录。
@@ -112,6 +117,11 @@ try {
         InstallAsService = $InstallAsService
         ServiceName     = $ServiceName
         TimeZoneId      = $TimeZoneId
+        AllowedOrigins  = $AllowedOrigins
+        ServiceAccount  = $ServiceAccount
+    }
+    if ($RequireHttps) {
+        $deployArgs.RequireHttps = $true
     }
     if ($null -ne $credential) {
         $deployArgs.Credential = $credential

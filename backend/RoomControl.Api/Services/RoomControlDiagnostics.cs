@@ -14,6 +14,8 @@ public sealed class RoomControlDiagnostics
     private long _pulseFailure;
     private long _joinUpdates;
     private long _connectionChanges;
+    private long _cameraSessions;
+    private long _cameraSessionsRejected;
 
     public RoomControlDiagnostics()
     {
@@ -60,16 +62,29 @@ public sealed class RoomControlDiagnostics
         _connectionChangeCounter.Add(1);
     }
 
+    /// <summary>共享摄像头会话开始（每个会话对应一条摄像头上游连接）。</summary>
+    public void RecordCameraSessionStarted() => Interlocked.Increment(ref _cameraSessions);
+
+    /// <summary>共享摄像头会话结束。</summary>
+    public void RecordCameraSessionEnded() => Interlocked.Decrement(ref _cameraSessions);
+
+    /// <summary>因达到全局会话上限而拒绝的预览请求。</summary>
+    public void RecordCameraSessionRejected() => Interlocked.Increment(ref _cameraSessionsRejected);
+
     public DiagnosticsSnapshot Snapshot() =>
         new(
             Interlocked.Read(ref _pulseSuccess),
             Interlocked.Read(ref _pulseFailure),
             Interlocked.Read(ref _joinUpdates),
-            Interlocked.Read(ref _connectionChanges));
+            Interlocked.Read(ref _connectionChanges),
+            Interlocked.Read(ref _cameraSessions),
+            Interlocked.Read(ref _cameraSessionsRejected));
 }
 
 public sealed record DiagnosticsSnapshot(
     long PulseSuccess,
     long PulseFailure,
     long JoinUpdates,
-    long ConnectionChanges);
+    long ConnectionChanges,
+    long CameraSessions,
+    long CameraSessionsRejected);

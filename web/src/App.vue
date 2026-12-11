@@ -22,6 +22,7 @@ import {
   canAccessSettingsSection,
   canAccessWorkspace,
   defaultSettingsSection,
+  parseWorkspaceHash,
 } from './lib/settings'
 import BrandLogo from './components/ui/BrandLogo.vue'
 import { useAppearance } from './composables/useAppearance'
@@ -175,6 +176,15 @@ watch([workspace, settingsSection], () => {
     window.history.replaceState(null, '', hash)
   }
 })
+
+// 浏览器前进/后退或手动改地址栏时，按新 hash 同步界面；无权访问的地址保持当前页面。
+function handleHashChange() {
+  if (!authenticated.value) return
+  const parsed = parseWorkspaceHash(window.location.hash, currentUser.value?.role)
+  if (!parsed) return
+  workspace.value = parsed.workspace
+  if (parsed.section) settingsSection.value = parsed.section
+}
 
 watch(railCollapsed, (collapsed) => {
   localStorage.setItem('roomcontrol.rail.collapsed', collapsed ? '1' : '0')
@@ -428,17 +438,14 @@ async function bootstrap() {
       }
       const stored = localStorage.getItem('roomcontrol.workspace')
       // 优先使用 URL hash（可分享/刷新保持），其次恢复上次工作区；两者都必须有权访问。
-      const [hashWorkspace, hashSection] = window.location.hash.replace(/^#/, '').split('/')
-      const hashValid = Boolean(hashWorkspace) && hashWorkspace in workspaceMeta &&
-        canAccessWorkspace(hashWorkspace as Workspace, currentUser.value?.role)
+      const parsedHash = parseWorkspaceHash(window.location.hash, currentUser.value?.role)
       const storedValid = stored !== null && stored in workspaceMeta &&
         canAccessWorkspace(stored as Workspace, currentUser.value?.role)
-      const requested = hashValid ? hashWorkspace as Workspace : storedValid ? stored as Workspace : null
+      const requested = parsedHash?.workspace ?? (storedValid ? stored as Workspace : null)
       if (requested) {
         workspace.value = requested
-        if (requested === 'settings' && hashSection &&
-            canAccessSettingsSection(hashSection as SettingsSection, currentUser.value?.role)) {
-          settingsSection.value = hashSection as SettingsSection
+        if (parsedHash?.section) {
+          settingsSection.value = parsedHash.section
         }
       }
     }
@@ -796,6 +803,7 @@ onMounted(() => {
   scheduleRefreshTimer = setInterval(refreshSchedulesInBackground, SCHEDULE_REFRESH_MS)
   document.addEventListener('visibilitychange', handleScheduleVisibilityChange)
   window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('hashchange', handleHashChange)
 })
 
 onBeforeUnmount(() => {
@@ -804,6 +812,7 @@ onBeforeUnmount(() => {
   clearHubRetry()
   document.removeEventListener('visibilitychange', handleScheduleVisibilityChange)
   window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('hashchange', handleHashChange)
   void hub?.stop()
 })
 </script>

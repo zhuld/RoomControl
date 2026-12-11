@@ -112,9 +112,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("same-origin", response.Headers.GetValues("Cross-Origin-Opener-Policy").Single());
+        Assert.Equal("same-origin", response.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
         var csp = response.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'self'", csp);
         Assert.Contains("frame-ancestors 'none'", csp);
+        // connect-src 只放行同源与当前主机，不再允许任意 ws/wss 主机。
+        Assert.Contains("connect-src 'self' ws://", csp);
+        Assert.DoesNotContain("ws: ", csp);
     }
 
     [Fact]
@@ -301,6 +306,74 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task AuditLogs_RequireOperatorRole()
+    {
+        using var admin = await LoginAsync();
+
+        var viewerName = $"log-viewer-{Guid.NewGuid():N}";
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await admin.PostAsJsonAsync(
+                "/api/users",
+                new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        var operatorName = $"log-operator-{Guid.NewGuid():N}";
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await admin.PostAsJsonAsync(
+                "/api/users",
+                new { username = operatorName, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
+
+        using var viewer = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await viewer.PostAsJsonAsync("/api/auth/login", new { username = viewerName, password = "viewer-pass" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/logs")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/logs/days?from=2026-01-01&to=2026-12-31")).StatusCode);
+
+        using var operatorClient = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await operatorClient.PostAsJsonAsync("/api/auth/login", new { username = operatorName, password = "operator-pass" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync("/api/logs?limit=10")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RoomVersion_RejectsStaleUpdateAndDelete()
+    {
+        using var client = await LoginAsync();
+        var building = $"并发楼-{Guid.NewGuid():N}";
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        var floor = await ReadSingleFloorAsync(client, building);
+        var roomName = $"并发教室-{Guid.NewGuid():N}";
+        var created = await client.PostAsJsonAsync("/api/rooms", new { name = roomName, building, floor });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        // 创建响应只返回公开字段，不暴露摄像头密文等实体列。
+        var createdJson = await created.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("cameraPassword", createdJson);
+        using var createdDocument = JsonDocument.Parse(createdJson);
+        var roomId = createdDocument.RootElement.GetProperty("id").GetGuid();
+        var version = createdDocument.RootElement.GetProperty("version").GetInt32();
+
+        var staleUpdate = await client.PutAsJsonAsync(
+            $"/api/rooms/{roomId}",
+            new { name = roomName, building, floor, version = version + 5 });
+        Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
+
+        var update = await client.PutAsJsonAsync(
+            $"/api/rooms/{roomId}",
+            new { name = $"{roomName}-改", building, floor, version });
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+
+        var staleDelete = await client.DeleteAsync($"/api/rooms/{roomId}?version={version}");
+        Assert.Equal(HttpStatusCode.Conflict, staleDelete.StatusCode);
+
+        var delete = await client.DeleteAsync($"/api/rooms/{roomId}?version={version + 1}");
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+    }
+
+    [Fact]
     public async Task DiagnosticsEndpoint_RequiresAdminAndReturnsCounters()
     {
         using var anonymous = factory.CreateClient();
@@ -313,6 +386,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync();
         Assert.Contains("\"pulses\"", json);
+        Assert.Contains("\"cameras\"", json);
         Assert.Contains("\"pendingMigrations\":0", json);
         Assert.Contains("\"logDirectory\"", json);
     }
