@@ -121,6 +121,10 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.Equal("ocean", preferences.GetProperty("theme").GetString());
             Assert.True(preferences.GetProperty("railCollapsed").GetBoolean());
         }
+        Assert.DoesNotContain(
+            "/api/auth/ui-preferences",
+            await admin.GetStringAsync("/api/logs?limit=100"),
+            StringComparison.OrdinalIgnoreCase);
 
         var username = $"preferences-viewer-{Guid.NewGuid():N}";
         Assert.Equal(

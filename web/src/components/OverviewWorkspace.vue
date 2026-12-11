@@ -531,7 +531,10 @@ async function toggleTaskState(task: ScheduleGroup) {
         <strong class="kpi-value" :class="{ 'is-bumped': onlineCountFlash }">{{ onlineCountDisplay }}<span
             class="text-sm muted"> / {{ configuredCountDisplay }}</span></strong>
       </article>
-      <article class="kpi is-collapsible" :class="attentionCount ? 'is-danger' : 'is-success'">
+      <article class="kpi kpi-toggle" :class="attentionCount ? 'is-danger' : 'is-success'"
+        :aria-expanded="!collapsedPanels.attention" aria-controls="overview-attention-panel"
+        :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
+        :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')">
         <span class="kpi-icon">
           <UiIcon name="alert" :size="17" />
         </span>
@@ -542,32 +545,30 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': attentionFlash }">{{ attentionCountDisplay }}</strong>
-        <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.attention"
+        <!-- <button type="button" class="kpi-toggle-button" :aria-expanded="!collapsedPanels.attention"
           aria-controls="overview-attention-panel" :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
           :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')">
           <UiIcon name="chevron-right" :size="14" />
-        </button>
+        </button> -->
       </article>
-      <article class="kpi is-info is-collapsible">
+      <article class="kpi is-info kpi-toggle" :aria-expanded="!collapsedPanels.upcoming"
+        aria-controls="overview-upcoming-panel" :aria-label="collapsedPanels.upcoming ? '展开「即将自动执行」面板' : '收起「即将自动执行」面板'"
+        :title="collapsedPanels.upcoming ? '展开「即将自动执行」' : '收起「即将自动执行」'" @click="toggleOverviewPanel('upcoming')">
         <span class="kpi-icon">
           <UiIcon name="automation" :size="17" />
         </span>
         <div class="kpi-copy">
-          <span class="kpi-label">启用任务</span>
+          <span class="kpi-label">自动任务</span>
           <span class="kpi-detail">
             {{ upcomingGroups[0] ? `下次 ${formatRelative(upcomingGroups[0].nextRunAtUtc, now.getTime())}` :
               '暂无计划执行' }}
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': activeTaskFlash }">{{ activeTaskDisplay }}</strong>
-        <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.upcoming"
-          aria-controls="overview-upcoming-panel"
-          :aria-label="collapsedPanels.upcoming ? '展开「即将自动执行」面板' : '收起「即将自动执行」面板'"
-          :title="collapsedPanels.upcoming ? '展开「即将自动执行」' : '收起「即将自动执行」'" @click="toggleOverviewPanel('upcoming')">
-          <UiIcon name="chevron-right" :size="14" />
-        </button>
       </article>
-      <article class="kpi is-info is-collapsible">
+      <article class="kpi is-info kpi-toggle" :aria-expanded="!collapsedPanels.manual"
+        aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
+        :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'" @click="toggleOverviewPanel('manual')">
         <span class="kpi-icon">
           <UiIcon name="play" :size="17" />
         </span>
@@ -578,11 +579,6 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': manualTaskFlash }">{{ manualTaskDisplay }}</strong>
-        <button type="button" class="kpi-toggle" :aria-expanded="!collapsedPanels.manual"
-          aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
-          :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'" @click="toggleOverviewPanel('manual')">
-          <UiIcon name="chevron-right" :size="14" />
-        </button>
       </article>
     </section>
 
@@ -634,7 +630,7 @@ async function toggleTaskState(task: ScheduleGroup) {
       <section v-show="!collapsedPanels.upcoming" id="overview-upcoming-panel" class="panel" aria-label="即将自动执行">
         <header class="panel-head">
           <div class="panel-head-copy">
-            <h2>即将自动执行</h2>
+            <h2>自动任务</h2>
             <p class="panel-sub">按计划时间排序，仅显示已启用任务。</p>
           </div>
           <button v-if="canOperate" type="button" class="btn btn-ghost btn-tiny" @click="emit('openAutomation')">
@@ -729,7 +725,7 @@ async function toggleTaskState(task: ScheduleGroup) {
               :class="{ active: statusFilter === option.value }" :aria-pressed="statusFilter === option.value"
               @click="statusFilter = option.value">
               {{ option.label }}<span class="chip-count" :key="filterCount(option.value)">{{ filterCount(option.value)
-                }}</span>
+              }}</span>
             </button>
           </div>
         </div>

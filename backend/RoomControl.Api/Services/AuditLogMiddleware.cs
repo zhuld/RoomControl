@@ -94,6 +94,7 @@ public sealed class AuditLogMiddleware(
     }
 
     private static bool IsAuditedRequest(string method, string path) =>
+        !path.Equals("/api/auth/ui-preferences", StringComparison.OrdinalIgnoreCase) &&
         path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
         (HttpMethods.IsPost(method) ||
          HttpMethods.IsPut(method) ||

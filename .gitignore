@@ -1,11 +1,18 @@
 .vs/
+.idea/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/launch.json
 !.vscode/tasks.json
+*.user
+*.suo
+
+.DS_Store
+Thumbs.db
 
 backend/**/bin/
 backend/**/obj/
+backend/**/TestResults/
 backend/**/*.db
 backend/**/*.db-shm
 backend/**/*.db-wal
@@ -14,6 +21,7 @@ backend/**/*.db.lock
 web/node_modules/
 web/dist/
 web/.vite/
+*.tsbuildinfo
 
 artifacts/
 

@@ -22,6 +22,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+
+  user-select: none;
 }
 
 h1,
@@ -63,7 +65,7 @@ textarea {
 
 button {
   cursor: pointer;
-  user-select:none
+  user-select: none
 }
 
 a {
