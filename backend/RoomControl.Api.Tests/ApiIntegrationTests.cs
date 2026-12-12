@@ -105,6 +105,24 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task LoginOverHttps_IssuesSecureCookie()
+    {
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        });
+
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username = "admin", password = RoomControlApiFactory.AdminPassword });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Contains(
+            response.Headers.GetValues("Set-Cookie"),
+            cookie => cookie.Contains("Secure", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task UiPreferences_AreSavedForTheCurrentUserOnly()
     {
         using var admin = await LoginAsync();

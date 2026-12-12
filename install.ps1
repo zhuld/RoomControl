@@ -10,13 +10,20 @@
     [string]$TimeZoneId = "",
     # 反向代理终止 TLS 时强制会话 Cookie 带 Secure，并补充浏览器实际访问的来源。
     [switch]$RequireHttps,
+    # 明确接受非回环 HTTP 明文传输凭据的风险。
+    [switch]$AllowInsecureHttp,
     [string[]]$AllowedOrigins = @(),
+    [string[]]$KnownProxies = @(),
     # 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
     [string]$ServiceAccount = "LocalSystem"
 )
 
 # 任何非零错误都终止安装，避免失败后继续启动不完整的发布目录。
 $ErrorActionPreference = "Stop"
+# 避免编译完成后才发现互相冲突的传输安全选项。
+if ($RequireHttps -and $AllowInsecureHttp) {
+    throw "-RequireHttps 与 -AllowInsecureHttp 不能同时使用。"
+}
 # 使用脚本所在目录定位项目文件，因此可从任意当前目录调用本脚本。
 $repositoryRoot = $PSScriptRoot
 $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api.csproj"
@@ -120,8 +127,14 @@ try {
         AllowedOrigins  = $AllowedOrigins
         ServiceAccount  = $ServiceAccount
     }
+    if ($KnownProxies.Count -gt 0) {
+        $deployArgs.KnownProxies = $KnownProxies
+    }
     if ($RequireHttps) {
         $deployArgs.RequireHttps = $true
+    }
+    if ($AllowInsecureHttp) {
+        $deployArgs.AllowInsecureHttp = $true
     }
     if ($null -ne $credential) {
         $deployArgs.Credential = $credential

@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -44,6 +45,49 @@ public sealed class StartupConfigurationValidatorTests
             () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
 
         Assert.Contains("Authentication:AdminUser", error.Message);
+    }
+
+    [Fact]
+    public void Validate_RejectsConflictingHttpsSettings()
+    {
+        var configuration = BuildConfiguration(
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"),
+            ("Authentication:AdminUser", "admin"),
+            ("Authentication:RequireHttps", "true"),
+            ("Authentication:AllowInsecureHttp", "true"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
+
+        Assert.Contains("RequireHttps", error.Message);
+        Assert.Contains("AllowInsecureHttp", error.Message);
+    }
+
+    [Fact]
+    public void ResolveKnownProxies_ParsesAndDeduplicatesConfiguredAddresses()
+    {
+        var configuration = BuildConfiguration(
+            ("ForwardedHeaders:KnownProxies:0", "127.0.0.2"),
+            ("ForwardedHeaders:KnownProxies:1", "127.0.0.2"),
+            ("ForwardedHeaders:KnownProxies:2", "::1"));
+
+        var proxies = StartupConfigurationValidator.ResolveKnownProxies(configuration);
+
+        Assert.Equal(new[] { IPAddress.Parse("127.0.0.2"), IPAddress.IPv6Loopback }, proxies);
+    }
+
+    [Fact]
+    public void Validate_RejectsInvalidForwardedProxyAddress()
+    {
+        var configuration = BuildConfiguration(
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"),
+            ("Authentication:AdminUser", "admin"),
+            ("ForwardedHeaders:KnownProxies:0", "proxy.example.com"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Production")));
+
+        Assert.Contains("ForwardedHeaders:KnownProxies", error.Message);
     }
 
     [Fact]

@@ -13,8 +13,12 @@
     [string]$TimeZoneId = "",
     # 强制会话 Cookie 仅经 HTTPS 传输；反向代理终止 TLS 时建议开启。
     [switch]$RequireHttps,
+    # 允许非回环地址使用明文 HTTP；客户端密码和会话 Cookie 可被网络窃听。
+    [switch]$AllowInsecureHttp,
     # 反向代理改写 Host 时补充浏览器实际访问的来源，例如 https://room.example.com。
     [string[]]$AllowedOrigins = @(),
+    # 仅信任这些远程反向代理的 IP 地址转发的 X-Forwarded-* 请求头。
+    [string[]]$KnownProxies = @(),
     # Windows 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
     [string]$ServiceAccount = "LocalSystem",
     # 由 install.ps1 传入已校验的管理员凭据；发布包内首次安装且未提供时交互输入，已有数据库时忽略。
@@ -46,6 +50,59 @@ if ($RemoveService) {
     return
 }
 
+if ($RequireHttps -and $AllowInsecureHttp) {
+    throw "-RequireHttps 与 -AllowInsecureHttp 不能同时使用。"
+}
+
+$listenUrlMatch = [regex]::Match(
+    $ListenUrl,
+    '^(?<scheme>https?)://(?<host>\[[^\]]+\]|[^/:]+)(?::(?<port>\d+))?$',
+    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+if (-not $listenUrlMatch.Success) {
+    throw "无法解析监听地址：$ListenUrl"
+}
+$listenScheme = $listenUrlMatch.Groups['scheme'].Value.ToLowerInvariant()
+$listenHost = $listenUrlMatch.Groups['host'].Value
+$listenPort = if ($listenUrlMatch.Groups['port'].Success) {
+    [int]$listenUrlMatch.Groups['port'].Value
+}
+elseif ($listenScheme -eq "https") {
+    443
+}
+else {
+    80
+}
+if ($listenPort -lt 1 -or $listenPort -gt 65535) {
+    throw "监听端口必须在 1 到 65535 之间：$listenPort"
+}
+
+$hostAddress = $listenHost.TrimStart('[').TrimEnd(']')
+$listenIsLoopback = $listenHost -ieq "localhost"
+$listenAddress = $null
+if ([System.Net.IPAddress]::TryParse($hostAddress, [ref]$listenAddress) -and
+    [System.Net.IPAddress]::IsLoopback($listenAddress)) {
+    $listenIsLoopback = $true
+}
+$isHttpListener = $listenScheme -eq "http"
+if ($isHttpListener -and -not $listenIsLoopback -and -not $AllowInsecureHttp) {
+    throw "非回环 HTTP 监听会明文传输密码和会话 Cookie。请配置 HTTPS，或显式传入 -AllowInsecureHttp 接受此风险。"
+}
+if ($AllowInsecureHttp -and -not $isHttpListener) {
+    throw "-AllowInsecureHttp 仅适用于 HTTP 监听地址。"
+}
+
+$knownProxyValues = @(
+    $KnownProxies |
+        ForEach-Object { $_ -split ',' } |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_.Length -gt 0 })
+foreach ($knownProxy in $knownProxyValues) {
+    $knownProxyAddress = $null
+    if (-not [System.Net.IPAddress]::TryParse($knownProxy, [ref]$knownProxyAddress)) {
+        throw "转发代理地址「$knownProxy」无效；-KnownProxies 只接受 IP 地址。"
+    }
+}
+
 if ([string]::IsNullOrWhiteSpace($SourceDirectory) -or -not (Test-Path -LiteralPath $SourceDirectory)) {
     throw "找不到发布文件目录：$SourceDirectory"
 }
@@ -66,6 +123,7 @@ if ($LASTEXITCODE -ne 0 -or -not ($runtimeList -match 'Microsoft\.AspNetCore\.Ap
 # 部署一旦停止或新建了服务，后续任一步骤失败都要把服务重新拉起来，避免中断后平台一直停着。
 $restoreServiceOnFailure = $false
 trap {
+    $deploymentError = $_
     if ($restoreServiceOnFailure) {
         $interruptedService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($null -ne $interruptedService -and $interruptedService.Status -eq "Stopped") {
@@ -78,7 +136,7 @@ trap {
             }
         }
     }
-    throw
+    throw $deploymentError
 }
 
 function Read-AdminCredential {
@@ -251,21 +309,6 @@ if ($InstallAsService) {
     $startPlatformOnTrayLaunch = $false
 }
 
-# ListenUrl 也允许 Kestrel 的通配符写法 http://+:5000、http://*:5000，不能用 [Uri] 解析。
-if ($ListenUrl -notmatch '^(?<scheme>https?)://(?<host>\[[^\]]+\]|[^/:]+)(?::(?<port>\d+))?') {
-    throw "无法解析监听地址：$ListenUrl"
-}
-$listenHost = $Matches.host
-$listenPort = if ($Matches.port) {
-    [int]$Matches.port
-}
-elseif ($Matches.scheme -eq "https") {
-    443
-}
-else {
-    80
-}
-
 $launcherConfig = [ordered]@{
     installDir                = $installPath
     dataDir                   = $dataPath
@@ -314,59 +357,124 @@ if (-not $hasExistingDatabase) {
     }
 }
 
-# 服务模式使用独立的生产配置；环境变量在 Windows 服务下不可继承，必须落盘。
+# 生产环境配置必须落盘，供 Windows 服务、启动脚本和托盘启动的 API 共用。
 $productionSettingsPath = Join-Path $InstallDir "appsettings.Production.json"
-if ($InstallAsService) {
-    $siteTimeZone = $TimeZoneId
-    $requireHttpsValue = [bool]$RequireHttps
-    # 允许逗号分隔或多值数组两种写法，避免把 "https://a,https://b" 当成一个来源。
-    $allowedOriginValues = @(
-        $AllowedOrigins |
-            ForEach-Object { $_ -split ',' } |
-            ForEach-Object { $_.Trim() } |
-            Where-Object { $_.Length -gt 0 })
-    # 升级且未显式传参时保留原有安全设置，避免覆盖站点管理员在配置文件里的调整。
-    if (Test-Path -LiteralPath $productionSettingsPath) {
-        try {
-            $currentSettings = Get-Content -LiteralPath $productionSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ([string]::IsNullOrWhiteSpace($siteTimeZone) -and
-                $null -ne $currentSettings.PSObject.Properties['Site'] -and
-                $null -ne $currentSettings.Site.PSObject.Properties['TimeZoneId']) {
-                $siteTimeZone = [string]$currentSettings.Site.TimeZoneId
-            }
-            if (-not $PSBoundParameters.ContainsKey('RequireHttps') -and
-                $null -ne $currentSettings.PSObject.Properties['Authentication'] -and
-                $null -ne $currentSettings.Authentication.PSObject.Properties['RequireHttps']) {
-                $requireHttpsValue = [bool]$currentSettings.Authentication.RequireHttps
-            }
-            if ($allowedOriginValues.Count -eq 0 -and
-                $null -ne $currentSettings.PSObject.Properties['Security'] -and
-                $null -ne $currentSettings.Security.PSObject.Properties['AllowedOrigins']) {
-                $allowedOriginValues = @(
-                    $currentSettings.Security.AllowedOrigins |
-                        ForEach-Object { $_ -split ',' } |
-                        ForEach-Object { $_.Trim() } |
-                        Where-Object { $_.Length -gt 0 })
-            }
+$siteTimeZone = $TimeZoneId
+$requireHttpsValue = [bool]$RequireHttps
+$allowInsecureHttpValue = [bool]$AllowInsecureHttp
+$currentSettings = $null
+# 允许逗号分隔或多值数组两种写法，避免把 "https://a,https://b" 当成一个来源。
+$allowedOriginValues = @(
+    $AllowedOrigins |
+        ForEach-Object { $_ -split ',' } |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_.Length -gt 0 })
+# 升级且未显式传参时保留原有安全设置，避免覆盖站点管理员在配置文件里的调整。
+if (Test-Path -LiteralPath $productionSettingsPath) {
+    try {
+        $currentSettings = Get-Content -LiteralPath $productionSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ([string]::IsNullOrWhiteSpace($siteTimeZone) -and
+            $null -ne $currentSettings.PSObject.Properties['Site'] -and
+            $null -ne $currentSettings.Site.PSObject.Properties['TimeZoneId']) {
+            $siteTimeZone = [string]$currentSettings.Site.TimeZoneId
         }
-        catch {
-            Write-Warning "现有 appsettings.Production.json 无法解析，将重建：$productionSettingsPath"
+        if (-not $PSBoundParameters.ContainsKey('RequireHttps') -and
+            $null -ne $currentSettings.PSObject.Properties['Authentication'] -and
+            $null -ne $currentSettings.Authentication.PSObject.Properties['RequireHttps']) {
+            $requireHttpsValue = [bool]$currentSettings.Authentication.RequireHttps
+        }
+        if ($allowedOriginValues.Count -eq 0 -and
+            $null -ne $currentSettings.PSObject.Properties['Security'] -and
+            $null -ne $currentSettings.Security.PSObject.Properties['AllowedOrigins']) {
+            $allowedOriginValues = @(
+                $currentSettings.Security.AllowedOrigins |
+                    ForEach-Object { $_ -split ',' } |
+                    ForEach-Object { $_.Trim() } |
+                    Where-Object { $_.Length -gt 0 })
+        }
+        if ($knownProxyValues.Count -eq 0 -and
+            $null -ne $currentSettings.PSObject.Properties['ForwardedHeaders'] -and
+            $null -ne $currentSettings.ForwardedHeaders -and
+            $null -ne $currentSettings.ForwardedHeaders.PSObject.Properties['KnownProxies']) {
+            $knownProxyValues = @(
+                $currentSettings.ForwardedHeaders.KnownProxies |
+                    ForEach-Object { $_ -split ',' } |
+                    ForEach-Object { $_.Trim() } |
+                    Where-Object { $_.Length -gt 0 })
         }
     }
+    catch {
+        Write-Warning "现有 appsettings.Production.json 无法解析，将重建：$productionSettingsPath"
+    }
+}
+if ($requireHttpsValue -and $allowInsecureHttpValue) {
+    throw "生产配置不能同时启用 RequireHttps 和 AllowInsecureHttp。"
+}
+if ($InstallAsService) {
     $productionSettings = [ordered]@{
         ConnectionStrings = [ordered]@{ RoomControl = "Data Source=$databasePath" }
-        Authentication    = [ordered]@{ AdminUser = $adminUsername; AdminPassword = ""; RequireHttps = $requireHttpsValue }
+        Authentication    = [ordered]@{
+            AdminUser = $adminUsername
+            AdminPassword = ""
+            RequireHttps = $requireHttpsValue
+            AllowInsecureHttp = $allowInsecureHttpValue
+        }
         Security          = [ordered]@{ AllowedOrigins = $allowedOriginValues }
+        ForwardedHeaders  = [ordered]@{ KnownProxies = $knownProxyValues }
         DataProtection    = [ordered]@{ KeysPath = (Join-Path $DataDir "keys") }
         Diagnostics       = [ordered]@{ LogDirectory = (Join-Path $DataDir "logs") }
         Backup            = [ordered]@{ Directory = (Join-Path $DataDir "backups"); RetentionCount = 14 }
         Site              = [ordered]@{ TimeZoneId = $siteTimeZone }
     }
-    [System.IO.File]::WriteAllText(
-        $productionSettingsPath,
-        ($productionSettings | ConvertTo-Json -Depth 5),
-        (New-Object System.Text.UTF8Encoding($false)))
 }
+else {
+    $productionSettings = [ordered]@{}
+    if ($null -ne $currentSettings) {
+        foreach ($property in $currentSettings.PSObject.Properties) {
+            $productionSettings[$property.Name] = $property.Value
+        }
+    }
+
+    $authenticationSettings = [ordered]@{}
+    if ($null -ne $currentSettings -and
+        $null -ne $currentSettings.PSObject.Properties['Authentication'] -and
+        $null -ne $currentSettings.Authentication) {
+        foreach ($property in $currentSettings.Authentication.PSObject.Properties) {
+            $authenticationSettings[$property.Name] = $property.Value
+        }
+    }
+    $authenticationSettings.AdminUser = $adminUsername
+    $authenticationSettings.AdminPassword = ""
+    $authenticationSettings.RequireHttps = $requireHttpsValue
+    $authenticationSettings.AllowInsecureHttp = $allowInsecureHttpValue
+    $productionSettings.Authentication = $authenticationSettings
+
+    $securitySettings = [ordered]@{}
+    if ($null -ne $currentSettings -and
+        $null -ne $currentSettings.PSObject.Properties['Security'] -and
+        $null -ne $currentSettings.Security) {
+        foreach ($property in $currentSettings.Security.PSObject.Properties) {
+            $securitySettings[$property.Name] = $property.Value
+        }
+    }
+    $securitySettings.AllowedOrigins = $allowedOriginValues
+    $productionSettings.Security = $securitySettings
+
+    $forwardedHeadersSettings = [ordered]@{}
+    if ($null -ne $currentSettings -and
+        $null -ne $currentSettings.PSObject.Properties['ForwardedHeaders'] -and
+        $null -ne $currentSettings.ForwardedHeaders) {
+        foreach ($property in $currentSettings.ForwardedHeaders.PSObject.Properties) {
+            $forwardedHeadersSettings[$property.Name] = $property.Value
+        }
+    }
+    $forwardedHeadersSettings.KnownProxies = $knownProxyValues
+    $productionSettings.ForwardedHeaders = $forwardedHeadersSettings
+}
+[System.IO.File]::WriteAllText(
+    $productionSettingsPath,
+    ($productionSettings | ConvertTo-Json -Depth 5),
+    (New-Object System.Text.UTF8Encoding($false)))
 
 # 生成回滚脚本：恢复上一次安装文件并重启服务；数据库结构不随文件回滚。
 $rollbackScript = Join-Path $InstallDir "Rollback-RoomControl.ps1"
@@ -538,12 +646,18 @@ Write-Host "启动命令：powershell -ExecutionPolicy Bypass -File `"$startScri
 Write-Host "停止命令：powershell -ExecutionPolicy Bypass -File `"$stopScript`""
 Write-Host "回滚命令：powershell -ExecutionPolicy Bypass -File `"$rollbackScript`""
 if ($InstallAsService) {
-    Write-Host "生产配置：$productionSettingsPath（站点时区、RequireHttps、AllowedOrigins、日志与备份路径）"
+    Write-Host "生产配置：$productionSettingsPath（站点时区、HTTPS 设置、来源白名单、日志与备份路径）"
     if ($requireHttpsValue) { Write-Host "会话 Cookie：强制 HTTPS（RequireHttps=true）" }
-    if ($allowedOriginValues.Count -gt 0) {
-        Write-Host "允许的来源：$($allowedOriginValues -join ', ')"
-    }
     Write-Host "卸载服务：powershell -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -RemoveService -ServiceName `"$ServiceName`""
+}
+if ($allowedOriginValues.Count -gt 0) {
+    Write-Host "允许的来源：$($allowedOriginValues -join ', ')"
+}
+if ($knownProxyValues.Count -gt 0) {
+    Write-Host "信任的转发代理：$($knownProxyValues -join ', ')"
+}
+if ($allowInsecureHttpValue) {
+    Write-Warning "已启用不安全 HTTP 部署；登录密码与会话 Cookie 可能被网络窃听。"
 }
 if (Test-Path -LiteralPath $trayPath) {
     Write-Host "托盘程序：$trayPath"

@@ -81,25 +81,24 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\install.ps1
+.\install.ps1 -AllowInsecureHttp
 ```
 
-首次安装时按提示设置管理员用户名和至少 12 位密码；检测到 `$DataDir\roomcontrol.db` 已存在时视为升级安装，不再提示凭据。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库；默认安装完成后**不会自动启动 API**，也不会自动打开浏览器。默认监听 `http://0.0.0.0:5000`，可用参数指定其他监听地址：
+首次安装时按提示设置管理员用户名和至少 12 位密码；检测到 `$DataDir\roomcontrol.db` 已存在时视为升级安装，不再提示凭据。脚本将构建前后端、把网页部署到 API、在本机初始化 SQLite 数据库；默认安装完成后**不会自动启动 API**，也不会自动打开浏览器。监听地址默认为 `http://0.0.0.0:5000`；因此安装命令显式使用了 `-AllowInsecureHttp`。
 
-```powershell
-.\install.ps1 -ListenUrl "http://0.0.0.0:5000"
-```
+`-AllowInsecureHttp` 会使登录密码和会话 Cookie 以明文传输，仅可在可信内网临时使用；安装和 API 启动时都会给出风险警告。建议配置 HTTPS 反向代理，不要将明文 HTTP 暴露给不可信网络。
 
 如需由 Windows 服务托管 API（随系统自动启动、崩溃自动重启），加 `-InstallAsService`，并按需指定 Windows 时区 ID：
 
 ```powershell
-.\install.ps1 -InstallAsService -TimeZoneId "China Standard Time"
+.\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"
 ```
 
-服务模式会生成 `C:\Program Files\RoomControl\appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置），服务默认以 LocalSystem 运行；托盘程序只负责监控，不再拉起 API，避免与单实例保护冲突。反向代理终止 TLS 时建议同时开启 HTTPS 会话并补充访问来源；需要最小权限时可用低权限账户运行（脚本会自动给数据目录补授权）：
+安装会生成 `C:\Program Files\RoomControl\appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）；服务默认以 LocalSystem 运行，托盘程序只负责监控，不再拉起 API，避免与单实例保护冲突。HTTPS 反向代理应将后端监听限制在回环地址，并转发 `X-Forwarded-Proto`；远程代理还需通过 `-KnownProxies` 指定其 IP，避免不可信来源伪造转发头。需要最小权限时可用低权限账户运行（脚本会自动给数据目录补授权）：
 
 ```powershell
-.\install.ps1 -InstallAsService -RequireHttps `
+.\install.ps1 -InstallAsService -ListenUrl "http://127.0.0.1:5000" -RequireHttps `
+  -KnownProxies "10.0.0.10" `
   -AllowedOrigins "https://room.example.com" `
   -ServiceAccount "NT AUTHORITY\LocalService"
 ```
@@ -143,10 +142,10 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\Install-RoomControl.ps1
+.\Install-RoomControl.ps1 -AllowInsecureHttp
 ```
 
-安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式；默认**不会自动启动 API**，也不会自动打开浏览器；支持 `-InstallDir`、`-DataDir`、`-ListenUrl`、`-InstallAsService`、`-ServiceName`、`-TimeZoneId`、`-RequireHttps`、`-AllowedOrigins`、`-ServiceAccount`、`-RemoveService` 参数。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据，托盘配置的安装目录、数据目录和监听设置会同步为本次安装参数。服务模式会生成 `appsettings.Production.json` 并注册 `RoomControl` 服务；升级文件保存在 `previous` 目录，可运行 `Rollback-RoomControl.ps1` 回滚程序文件。托盘程序详见 [docs/tray.md](./docs/tray.md)。
+安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，SQLite 数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式；默认**不会自动启动 API**，也不会自动打开浏览器；支持 `-InstallDir`、`-DataDir`、`-ListenUrl`、`-InstallAsService`、`-ServiceName`、`-TimeZoneId`、`-RequireHttps`、`-AllowInsecureHttp`、`-AllowedOrigins`、`-KnownProxies`、`-ServiceAccount`、`-RemoveService` 参数。非回环 HTTP 必须显式选择 `-AllowInsecureHttp`；生产配置会写入 `appsettings.Production.json`，供服务、启动脚本和托盘启动共用。首次安装会提示管理员凭据；升级时重新解压并再次运行安装脚本即可，数据库保留且不再提示凭据，托盘配置的安装目录、数据目录和监听设置会同步为本次安装参数。服务模式会注册 `RoomControl` 服务；升级文件保存在 `previous` 目录，可运行 `Rollback-RoomControl.ps1` 回滚程序文件。托盘程序详见 [docs/tray.md](./docs/tray.md)。
 
 ## 功能与 API
 
@@ -188,7 +187,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 - 自动任务属于「配置与接入」的第 5 步，手动任务为第 6 步：`operator` 可以进入配置与接入，但只能看到「自动任务」「手动任务」与「外观与显示」，其余接入步骤与接入检查仅 `admin` 可见；没有配置权限的账号进入配置与接入时会自动落到自动任务步骤。
 - 操作记录页和日志 API 对 `admin` 与 `operator` 开放；`viewer` 没有 audit 工作区，调用 `/api/logs` 会返回 `403`。自动清理保留天数仍仅管理员可修改。日志按认证、配置、控制、状态、连接和任务分类（任务栏包含自动任务与手动任务的改动记录），保留可读操作（如「发送 Join 5」「删除控制点 Join 1」）、操作对象（控制点等对象会带上所属教室，如「教室「A楼 · 1F · R101」· 控制点「上课」」）、操作者、HTTP 结果与 UTC 时间。对象名称在写入时解析，删除操作的日志同样能显示被删除对象及其教室。设备上报引起的控制点状态变化使用「状态」分类记录（如「状态变更 Join 6：低电平 → 高电平」，操作者为「设备」），仅在电平真正变化时写入，避免周期回报刷满日志。自动任务到点自动执行时，每条下发指令都会写入一条「任务」分类的操作记录（动作如「自动执行自动任务 Join 7」，操作者为「系统」，对象包含教室、控制点与任务名称，结果码反映该条指令成败），逐教室结果同时保留在执行记录中；停机期间错过的一次性任务不产生发送指令，仍按组记为「自动任务未自动执行」。手动任务每次点击除一条汇总记录外，也会为每个目标教室的下发指令各写一条「控制」分类记录；手动任务的创建、修改与删除同样记入「任务」分类。操作记录页每 5 秒自动刷新，可在页面内暂停，页面隐藏时也会暂停，切回后立即刷新。日志查看支持按日期区间筛选，进入页面默认只读取近 3 天（含今天）的记录，可清除或调整区间查看更早记录，不再限制 500 条；日期选择器会在有记录的日期上显示圆点标记，切换月份时按当月重新读取；可在「配置与接入 · 站点设置」设置自动清理的保留天数（默认 60 天，`0` 表示永久保留），保存后立即清理，之后每天凌晨 3 点自动执行。认证类记录会把来源 IP 写入对象栏（经 `X-Forwarded-For` 解析真实客户端地址），登录成功时操作者为登录账号，登录失败时保持 `anonymous`。
 - 登录接口按来源 IP 限流：每分钟最多 20 次尝试，超出返回 `429`。同一账号在 15 分钟内连续失败 5 次后锁定 5 分钟，锁定期间统一返回 `401`（与凭据错误一致，不暴露账号状态）；失败记录持久化到数据库，服务重启后锁定仍然有效。
-- 反向代理终止 TLS 时应转发 `X-Forwarded-For`、`X-Forwarded-Proto` 与 `X-Forwarded-Host`（默认仅信任本机代理，远程代理需配置 `KnownProxies`）：限流按真实客户端 IP 统计，HTTPS 下会话 Cookie 带 `Secure`。若代理改写了 `Host`，可通过 `Security:AllowedOrigins`（环境变量如 `Security__AllowedOrigins__0=https://room.example.com`，或安装参数 `-AllowedOrigins`）补充浏览器实际访问的来源，否则跨站来源校验会返回 `403`。如需强制会话仅经 HTTPS 传输，设置 `Authentication__RequireHttps=true`（安装参数 `-RequireHttps`），此时 Cookie 始终带 `Secure`（纯 HTTP 部署将无法登录，请先配置 TLS）。
+- 生产环境默认拒绝非 HTTPS 请求（回环地址例外），HTTPS 会话 Cookie 带 `Secure`。反向代理终止 TLS 时应转发 `X-Forwarded-For`、`X-Forwarded-Proto` 与 `X-Forwarded-Host`；默认仅信任本机代理，远程代理须通过 `ForwardedHeaders:KnownProxies` 配置（环境变量如 `ForwardedHeaders__KnownProxies__0=10.0.0.10`，或安装参数 `-KnownProxies`），限流才能按真实客户端 IP 统计。若代理改写了 `Host`，可通过 `Security:AllowedOrigins`（环境变量如 `Security__AllowedOrigins__0=https://room.example.com`，或安装参数 `-AllowedOrigins`）补充浏览器实际访问的来源，否则跨站来源校验会返回 `403`。如需使用非回环 HTTP，安装时显式传入 `-AllowInsecureHttp`；应用会记录醒目警告，且密码和会话 Cookie 可能被窃听。`Authentication:RequireHttps=true`（安装参数 `-RequireHttps`）可额外强制 Cookie 始终带 `Secure`。
 - `connect-src` 默认只放行同源与当前主机的 WebSocket；若代理链路需要额外来源，用 `Security:AllowedConnectSources` 追加（数组），只有非标准代理场景才建议 `Security:AllowAnyWebSocket=true`。
 - 摄像头预览受三层限制：单教室观看人数 `Camera:MaxViewersPerRoom`（默认 4）、全局会话 `Camera:MaxSessions`（默认 32）与首帧超时 `Camera:FirstFrameTimeoutSeconds`（默认 15 秒）；超限或长时间无画面返回 `503`，`/api/diagnostics` 的 `cameras` 字段可查看当前会话数与拒绝次数。
 - 站点时区通过 `Site:TimeZoneId`（如 `Asia/Shanghai` 或 `China Standard Time`）配置，未设置时使用服务器本地时区；任务时间在界面上按该时区填写，存储与调度统一使用 UTC。

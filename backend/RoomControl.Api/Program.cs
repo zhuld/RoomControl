@@ -1,5 +1,6 @@
 // RoomControl API 入口：配置数据库、认证、限流与后台服务，并注册全部 REST 端点与 SignalR Hub。
 // 端点按 品牌 → 位置 → 教室 → 中控 → 控制点 → 自动任务 → 日志 排列；字段约束与响应示例见 docs/api.md。
+using System.Net;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -85,6 +86,7 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeys));
 
 var connectionString = builder.Configuration.GetConnectionString("RoomControl")!;
+var knownForwardedProxies = StartupConfigurationValidator.ResolveKnownProxies(builder.Configuration);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -97,10 +99,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.Name = "RoomControl.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
-        // 局域网 HTTP 部署必须保留 SameAsRequest，否则浏览器不会回传 Cookie；
-        // 反向代理终止 TLS 时，已启用的 ForwardedHeaders 会让请求显示为 HTTPS，从而自动带上 Secure。
-        // 需要强制会话仅经 HTTPS 传输时设置 Authentication__RequireHttps=true。
-        options.Cookie.SecurePolicy = builder.Configuration.GetValue("Authentication:RequireHttps", false)
+        var requireHttps = builder.Configuration.GetValue("Authentication:RequireHttps", false);
+        options.Cookie.SecurePolicy = requireHttps
             ? CookieSecurePolicy.Always
             : CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
@@ -164,10 +164,13 @@ builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    // 仅信任默认的本机代理（KnownNetworks/KnownProxies 默认包含 loopback），
-    // 反向代理终止 TLS 时据此识别原始协议、主机与客户端 IP；远程代理需显式配置 KnownProxies。
+    // 默认仅信任本机代理；远程代理必须通过 ForwardedHeaders:KnownProxies 显式加入信任列表。
     options.ForwardedHeaders =
         ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    foreach (var proxy in knownForwardedProxies)
+    {
+        options.KnownProxies.Add(proxy);
+    }
 });
 // 对公开登录入口限流，避免凭据被高频尝试。
 builder.Services.AddRateLimiter(options =>
@@ -258,6 +261,12 @@ if (!logDirectoryReady)
 
 // 先解析可信代理头，后续限流和 Cookie 安全策略才能读取原始客户端信息。
 app.UseForwardedHeaders();
+if (builder.Configuration.GetValue("Authentication:AllowInsecureHttp", false))
+{
+    app.Logger.LogWarning(
+        "已显式启用不安全 HTTP 部署；登录密码与会话 Cookie 可能被网络路径上的攻击者窃听。");
+}
+app.UseMiddleware<HttpsEnforcementMiddleware>();
 // 关联 ID 必须在请求日志之前注入，异常与审计日志会复用同一个标识。
 app.UseMiddleware<RequestIdMiddleware>();
 app.UseSerilogRequestLogging(options =>

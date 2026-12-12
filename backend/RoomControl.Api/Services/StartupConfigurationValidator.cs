@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace RoomControl.Api.Services;
 
 /// <summary>启动前校验关键配置，避免部署后才在首个请求上暴露配置错误。</summary>
@@ -22,6 +24,15 @@ public static class StartupConfigurationValidator
             throw new InvalidOperationException(
                 "缺少数据库连接串 ConnectionStrings:RoomControl，请在环境变量或 appsettings 中配置。");
         }
+
+        if (configuration.GetValue<bool>("Authentication:RequireHttps") &&
+            configuration.GetValue<bool>("Authentication:AllowInsecureHttp"))
+        {
+            throw new InvalidOperationException(
+                "Authentication:RequireHttps 与 Authentication:AllowInsecureHttp 不能同时启用。");
+        }
+
+        _ = ResolveKnownProxies(configuration);
 
         var timeZoneId = configuration["Site:TimeZoneId"];
         if (!string.IsNullOrWhiteSpace(timeZoneId) &&
@@ -52,6 +63,27 @@ public static class StartupConfigurationValidator
 
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "RoomControl", "keys");
+    }
+
+    public static IReadOnlyList<IPAddress> ResolveKnownProxies(IConfiguration configuration)
+    {
+        var configured = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
+        var proxies = new List<IPAddress>(configured.Length);
+        foreach (var value in configured)
+        {
+            if (!IPAddress.TryParse(value, out var address))
+            {
+                throw new InvalidOperationException(
+                    $"转发代理地址「{value}」无效，请检查 ForwardedHeaders:KnownProxies（必须为 IP 地址）。");
+            }
+
+            if (!proxies.Contains(address))
+            {
+                proxies.Add(address);
+            }
+        }
+
+        return proxies;
     }
 
     /// <summary>创建密钥目录并验证可写，失败时给出可操作的错误信息。</summary>

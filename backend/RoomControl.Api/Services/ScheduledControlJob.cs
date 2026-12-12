@@ -30,10 +30,9 @@ public sealed class ScheduledControlJob(
         await using var db = await contextFactory.CreateDbContextAsync(context.CancellationToken);
         var schedule = await db.Schedules.Include(item => item.JoinMapping)
             .SingleOrDefaultAsync(item => item.Id == scheduleId, context.CancellationToken);
-        var runOnce = string.Equals(
-            context.MergedJobDataMap.GetString("runOnce"),
-            "true",
-            StringComparison.Ordinal);
+        var runOnce = context.MergedJobDataMap.TryGetValue("runOnce", out var runOnceValue) &&
+            runOnceValue is string runOnceFlag &&
+            string.Equals(runOnceFlag, "true", StringComparison.Ordinal);
         if (schedule is null || (!schedule.Enabled && !runOnce) || schedule.JoinMapping is null)
         {
             return;
