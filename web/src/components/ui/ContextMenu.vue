@@ -1,5 +1,5 @@
 <script lang="ts">
-import { Teleport, cloneVNode, defineComponent, h, nextTick, onBeforeUnmount, ref, type PropType, type VNode } from 'vue'
+import { Teleport, Transition, cloneVNode, defineComponent, h, nextTick, onBeforeUnmount, ref, type PropType, type VNode } from 'vue'
 import type { MenuItem } from '../../lib/menu'
 import UiIcon from './UiIcon.vue'
 
@@ -159,21 +159,17 @@ export default defineComponent({
         )
       }
       return h(
-        Teleport,
-        { to: 'body' },
-        h(
-          'div',
-          {
-            ref: menuEl,
-            class: ['action-menu-content', 'is-floating'],
-            role: 'menu',
-            'aria-label': props.label,
-            style: { left: `${position.value.x}px`, top: `${position.value.y}px` },
-            onKeydown: handleMenuKeydown,
-            onContextmenu: (event: MouseEvent) => event.preventDefault(),
-          },
-          nodes,
-        ),
+        'div',
+        {
+          ref: menuEl,
+          class: ['action-menu-content', 'is-floating'],
+          role: 'menu',
+          'aria-label': props.label,
+          style: { left: `${position.value.x}px`, top: `${position.value.y}px` },
+          onKeydown: handleMenuKeydown,
+          onContextmenu: (event: MouseEvent) => event.preventDefault(),
+        },
+        nodes,
       )
     }
 
@@ -197,7 +193,18 @@ export default defineComponent({
           }
         },
       })
-      return [trigger, open.value ? renderMenu() : null]
+      return [
+        trigger,
+        h(
+          Teleport,
+          { to: 'body' },
+          h(
+            Transition,
+            { name: 'action-menu' },
+            { default: () => (open.value ? renderMenu() : null) },
+          ),
+        ),
+      ]
     }
   },
 })

@@ -4,9 +4,11 @@
  * base    重置、排版、外壳与布局
  * components  可复用组件原语
  * pages   任务流页面布局
+ * motion  跨页面动效关键帧、错峰与弹层离场
  */
 @import './styles/tokens.css';
 @import './styles/themes.css';
 @import './styles/base.css';
 @import './styles/components.css';
 @import './styles/pages.css';
+@import './styles/motion.css';

@@ -45,6 +45,7 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
+  animation: rise-in var(--motion-enter) backwards;
 }
 
 .login-intro {
@@ -54,6 +55,7 @@
   padding: var(--space-8) var(--space-7);
   background: var(--rail);
   color: var(--rail-text);
+  animation: fade-in var(--motion-base) 40ms backwards;
 }
 
 .login-intro .brand-copy strong {
@@ -73,6 +75,7 @@
   width: 56px;
   height: 56px;
   border-radius: var(--radius-lg);
+  animation: pop-in var(--motion-enter) 20ms backwards;
 }
 
 .login-brand.brand-mark {
@@ -94,6 +97,15 @@
   gap: 10px;
   font-size: var(--text-sm);
   color: var(--rail-muted);
+  animation: rise-in var(--motion-enter) backwards;
+}
+
+.login-feature:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.login-feature:nth-child(3) {
+  animation-delay: 80ms;
 }
 
 .login-feature svg {
@@ -114,6 +126,7 @@
   justify-content: center;
   gap: var(--space-4);
   padding: var(--space-7);
+  animation: fade-in var(--motion-base) 80ms backwards;
 }
 
 .login-card h2 {
@@ -155,6 +168,7 @@
   background: var(--danger-soft);
   color: var(--danger-text);
   font-size: var(--text-sm);
+  animation: shake-in 220ms ease-out;
 }
 
 /* 密码显隐按钮叠在输入框右侧，输入框预留内边距避免文字被遮挡。 */
@@ -183,6 +197,11 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast), transform var(--motion-press);
+}
+
+.login-password-toggle:active {
+  transform: translateY(-50%) scale(0.92);
 }
 
 .login-password-toggle:hover {
@@ -236,6 +255,16 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* 工作区级面板统一入场；内部卡片与列表行由 motion.css 的错峰变量控制。 */
+.overview-grid > .panel,
+.operate-main > .panel,
+.setup-main > .panel,
+.workspace-inner > .panel,
+.settings-layout > .setup-nav,
+.room-finder {
+  animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
+}
+
 
 
 .attention-list {
@@ -272,17 +301,18 @@
   text-align: left;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast),
     transform var(--motion-fast);
-  animation: row-in var(--motion-enter);
-}
-
-.manual-task-button:active:not(:disabled) {
-  transform: scale(0.99);
+  animation: row-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
 .manual-task-button:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--surface-hover);
   box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.manual-task-button:active:not(:disabled) {
+  transform: scale(0.99);
 }
 
 .manual-task-button:disabled {
@@ -317,7 +347,7 @@
   min-height: var(--row-h);
   padding: 10px var(--card-pad);
   border-bottom: 1px solid var(--border);
-  animation: row-in var(--motion-enter);
+  animation: row-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
 .attention-item:hover {
@@ -405,13 +435,16 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   color: inherit;
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast),
+    transform var(--motion-fast);
+  animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
 .room-card:hover {
   border-color: var(--border-strong);
   background: var(--surface-hover);
   box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
 }
 
 .room-card-main {
@@ -628,6 +661,7 @@
   background: transparent;
   color: var(--text-muted);
   text-align: left;
+  transition: background var(--motion-fast), color var(--motion-fast);
 }
 
 .room-tree-toggle:hover {
@@ -685,6 +719,7 @@
   background: transparent;
   color: inherit;
   text-align: left;
+  transition: background var(--motion-fast), color var(--motion-fast);
 }
 
 .room-item:hover {
@@ -738,6 +773,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  animation: rise-in var(--motion-enter) backwards;
 }
 
 .room-hero-title {
@@ -951,12 +987,19 @@
   border: 2px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast),
+    transform var(--motion-fast);
+  animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
 .command-card:hover:not(.is-disabled) {
   box-shadow: var(--shadow-md);
   border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.command-card:active:not(.is-disabled) {
+  transform: scale(0.995);
 }
 
 .command-card.is-on {
@@ -1197,6 +1240,11 @@
   overflow: hidden;
 }
 
+.traffic-panel,
+.receipt-rail {
+  animation: slide-in-right var(--motion-enter) backwards;
+}
+
 .traffic-panel .panel-head {
   flex-wrap: wrap;
   row-gap: 6px;
@@ -1317,7 +1365,16 @@
 .auto-task {
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 4fr);
   border-bottom: 1px solid var(--border);
-  transition: opacity var(--motion-fast);
+  transition: opacity var(--motion-fast), transform var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+/* 任务行的边框与内容一起入场，避免只让内部网格淡入；表头复用 auto-task 网格但不播放。 */
+.auto-task:not(.main-table-head) {
+  animation: row-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
+}
+
+.auto-task > .main-table-body {
+  animation: none;
 }
 
 .auto-task.is-focus,
@@ -1456,6 +1513,7 @@
   cursor: pointer;
   /* 保持单行宽度，避免长教室名把同行选项挤成多行。 */
   min-width: max-content;
+  transition: background var(--motion-fast);
 }
 
 .room-option:hover {
@@ -1562,6 +1620,7 @@
 .execution-panel {
   padding: var(--space-3) var(--card-pad) var(--space-4);
   background: var(--surface-subtle);
+  animation: rise-in var(--motion-enter) backwards;
 }
 
 .execution-head {
@@ -1736,15 +1795,17 @@
   font-size: var(--text-sm);
   text-align: left;
   transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast),
-    transform var(--motion-fast);
-}
-
-.theme-option:active {
-  transform: scale(0.985);
+    box-shadow var(--motion-fast), transform var(--motion-fast);
 }
 
 .theme-option:hover {
   border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.theme-option:active {
+  transform: scale(0.985);
 }
 
 .theme-option.active {
@@ -1756,6 +1817,7 @@
 
 .theme-option svg {
   margin-left: auto;
+  animation: pop-in var(--motion-fast);
 }
 
 .theme-swatch {
@@ -1764,6 +1826,11 @@
   flex: 0 0 auto;
   border-radius: var(--radius-xs);
   border: 1px solid var(--swatch-border);
+  transition: transform var(--motion-fast);
+}
+
+.theme-option:hover .theme-swatch {
+  transform: scale(1.08);
 }
 
 .controller-search {
@@ -1785,6 +1852,7 @@
   gap: 8px;
   font-size: var(--text-sm);
   color: var(--text-secondary);
+  animation: row-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
 .health-item .grow {
@@ -1882,6 +1950,7 @@
   background: var(--surface-subtle);
   font-size: var(--text-sm);
   color: var(--text-secondary);
+  animation: rise-in var(--motion-enter) backwards;
 }
 
 .config-summary ul {
@@ -1907,7 +1976,14 @@
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
   cursor: grab;
-  transition: opacity 120ms ease, border-color 120ms ease, background 120ms ease;
+  transition: opacity var(--motion-fast), border-color var(--motion-fast), background var(--motion-fast),
+    box-shadow var(--motion-fast), transform var(--motion-fast);
+  animation: row-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
+}
+
+.location-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
 }
 
 .location-card.is-building-dragging {
@@ -2083,7 +2159,7 @@
 
 .join-config-row {
   grid-template-columns: minmax(0, 20px) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 240px);
-  transition: opacity var(--motion-fast);
+  transition: opacity var(--motion-fast), background var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .join-config-row.is-dragging {
@@ -2421,11 +2497,6 @@
  * ------------------------------------------------------------------------- */
 .main-table-body {
   transition: background var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-fast);
-}
-
-/* 翻页、筛选与自动刷新新插入的记录淡入，避免整表硬切。 */
-.audit-table-wrap .main-table-body {
-  animation: row-in var(--motion-enter);
 }
 
 .main-table-body:hover,

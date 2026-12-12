@@ -82,6 +82,10 @@
   --motion-enter: 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
   --motion-exit: 120ms ease-in;
 
+  /* 按下反馈要快于配色过渡，才像实体按键；列表错峰只用于前 12 项。 */
+  --motion-press: 90ms ease;
+  --motion-stagger-step: 24ms;
+
 }
 
 /* 密度：仅影响数据密集界面的行高、内边距与正文尺寸。 */

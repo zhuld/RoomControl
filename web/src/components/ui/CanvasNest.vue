@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { prefersReducedMotion } from '../../lib/motion'
 
 // 登录页背景动画：粒子缓慢漂浮，靠近时互相连线，指针附近轻微排斥。
 interface Particle {
@@ -27,7 +28,10 @@ let particles: Particle[] = []
 let width = 0
 let height = 0
 let frameHandle = 0
+let running = false
 let resizeObserver: ResizeObserver | undefined
+let motionQuery: MediaQueryList | null = null
+let motionObserver: MutationObserver | null = null
 let strokeColor = ''
 const pointer = { x: Number.NaN, y: Number.NaN }
 
@@ -77,6 +81,8 @@ function resize() {
   context?.setTransform(ratio, 0, 0, ratio, 0, 0)
   strokeColor = resolveColor()
   syncParticles()
+  // 减少动态效果时只保留一帧静态粒子；尺寸变化后重绘这一帧。
+  if (!running) render()
 }
 
 function moveParticles() {
@@ -150,12 +156,38 @@ function render() {
 }
 
 function tick() {
+  if (!running) return
   moveParticles()
   render()
   frameHandle = requestAnimationFrame(tick)
 }
 
+function startMotion() {
+  if (running) return
+  running = true
+  frameHandle = requestAnimationFrame(tick)
+}
+
+function stopMotion() {
+  running = false
+  pointer.x = Number.NaN
+  pointer.y = Number.NaN
+  if (frameHandle) cancelAnimationFrame(frameHandle)
+  frameHandle = 0
+}
+
+// 偏好变化时原地启停，不重建画布：关闭动效保留当前静态画面。
+function syncMotion() {
+  if (prefersReducedMotion()) {
+    stopMotion()
+    render()
+    return
+  }
+  startMotion()
+}
+
 function handlePointerMove(event: PointerEvent) {
+  if (!running) return
   const canvas = canvasEl.value
   if (!canvas) return
   const rect = canvas.getBoundingClientRect()
@@ -179,12 +211,20 @@ onMounted(() => {
   resizeObserver.observe(canvas)
   window.addEventListener('pointermove', handlePointerMove, { passive: true })
   window.addEventListener('pointerout', handlePointerOut, { passive: true })
-  frameHandle = requestAnimationFrame(tick)
+
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motionQuery.addEventListener('change', syncMotion)
+  motionObserver = new MutationObserver(syncMotion)
+  motionObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] })
+
+  syncMotion()
 })
 
 onBeforeUnmount(() => {
-  cancelAnimationFrame(frameHandle)
+  stopMotion()
   resizeObserver?.disconnect()
+  motionQuery?.removeEventListener('change', syncMotion)
+  motionObserver?.disconnect()
   window.removeEventListener('pointermove', handlePointerMove)
   window.removeEventListener('pointerout', handlePointerOut)
 })

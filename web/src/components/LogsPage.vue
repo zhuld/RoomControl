@@ -538,42 +538,44 @@ onBeforeUnmount(() => {
       </footer>
     </section>
 
-    <div v-if="detailLog" class="dialog-overlay" @click.self="detailLog = null" @keydown.esc.stop.prevent="detailLog = null">
-      <section class="dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="log-detail-title">
-        <header class="dialog-head">
-          <span class="dialog-icon">
-            <UiIcon name="audit" :size="20" />
-          </span>
-          <div class="dialog-head-copy">
-            <h2 id="log-detail-title">操作记录详情</h2>
-            <span>{{ formatDateTime(detailLog.occurredAtUtc) }} · {{ formatRelative(detailLog.occurredAtUtc) }}</span>
-          </div>
-        </header>
-        <dl class="log-detail-grid dialog-body">
-          <dt>分类</dt>
-          <dd>{{ categoryLabel(detailLog.category) }}</dd>
-          <dt>对象</dt>
-          <dd class="mono">{{ detailLog.target || '—' }}</dd>
-          <dt>操作</dt>
-          <dd>{{ detailLog.action }}</dd>
-          <dt>操作者</dt>
-          <dd>{{ detailLog.actor }}</dd>
-          <dt>结果</dt>
-          <dd>
-            <span v-if="detailLog.statusCode > 0" class="log-status" :class="{ 'is-failed': detailLog.statusCode >= 400 }">
-              <span class="dot" :class="detailLog.statusCode >= 400 ? 'is-danger' : 'is-success'"></span>
-              {{ describeStatusLabel(detailLog.statusCode) }}
-              <span class="log-status-code">{{ detailLog.statusCode }}</span>
+    <Transition name="modal">
+      <div v-if="detailLog" class="dialog-overlay" @click.self="detailLog = null" @keydown.esc.stop.prevent="detailLog = null">
+        <section class="dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="log-detail-title">
+          <header class="dialog-head">
+            <span class="dialog-icon">
+              <UiIcon name="audit" :size="20" />
             </span>
-            <span v-else class="muted">—</span>
-          </dd>
-          <dt>记录编号</dt>
-          <dd class="mono text-xs">{{ detailLog.id }}</dd>
-        </dl>
-        <div class="dialog-actions">
-          <button type="button" class="btn btn-quiet" @click="detailLog = null">关闭</button>
-        </div>
-      </section>
-    </div>
+            <div class="dialog-head-copy">
+              <h2 id="log-detail-title">操作记录详情</h2>
+              <span>{{ formatDateTime(detailLog.occurredAtUtc) }} · {{ formatRelative(detailLog.occurredAtUtc) }}</span>
+            </div>
+          </header>
+          <dl class="log-detail-grid dialog-body">
+            <dt>分类</dt>
+            <dd>{{ categoryLabel(detailLog.category) }}</dd>
+            <dt>对象</dt>
+            <dd class="mono">{{ detailLog.target || '—' }}</dd>
+            <dt>操作</dt>
+            <dd>{{ detailLog.action }}</dd>
+            <dt>操作者</dt>
+            <dd>{{ detailLog.actor }}</dd>
+            <dt>结果</dt>
+            <dd>
+              <span v-if="detailLog.statusCode > 0" class="log-status" :class="{ 'is-failed': detailLog.statusCode >= 400 }">
+                <span class="dot" :class="detailLog.statusCode >= 400 ? 'is-danger' : 'is-success'"></span>
+                {{ describeStatusLabel(detailLog.statusCode) }}
+                <span class="log-status-code">{{ detailLog.statusCode }}</span>
+              </span>
+              <span v-else class="muted">—</span>
+            </dd>
+            <dt>记录编号</dt>
+            <dd class="mono text-xs">{{ detailLog.id }}</dd>
+          </dl>
+          <div class="dialog-actions">
+            <button type="button" class="btn btn-quiet" @click="detailLog = null">关闭</button>
+          </div>
+        </section>
+      </div>
+    </Transition>
   </div>
 </template>

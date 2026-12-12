@@ -105,29 +105,31 @@ function handleKeydown(event: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="dialog-overlay" @click.self="handleCancel">
-      <section ref="dialogEl" class="dialog" role="alertdialog" aria-modal="true" :aria-labelledby="titleId"
-        :aria-describedby="descriptionId" :class="{ 'is-danger': tone === 'danger' }" @keydown="handleKeydown">
-        <div class="dialog-head">
-          <span class="dialog-icon"><UiIcon :name="icon" :size="34" /></span>
-          <div class="dialog-head-copy">
-            <h2 :id="titleId">{{ title }}</h2>
-            <span :id="descriptionId" :class="{ 'sr-only': !message }">
-              {{ message || '请确认是否继续操作。' }}
-            </span>
+    <Transition name="modal">
+      <div v-if="open" class="dialog-overlay" @click.self="handleCancel">
+        <section ref="dialogEl" class="dialog" role="alertdialog" aria-modal="true" :aria-labelledby="titleId"
+          :aria-describedby="descriptionId" :class="{ 'is-danger': tone === 'danger' }" @keydown="handleKeydown">
+          <div class="dialog-head">
+            <span class="dialog-icon"><UiIcon :name="icon" :size="34" /></span>
+            <div class="dialog-head-copy">
+              <h2 :id="titleId">{{ title }}</h2>
+              <span :id="descriptionId" :class="{ 'sr-only': !message }">
+                {{ message || '请确认是否继续操作。' }}
+              </span>
+            </div>
           </div>
-        </div>
-        <div v-if="$slots.default" class="dialog-body">
-          <slot />
-        </div>
-        <div class="dialog-actions">
-          <button ref="cancelButton" type="button" class="btn btn-quiet" @click="handleCancel">{{ cancelLabel }}</button>
-          <button type="button" class="btn" :class="tone === 'danger' ? 'btn-danger-quiet' : 'btn-primary'"
-            :disabled="confirmDisabled" @click="handleConfirm">
-            {{ confirmLabel }}
-          </button>
-        </div>
-      </section>
-    </div>
+          <div v-if="$slots.default" class="dialog-body">
+            <slot />
+          </div>
+          <div class="dialog-actions">
+            <button ref="cancelButton" type="button" class="btn btn-quiet" @click="handleCancel">{{ cancelLabel }}</button>
+            <button type="button" class="btn" :class="tone === 'danger' ? 'btn-danger-quiet' : 'btn-primary'"
+              :disabled="confirmDisabled" @click="handleConfirm">
+              {{ confirmLabel }}
+            </button>
+          </div>
+        </section>
+      </div>
+    </Transition>
   </Teleport>
 </template>

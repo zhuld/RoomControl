@@ -254,48 +254,50 @@ onBeforeUnmount(() => {
     </button>
 
     <Teleport to="body">
-      <div v-if="open" ref="popoverEl" class="date-popover is-floating" role="dialog" :aria-label="label"
-        :style="positionStyle" @keydown="handleGridKeydown">
-        <div class="date-calendar">
-          <div class="date-calendar-head">
-            <button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="上个月" @click="shiftMonth(-1)">
-              <UiIcon name="chevrons-left" :size="14" />
-            </button>
-            <span class="date-heading" aria-live="polite">{{ heading }}</span>
-            <button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="下个月" @click="shiftMonth(1)">
-              <UiIcon name="chevrons-right" :size="14" />
-            </button>
-          </div>
+      <Transition name="date-popover">
+        <div v-if="open" ref="popoverEl" class="date-popover is-floating" role="dialog" :aria-label="label"
+          :style="positionStyle" @keydown="handleGridKeydown">
+          <div class="date-calendar">
+            <div class="date-calendar-head">
+              <button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="上个月" @click="shiftMonth(-1)">
+                <UiIcon name="chevrons-left" :size="14" />
+              </button>
+              <span class="date-heading" aria-live="polite">{{ heading }}</span>
+              <button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="下个月" @click="shiftMonth(1)">
+                <UiIcon name="chevrons-right" :size="14" />
+              </button>
+            </div>
 
-          <table class="date-grid">
-            <thead>
-              <tr>
-                <th v-for="day in WEEKDAYS" :key="day" scope="col" class="date-weekday">{{ day }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(week, weekIndex) in weeks" :key="weekIndex">
-                <td v-for="(date, dayIndex) in week" :key="dayIndex">
-                  <button v-if="date" type="button" class="date-cell"
-                    :class="{
-                      'is-selected': isSameDay(date, selectedDate),
-                      'is-today': isSameDay(date, today),
-                      'has-records': markedSet.has(toIso(date)),
-                    }"
-                    :data-date="toIso(date)" :disabled="isDateDisabled(date)" :aria-pressed="isSameDay(date, selectedDate)"
-                    :aria-label="cellLabel(date)" @click="selectDate(date)">
-                    {{ date.getDate() }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+            <table class="date-grid">
+              <thead>
+                <tr>
+                  <th v-for="day in WEEKDAYS" :key="day" scope="col" class="date-weekday">{{ day }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(week, weekIndex) in weeks" :key="weekIndex">
+                  <td v-for="(date, dayIndex) in week" :key="dayIndex">
+                    <button v-if="date" type="button" class="date-cell"
+                      :class="{
+                        'is-selected': isSameDay(date, selectedDate),
+                        'is-today': isSameDay(date, today),
+                        'has-records': markedSet.has(toIso(date)),
+                      }"
+                      :data-date="toIso(date)" :disabled="isDateDisabled(date)" :aria-pressed="isSameDay(date, selectedDate)"
+                      :aria-label="cellLabel(date)" @click="selectDate(date)">
+                      {{ date.getDate() }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
 
-          <div v-if="clearable" class="date-actions">
-            <button type="button" class="btn btn-quiet btn-sm" @click="clearDate">清除</button>
+            <div v-if="clearable" class="date-actions">
+              <button type="button" class="btn btn-quiet btn-sm" @click="clearDate">清除</button>
+            </div>
           </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </span>
 </template>

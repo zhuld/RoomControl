@@ -179,6 +179,7 @@ a:hover {
   overflow: hidden;
   background: var(--canvas);
   transition: grid-template-columns var(--motion-base);
+  animation: fade-in var(--motion-base) backwards;
 }
 
 .rail-scrim {
@@ -197,6 +198,7 @@ a:hover {
   border-bottom: 1px solid var(--border);
   padding-right: var(--space-3);
   z-index: 50;
+  animation: rise-in var(--motion-enter) backwards;
 }
 
 .topbar-brand {
@@ -375,6 +377,7 @@ a:hover {
   color: var(--rail-text);
   border-right: 1px solid var(--rail-line);
   transition: width var(--motion-base);
+  animation: fade-in var(--motion-base) 30ms backwards;
 }
 
 .rail-head {
@@ -394,7 +397,11 @@ a:hover {
   background: transparent;
   color: var(--rail-muted);
   font-size: var(--text-sm);
-  transition: background var(--motion-fast), color var(--motion-fast);
+  transition: background var(--motion-fast), color var(--motion-fast), transform var(--motion-press);
+}
+
+.rail-collapse:active {
+  transform: scale(0.985);
 }
 
 .rail-collapse:hover {
@@ -489,6 +496,11 @@ a:hover {
 .rail-link .rail-icon {
   flex: 0 0 auto;
   opacity: 0.9;
+  transition: transform var(--motion-fast);
+}
+
+.rail-link:hover .rail-icon {
+  transform: translateX(1px);
 }
 
 .rail-link .rail-label {
@@ -592,8 +604,11 @@ a:hover {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--rail-muted);
-  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-base);
-  ;
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-press);
+}
+
+.rail-logout:active {
+  transform: scale(0.94);
 }
 
 .rail-logout:hover {
@@ -675,6 +690,7 @@ a:hover {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: fade-in var(--motion-base) backwards;
 }
 
 .workspace-scroll {
@@ -741,7 +757,8 @@ a:hover {
   font-size: var(--text-2xs);
   line-height: 1;
   white-space: nowrap;
-  user-select: none
+  user-select: none;
+  animation: fade-in var(--motion-base) 60ms backwards;
 }
 
 .statusbar-item {
@@ -821,6 +838,7 @@ a:hover {
   background: var(--canvas);
   color: var(--text-muted);
   font-size: var(--text-md);
+  animation: fade-in var(--motion-base) backwards;
 }
 
 .loading-failure {
@@ -830,6 +848,7 @@ a:hover {
   gap: var(--space-2);
   max-width: 420px;
   text-align: center;
+  animation: rise-in var(--motion-enter) backwards;
 }
 
 .loading-failure h2 {
@@ -870,8 +889,10 @@ a:hover {
   html:not([data-motion='on']) *::before,
   html:not([data-motion='on']) *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
 
@@ -888,8 +909,10 @@ html[data-motion='off'] *,
 html[data-motion='off'] *::before,
 html[data-motion='off'] *::after {
   animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 1ms !important;
+  transition-delay: 0ms !important;
   scroll-behavior: auto !important;
 }
 
@@ -969,6 +992,7 @@ html[data-motion='off'] .dot.is-pulse {
     inset: var(--topbar-height) 0 var(--statusbar-height) 0;
     z-index: 40;
     border: 0;
+    animation: fade-in var(--motion-fast) backwards;
     background: var(--overlay);
   }
 

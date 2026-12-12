@@ -376,7 +376,7 @@ function roomMenuLabel(room: Room) {
         <EmptyState v-else-if="!selectedRoom" icon="room" title="选择一间教室开始操作" description="从左侧列表按楼栋或搜索定位教室。" />
 
         <template v-else>
-          <section class="room-hero" aria-label="教室状态">
+          <section :key="selectedRoom.id" class="room-hero" aria-label="教室状态">
             <div class="room-hero-title">
               <span class="eyebrow room-hero-location">
                 {{ buildingOf(selectedRoom) }} / {{ floorOf(selectedRoom) }}
