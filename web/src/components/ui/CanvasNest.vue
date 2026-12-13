@@ -35,6 +35,8 @@ let motionObserver: MutationObserver | null = null
 let strokeColor = ''
 const pointer = { x: Number.NaN, y: Number.NaN }
 
+let alwaysRun = true // 是否始终运行，设为 true 将忽略系统减少动效设置
+
 // 未指定颜色时跟随主题强调色；主题切换后由下一次尺寸变化重新读取。
 function resolveColor() {
   if (props.color) return props.color
@@ -178,6 +180,10 @@ function stopMotion() {
 
 // 偏好变化时原地启停，不重建画布：关闭动效保留当前静态画面。
 function syncMotion() {
+  if (alwaysRun) {
+    startMotion()
+    return
+  }
   if (prefersReducedMotion()) {
     stopMotion()
     render()
