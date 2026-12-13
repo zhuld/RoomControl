@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
 import { copyTextNotice } from '../lib/clipboard'
+import { useConfirm } from '../lib/confirm'
 import { formatDateTime } from '../lib/format'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { buildingOf, floorOf, roomNameListLabel } from '../lib/rooms'
@@ -13,14 +14,11 @@ import {
   type ManualTaskExecution,
   type Room,
 } from '../types'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
-import { useConfirmDialog } from '../lib/confirm.ts'
-import ConfirmHost from './ui/ConfirmHost.vue'
 
 // 手动任务面板：配置总览按钮覆盖的教室与控制点，并查看每次批量下发的结果。
 const props = defineProps<{
@@ -58,7 +56,6 @@ watch(
 
 const formOpen = ref(false)
 const formBusy = ref(false)
-const pendingDelete = ref<ManualTask | null>(null)
 const deleteBusy = ref(false)
 
 const form = reactive({
@@ -71,10 +68,7 @@ const form = reactive({
   version: 0,
 })
 
-const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
-  actionLabel: '确认执行',
-  tone: 'default',
-})
+const confirmAction = useConfirm({ actionLabel: '确认执行' })
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 
@@ -213,8 +207,25 @@ function startEdit(task: ManualTask) {
   void nextTick(() => document.getElementById('manual-form')?.focus())
 }
 
-function requestDelete(task: ManualTask) {
-  pendingDelete.value = task
+async function requestDelete(task: ManualTask) {
+  const confirmed = await confirmAction(
+    `删除「${task.name}」将移除 ${task.targets.length} 间教室的目标与全部执行记录，此操作不可撤销。`,
+    { title: '删除手动任务', actionLabel: '确认删除', tone: 'danger' },
+  )
+  if (!confirmed) return
+  deleteBusy.value = true
+  try {
+    await request(`/api/manual-tasks/${task.id}?version=${task.version}`, { method: 'DELETE' })
+    if (form.editingId === task.id) closeForm()
+    historyCache[task.id] = []
+    openTaskId.value = ''
+    emit('notify', { message: `手动任务「${task.name}」已删除`, isError: false })
+    emit('changed')
+  } catch (error) {
+    emit('notify', { message: toErrorMessage(error), isError: true })
+  } finally {
+    deleteBusy.value = false
+  }
 }
 
 async function copyValue(value: string, label: string) {
@@ -338,25 +349,6 @@ async function saveTaskOrder(previous: ManualTask[]) {
     // 保存失败时恢复拖拽前的顺序，避免界面与服务端不一致。
     orderedTasks.value = previous
     emit('notify', { message: toErrorMessage(error), isError: true })
-  }
-}
-
-async function confirmDelete() {
-  const task = pendingDelete.value
-  if (!task) return
-  deleteBusy.value = true
-  try {
-    await request(`/api/manual-tasks/${task.id}?version=${task.version}`, { method: 'DELETE' })
-    if (form.editingId === task.id) closeForm()
-    pendingDelete.value = null
-    historyCache[task.id] = []
-    openTaskId.value = ''
-    emit('notify', { message: `手动任务「${task.name}」已删除`, isError: false })
-    emit('changed')
-  } catch (error) {
-    emit('notify', { message: toErrorMessage(error), isError: true })
-  } finally {
-    deleteBusy.value = false
   }
 }
 
@@ -585,10 +577,5 @@ function executionLabel(status: string) {
     </Teleport>
   </div>
 
-  <ConfirmDialog :open="pendingDelete !== null" title="删除手动任务" :message="pendingDelete
-    ? `删除「${pendingDelete.name}」将移除 ${pendingDelete.targets.length} 间教室的目标与全部执行记录，此操作不可撤销。`
-    : ''" confirm-label="确认删除" tone="danger" @cancel="pendingDelete = null" @confirm="confirmDelete" />
   <span v-if="deleteBusy" class="sr-only" role="status">正在删除手动任务</span>
-
-  <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
 </template>

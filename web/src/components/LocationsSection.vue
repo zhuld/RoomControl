@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { request } from '../api'
 import { useAsyncAction } from '../lib/action'
-import { useConfirmDialog } from '../lib/confirm'
+import { useConfirm } from '../lib/confirm'
 import {
   MAX_AUTO_FLOORS,
   MAX_LOCATION_NAME_LENGTH,
@@ -10,7 +10,6 @@ import {
   type FloorOption,
   type Room,
 } from '../types'
-import ConfirmHost from './ui/ConfirmHost.vue'
 import EmptyState from './ui/EmptyState.vue'
 import UiIcon from './ui/UiIcon.vue'
 
@@ -26,10 +25,7 @@ const emit = defineEmits<{
 }>()
 
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
-const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
-  actionLabel: '确认删除',
-  tone: 'danger',
-})
+const confirmAction = useConfirm({ actionLabel: '确认删除', tone: 'danger' })
 
 const buildingForm = reactive({ name: '', floorCount: 0 })
 const editingBuildingId = ref('')
@@ -281,7 +277,5 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
       </article>
     </div>
     <EmptyState v-else icon="room" title="尚未配置楼栋" description="添加楼栋后即可为其添加楼层，之后创建教室时选择。" />
-
-    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

@@ -1,34 +1,9 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, watch } from 'vue'
+import { confirmation, resolveConfirmation } from '../../lib/confirm'
 import UiIcon from './UiIcon.vue'
 
 // 所有需要二次确认的操作共用同一对话框，避免各页面出现不同的确认行为。
-const props = withDefaults(
-  defineProps<{
-    open: boolean
-    title: string
-    message?: string
-    confirmLabel?: string
-    cancelLabel?: string
-    tone?: 'default' | 'danger'
-    icon?: string
-    confirmDisabled?: boolean
-  }>(),
-  {
-    message: '',
-    confirmLabel: '确认',
-    cancelLabel: '取消',
-    tone: 'default',
-    icon: 'alert',
-    confirmDisabled: false,
-  },
-)
-
-const emit = defineEmits<{
-  confirm: []
-  cancel: []
-}>()
-
 const titleId = useId()
 const descriptionId = useId()
 const dialogEl = ref<HTMLElement | null>(null)
@@ -38,9 +13,9 @@ let lastFocused: HTMLElement | null = null
 let cancelled = false
 
 watch(
-  () => props.open,
-  async (open) => {
-    if (!open) {
+  confirmation,
+  async (state) => {
+    if (!state) {
       lastFocused?.focus()
       lastFocused = null
       return
@@ -57,12 +32,12 @@ watch(
 function handleCancel() {
   if (cancelled) return
   cancelled = true
-  emit('cancel')
+  resolveConfirmation(false)
 }
 
 function handleConfirm() {
-  if (props.confirmDisabled) return
-  emit('confirm')
+  if (confirmation.value?.confirmDisabled) return
+  resolveConfirmation(true)
 }
 
 function focusableElements() {
@@ -106,26 +81,23 @@ function handleKeydown(event: KeyboardEvent) {
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="open" class="dialog-overlay" @click.self="handleCancel">
+      <div v-if="confirmation" class="dialog-overlay" @click.self="handleCancel">
         <section ref="dialogEl" class="dialog" role="alertdialog" aria-modal="true" :aria-labelledby="titleId"
-          :aria-describedby="descriptionId" :class="{ 'is-danger': tone === 'danger' }" @keydown="handleKeydown">
+          :aria-describedby="descriptionId" :class="{ 'is-danger': confirmation.tone === 'danger' }" @keydown="handleKeydown">
           <div class="dialog-head">
-            <span class="dialog-icon"><UiIcon :name="icon" :size="34" /></span>
+            <span class="dialog-icon"><UiIcon name="alert" :size="34" /></span>
             <div class="dialog-head-copy">
-              <h2 :id="titleId">{{ title }}</h2>
-              <span :id="descriptionId" :class="{ 'sr-only': !message }">
-                {{ message || '请确认是否继续操作。' }}
+              <h2 :id="titleId">{{ confirmation.title }}</h2>
+              <span :id="descriptionId" :class="{ 'sr-only': !confirmation.message }">
+                {{ confirmation.message || '请确认是否继续操作。' }}
               </span>
             </div>
           </div>
-          <div v-if="$slots.default" class="dialog-body">
-            <slot />
-          </div>
           <div class="dialog-actions">
-            <button ref="cancelButton" type="button" class="btn btn-quiet" @click="handleCancel">{{ cancelLabel }}</button>
-            <button type="button" class="btn" :class="tone === 'danger' ? 'btn-danger-quiet' : 'btn-primary'"
-              :disabled="confirmDisabled" @click="handleConfirm">
-              {{ confirmLabel }}
+            <button ref="cancelButton" type="button" class="btn btn-quiet" @click="handleCancel">取消</button>
+            <button type="button" class="btn" :class="confirmation.tone === 'danger' ? 'btn-danger-quiet' : 'btn-primary'"
+              :disabled="confirmation.confirmDisabled" @click="handleConfirm">
+              {{ confirmation.actionLabel }}
             </button>
           </div>
         </section>

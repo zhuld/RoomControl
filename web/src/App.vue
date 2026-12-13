@@ -9,11 +9,11 @@ import OperateWorkspace from './components/OperateWorkspace.vue'
 import OverviewWorkspace from './components/OverviewWorkspace.vue'
 import SettingsPage from './components/SettingsPage.vue'
 import TaskRail from './components/TaskRail.vue'
-import ConfirmHost from './components/ui/ConfirmHost.vue'
+import ConfirmDialog from './components/ui/ConfirmDialog.vue'
 import ToastHost from './components/ui/ToastHost.vue'
 import UiIcon from './components/ui/UiIcon.vue'
 import SelectField from './components/ui/SelectField.vue'
-import { useConfirmDialog } from './lib/confirm'
+import { useConfirm } from './lib/confirm'
 import { isOverdue } from './lib/format'
 import { actionSlotKey } from './lib/layout'
 import { roomLocationLabel } from './lib/rooms'
@@ -112,7 +112,7 @@ const trafficLoading = ref(false)
 const trafficError = ref('')
 let trafficRequestToken = 0
 
-const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog()
+const confirmAction = useConfirm()
 
 const configuredRoomCount = computed(() => rooms.value.filter((room) => room.controller).length)
 const onlineRoomCount = computed(
@@ -1117,5 +1117,5 @@ onBeforeUnmount(() => {
 
   <ToastHost />
 
-  <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
+  <ConfirmDialog />
 </template>

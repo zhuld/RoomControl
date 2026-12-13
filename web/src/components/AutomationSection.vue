@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
 import { copyTextNotice } from '../lib/clipboard'
+import { useConfirm } from '../lib/confirm'
 import { formatClock, formatDateTime, formatRelative, isOverdue } from '../lib/format'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { buildingOf, collator, floorOf, roomNameListLabel } from '../lib/rooms'
@@ -16,15 +17,12 @@ import type {
   ScheduleExecution,
   ScheduleKind,
 } from '../types'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
 import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
-import { useConfirmDialog } from '../lib/confirm.ts'
-import ConfirmHost from './ui/ConfirmHost.vue'
 
 // 定时任务面板：先看计划与执行结果，再创建、修改、暂停、恢复或删除任务。
 const props = defineProps<{
@@ -83,7 +81,6 @@ const form = reactive({
 })
 
 const formBusy = ref(false)
-const pendingDelete = ref<ScheduleGroup | null>(null)
 const deleteBusy = ref(false)
 const stateBusyKey = ref('')
 
@@ -122,10 +119,7 @@ const {
 } = useRoomSelection(props, form, computed(() => tasks.value.flatMap((task) => task.roomNames)))
 
 
-const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
-  actionLabel: '确认执行',
-  tone: 'default',
-})
+const confirmAction = useConfirm({ actionLabel: '确认执行' })
 
 const roomFilterOptions = computed(() => [
   { value: '', label: '全部教室' },
@@ -380,8 +374,27 @@ function startEdit(task: ScheduleGroup) {
   void nextTick(() => document.getElementById('auto-form')?.focus())
 }
 
-function requestDelete(task: ScheduleGroup) {
-  pendingDelete.value = task
+async function requestDelete(task: ScheduleGroup) {
+  const groupId = task.groupId ?? task.targets[0]?.id
+  if (!groupId) return
+  const confirmed = await confirmAction(
+    `删除「${task.name}」将移除 ${task.roomNames.length} 间教室的目标与全部执行记录，此操作不可撤销。`,
+    { title: '删除定时任务', actionLabel: '确认删除', tone: 'danger' },
+  )
+  if (!confirmed) return
+  deleteBusy.value = true
+  try {
+    await request(`/api/schedules/groups/${groupId}`, { method: 'DELETE' })
+    if (form.editingGroupId === groupId) closeForm()
+    historyCache[task.key] = []
+    openTaskKey.value = ''
+    emit('notify', { message: `任务「${task.name}」已删除`, isError: false })
+    emit('changed')
+  } catch (error) {
+    emit('notify', { message: toErrorMessage(error), isError: true })
+  } finally {
+    deleteBusy.value = false
+  }
 }
 
 async function copyValue(value: string, label: string) {
@@ -450,27 +463,6 @@ function taskMenuItems(task: ScheduleGroup): MenuItem[] {
       onSelect: () => requestDelete(task),
     },
   ]
-}
-
-async function confirmDelete() {
-  const task = pendingDelete.value
-  if (!task) return
-  const groupId = task.groupId ?? task.targets[0]?.id
-  if (!groupId) return
-  deleteBusy.value = true
-  try {
-    await request(`/api/schedules/groups/${groupId}`, { method: 'DELETE' })
-    if (form.editingGroupId === groupId) closeForm()
-    pendingDelete.value = null
-    historyCache[task.key] = []
-    openTaskKey.value = ''
-    emit('notify', { message: `任务「${task.name}」已删除`, isError: false })
-    emit('changed')
-  } catch (error) {
-    emit('notify', { message: toErrorMessage(error), isError: true })
-  } finally {
-    deleteBusy.value = false
-  }
 }
 
 // 暂停与恢复共用同一组端点，恢复时由后端按当前时间重算下一次执行。
@@ -783,11 +775,6 @@ watch(
       </Teleport>
     </div>
 
-    <ConfirmDialog :open="pendingDelete !== null" title="删除定时任务" :message="pendingDelete
-      ? `删除「${pendingDelete.name}」将移除 ${pendingDelete.roomNames.length} 间教室的目标与全部执行记录，此操作不可撤销。`
-      : ''" confirm-label="确认删除" tone="danger" @cancel="pendingDelete = null" @confirm="confirmDelete" />
-
     <span v-if="deleteBusy" class="sr-only" role="status">正在删除任务</span>
-    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

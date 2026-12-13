@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { readJson, request, toErrorMessage } from '../api'
 import { copyTextNotice } from '../lib/clipboard'
+import { confirmAction } from '../lib/confirm'
 import { formatDateTime } from '../lib/format'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import {
@@ -14,14 +15,13 @@ import {
   type UserRole,
   userRoles,
 } from '../types'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
 
-// 用户列表与表单；删除操作统一走 ConfirmDialog。
+// 用户列表与表单；删除操作统一走确认框。
 const props = defineProps<{
   currentUser: CurrentUser
 }>()
@@ -36,7 +36,6 @@ const loadError = ref('')
 const users = ref<User[]>([])
 const showForm = ref(false)
 const editingId = ref<string | null>(null)
-const pendingDelete = ref<User | null>(null)
 
 const form = reactive({
   username: '',
@@ -205,19 +204,18 @@ async function updateUser() {
   }
 }
 
-function requestDelete(user: User) {
+async function requestDelete(user: User) {
   // 服务端同样禁止删除当前账号；前端提前提示以避免无效请求。
   if (user.username === props.currentUser.username) {
     emit('notify', { message: '不能删除当前登录的用户。', isError: true })
     return
   }
-  pendingDelete.value = user
-}
-
-async function confirmDelete() {
-  const user = pendingDelete.value
-  if (!user) return
-  pendingDelete.value = null
+  const confirmed = await confirmAction(`确定要删除用户“${user.username}”吗？此操作无法撤销。`, {
+    title: '确认删除用户',
+    actionLabel: '确认删除',
+    tone: 'danger',
+  })
+  if (!confirmed) return
 
   busy.value = true
   try {
@@ -414,10 +412,6 @@ onMounted(() => {
           </form>
         </section>
       </div>
-
-      <ConfirmDialog :open="pendingDelete !== null" title="确认删除用户"
-        :message="pendingDelete ? `确定要删除用户“${pendingDelete.username}”吗？此操作无法撤销。` : ''" confirm-label="确认删除"
-        tone="danger" @cancel="pendingDelete = null" @confirm="confirmDelete" />
     </div>
   </div>
 </template>

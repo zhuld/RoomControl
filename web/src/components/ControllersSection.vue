@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { request, toErrorMessage } from '../api'
 import { useAsyncAction } from '../lib/action'
-import { useConfirmDialog } from '../lib/confirm'
+import { useConfirm } from '../lib/confirm'
 import {
   buildingOf,
   floorOf,
@@ -26,7 +26,6 @@ import {
   type Room,
   type SettingsSection,
 } from '../types'
-import ConfirmHost from './ui/ConfirmHost.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
@@ -50,10 +49,7 @@ const emit = defineEmits<{
 }>()
 
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
-const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
-  actionLabel: '确认执行',
-  tone: 'default',
-})
+const confirmAction = useConfirm({ actionLabel: '确认执行' })
 
 const configuredRoomId = computed({
   get: () => props.modelValue,
@@ -354,7 +350,9 @@ async function submitJoin() {
 }
 
 async function deleteJoin(join: JoinMapping) {
-  if (!(await confirmAction(`删除控制点「${join.name}」？关联的定时任务会一并删除。`))) return
+  if (!(await confirmAction(`删除控制点「${join.name}」？关联的定时任务会一并删除。`,
+    { title: '删除手动任务', actionLabel: '确认删除', tone: 'danger' },
+  ))) return
   await run(async () => {
     await request(`/api/joins/${join.id}?version=${join.version}`, { method: 'DELETE' })
     emit('roomsChanged')
@@ -718,8 +716,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                     'is-drag-over': dragOverJoinId === join.id,
                   }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
                     @drop="dropJoin($event, join)">
-                    <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序" aria-label="拖动调整顺序"
-                      @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
+                    <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序"
+                      aria-label="拖动调整顺序" @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
                       <UiIcon name="drag" :size="14" />
                     </span>
                     <strong>{{ join.name }}</strong>
@@ -840,7 +838,5 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
         </div>
       </section>
     </div>
-
-    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

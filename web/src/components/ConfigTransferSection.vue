@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { request, toErrorMessage } from '../api'
+import { confirmAction } from '../lib/confirm'
 import { formatDateTime } from '../lib/format'
-import ConfirmDialog from './ui/ConfirmDialog.vue'
 
 // 配置文件只包含业务配置；导入会整体替换现有配置，因此统一走二次确认。
 interface ConfigPreview {
@@ -124,6 +124,15 @@ async function onFileSelected(event: Event) {
   }
 
   pendingFile.value = { name: file.name, text, preview }
+  const confirmed = await confirmAction(
+    `导入「${file.name}」将清空并替换当前全部配置，且无法撤销。账号与操作日志不会被修改。`,
+    { title: '导入配置', actionLabel: '清空并导入', tone: 'danger' },
+  )
+  if (!confirmed) {
+    cancelImport()
+    return
+  }
+  await confirmImport()
 }
 
 function cancelImport() {
@@ -134,6 +143,7 @@ function cancelImport() {
 async function confirmImport() {
   const pending = pendingFile.value
   if (!pending || importing.value) return
+  pendingFile.value = null
   importing.value = true
   error.value = ''
   try {
@@ -143,7 +153,6 @@ async function confirmImport() {
       signal: AbortSignal.timeout(TransferTimeoutMs),
     })
     const summary = (await response.json()) as ImportSummary
-    pendingFile.value = null
     emit('imported')
     emit('notify', {
       message: `已导入 ${summary.buildingCount} 个楼栋、${summary.roomCount} 间教室、${summary.controllerCount} 个中控与 ${summary.joinCount} 个控制点。`,
@@ -205,13 +214,8 @@ async function confirmImport() {
           <li v-for="item in previewCounts" :key="item.label">{{ item.label }}：{{ item.value }}</li>
         </ul>
       </div>
-      <p v-if="error && !pendingFile" class="form-note is-error">{{ error }}</p>
-    </div>
-
-    <ConfirmDialog :open="pendingFile !== null" title="导入配置"
-      :message="`导入「${pendingFile?.name ?? ''}」将清空并替换当前全部配置，且无法撤销。账号与操作日志不会被修改。`" confirm-label="清空并导入" tone="danger"
-      @confirm="confirmImport" @cancel="cancelImport">
+      <p v-if="importing" class="form-note">正在导入配置，请稍候…</p>
       <p v-if="error" class="form-note is-error">{{ error }}</p>
-    </ConfirmDialog>
+    </div>
   </div>
 </template>

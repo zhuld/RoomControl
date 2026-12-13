@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { request, toErrorMessage } from '../api'
-import { useConfirmDialog } from '../lib/confirm'
+import { useConfirm } from '../lib/confirm'
 import { formatClock, formatRelative, isOverdue } from '../lib/format'
 import {
   buildingOf,
@@ -27,7 +27,6 @@ import type {
   Schedule,
   SettingsSection,
 } from '../types'
-import ConfirmHost from './ui/ConfirmHost.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
@@ -51,10 +50,7 @@ const emit = defineEmits<{
   changed: []
 }>()
 
-const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
-  title: '执行手动任务',
-  actionLabel: '确认执行',
-})
+const confirmAction = useConfirm({ title: '执行手动任务', actionLabel: '确认执行' })
 
 const stateBusyKey = ref('')
 const runningManualTaskId = ref('')
@@ -730,7 +726,5 @@ async function toggleTaskState(task: ScheduleGroup) {
         <EmptyState v-else icon="search" title="没有符合条件的教室" description="调整搜索词或状态筛选后再试。" />
       </div>
     </section>
-
-    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>

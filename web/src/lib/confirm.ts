@@ -14,31 +14,33 @@ export interface ConfirmState extends Required<ConfirmOptions> {
   message: string
 }
 
-// 应用内共用的确认框状态：同一时间只允许一个确认框，重复调用直接视为取消。
-export function useConfirmDialog(defaults: ConfirmOptions = {}) {
-  const confirmation = ref<ConfirmState | null>(null)
-  let resolver: ((confirmed: boolean) => void) | null = null
+// 整个应用共用同一个确认框：同一时间只允许一个确认框，重复调用直接视为取消。
+export const confirmation = ref<ConfirmState | null>(null)
+let resolver: ((confirmed: boolean) => void) | null = null
 
-  function confirmAction(message: string, options: ConfirmOptions = {}): Promise<boolean> {
-    if (resolver) return Promise.resolve(false)
-    confirmation.value = {
-      message,
-      title: options.title ?? defaults.title ?? '确认操作',
-      actionLabel: options.actionLabel ?? defaults.actionLabel ?? '确认',
-      tone: options.tone ?? defaults.tone ?? 'default',
-      confirmDisabled: options.confirmDisabled ?? false,
-    }
-    return new Promise((resolve) => {
-      resolver = resolve
-    })
+export function confirmAction(message: string, options: ConfirmOptions = {}): Promise<boolean> {
+  if (resolver) return Promise.resolve(false)
+  confirmation.value = {
+    message,
+    title: options.title ?? '确认操作',
+    actionLabel: options.actionLabel ?? '确认',
+    tone: options.tone ?? 'default',
+    confirmDisabled: options.confirmDisabled ?? false,
   }
+  return new Promise((resolve) => {
+    resolver = resolve
+  })
+}
 
-  function resolveConfirmation(confirmed: boolean) {
-    const resolve = resolver
-    resolver = null
-    confirmation.value = null
-    resolve?.(confirmed)
-  }
+export function resolveConfirmation(confirmed: boolean) {
+  const resolve = resolver
+  resolver = null
+  confirmation.value = null
+  resolve?.(confirmed)
+}
 
-  return { confirmation, confirmAction, resolveConfirmation }
+// 组件内绑定常用的文案与色调，调用处只给出具体提示。
+export function useConfirm(defaults: ConfirmOptions = {}) {
+  return (message: string, options: ConfirmOptions = {}) =>
+    confirmAction(message, { ...defaults, ...options })
 }

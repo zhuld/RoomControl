@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { request } from '../api'
 import { useAsyncAction } from '../lib/action'
 import { copyTextNotice } from '../lib/clipboard'
-import { useConfirmDialog } from '../lib/confirm'
+import { useConfirm } from '../lib/confirm'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import {
   buildingOf,
@@ -20,7 +20,6 @@ import {
   type Room,
   type SettingsSection,
 } from '../types'
-import ConfirmHost from './ui/ConfirmHost.vue'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import SelectField from './ui/SelectField.vue'
@@ -39,10 +38,7 @@ const emit = defineEmits<{
 }>()
 
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
-const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
-  actionLabel: '确认删除',
-  tone: 'danger',
-})
+const confirmAction = useConfirm({ actionLabel: '确认删除', tone: 'danger' })
 
 const roomForm = reactive({ name: '', building: '', floor: '' })
 const editingRoomId = ref('')
@@ -263,7 +259,5 @@ async function deleteRoom(room: Room) {
       </div>
       <EmptyState v-else icon="room" title="还没有教室" description="先配置楼栋与楼层，再创建教室。" />
     </div>
-
-    <ConfirmHost :confirmation="confirmation" @resolve="resolveConfirmation" />
   </div>
 </template>
