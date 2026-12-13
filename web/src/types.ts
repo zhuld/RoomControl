@@ -218,13 +218,13 @@ export const motionOptions = [
 
 export type MotionPreference = (typeof motionOptions)[number]['value']
 
-// 未知或缺失的动效偏好回退到跟随系统。
+// 未知或缺失的动效偏好回退到始终播放。
 function isMotionPreference(value: string | null): value is MotionPreference {
   return value !== null && motionOptions.some((option) => option.value === value)
 }
 
 export function resolveMotionPreference(value: string | null): MotionPreference {
-  return isMotionPreference(value) ? value : 'auto'
+  return isMotionPreference(value) ? value : 'on'
 }
 
 // 命令回执状态的唯一定义来源：文案与色调都在这里维护。
