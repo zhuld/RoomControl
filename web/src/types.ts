@@ -1,4 +1,26 @@
 // 前端视图状态、API 数据结构和配置选项的共享类型定义。
+import type { components } from './api-types'
+
+type Schemas = components['schemas']
+
+// openapi-typescript 会把整数标记为 integer | string；界面始终按数字处理，这里收紧。
+export type AuditLog =
+  Omit<Schemas['AuditLogEntryResponse'], 'statusCode'> & { statusCode: number }
+
+export type AuditLogPage =
+  Omit<Schemas['AuditLogPageResponse'], 'items' | 'total' | 'limit' | 'offset'> & {
+    items: AuditLog[]
+    total: number
+    limit: number
+    offset: number
+  }
+
+export type AuditLogCounts =
+  Omit<Schemas['AuditLogCountsResponse'], 'total' | 'categories'> & {
+    total: number
+    categories: (Omit<Schemas['AuditLogCategoryCountResponse'], 'count'> & { count: number })[]
+  }
+
 export type ScheduleKind = (typeof scheduleKinds)[number]['value']
 // 工作区按操作员任务流划分，而不是按页面划分。
 export type Workspace = (typeof workspaces)[number]['value']
@@ -42,16 +64,6 @@ export interface User {
 export interface CurrentUser {
   username: string
   role: UserRole
-}
-
-export interface AuditLog {
-  id: string
-  category: string
-  action: string
-  target: string
-  actor: string
-  statusCode: number
-  occurredAtUtc: string
 }
 
 export interface AuditLogDayCount {
@@ -303,8 +315,25 @@ export interface Room {
   buildingSortOrder: number
   floor: string
   version: number
+  // 旧数据或测试夹具可能不带实时版本字段；缺失时客户端按首次事件初始化。
+  stateEpoch?: string
+  stateVersion?: number
   camera: RoomCamera | null
   controller: ControllerInfo | null
+}
+
+// 单房间状态快照；epoch 变化或事件版本跳号时用于补齐实时推送。
+export interface RoomStateSnapshot {
+  roomId: string
+  epoch: string
+  version: number
+  controller: {
+    id: string
+    isOnline: boolean
+    lastError: string | null
+    updatedAtUtc: string
+    joins: JoinMapping[]
+  } | null
 }
 
 export interface Schedule {

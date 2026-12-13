@@ -8,47 +8,34 @@ namespace RoomControl.Api.Endpoints;
 
 internal static class LogEndpoints
 {
+    // 服务端强制分页，避免长期运行后一次返回全部保留日志。
+    private const int DefaultPageSize = 200;
+    private const int MaxPageSize = 500;
+
     public static IEndpointRouteBuilder MapLogEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapGet("/logs", async (
             string? category,
+            string? q,
             DateTimeOffset? from,
             DateTimeOffset? to,
             int? limit,
+            int? offset,
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            if (!string.IsNullOrWhiteSpace(category) && !AuditLogCategories.Contains(category))
-            {
-                throw new ArgumentException("不支持的日志分类。");
-            }
-            if (from is not null && to is not null && from > to)
-            {
-                throw new ArgumentException("开始时间不能晚于结束时间。");
-            }
+            ValidateFilters(category, from, to);
+            var query = ApplyFilters(db.AuditLogs.AsNoTracking(), category, q, from, to);
 
-            var query = db.AuditLogs.AsNoTracking();
-            if (!string.IsNullOrWhiteSpace(category))
-            {
-                query = query.Where(log => log.Category == category);
-            }
-            if (from is { } fromValue)
-            {
-                query = query.Where(log => log.OccurredAtUtc >= fromValue);
-            }
-            if (to is { } toValue)
-            {
-                query = query.Where(log => log.OccurredAtUtc <= toValue);
-            }
+            var pageSize = Math.Clamp(limit ?? DefaultPageSize, 1, MaxPageSize);
+            var skip = Math.Max(offset ?? 0, 0);
+            var total = await query.CountAsync(cancellationToken);
 
-            IQueryable<AuditLog> page = query.OrderByDescending(log => log.OccurredAtUtc);
-            // 未指定 limit 时返回全部保留记录；limit 仅供调用方主动限制条数，不再有 500 条上限。
-            if (limit is { } pageSize)
-            {
-                page = page.Take(Math.Max(pageSize, 1));
-            }
-
-            var logs = await page
+            var logs = await query
+                .OrderByDescending(log => log.OccurredAtUtc)
+                .ThenByDescending(log => log.Id)
+                .Skip(skip)
+                .Take(pageSize)
                 .Select(log => new
                 {
                     log.Id,
@@ -60,18 +47,42 @@ internal static class LogEndpoints
                     log.OccurredAtUtc
                 })
                 .ToListAsync(cancellationToken);
+
             // 旧记录保存接口模板；在服务端统一翻译，前端不再维护一份动作名称副本。
-            return Results.Ok(logs.Select(log => new
-            {
-                log.Id,
-                log.Category,
-                Action = AuditLogActions.Localize(log.Action),
-                log.Target,
-                log.Actor,
-                log.StatusCode,
-                log.OccurredAtUtc
-            }));
-        }).RequireAuthorization("OperatorOrAdmin");
+            var items = logs
+                .Select(log => new AuditLogEntryResponse(
+                    log.Id,
+                    log.Category,
+                    AuditLogActions.Localize(log.Action),
+                    log.Target,
+                    log.Actor,
+                    log.StatusCode,
+                    log.OccurredAtUtc))
+                .ToArray();
+            return Results.Ok(new AuditLogPageResponse(items, total, pageSize, skip));
+        })
+            .Produces<AuditLogPageResponse>()
+            .RequireAuthorization("OperatorOrAdmin");
+
+        // 分类计数与列表使用同一组筛选条件，避免分页后只能统计当前页。
+        api.MapGet("/logs/counts", async (
+            string? q,
+            DateTimeOffset? from,
+            DateTimeOffset? to,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            ValidateFilters(null, from, to);
+            var query = ApplyFilters(db.AuditLogs.AsNoTracking(), null, q, from, to);
+            var total = await query.CountAsync(cancellationToken);
+            var categories = await query
+                .GroupBy(log => log.Category)
+                .Select(group => new AuditLogCategoryCountResponse(group.Key, group.Count()))
+                .ToListAsync(cancellationToken);
+            return Results.Ok(new AuditLogCountsResponse(total, categories));
+        })
+            .Produces<AuditLogCountsResponse>()
+            .RequireAuthorization("OperatorOrAdmin");
 
         // 操作记录页的日期选择器用：按调用方时区汇总区间内有记录的日期。
         api.MapGet("/logs/days", async (
@@ -96,11 +107,15 @@ internal static class LogEndpoints
                     $"时区偏移需在 -{Limits.MaxTimezoneOffsetMinutes} 到 {Limits.MaxTimezoneOffsetMinutes} 分钟之间。");
             }
 
-            var timestamps = await db.AuditLogs.AsNoTracking()
+            // 流式归并到自然日，内存中只保留日期计数，不把区间内的全部时间戳读入列表。
+            var timestamps = db.AuditLogs.AsNoTracking()
                 .Where(log => log.OccurredAtUtc >= fromValue && log.OccurredAtUtc <= toValue)
                 .Select(log => log.OccurredAtUtc)
-                .ToListAsync(cancellationToken);
-            return Results.Ok(AuditLogDaySummary.Build(timestamps, TimeSpan.FromMinutes(offsetMinutes)));
+                .AsAsyncEnumerable();
+            return Results.Ok(await AuditLogDaySummary.BuildAsync(
+                timestamps,
+                TimeSpan.FromMinutes(offsetMinutes),
+                cancellationToken));
         }).RequireAuthorization("OperatorOrAdmin");
 
         api.MapGet("/logs/settings", async (
@@ -131,5 +146,47 @@ internal static class LogEndpoints
 
         return api;
     }
-}
 
+    private static void ValidateFilters(string? category, DateTimeOffset? from, DateTimeOffset? to)
+    {
+        if (!string.IsNullOrWhiteSpace(category) && !AuditLogCategories.Contains(category))
+        {
+            throw new ArgumentException("不支持的日志分类。");
+        }
+        if (from is not null && to is not null && from > to)
+        {
+            throw new ArgumentException("开始时间不能晚于结束时间。");
+        }
+    }
+
+    private static IQueryable<AuditLog> ApplyFilters(
+        IQueryable<AuditLog> query,
+        string? category,
+        string? q,
+        DateTimeOffset? from,
+        DateTimeOffset? to)
+    {
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            query = query.Where(log => log.Category == category);
+        }
+        if (from is { } fromValue)
+        {
+            query = query.Where(log => log.OccurredAtUtc >= fromValue);
+        }
+        if (to is { } toValue)
+        {
+            query = query.Where(log => log.OccurredAtUtc <= toValue);
+        }
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            // SQLite 的 lower() 对 ASCII 有效；中文本身没有大小写，保持包含匹配即可。
+            var term = q.Trim().ToLowerInvariant();
+            query = query.Where(log =>
+                log.Action.ToLower().Contains(term) ||
+                log.Target.ToLower().Contains(term) ||
+                log.Actor.ToLower().Contains(term));
+        }
+        return query;
+    }
+}

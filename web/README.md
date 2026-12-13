@@ -20,7 +20,8 @@ npm run build  # 类型检查并生成 dist/
 src/
 ├─ App.vue               # 启动探测、会话恢复、实时连接、工作区与全局状态
 ├─ main.ts / style.css   # 应用入口与样式分层入口
-├─ api.ts / types.ts     # 请求封装、错误映射与共享类型
+├─ api.ts / types.ts     # 请求封装、错误映射与共享类型（日志类型来自生成契约）
+├─ api-types.ts          # 由 docs/openapi 生成的 OpenAPI 类型（npm run gen:api）
 ├─ components/
 │  ├─ LoginScreen.vue / TaskRail.vue / LogsPage.vue
 │  ├─ OverviewWorkspace.vue / OperateWorkspace.vue
@@ -92,3 +93,5 @@ src/
 - 浮层统一挂到 `body` 并用 `position: fixed` 定位；状态用本地类名（`is-open`、`is-selected`、`is-today`、`is-danger`）表达，样式仍只引用 `styles/tokens.css` 的语义令牌。
 
 后端启动方式、角色权限与部署说明见仓库根目录的 [README](../README.md)；REST 与 SignalR 契约见 [docs/api.md](../docs/api.md)。
+
+接口契约变更后，先构建 API（会更新 `docs/openapi/RoomControl.Api.json`），再在 `web` 目录执行 `npm run gen:api` 更新 `src/api-types.ts`。CI 会校验两份生成物与代码一致。

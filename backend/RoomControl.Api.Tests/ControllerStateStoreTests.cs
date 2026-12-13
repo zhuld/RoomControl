@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Data;
 using RoomControl.Api.Hubs;
-using RoomControl.Api.Integrations;
+using RoomControl.Gateway;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
@@ -451,6 +451,52 @@ public sealed class ControllerStateStoreTests
         }
     }
 
+    [Fact]
+    public async Task StatePush_CarriesMonotonicVersionWithinSameEpoch()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ControlDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        var contextFactory = new TestContextFactory(options);
+        Guid controllerId;
+        Guid roomId;
+
+        await using (var db = await contextFactory.CreateDbContextAsync())
+        {
+            await db.Database.EnsureCreatedAsync();
+            var room = new Room { Name = "A101" };
+            var controller = new Controller { Room = room, Name = "CIP", Host = "localhost" };
+            room.Controller = controller;
+            db.Rooms.Add(room);
+            await db.SaveChangesAsync();
+            controllerId = controller.Id;
+            roomId = room.Id;
+        }
+
+        var proxy = new RecordingClientProxy();
+        var store = new ControllerStateStore(
+            contextFactory,
+            new TestHubContext(new TestHubClients(proxy)),
+            new RoomControlDiagnostics(),
+            NullLogger<ControllerStateStore>.Instance);
+
+        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, true), CancellationToken.None);
+        Assert.Equal("joinStateChanged", proxy.LastMethod);
+        Assert.Equal(1L, PayloadProperty(proxy.LastArgs, "version"));
+        Assert.Equal(store.StateEpoch, PayloadProperty(proxy.LastArgs, "epoch"));
+
+        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, false), CancellationToken.None);
+        Assert.Equal(2L, PayloadProperty(proxy.LastArgs, "version"));
+        Assert.Equal(2L, store.GetRoomVersion(roomId));
+    }
+
+    private static object? PayloadProperty(object?[]? args, string name) =>
+        args is { Length: > 0 } && args[0] is { } payload
+            ? payload.GetType().GetProperty(name)?.GetValue(payload)
+            : null;
+
     private sealed class TestContextFactory(DbContextOptions<ControlDbContext> options)
         : IDbContextFactory<ControlDbContext>
     {
@@ -501,11 +547,14 @@ public sealed class ControllerStateStoreTests
 
         public string? LastMethod { get; private set; }
 
+        public object?[]? LastArgs { get; private set; }
+
         public CancellationToken LastToken { get; private set; }
 
         public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
         {
             LastMethod = method;
+            LastArgs = args;
             LastToken = cancellationToken;
             return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
         }

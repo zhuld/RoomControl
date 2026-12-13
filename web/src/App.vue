@@ -39,6 +39,7 @@ import {
   type JoinMapping,
   type ManualTask,
   type Room,
+  type RoomStateSnapshot,
   type Schedule,
   type SettingsSection,
   type UserRole,
@@ -88,6 +89,10 @@ let scheduleRefreshTimer: ReturnType<typeof setInterval> | undefined
 
 const hubState = ref<'connecting' | 'connected' | 'disconnected'>('disconnected')
 const lastHubEventAt = ref<string | null>(null)
+// 实时事件带 epoch + version；跳号或服务端重启后按单房间快照补齐。
+const stateEpoch = ref('')
+const roomStateVersions = new Map<string, number>()
+const pendingStateRefresh = new Set<string>()
 let hub: HubConnection | null = null
 // SignalR 自动重连放弃后由这里继续重试；令牌让旧连接的回调不再影响当前状态。
 const HUB_RETRY_MS = 5_000
@@ -316,7 +321,19 @@ async function loadApiVersion() {
 
 async function loadRooms() {
   rooms.value = await readJson<Room[]>('/api/rooms')
+  rememberRoomStateVersions(rooms.value)
   ensureSelectedRoom()
+}
+
+// 服务端随 /api/rooms 返回当前 epoch 与每个房间的最新版本。
+function rememberRoomStateVersions(list: Room[]) {
+  const epoch = list.find((room) => room.stateEpoch)?.stateEpoch ?? ''
+  if (epoch) stateEpoch.value = epoch
+  for (const room of list) {
+    if (typeof room.stateVersion === 'number') {
+      roomStateVersions.set(room.id, room.stateVersion)
+    }
+  }
 }
 
 function ensureSelectedRoom() {
@@ -343,13 +360,17 @@ async function reconcileRooms() {
     latest.some((room) => !rooms.value.some((item) => item.id === room.id))
   ) {
     rooms.value = latest
+    rememberRoomStateVersions(latest)
     ensureSelectedRoom()
     return
   }
 
+  rememberRoomStateVersions(latest)
   for (const room of rooms.value) {
     const controller = room.controller
-    const latestController = latest.find((item) => item.id === room.id)?.controller
+    const latestRoom = latest.find((item) => item.id === room.id)
+    const latestController = latestRoom?.controller
+    if (latestRoom) room.stateVersion = latestRoom.stateVersion
     if (!controller || !latestController) continue
     controller.isOnline = latestController.isOnline
     controller.lastError = latestController.lastError
@@ -360,6 +381,68 @@ async function reconcileRooms() {
       join.stateSnapshot = latestJoin.stateSnapshot
       join.enableSnapshot = latestJoin.enableSnapshot
     }
+  }
+}
+
+// 记录实时事件版本；epoch 变化说明服务端重启，版本跳号说明中间事件丢失。
+function trackStateEvent(room: Room, epoch: string, version: number) {
+  if (!epoch || !Number.isFinite(version)) return
+  if (stateEpoch.value && epoch !== stateEpoch.value) {
+    stateEpoch.value = epoch
+    roomStateVersions.clear()
+    void reconcileRooms()
+    return
+  }
+  stateEpoch.value = epoch
+  const known = roomStateVersions.get(room.id)
+  roomStateVersions.set(room.id, version)
+  room.stateVersion = version
+  if (known !== undefined && version > known + 1) {
+    void refreshRoomState(room)
+  }
+}
+
+// 按版本补齐单房间状态；同一房间的并发补拉只保留一次。
+async function refreshRoomState(room: Room) {
+  if (pendingStateRefresh.has(room.id)) return
+  pendingStateRefresh.add(room.id)
+  try {
+    const snapshot = await readJson<RoomStateSnapshot>(`/api/rooms/${room.id}/state`)
+    if (snapshot.epoch !== stateEpoch.value) {
+      await reconcileRooms()
+      return
+    }
+    applyRoomState(room, snapshot)
+  } catch {
+    // 补齐失败时保留现有数据，下一次事件或重连校准会继续尝试。
+  } finally {
+    pendingStateRefresh.delete(room.id)
+  }
+}
+
+function applyRoomState(room: Room, snapshot: RoomStateSnapshot) {
+  roomStateVersions.set(room.id, snapshot.version)
+  room.stateVersion = snapshot.version
+  if (!snapshot.controller) {
+    room.controller = null
+    return
+  }
+
+  const controller = room.controller
+  if (!controller || controller.id !== snapshot.controller.id) {
+    // 中控被替换或新增时控制点集合也变了，整体校准更可靠。
+    void reconcileRooms()
+    return
+  }
+
+  controller.isOnline = snapshot.controller.isOnline
+  controller.lastError = snapshot.controller.lastError
+  const latestJoins = new Map(snapshot.controller.joins.map((join) => [join.id, join]))
+  for (const join of controller.joins) {
+    const latest = latestJoins.get(join.id)
+    if (!latest) continue
+    join.stateSnapshot = latest.stateSnapshot
+    join.enableSnapshot = latest.enableSnapshot
   }
 }
 
@@ -617,14 +700,22 @@ async function sendDigitalPulse(room: Room, join: JoinMapping) {
 
 function applyJoinUpdate(event: {
   controllerId: string
+  roomId?: string
   joinNumber: number
   value: boolean
   lastReportedAtUtc: string
+  epoch?: string
+  version?: number
 }) {
   // 一个上报 Join 可能同时被映射为状态 Join 和使能 Join。
   lastHubEventAt.value = event.lastReportedAtUtc || new Date().toISOString()
-  const controller = rooms.value.find((room) => room.controller?.id === event.controllerId)?.controller
-  if (!controller) return
+  const room = rooms.value.find((item) =>
+    event.roomId ? item.id === event.roomId : item.controller?.id === event.controllerId,
+  )
+  if (!room) return
+  trackStateEvent(room, event.epoch ?? '', event.version ?? 0)
+  const controller = room.controller
+  if (!controller || controller.id !== event.controllerId) return
   const snapshot = {
     digitalValue: event.value,
     lastReportedAtUtc: event.lastReportedAtUtc,
@@ -764,11 +855,19 @@ async function connectToRoomHub(roomIds: string[]) {
     'controllerStatusChanged',
     (event: {
       controllerId: string
+      roomId?: string
       isOnline: boolean
       lastError: string | null
+      epoch?: string
+      version?: number
     }) => {
       lastHubEventAt.value = new Date().toISOString()
-      const controller = rooms.value.find((room) => room.controller?.id === event.controllerId)?.controller
+      const room = rooms.value.find((item) =>
+        event.roomId ? item.id === event.roomId : item.controller?.id === event.controllerId,
+      )
+      if (!room) return
+      trackStateEvent(room, event.epoch ?? '', event.version ?? 0)
+      const controller = room.controller
       if (controller?.id === event.controllerId) {
         if (event.isOnline && !controller.isOnline) {
           for (const join of controller.joins) join.enableSnapshot = null

@@ -25,6 +25,10 @@ jobs:
         run: >
           dotnet test backend/RoomControl.Api.Tests/RoomControl.Api.Tests.csproj
           -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+      - name: Build API and generate OpenAPI contract
+        run: dotnet build backend/RoomControl.Api/RoomControl.Api.csproj -c Release --no-restore -t:Rebuild
+      - name: Verify OpenAPI contract is current
+        run: git diff --exit-code -- docs/openapi/RoomControl.Api.json
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,6 +59,10 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Verify generated API types are current
+        run: |
+          npm run gen:api
+          git -C .. diff --exit-code -- web/src/api-types.ts
       - name: Type check and build
         run: npm run build
       - name: Audit production dependencies

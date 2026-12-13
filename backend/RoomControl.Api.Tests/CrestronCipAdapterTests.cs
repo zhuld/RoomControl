@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using RoomControl.Api.Integrations;
-using RoomControl.Api.Models;
+using RoomControl.Gateway;
 
 namespace RoomControl.Api.Tests;
 
@@ -46,25 +45,25 @@ public sealed class CrestronCipAdapterTests
     [Fact]
     public async Task ConnectAsync_RejectsUnsupportedLegacyFraming()
     {
-        await using var adapter = new CrestronCipAdapter(new Controller
-        {
-            Host = "127.0.0.1",
-            Port = 41794,
-            Framing = (CipFraming)1
-        });
+        await using var adapter = new CrestronCipAdapter(new ControllerEndpoint(
+            Guid.NewGuid(),
+            "crestron-cip",
+            "127.0.0.1",
+            41794,
+            3,
+            (CipFraming)1));
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+        var error = await Assert.ThrowsAsync<ControllerConfigurationException>(
             () => adapter.ConnectAsync(CancellationToken.None));
         Assert.Contains("仅支持 CIP Raw", error.Message);
     }
 
-    private static Controller CreateController(int port) => new()
-    {
-        Name = "Local simulator",
-        Host = "127.0.0.1",
-        Port = port,
-        Ipid = 3
-    };
+    private static ControllerEndpoint CreateController(int port) => new(
+        Guid.NewGuid(),
+        "crestron-cip",
+        "127.0.0.1",
+        port,
+        3);
 
     private static async Task RunRawSimulatorAsync(TcpListener listener, CancellationToken cancellationToken)
     {

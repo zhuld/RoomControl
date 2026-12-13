@@ -99,7 +99,10 @@
 
 | 端点 | 维度 | 限制 | 超出时 |
 | --- | --- | --- | --- |
-| `POST /api/auth/login` | 来源 IP | 每分钟 20 次 | `429` |
+| `POST /api/auth/login` | 来源 IP | 每分钟 20 次（`RateLimiting:LoginPermitLimit`） | `429` |
+| 其余 `/api/*` | 来源 IP | 每分钟 300 次（`RateLimiting:ApiPermitLimit`） | `429` |
+
+默认值适用于生产；可通过配置覆盖，集成测试会放宽登录限制以避免共享 IP 的用例互相影响。
 
 另有账号级登录保护：同一账号在 15 分钟内连续失败 5 次后锁定 5 分钟；锁定期间与凭据错误一样返回 `401`，不暴露账号状态。登录成功即清除失败计数。失败记录持久化在 `LoginAttempts` 表，服务重启后锁定仍然有效。
 
@@ -147,7 +150,8 @@
 | PUT | `/api/floors/{floorId}` | admin | 重命名楼层 |
 | DELETE | `/api/floors/{floorId}` | admin | 删除楼层 |
 | GET | `/api/controller-types` | 已登录 | 支持的中控类型 |
-| GET | `/api/rooms` | 已登录 | 教室、中控与控制点状态快照 |
+| GET | `/api/rooms` | 已登录 | 教室、中控与控制点状态快照（含 `stateEpoch`/`stateVersion`） |
+| GET | `/api/rooms/{roomId}/state` | 已登录 | 单房间状态快照；用于实时事件跳号或重连后补齐 |
 | POST | `/api/rooms` | admin | 创建教室 |
 | PUT | `/api/rooms/{roomId}` | admin | 更新教室名称与位置 |
 | DELETE | `/api/rooms/{roomId}` | admin | 删除教室及其中控 |
@@ -180,7 +184,8 @@
 | DELETE | `/api/manual-tasks/{taskId}` | operator / admin | 删除手动任务 |
 | POST | `/api/manual-tasks/{taskId}/run` | operator / admin | 立即向全部目标教室下发 |
 | GET | `/api/manual-tasks/{taskId}/executions` | 已登录 | 手动任务执行记录 |
-| GET | `/api/logs` | operator / admin | 操作日志 |
+| GET | `/api/logs` | operator / admin | 分页查询操作日志（`limit`/`offset`/`category`/`q`） |
+| GET | `/api/logs/counts` | operator / admin | 筛选区间内的日志分类计数 |
 | GET | `/api/logs/days` | operator / admin | 有记录的日期汇总（日期选择器标记） |
 | GET | `/api/logs/settings` | admin | 读取日志保留天数 |
 | PUT | `/api/logs/settings` | admin | 更新日志保留天数并立即清理 |
@@ -483,6 +488,8 @@
     "building": "A楼",
     "floor": "1F",
     "version": 2,
+    "stateEpoch": "8f14e45fceea167a5a36dedd4bea2543",
+    "stateVersion": 37,
     "camera": {
       "cameraHost": "192.168.1.64",
       "cameraPort": 80,
@@ -526,6 +533,41 @@
 - 未接入中控的教室 `controller` 为 `null`。
 - 未接入网络摄像头的教室 `camera` 为 `null`；接口从不返回摄像头密码，`cameraStream` 为 `1`（主码流）或 `2`（子码流）。
 - 教室按名称升序返回；分组与排序由前端完成。
+- `stateEpoch` 标识服务端本次进程的状态流；`stateVersion` 是该教室最近一次推送的版本号。两者与 SignalR 事件中的同名字段对应。
+
+### `GET /api/rooms/{roomId}/state`
+
+任意登录用户。返回单个教室的最新状态快照，用于实时事件版本跳号（如客户端缓冲区溢出）或重连后补齐；不包含配置变更。
+
+```json
+{
+  "roomId": "…",
+  "epoch": "8f14e45fceea167a5a36dedd4bea2543",
+  "version": 37,
+  "controller": {
+    "id": "…",
+    "isOnline": true,
+    "lastError": null,
+    "updatedAtUtc": "2026-12-13T07:30:00+00:00",
+    "joins": [
+      {
+        "id": "…",
+        "name": "上课",
+        "sendJoinNumber": 5,
+        "stateJoinNumber": 6,
+        "enableJoinNumber": 0,
+        "showConfirmationPopup": true,
+        "version": 1,
+        "stateSnapshot": { "digitalValue": false, "lastReportedAtUtc": null },
+        "enableSnapshot": null
+      }
+    ]
+  }
+}
+```
+
+- 未接入中控时 `controller` 为 `null`。
+- 客户端应比较 `epoch`：与本地不一致说明服务端已重启，应按 `GET /api/rooms` 整体校准。
 
 ### `POST /api/rooms`
 
@@ -1057,14 +1099,18 @@
 
 仅 `admin` 与 `operator` 可查看；`viewer` 调用时返回 `403`。
 
+服务端强制分页，默认每页 `200` 条，最大 `500` 条，避免长期运行后一次返回全部保留日志。
+
 | 查询参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `category` | string | 可选，取值见下表；非法值返回 `400` |
+| `q` | string | 可选，按操作、对象或操作者做包含匹配；不区分 ASCII 大小写 |
 | `from` | ISO 8601 时间 | 可选，起始时间（含）；晚于 `to` 时返回 `400` |
 | `to` | ISO 8601 时间 | 可选，结束时间（含） |
-| `limit` | int | 可选，仅用于主动限制返回条数（取最新记录）；不传时返回全部保留记录，无 500 条上限 |
+| `limit` | int | 可选，每页条数，默认 `200`，范围 `1–500` |
+| `offset` | int | 可选，跳过条数，默认 `0` |
 
-未指定 `category`、`from`、`to` 时返回全部未过期记录。`action` 统一返回可读文案；旧记录中的「方法 + 路由」模板会在服务端翻译。
+未指定 `category`、`q`、`from`、`to` 时查询全部未过期记录。`action` 统一返回可读文案；旧记录中的「方法 + 路由」模板会在服务端翻译。
 
 | 分类 | 说明 |
 | --- | --- |
@@ -1075,20 +1121,45 @@
 | `state` | 设备上报引起的电平变化（仅在真正变化时记录） |
 | `connection` | 中控连接成功/断开 |
 
-响应按发生时间倒序：
+响应按发生时间倒序；`total` 是同一筛选条件下的总条数，不受分页影响：
 
 ```json
-[
-  {
-    "id": "…",
-    "category": "control",
-    "action": "发送 Join 5",
-    "target": "教室「A楼 · 1F · R101」· 控制点「上课」",
-    "actor": "operator1",
-    "statusCode": 202,
-    "occurredAtUtc": "2026-11-23T12:00:00+00:00"
-  }
-]
+{
+  "items": [
+    {
+      "id": "…",
+      "category": "control",
+      "action": "发送 Join 5",
+      "target": "教室「A楼 · 1F · R101」· 控制点「上课」",
+      "actor": "operator1",
+      "statusCode": 202,
+      "occurredAtUtc": "2026-11-23T12:00:00+00:00"
+    }
+  ],
+  "total": 1234,
+  "limit": 200,
+  "offset": 0
+}
+```
+
+### `GET /api/logs/counts`
+
+仅 `admin` 与 `operator`。返回同一日期区间与关键词下各分类的条数，供分类筛选按钮显示计数；不套用 `category` 筛选。
+
+| 查询参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `q` | string | 可选，与列表相同的包含匹配 |
+| `from` | ISO 8601 时间 | 可选，起始时间（含） |
+| `to` | ISO 8601 时间 | 可选，结束时间（含） |
+
+```json
+{
+  "total": 1234,
+  "categories": [
+    { "category": "connection", "count": 120 },
+    { "category": "control", "count": 800 }
+  ]
+}
 ```
 
 ### `GET /api/logs/days`
@@ -1101,7 +1172,7 @@
 | `to` | ISO 8601 时间 | 必填，结束时间（含）；早于 `from` 时返回 `400` |
 | `utcOffsetMinutes` | int | 可选，调用方时区相对 UTC 的偏移分钟数（东八区为 `480`），范围 `-840–840`，默认 `0` |
 
-只返回有记录的日期，按日期倒序：
+只返回有记录的日期，按日期倒序。服务端流式归并到自然日，内存中只保留每日计数：
 
 ```json
 [
@@ -1241,25 +1312,32 @@
 ```json
 {
   "controllerId": "…",
+  "roomId": "…",
   "mappingIds": ["…控制点1…"],
   "joinNumber": 6,
   "value": true,
-  "lastReportedAtUtc": "2026-11-23T12:00:00+00:00"
+  "lastReportedAtUtc": "2026-11-23T12:00:00+00:00",
+  "epoch": "8f14e45fceea167a5a36dedd4bea2543",
+  "version": 38
 }
 ```
 
 - `mappingIds` 包含状态接收或使能接收为该 `joinNumber` 的全部控制点。
 - `value`：`true` 为高电平，`false` 为低电平（关闭）。
-- 客户端应据此更新对应控制点的 `stateSnapshot` 或 `enableSnapshot`，无需整表刷新。
+- `epoch` 是服务端进程的状态流标识；`version` 是该教室单调递增的事件版本。
+- 客户端应据此更新对应控制点的 `stateSnapshot` 或 `enableSnapshot`，无需整表刷新；若 `version` 跳号则调用 `GET /api/rooms/{roomId}/state` 补齐。
 
 **`controllerStatusChanged`**：中控连接状态变化（连接成功、断开、重连失败）。
 
 ```json
 {
   "controllerId": "…",
+  "roomId": "…",
   "isOnline": false,
   "lastError": "Connection refused",
-  "updatedAtUtc": "2026-11-23T12:00:00+00:00"
+  "updatedAtUtc": "2026-11-23T12:00:00+00:00",
+  "epoch": "8f14e45fceea167a5a36dedd4bea2543",
+  "version": 39
 }
 ```
 
@@ -1296,7 +1374,11 @@
 
 推送只覆盖“变化”，服务端不补发断线、握手或重连期间的事件；状态已先落库再推送，推送失败只记录服务端日志，不会回滚状态。通讯监视同样不补发，断线重连后应重新订阅并调用通讯缓存接口回填。
 
-因此客户端在首次加入分组、重新加入分组以及从后台恢复时，应调用 `GET /api/rooms` 校准中控在线状态与控制点快照；自动重连多次失败后也应继续重试连接，避免界面长期停留在旧状态。
+客户端应记录每个教室的 `epoch` 与 `version`：
+
+- 同一 `epoch` 内 `version` 连续递增；出现跳号时调用 `GET /api/rooms/{roomId}/state` 补齐单个教室。
+- `epoch` 与本地不一致说明服务端已重启，应调用 `GET /api/rooms` 整体校准。
+- 首次加入分组、重新加入分组、自动重连以及从后台恢复时，也应至少校准一次；自动重连多次失败后继续重试连接，避免界面长期停留在旧状态。
 
 ## 18. 数据模型
 
@@ -1310,6 +1392,8 @@
 | `name` | string | 教室名称（≤ 120） |
 | `building` | string | 楼栋名称快照（≤ 60） |
 | `floor` | string | 楼层名称快照（≤ 60） |
+| `stateEpoch` | string | 服务端进程的状态流标识；重启后变化 |
+| `stateVersion` | int | 该教室最近一次状态推送的版本号，没有推送过时为 `0` |
 | `camera` | object \| null | 可选网络摄像头（见下），未接入时为 `null` |
 | `controller` | object \| null | 唯一中控连接 |
 

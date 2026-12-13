@@ -95,3 +95,28 @@ public sealed record UpdateLogSettingsRequest(int RetentionDays);
 
 /// <summary>控制点状态反馈；数字状态只有高低两种，未上报时按低电平返回。</summary>
 public sealed record JoinStateSnapshotResponse(bool DigitalValue, DateTimeOffset? LastReportedAtUtc);
+
+/// <summary>一条操作日志；Action 已翻译为界面可读文案。</summary>
+public sealed record AuditLogEntryResponse(
+    Guid Id,
+    string Category,
+    string Action,
+    string Target,
+    string Actor,
+    int StatusCode,
+    DateTimeOffset OccurredAtUtc);
+
+/// <summary>分页后的操作日志；Total 是筛选区间的总条数，不受分页影响。</summary>
+public sealed record AuditLogPageResponse(
+    IReadOnlyList<AuditLogEntryResponse> Items,
+    int Total,
+    int Limit,
+    int Offset);
+
+/// <summary>单个日志分类在筛选区间内的条数。</summary>
+public sealed record AuditLogCategoryCountResponse(string Category, int Count);
+
+/// <summary>日志分类计数；Total 为不套用分类筛选时的总条数。</summary>
+public sealed record AuditLogCountsResponse(
+    int Total,
+    IReadOnlyList<AuditLogCategoryCountResponse> Categories);

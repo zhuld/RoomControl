@@ -3,7 +3,7 @@ using System.Text;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
 using RoomControl.Api.Hubs;
-using RoomControl.Api.Integrations;
+using RoomControl.Gateway;
 
 namespace RoomControl.Api.Services;
 

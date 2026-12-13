@@ -1,9 +1,10 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
 using RoomControl.Api.Hubs;
-using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
+using RoomControl.Gateway;
 
 namespace RoomControl.Api.Services;
 
@@ -18,6 +19,16 @@ public sealed class ControllerStateStore(
     /// <summary>日志记录器。</summary>
     ILogger<ControllerStateStore> logger)
 {
+    // 进程级 epoch 与房间级版本号共同标识一次状态流；客户端发现 epoch 变化或版本号跳号时补拉快照。
+    private readonly ConcurrentDictionary<Guid, long> _roomVersions = new();
+
+    /// <summary>当前进程的状态流标识；进程重启后客户端应丢弃旧版本号并重新校准。</summary>
+    public string StateEpoch { get; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>读取房间当前状态版本；没有推送过状态时为 0。</summary>
+    public long GetRoomVersion(Guid roomId) =>
+        _roomVersions.TryGetValue(roomId, out var version) ? version : 0;
+
     /// <summary>
     /// 更新中控在线状态与最近错误；重连成功时先重置使能快照，
     /// 再在同一事务中写入连接审计并向该教室推送 <c>controllerStatusChanged</c>。
@@ -64,12 +75,15 @@ public sealed class ControllerStateStore(
         await BroadcastAsync(
             controller.RoomId,
             "controllerStatusChanged",
-            new
+            version => new
             {
                 controllerId,
+                roomId = controller.RoomId,
                 controller.IsOnline,
                 controller.LastError,
-                controller.UpdatedAtUtc
+                controller.UpdatedAtUtc,
+                epoch = StateEpoch,
+                version
             });
     }
 
@@ -334,13 +348,16 @@ public sealed class ControllerStateStore(
         BroadcastAsync(
             roomId,
             "joinStateChanged",
-            new
+            version => new
             {
                 controllerId,
+                roomId,
                 mappingIds,
                 joinNumber,
                 value,
-                lastReportedAtUtc
+                lastReportedAtUtc,
+                epoch = StateEpoch,
+                version
             });
 
     public void LogUpdateFailure(Guid controllerId, Exception exception) =>
@@ -350,12 +367,14 @@ public sealed class ControllerStateStore(
     /// 状态已落库后再推送；推送使用独立令牌，避免设备读取循环停止时取消提醒，
     /// 推送失败也只记录日志，不影响已经保存的状态。
     /// </summary>
-    private async Task BroadcastAsync(Guid roomId, string method, object payload)
+    private async Task BroadcastAsync(Guid roomId, string method, Func<long, object> payloadFactory)
     {
+        // 先递增版本再推送：即使推送失败，客户端也会因跳号而补拉快照。
+        var version = _roomVersions.AddOrUpdate(roomId, 1, (_, current) => current + 1);
         try
         {
             await hubContext.Clients.Group($"room:{roomId}")
-                .SendAsync(method, payload, CancellationToken.None);
+                .SendAsync(method, payloadFactory(version), CancellationToken.None);
         }
         catch (Exception exception)
         {

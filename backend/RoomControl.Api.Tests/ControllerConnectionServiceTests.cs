@@ -6,9 +6,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Data;
 using RoomControl.Api.Hubs;
-using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
+using RoomControl.Gateway;
 
 namespace RoomControl.Api.Tests;
 
@@ -101,9 +101,12 @@ public sealed class ControllerConnectionServiceTests
     {
         private readonly SqliteConnection _connection;
 
+        private readonly InProcessControllerGateway _gateway;
+
         private Harness(
             SqliteConnection connection,
             ControllerConnectionService service,
+            InProcessControllerGateway gateway,
             TestAdapters.Adapter adapter,
             ControllerTrafficMonitor trafficMonitor,
             JoinStatePipeline joinStatePipeline,
@@ -113,6 +116,7 @@ public sealed class ControllerConnectionServiceTests
         {
             _connection = connection;
             Service = service;
+            _gateway = gateway;
             Adapter = adapter;
             TrafficMonitor = trafficMonitor;
             JoinStatePipeline = joinStatePipeline;
@@ -206,18 +210,31 @@ public sealed class ControllerConnectionServiceTests
             var joinStatePipeline = new JoinStatePipeline(stateStore, NullLogger<JoinStatePipeline>.Instance);
             await joinStatePipeline.StartAsync(CancellationToken.None);
             lifetime ??= TestApplicationLifetime.Started();
+            var gateway = new InProcessControllerGateway(
+                new TestAdapters.Factory(adapter),
+                NullLogger<InProcessControllerGateway>.Instance);
             var service = new ControllerConnectionService(
                 contextFactory,
-                new TestAdapters.Factory(adapter),
+                gateway,
                 stateStore,
                 joinStatePipeline,
                 trafficMonitor,
                 new RoomControlDiagnostics(),
                 lifetime,
+                new ControllerConfigNotifier(),
                 NullLogger<ControllerConnectionService>.Instance);
 
             await service.StartAsync(CancellationToken.None);
-            var harness = new Harness(connection, service, adapter, trafficMonitor, joinStatePipeline, controllerId, mappingId, lifetime);
+            var harness = new Harness(
+                connection,
+                service,
+                gateway,
+                adapter,
+                trafficMonitor,
+                joinStatePipeline,
+                controllerId,
+                mappingId,
+                lifetime);
             if (!lifetime.IsStarted || !waitForRunning)
             {
                 // 未启动的宿主或预期连接失败的用例自行验证，不在创建阶段等待运行循环。
@@ -256,6 +273,7 @@ public sealed class ControllerConnectionServiceTests
         {
             await Service.StopAsync(CancellationToken.None);
             Service.Dispose();
+            await _gateway.DisposeAsync();
             await JoinStatePipeline.StopAsync(CancellationToken.None);
             await _connection.DisposeAsync();
         }
@@ -292,7 +310,7 @@ public sealed class ControllerConnectionServiceTests
     {
         public sealed class Factory(Adapter adapter) : IControllerAdapterFactory
         {
-            public IControllerAdapter Create(Controller controller) => adapter;
+            public IControllerAdapter Create(ControllerEndpoint controller) => adapter;
         }
 
         public sealed class Adapter : IControllerAdapter

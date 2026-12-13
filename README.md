@@ -9,12 +9,14 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 - **API / 后台服务**：.NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR。
 - **网页控制台**：Vue 3、TypeScript、Vite。
 - **托盘管理器**：.NET 10 WPF，随安装包部署，用于通知区域启停平台和维护端口等本机设置；设置窗口支持 PerMonitorV2 DPI 缩放。
-- **状态链路**：CIP 中控 → 后端适配器 → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页。
+- **状态链路**：CIP 中控 → 设备网关（`RoomControl.Gateway`）→ 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页。网关默认在 API 进程内运行，但连接、重连与协议适配已通过 `IControllerGateway` 隔离；后续可替换为独立进程而不改动业务端点。
 - **状态持久化**：数据库保存 Join 最新快照、最后上报时间、定时任务和执行记录；在线连接保存在后端进程内。中控断开后状态会标记离线，界面保留最近一次状态及时间。API 完全启动（开始监听并完成数据库初始化）后才建立中控连接，避免启动阶段的连接失败记录干扰排查。
-- **数据库**：SQLite（WAL），单文件随安装包部署，适合单站点内网部署，无需单独安装数据库服务；结构由 EF Core migrations 管理，旧版 `EnsureCreated` 数据库会在启动时自动补齐并登记迁移基线。添加其他品牌时实现独立控制器适配器，不改动教室/API/前端模型。
+- **实时一致性**：每次推送带 `epoch` 与每个教室单调递增的 `version`；客户端发现版本跳号时用 `GET /api/rooms/{roomId}/state` 补齐，服务端重启导致 `epoch` 变化时用 `GET /api/rooms` 整体校准。
+- **数据库**：SQLite（WAL），单文件随安装包部署，适合单站点内网部署，无需单独安装数据库服务；结构由 EF Core migrations 管理，旧版 `EnsureCreated` 数据库会在启动时自动补齐并登记迁移基线。添加其他品牌时在 `RoomControl.Gateway` 中实现独立适配器，不改动教室/API/前端模型。
 - **可观测性**：Serilog 结构化日志（控制台 + `<数据目录>\logs\api-YYYYMMDD.log`，按天/20 MB 滚动、保留 14 天）、请求关联 ID（`X-Request-Id`）、管理端 `GET /api/diagnostics`，以及 `/health/live`、`/health/ready`（数据库 + 磁盘）探针。
 - **备份**：用 SQLite `VACUUM INTO` 生成一致性快照，每天凌晨 2 点自动执行到 `<数据目录>\backups`，按 `Backup:RetentionCount` 保留；管理员也可通过 `POST /api/backups` 手动触发。
 - **CIP 首期**：TCP 客户端仅支持 CIP Raw，对接现有 CIP 模拟器。协议实现以模拟器代码为互操作性依据，不代表通过真实设备认证。
+- **契约生成**：构建 API 时自动导出 [docs/openapi/RoomControl.Api.json](./docs/openapi/RoomControl.Api.json)，前端用 `npm run gen:api` 生成 [web/src/api-types.ts](./web/src/api-types.ts)；CI 校验两份生成物与代码一致，避免手写契约漂移。
 - **协议与接口文档**：中控协议说明集中维护在 [docs/controller-protocols/](./docs/controller-protocols/)，新增协议时请同时登记索引并添加对应 Markdown 文件；REST 与 SignalR 契约、字段约束和错误码见 [docs/api.md](./docs/api.md)；数据库表结构、索引与删除行为见 [docs/database.md](./docs/database.md)。
 
 ## 本机开发（Windows）
@@ -23,7 +25,7 @@ RoomControl 是面向单站点内网部署的教室/会议室集中控制平台�
 
 ### 使用 VS Code 运行配置
 
-1. 将仓库根目录的 `.env.example` 复制为 `.env`，并将管理员密码替换为至少 12 个字符的本地强密码。`.env` 已加入忽略规则，不会提交到仓库。
+1. 将仓库根目录的 `.env.example` 复制为 `.env`，并将管理员密码替换为至少 12 个字符的本地强密码。API 在 Development 环境会自动读取仓库根目录的 `.env`（已存在的环境变量优先）；`.env` 已加入忽略规则，不会提交到仓库。
 2. 安装 VS Code 的 C# Dev Kit 扩展，并在仓库根目录打开工作区。
 3. 打开“运行和调试”，选择 **RoomControl Full Stack (LAN)** 启动前后端；首次运行前端需先在 `web` 目录执行 `npm ci`。
 
@@ -158,7 +160,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 | 登录与会话 | `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`、`POST /api/auth/change-password` | 登录匿名并限流，其余需登录 |
 | 用户管理 | `GET/POST /api/users`、`PUT/DELETE /api/users/{id}` | 管理员 |
 | 楼栋与楼层 | `GET /api/buildings`；`POST /api/buildings`、`PUT/DELETE /api/buildings/{buildingId}`、`POST /api/buildings/{buildingId}/floors`、`PUT/DELETE /api/floors/{floorId}` | 读取任意登录用户 / 写操作需管理员 |
-| 教室 | `GET/POST /api/rooms`、`PUT/DELETE /api/rooms/{roomId}` | 读取任意登录用户 / 写操作需管理员 |
+| 教室 | `GET/POST /api/rooms`、`GET /api/rooms/{roomId}/state`（单房间状态快照）、`PUT/DELETE /api/rooms/{roomId}` | 读取任意登录用户 / 写操作需管理员 |
 | 中控类型 | `GET /api/controller-types` | 任意登录用户 |
 | 中控连接 | `POST /api/rooms/{roomId}/controller`、`PUT/DELETE /api/controllers/{controllerId}`；`GET /api/controllers/{controllerId}/traffic`（最近原始收发缓存） | 管理员 |
 | 网络摄像头 | `PUT /api/rooms/{roomId}/camera`（保存或清空配置）、`GET /api/rooms/{roomId}/camera/stream`（MJPEG 预览代理） | 配置需管理员 / 预览需登录 |
@@ -166,7 +168,7 @@ REST 接口位于 `/api`，实时推送使用 SignalR（`/hubs/control`），健
 | 控制指令 | `POST /api/joins/{mappingId}/pulse`（返回 `202`） | 操作员或管理员 |
 | 定时任务 | `GET /api/schedules`、`GET /api/schedules/{scheduleId}/executions`；`POST /api/schedules`、`PUT/DELETE /api/schedules/groups/{groupId}`、`POST /api/schedules/groups/{groupId}/pause`、`POST /api/schedules/groups/{groupId}/resume`、`DELETE /api/schedules/{scheduleId}` | 读取任意登录用户 / 写操作需操作员或管理员 |
 | 手动任务 | `GET /api/manual-tasks`、`GET /api/manual-tasks/{taskId}/executions`；`POST /api/manual-tasks`、`PUT/DELETE /api/manual-tasks/{taskId}`、`POST /api/manual-tasks/{taskId}/run` | 读取任意登录用户 / 写操作与执行需操作员或管理员 |
-| 操作日志 | `GET /api/logs`（按 `category`、`from`/`to` 筛选，不设固定条数上限）、`GET/PUT /api/logs/settings`（自动清理保留天数） | 查看任意登录用户；保留设置仅管理员 |
+| 操作日志 | `GET /api/logs`（按 `category`、`q`、`from`/`to` 筛选，`limit`/`offset` 分页，默认 200/最大 500）、`GET /api/logs/counts`（分类计数）、`GET/PUT /api/logs/settings`（自动清理保留天数） | 查看任意登录用户；保留设置仅管理员 |
 | 配置导入导出 | `GET /api/config/export`、`POST /api/config/import` | 管理员 |
 | 实时推送 | `/hubs/control`，客户端调用 `JoinRoom(roomId)` / `LeaveRoom(roomId)` 接收 `joinStateChanged`、`controllerStatusChanged`；管理员另可调用 `SubscribeControllerTraffic(controllerId)` / `UnsubscribeControllerTraffic(controllerId)` 接收 `controllerTraffic` | 状态推送任意登录用户 / 通讯数据仅管理员 |
 

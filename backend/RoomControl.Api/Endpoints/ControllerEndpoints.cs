@@ -18,6 +18,7 @@ internal static class ControllerEndpoints
             Guid roomId,
             CreateControllerRequest request,
             ControlDbContext db,
+            ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
             var adapterType = DefinitionValidation.ValidateController(
@@ -34,6 +35,7 @@ internal static class ControllerEndpoints
             EndpointHelpers.ApplyControllerDefinition(controller, adapterType, request.Host, request.Port, request.Ipid);
             db.Controllers.Add(controller);
             await db.SaveChangesAsync(cancellationToken);
+            configNotifier.Notify();
             return Results.Created($"/api/controllers/{controller.Id}", new
             {
                 controller.Id,
@@ -51,6 +53,7 @@ internal static class ControllerEndpoints
             Guid controllerId,
             UpdateControllerRequest request,
             ControlDbContext db,
+            ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
             var adapterType = DefinitionValidation.ValidateController(
@@ -61,6 +64,7 @@ internal static class ControllerEndpoints
             EndpointHelpers.ApplyControllerDefinition(controller, adapterType, request.Host, request.Port, request.Ipid);
             controller.Enabled = request.Enabled;
             await db.SaveChangesAsync(cancellationToken);
+            configNotifier.Notify();
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
@@ -70,6 +74,7 @@ internal static class ControllerEndpoints
             ControllerTrafficMonitor trafficMonitor,
             ScheduleService scheduleService,
             ManualTaskService manualTaskService,
+            ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
             var controller = await db.Controllers.SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken)
@@ -80,6 +85,7 @@ internal static class ControllerEndpoints
             db.Controllers.Remove(controller);
             await db.SaveChangesAsync(cancellationToken);
             trafficMonitor.Remove(controllerId);
+            configNotifier.Notify();
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 

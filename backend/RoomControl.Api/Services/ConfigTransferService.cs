@@ -21,6 +21,8 @@ public sealed class ConfigTransferService(
     SiteTimeZone siteTimeZone,
     /// <summary>摄像头密码加密器。</summary>
     ICameraSecretProtector secretProtector,
+    /// <summary>中控配置变更通知。</summary>
+    ControllerConfigNotifier configNotifier,
     /// <summary>日志记录器。</summary>
     ILogger<ConfigTransferService> logger)
 {
@@ -186,6 +188,9 @@ public sealed class ConfigTransferService(
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
+
+        // 导入会整体替换中控连接，提交后立即让连接管理器按新配置对齐。
+        configNotifier.Notify();
 
         // 配置已提交；调度重建失败时保留新配置并记录日志，避免向界面返回误导性的失败。
         try

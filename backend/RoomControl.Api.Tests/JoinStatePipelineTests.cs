@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Data;
 using RoomControl.Api.Hubs;
-using RoomControl.Api.Integrations;
+using RoomControl.Gateway;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 

@@ -7,7 +7,7 @@ import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { useUiPreferences } from '../composables/useUiPreferences'
 import { showToast } from '../lib/toast'
-import type { AuditLog, AuditLogDayCount } from '../types'
+import type { AuditLog, AuditLogCounts, AuditLogDayCount, AuditLogPage } from '../types'
 import ContextMenu from './ui/ContextMenu.vue'
 import DateField from './ui/DateField.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -110,6 +110,11 @@ const PAGE_SIZE_OPTIONS = [20, 50, 100, 200]
 const pageSize = ref(preferences.auditPageSize)
 const currentPage = ref(1)
 const logs = ref<AuditLog[]>([])
+// 服务端分页后列表只保留当前页；计数与总数覆盖整个筛选区间。
+const totalLogs = ref(0)
+// 未套用分类筛选时的总条数，供「全部」分类显示。
+const allLogsTotal = ref(0)
+const categoryCounts = ref<Record<string, number>>({})
 const loading = ref(false)
 const errorMessage = ref('')
 const lastRefreshedAt = ref<Date | null>(null)
@@ -126,6 +131,7 @@ watch(detailLog, (value) => {
   else window.removeEventListener('keydown', handleDetailKeydown)
 })
 let refreshTimer: ReturnType<typeof setInterval> | undefined
+let reloadTimer: ReturnType<typeof setTimeout> | undefined
 let requestInFlight = false
 let reloadPending = false
 let pointerDownInTable = false
@@ -138,47 +144,39 @@ watch(autoRefresh, (enabled) => {
   preferences.auditAutoRefresh = enabled
 })
 
+// 用户改动筛选后回到第一页，并合并短时间内的重复请求。
+function scheduleReload(delay = 0) {
+  if (reloadTimer !== undefined) clearTimeout(reloadTimer)
+  reloadTimer = setTimeout(() => {
+    reloadTimer = undefined
+    void loadLogs()
+  }, delay)
+}
+
 watch(pageSize, (size) => {
   preferences.auditPageSize = size
   currentPage.value = 1
+  scheduleReload()
 })
 
-// 分类、关键词与日期变化后回到第一页，避免停留在超出范围的页码。
-watch([selectedCategory, searchText], () => {
+watch([selectedCategory, currentPage], () => {
+  scheduleReload()
+})
+
+// 关键词由服务端筛选，输入停顿后再请求，避免逐字符查询。
+watch(searchText, () => {
   currentPage.value = 1
+  scheduleReload(300)
 })
 
-// 日期区间由服务端筛选，变更后立即重新读取；分类与搜索仍在前端组合过滤。
+// 日期区间由服务端筛选，变更后立即重新读取。
 watch([dateFrom, dateTo], () => {
   currentPage.value = 1
-  void loadLogs()
+  scheduleReload()
 })
-
-// 分类计数跟随关键词筛选，但不套用已选分类，这样每个分类显示点击后能看到的条数。
-const searchedLogs = computed(() => {
-  const search = searchText.value.trim().toLocaleLowerCase()
-  if (!search) return logs.value
-  return logs.value.filter((log) =>
-    `${log.action} ${log.target} ${log.actor}`.toLocaleLowerCase().includes(search),
-  )
-})
-
-const categoryCounts = computed(() => {
-  const counts = new Map<string, number>()
-  for (const log of searchedLogs.value) {
-    counts.set(log.category, (counts.get(log.category) ?? 0) + 1)
-  }
-  return counts
-})
-
-const filteredLogs = computed(() =>
-  selectedCategory.value
-    ? searchedLogs.value.filter((log) => log.category === selectedCategory.value)
-    : searchedLogs.value,
-)
 
 const failureCount = computed(
-  () => filteredLogs.value.filter((log) => log.statusCode >= 400).length,
+  () => logs.value.filter((log) => log.statusCode >= 400).length,
 )
 
 // 默认日期区间不算用户筛选，空状态文案据此区分「没有记录」与「筛选无结果」。
@@ -190,7 +188,7 @@ const hasCustomFilters = computed(
 )
 
 const totalPages = computed(
-  () => Math.max(1, Math.ceil(filteredLogs.value.length / pageSize.value)),
+  () => Math.max(1, Math.ceil(totalLogs.value / pageSize.value)),
 )
 
 // 页码序列：首尾常驻，当前页两侧各留一页，间距过大时折叠为省略号。
@@ -210,18 +208,11 @@ const pageItems = computed<(number | 'ellipsis')[]>(() => {
 
 const pageSizeOptions = PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))
 
-const pagedLogs = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value
-  return filteredLogs.value.slice(start, start + pageSize.value)
-})
-
 const rangeStart = computed(() =>
-  filteredLogs.value.length ? (currentPage.value - 1) * pageSize.value + 1 : 0,
+  totalLogs.value ? (currentPage.value - 1) * pageSize.value + 1 : 0,
 )
 
-const rangeEnd = computed(() =>
-  Math.min(currentPage.value * pageSize.value, filteredLogs.value.length),
-)
+const rangeEnd = computed(() => (currentPage.value - 1) * pageSize.value + logs.value.length)
 
 watch(totalPages, (pages) => {
   if (currentPage.value > pages) currentPage.value = pages
@@ -237,12 +228,28 @@ function toDateBoundary(date: string, endOfDay: boolean) {
   return new Date(`${date}T${endOfDay ? '23:59:59.999' : '00:00:00'}`).toISOString()
 }
 
-function buildLogsUrl() {
+function buildDateParams() {
   const params = new URLSearchParams()
   if (dateFrom.value) params.set('from', toDateBoundary(dateFrom.value, false))
   if (dateTo.value) params.set('to', toDateBoundary(dateTo.value, true))
-  const query = params.toString()
-  return query ? `/api/logs?${query}` : '/api/logs'
+  return params
+}
+
+function buildLogsUrl() {
+  const params = buildDateParams()
+  if (selectedCategory.value) params.set('category', selectedCategory.value)
+  const search = searchText.value.trim()
+  if (search) params.set('q', search)
+  params.set('limit', String(pageSize.value))
+  params.set('offset', String((currentPage.value - 1) * pageSize.value))
+  return `/api/logs?${params}`
+}
+
+function buildCountsUrl() {
+  const params = buildDateParams()
+  const search = searchText.value.trim()
+  if (search) params.set('q', search)
+  return `/api/logs/counts?${params}`
 }
 
 function clearDateRange() {
@@ -305,7 +312,16 @@ async function loadLogs(options: { silent?: boolean } = {}) {
     errorMessage.value = ''
   }
   try {
-    logs.value = await readJson<AuditLog[]>(buildLogsUrl())
+    const page = await readJson<AuditLogPage>(buildLogsUrl())
+    const counts = await readJson<AuditLogCounts>(buildCountsUrl()).catch(() => null)
+    logs.value = page.items
+    totalLogs.value = page.total
+    if (counts) {
+      allLogsTotal.value = counts.total
+      categoryCounts.value = Object.fromEntries(
+        counts.categories.map((item) => [item.category, item.count]),
+      )
+    }
     errorMessage.value = ''
     lastRefreshedAt.value = new Date()
   } catch (error) {
@@ -370,8 +386,8 @@ function categoryLabel(category: string) {
 }
 
 function countForCategory(category: string) {
-  if (!category) return searchedLogs.value.length
-  return categoryCounts.value.get(category) ?? 0
+  if (!category) return allLogsTotal.value
+  return categoryCounts.value[category] ?? 0
 }
 
 onMounted(() => {
@@ -388,6 +404,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (refreshTimer !== undefined) clearInterval(refreshTimer)
+  if (reloadTimer !== undefined) clearTimeout(reloadTimer)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   document.removeEventListener('pointerup', handlePointerUp)
   document.removeEventListener('pointercancel', handlePointerUp)
@@ -462,14 +479,14 @@ onBeforeUnmount(() => {
         <span class="loading-inline"><span class="spinner"></span>正在加载操作记录…</span>
       </div>
 
-      <EmptyState v-else-if="!filteredLogs.length" icon="audit" :title="hasCustomFilters ? '没有符合条件的记录' : '近 3 天暂无操作记录'"
+      <EmptyState v-else-if="!logs.length" icon="audit" :title="hasCustomFilters ? '没有符合条件的记录' : '近 3 天暂无操作记录'"
         :description="hasCustomFilters
           ? '调整分类、搜索词或日期区间后再试。'
           : '清除日期区间或调整起始日期可查看更早的记录。'" />
 
       <div v-else class="table-wrap audit-table-wrap" @pointerdown="handleTablePointerDown">
 
-        <ContextMenu v-for="log in pagedLogs" :key="log.id" :items="logMenuItems(log)"
+        <ContextMenu v-for="log in logs" :key="log.id" :items="logMenuItems(log)"
           :label="`操作记录 ${log.id} 快捷操作`">
           <div class="main-table-body audit-table">
             <div class="log-time">
@@ -497,9 +514,8 @@ onBeforeUnmount(() => {
 
       <footer class="panel-foot audit-foot">
         <span>
-          显示 {{ rangeStart }}–{{ rangeEnd }} 条 / 共 {{ filteredLogs.length }} 条
-          <template v-if="logs.length !== filteredLogs.length">（已读取 {{ logs.length }} 条）</template>
-          <template v-if="failureCount"> · 其中 {{ failureCount }} 条失败</template>
+          显示 {{ rangeStart }}–{{ rangeEnd }} 条 / 共 {{ totalLogs }} 条
+          <template v-if="failureCount"> · 本页 {{ failureCount }} 条失败</template>
         </span>
         <div class="audit-pagination">
           <label class="audit-page-size">

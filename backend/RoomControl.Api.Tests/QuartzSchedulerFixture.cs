@@ -40,6 +40,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
             services.GetRequiredService<ISchedulerFactory>(),
             services.GetRequiredService<SiteTimeZone>(),
             TestSecrets.Protector,
+            new ControllerConfigNotifier(),
             services.GetRequiredService<ILogger<ConfigTransferService>>());
 
     // 故意不释放容器：Quartz 会把 LoggerFactory 保存在进程级静态字段中，

@@ -38,6 +38,10 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         SetEnvironment("DataProtection__KeysPath", Path.Combine(_root, "keys"));
         SetEnvironment("Security__AllowedOrigins__0", "http://allowed.example");
         SetEnvironment("Diagnostics__LogDirectory", Path.Combine(_root, "logs"));
+        // 集成测试共用一个客户端 IP；放宽登录限流，避免用例数量增长后互相误伤。
+        SetEnvironment("RateLimiting__LoginPermitLimit", "500");
+        // 避免开发者本地的 .env 影响测试配置。
+        SetEnvironment("ROOMCONTROL_SKIP_DOTENV", "1");
     }
 
     public string LogDirectory => Path.Combine(_root, "logs");
@@ -369,11 +373,83 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var logs = await client.GetStringAsync("/api/logs?limit=100");
         using var document = JsonDocument.Parse(logs);
         Assert.Contains(
-            document.RootElement.EnumerateArray(),
+            document.RootElement.GetProperty("items").EnumerateArray(),
             entry => entry.GetProperty("statusCode").GetInt32() == (int)HttpStatusCode.Created &&
                 entry.GetProperty("actor").GetString() == "admin");
 
         await AssertAdminCanRunPausedScheduleOnceAsync(client);
+    }
+
+    [Fact]
+    public async Task Logs_ArePagedFilteredAndCountedOnServer()
+    {
+        using var client = await LoginAsync();
+        var marker = $"分页楼-{Guid.NewGuid():N}";
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = marker, floorCount = 0 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = $"{marker}-2", floorCount = 0 })).StatusCode);
+
+        var first = JsonDocument.Parse(await client.GetStringAsync("/api/logs?limit=1&offset=0"));
+        var second = JsonDocument.Parse(await client.GetStringAsync("/api/logs?limit=1&offset=1"));
+        Assert.Equal(1, first.RootElement.GetProperty("items").GetArrayLength());
+        Assert.Equal(1, second.RootElement.GetProperty("items").GetArrayLength());
+        Assert.True(first.RootElement.GetProperty("total").GetInt32() >= 2);
+        Assert.NotEqual(
+            first.RootElement.GetProperty("items")[0].GetProperty("id").GetString(),
+            second.RootElement.GetProperty("items")[0].GetProperty("id").GetString());
+
+        using var filtered = JsonDocument.Parse(await client.GetStringAsync(
+            $"/api/logs?limit=50&q={Uri.EscapeDataString(marker)}"));
+        Assert.All(
+            filtered.RootElement.GetProperty("items").EnumerateArray(),
+            item => Assert.Contains(marker, item.GetProperty("target").GetString()));
+
+        using var counts = JsonDocument.Parse(await client.GetStringAsync(
+            $"/api/logs/counts?q={Uri.EscapeDataString(marker)}"));
+        Assert.True(counts.RootElement.GetProperty("total").GetInt32() >= 1);
+        Assert.Contains(
+            counts.RootElement.GetProperty("categories").EnumerateArray(),
+            item => item.GetProperty("category").GetString() == "configuration" &&
+                item.GetProperty("count").GetInt32() >= 1);
+
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-1).ToString("O"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(1).ToString("O"));
+        using var days = JsonDocument.Parse(await client.GetStringAsync(
+            $"/api/logs/days?from={from}&to={to}&utcOffsetMinutes=0"));
+        Assert.True(days.RootElement.GetArrayLength() >= 1);
+    }
+
+    [Fact]
+    public async Task RoomStateSnapshot_ReturnsEpochVersionAndJoinedController()
+    {
+        using var client = await LoginAsync();
+        var building = $"状态楼-{Guid.NewGuid():N}";
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        var floor = await ReadSingleFloorAsync(client, building);
+        var roomName = $"状态教室-{Guid.NewGuid():N}";
+        using var createdRoom = JsonDocument.Parse(
+            await (await client.PostAsJsonAsync("/api/rooms", new { name = roomName, building, floor }))
+                .Content.ReadAsStringAsync());
+        var roomId = createdRoom.RootElement.GetProperty("id").GetGuid();
+
+        using var createdController = JsonDocument.Parse(
+            await (await client.PostAsJsonAsync(
+                $"/api/rooms/{roomId}/controller",
+                new { adapterType = "crestron-cip", host = "127.0.0.1", port = 41794, ipid = 3 }))
+                .Content.ReadAsStringAsync());
+        var controllerId = createdController.RootElement.GetProperty("id").GetGuid();
+
+        using var snapshot = JsonDocument.Parse(
+            await client.GetStringAsync($"/api/rooms/{roomId}/state"));
+        Assert.Equal(roomId, snapshot.RootElement.GetProperty("roomId").GetGuid());
+        Assert.False(string.IsNullOrWhiteSpace(snapshot.RootElement.GetProperty("epoch").GetString()));
+        Assert.True(snapshot.RootElement.GetProperty("version").GetInt64() >= 0);
+        Assert.Equal(controllerId, snapshot.RootElement.GetProperty("controller").GetProperty("id").GetGuid());
     }
 
     [Fact]

@@ -12,13 +12,22 @@ internal static class RoomEndpoints
 {
     public static IEndpointRouteBuilder MapRoomEndpoints(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/rooms", async (ControlDbContext db, CancellationToken cancellationToken) =>
+        api.MapGet("/rooms", async (
+            ControlDbContext db,
+            ControllerStateStore stateStore,
+            CancellationToken cancellationToken) =>
         {
             var rooms = await db.Rooms.AsNoTracking()
                 .Include(room => room.Controller)
                 .ThenInclude(controller => controller!.JoinMappings)
                 .OrderBy(room => room.Name)
                 .ToListAsync(cancellationToken);
+            // 先取版本再读快照：若期间有推送，客户端看到的版本会落后于最新事件，
+            // 下一次事件即可触发跳号校准，而不是误以为状态连续。
+            var roomStateVersions = rooms.ToDictionary(
+                room => room.Id,
+                room => stateStore.GetRoomVersion(room.Id));
+
             var buildingSortOrders = await db.Buildings.AsNoTracking()
                 .ToDictionaryAsync(building => building.Name, building => building.SortOrder, cancellationToken);
             var controllerIds = rooms.Where(room => room.Controller is not null)
@@ -46,6 +55,9 @@ internal static class RoomEndpoints
                 BuildingSortOrder = buildingSortOrders.GetValueOrDefault(room.Building, int.MaxValue),
                 room.Floor,
                 room.Version,
+                // 客户端用 epoch + version 判断实时事件是否连续，跳号时补拉单房间快照。
+                StateEpoch = stateStore.StateEpoch,
+                StateVersion = roomStateVersions.GetValueOrDefault(room.Id),
                 // 摄像头只返回连接参数，密码不出网；是否接入由 host 是否为空判断。
                 Camera = room.CameraHost.Length == 0
                     ? null
@@ -88,6 +100,76 @@ internal static class RoomEndpoints
                         })
                 }
             }));
+        });
+
+        // 单房间状态快照：客户端在实时事件跳号（缓冲区溢出、短暂断流）或重连后按版本补齐。
+        api.MapGet("/rooms/{roomId:guid}/state", async (
+            Guid roomId,
+            ControlDbContext db,
+            ControllerStateStore stateStore,
+            CancellationToken cancellationToken) =>
+        {
+            // 先取版本再读快照，确保期间发生的推送会表现为版本跳号。
+            var version = stateStore.GetRoomVersion(roomId);
+            var room = await db.Rooms.AsNoTracking()
+                .Include(item => item.Controller)
+                .ThenInclude(controller => controller!.JoinMappings)
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+
+            if (room.Controller is null)
+            {
+                return Results.Ok(new
+                {
+                    roomId,
+                    epoch = stateStore.StateEpoch,
+                    version,
+                    controller = (object?)null
+                });
+            }
+
+            var snapshots = await db.JoinSnapshots.AsNoTracking()
+                .Where(snapshot =>
+                    snapshot.ControllerId == room.Controller.Id &&
+                    snapshot.Kind == JoinKind.Digital)
+                .ToDictionaryAsync(snapshot => snapshot.JoinNumber, cancellationToken);
+
+            JoinStateSnapshotResponse Read(int joinNumber) =>
+                snapshots.TryGetValue(joinNumber, out var snapshot)
+                    ? new JoinStateSnapshotResponse(snapshot.DigitalValue, snapshot.LastReportedAtUtc)
+                    : new JoinStateSnapshotResponse(false, null);
+
+            return Results.Ok(new
+            {
+                roomId,
+                epoch = stateStore.StateEpoch,
+                version,
+                controller = new
+                {
+                    room.Controller.Id,
+                    room.Controller.IsOnline,
+                    room.Controller.LastError,
+                    room.Controller.UpdatedAtUtc,
+                    Joins = room.Controller.JoinMappings
+                        .Where(join => join.Kind == JoinKind.Digital)
+                        .OrderBy(join => join.SortOrder)
+                        .ThenBy(join => join.Name)
+                        .Select(join => new
+                        {
+                            join.Id,
+                            join.Name,
+                            join.SendJoinNumber,
+                            join.StateJoinNumber,
+                            join.EnableJoinNumber,
+                            join.ShowConfirmationPopup,
+                            join.Version,
+                            StateSnapshot = Read(join.StateJoinNumber),
+                            EnableSnapshot = join.EnableJoinNumber > 0
+                                ? Read(join.EnableJoinNumber)
+                                : null
+                        })
+                }
+            });
         });
 
         api.MapPost("/rooms", async (
@@ -159,6 +241,7 @@ internal static class RoomEndpoints
             ControlDbContext db,
             ScheduleService scheduleService,
             ManualTaskService manualTaskService,
+            ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
             var room = await db.Rooms.Include(item => item.Controller)
@@ -173,6 +256,8 @@ internal static class RoomEndpoints
 
             db.Rooms.Remove(room);
             await db.SaveChangesAsync(cancellationToken);
+            // 删除教室会级联删除中控，通知连接管理器立即停止对应连接。
+            configNotifier.Notify();
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 

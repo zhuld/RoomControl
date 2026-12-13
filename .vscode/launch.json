@@ -3,19 +3,10 @@
   "configurations": [
     {
       "name": "RoomControl API (LAN)",
-      "type": "coreclr",
+      "type": "dotnet",
       "request": "launch",
-      "preLaunchTask": "build: api",
-      "program": "${workspaceFolder}/backend/RoomControl.Api/bin/Debug/net10.0/RoomControl.Api.dll",
-      "args": [],
-      "cwd": "${workspaceFolder}/backend/RoomControl.Api",
-      "envFile": "${workspaceFolder}/.env",
-      "env": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_URLS": "http://0.0.0.0:5000"
-      },
-      "stopAtEntry": false,
-      "console": "integratedTerminal"
+      "projectPath": "${workspaceFolder}/backend/RoomControl.Api/RoomControl.Api.csproj",
+      "launchConfigurationId": "RoomControl.Api (LAN)"
     },
     {
       "name": "RoomControl Web (LAN)",

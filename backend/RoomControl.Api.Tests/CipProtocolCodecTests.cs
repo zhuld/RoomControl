@@ -1,4 +1,4 @@
-using RoomControl.Api.Integrations;
+using RoomControl.Gateway;
 
 namespace RoomControl.Api.Tests;
 

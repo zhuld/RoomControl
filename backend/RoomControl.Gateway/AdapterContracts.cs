@@ -1,6 +1,17 @@
-using RoomControl.Api.Models;
+namespace RoomControl.Gateway;
 
-namespace RoomControl.Api.Integrations;
+/// <summary>适配器收到的一次数字 Join 状态上报。</summary>
+public sealed record AdapterJoinUpdate(int JoinNumber, bool Value);
+
+/// <summary>中控链路上一条原始报文的方向。</summary>
+public enum AdapterTrafficDirection
+{
+    Received,
+    Sent,
+}
+
+/// <summary>适配器在读写链路上捕获到的原始字节，用于管理员实时监视通讯。</summary>
+public sealed record AdapterTrafficFrame(AdapterTrafficDirection Direction, byte[] Data);
 
 /// <summary>控制器传输适配器的连接、状态接收与数字 Join 控制抽象。</summary>
 public interface IControllerAdapter : IAsyncDisposable
@@ -23,23 +34,21 @@ public interface IControllerAdapter : IAsyncDisposable
     Task RequestStateAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>适配器收到的一次数字 Join 状态上报。</summary>
-public sealed record AdapterJoinUpdate(int JoinNumber, bool Value);
-
 /// <summary>根据持久化控制器配置创建对应品牌的协议适配器。</summary>
 public interface IControllerAdapterFactory
 {
-    IControllerAdapter Create(Controller controller);
+    IControllerAdapter Create(ControllerEndpoint controller);
 }
 
 /// <summary>当前适配器注册表；新增控制器协议时在此分派其实现。</summary>
 public sealed class ControllerAdapterFactory : IControllerAdapterFactory
 {
     /// <summary>按适配器键分派；未知类型显式失败，避免连接以错误协议启动。</summary>
-    public IControllerAdapter Create(Controller controller) =>
+    public IControllerAdapter Create(ControllerEndpoint controller) =>
         controller.AdapterType switch
         {
             "crestron-cip" => new CrestronCipAdapter(controller),
-            _ => throw new NotSupportedException($"不支持的中控适配器「{controller.AdapterType}」。")
+            _ => throw new ControllerConfigurationException(
+                $"不支持的中控适配器「{controller.AdapterType}」。")
         };
 }

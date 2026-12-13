@@ -1,10 +1,9 @@
 using System.Net.Sockets;
-using RoomControl.Api.Models;
 
-namespace RoomControl.Api.Integrations;
+namespace RoomControl.Gateway;
 
 /// <summary>通过 TCP CIP Raw 与 Crestron 中控交互，并按完整帧解析 Join 更新。</summary>
-public sealed class CrestronCipAdapter(Controller controller) : IControllerAdapter
+public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControllerAdapter
 {
     private readonly TcpClient _client = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -21,11 +20,18 @@ public sealed class CrestronCipAdapter(Controller controller) : IControllerAdapt
     {
         if (controller.Framing != CipFraming.Raw)
         {
-            throw new InvalidOperationException("仅支持 CIP Raw 帧格式。");
+            throw new ControllerConfigurationException("仅支持 CIP Raw 帧格式。");
         }
 
-        await _client.ConnectAsync(controller.Host, controller.Port, cancellationToken);
-        _stream = _client.GetStream();
+        try
+        {
+            await _client.ConnectAsync(controller.Host, controller.Port, cancellationToken);
+            _stream = _client.GetStream();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new IOException($"无法连接中控 {controller.Host}:{controller.Port}。", exception);
+        }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
@@ -44,7 +50,7 @@ public sealed class CrestronCipAdapter(Controller controller) : IControllerAdapt
             }
             else if (CipProtocolCodec.IsRefused(message))
             {
-                throw new InvalidOperationException($"中控拒绝了 IPID {controller.Ipid} 的注册请求。");
+                throw new ControllerConfigurationException($"中控拒绝了 IPID {controller.Ipid} 的注册请求。");
             }
         }
 

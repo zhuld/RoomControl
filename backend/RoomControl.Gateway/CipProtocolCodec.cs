@@ -1,12 +1,18 @@
-using RoomControl.Api.Models;
+namespace RoomControl.Gateway;
 
-namespace RoomControl.Api.Integrations;
+/// <summary>协议层校验上限；与 API 的模型校验保持相同的 Join/IPID 范围。</summary>
+internal static class CipLimits
+{
+    public const int MinJoinNumber = 1;
+    public const int MaxJoinNumber = 32768;
+    public const int MaxIpid = 254;
+}
 
 /// <summary>已拆出的 CIP Raw 消息类型与负载；TCP 帧头在拆包时已移除。</summary>
-internal sealed record CipMessage(byte Type, byte[] Payload);
+public sealed record CipMessage(byte Type, byte[] Payload);
 
 /// <summary>构造并解析当前适配器使用的 CIP Raw 消息，不处理 TCP 连接生命周期。</summary>
-internal static class CipProtocolCodec
+public static class CipProtocolCodec
 {
     private const byte JoinEvent = 0x05;
     private const byte DigitalJoin = 0x00;
@@ -19,10 +25,10 @@ internal static class CipProtocolCodec
     /// <returns>签名报文字节数组。</returns>
     public static byte[] BuildSignOn(int ipid)
     {
-        if (ipid is < 0 or > Limits.MaxIpid)
+        if (ipid is < 0 or > CipLimits.MaxIpid)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(ipid), $"CIP IPID must be between 0 and {Limits.MaxIpid}.");
+                nameof(ipid), $"CIP IPID must be between 0 and {CipLimits.MaxIpid}.");
         }
 
         var payload = new byte[11];
@@ -54,11 +60,11 @@ internal static class CipProtocolCodec
     /// <returns>按下与释放两帧组成的脉冲字节数组。</returns>
     public static byte[] BuildDigitalPulseCommand(int joinNumber)
     {
-        if (joinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber)
+        if (joinNumber is < CipLimits.MinJoinNumber or > CipLimits.MaxJoinNumber)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(joinNumber),
-                $"Join number must be between {Limits.MinJoinNumber} and {Limits.MaxJoinNumber}.");
+                $"Join number must be between {CipLimits.MinJoinNumber} and {CipLimits.MaxJoinNumber}.");
         }
 
         // CIP 在报文中使用从 0 开始的 Join 索引，并以按下/释放两帧组成脉冲。
