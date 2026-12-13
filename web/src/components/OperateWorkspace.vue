@@ -536,49 +536,53 @@ function roomMenuLabel(room: Room) {
                 </button>
               </EmptyState>
             </section>
-            <aside v-if="receiptRailOpen" id="operate-receipts" class="panel receipt-rail" aria-label="操作回执">
-              <header class="panel-head">
-                <div class="panel-head-copy">
-                  <p class="eyebrow">可追踪反馈</p>
-                  <h2>操作回执</h2>
-                </div>
-                <div class="receipt-rail-actions">
-                  <button v-if="receipts.length" type="button" class="btn btn-ghost btn-sm" title="清空当前会话回执"
-                    @click="emit('clearReceipts')">
-                    清空
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm receipt-rail-close" title="收起操作回执"
-                    aria-label="收起操作回执" @click="receiptRailOpen = false">
-                    <UiIcon name="x" :size="14" />
-                  </button>
-                </div>
-              </header>
+            <Transition name="operate-rail">
+              <aside v-if="receiptRailOpen" id="operate-receipts" class="panel receipt-rail" aria-label="操作回执">
+                <header class="panel-head">
+                  <div class="panel-head-copy">
+                    <p class="eyebrow">可追踪反馈</p>
+                    <h2>操作回执</h2>
+                  </div>
+                  <div class="receipt-rail-actions">
+                    <button v-if="receipts.length" type="button" class="btn btn-ghost btn-sm" title="清空当前会话回执"
+                      @click="emit('clearReceipts')">
+                      清空
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm receipt-rail-close" title="收起操作回执"
+                      aria-label="收起操作回执" @click="receiptRailOpen = false">
+                      <UiIcon name="x" :size="14" />
+                    </button>
+                  </div>
+                </header>
 
-              <div v-if="receipts.length" class="receipt-list">
-                <TransitionGroup name="receipt" appear>
-                  <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
-                    <span class="dot receipt-dot" :class="`is-${receiptTone(receipt.status)}`"></span>
-                    <div class="receipt-copy">
-                      <strong>{{ receipt.roomName }}</strong>
-                      <div class="receipt-meta">
-                        <span>{{ receipt.joinName }}</span>
-                        <StatusPill :tone="receiptTone(receipt.status)" :label="receiptLabel(receipt.status)" />
-                        <span class="tabular">{{ formatClock(receipt.at) }}</span>
+                <div v-if="receipts.length" class="receipt-list">
+                  <TransitionGroup name="receipt" appear>
+                    <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
+                      <span class="dot receipt-dot" :class="`is-${receiptTone(receipt.status)}`"></span>
+                      <div class="receipt-copy">
+                        <strong>{{ receipt.roomName }}</strong>
+                        <div class="receipt-meta">
+                          <span>{{ receipt.joinName }}</span>
+                          <StatusPill :tone="receiptTone(receipt.status)" :label="receiptLabel(receipt.status)" />
+                          <span class="tabular">{{ formatClock(receipt.at) }}</span>
+                        </div>
+                        <p v-if="receipt.message" class="receipt-error">{{ receipt.message }}</p>
                       </div>
-                      <p v-if="receipt.message" class="receipt-error">{{ receipt.message }}</p>
-                    </div>
-                  </article>
-                </TransitionGroup>
-              </div>
-              <EmptyState v-else icon="inbox" title="本会话尚无回执" description="发送指令后，这里会显示发送中、已发送或失败原因。" />
+                    </article>
+                  </TransitionGroup>
+                </div>
+                <EmptyState v-else icon="inbox" title="本会话尚无回执" description="发送指令后，这里会显示发送中、已发送或失败原因。" />
 
-              <p class="receipt-rail-foot">
-                本次浏览会话内的下发结果，按时间倒序，用于即时核对。服务端审计记录可在「操作记录」中查询。
-              </p>
-            </aside>
+                <p class="receipt-rail-foot">
+                  本次浏览会话内的下发结果，按时间倒序，用于即时核对。服务端审计记录可在「操作记录」中查询。
+                </p>
+              </aside>
+            </Transition>
 
-            <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
-              :loading="trafficLoading" :error="trafficError" @close="closeTrafficPanel" />
+            <Transition name="operate-rail">
+              <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
+                :loading="trafficLoading" :error="trafficError" @close="closeTrafficPanel" />
+            </Transition>
           </div>
         </template>
       </main>
