@@ -239,28 +239,61 @@
   margin-bottom: var(--gap);
 }
 
-/* 宽屏一行铺满：列数跟随可见面板数量（data-panels 由组件按折叠状态写入）。 */
+/* 宽屏固定三列：折叠的面板立即退出布局，对应轨道收到 0fr，
+   由 grid-template-columns 过渡补间其余面板的宽度与横向位置。
+   轨道数不变才能插值，所以间隙改用面板外边距（负外边距抵掉首尾半格）。 */
 .overview-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--gap);
+  grid-template-columns:
+    minmax(0, var(--overview-col-1, 1fr)) minmax(0, var(--overview-col-2, 1fr)) minmax(0, var(--overview-col-3, 1fr));
+  row-gap: var(--gap);
+  margin: 0 calc(var(--gap) / -2);
   align-items: stretch;
+  transition: grid-template-columns var(--motion-base);
 }
 
-.overview-grid[data-panels='2'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.overview-grid>.panel {
+  margin: 0 calc(var(--gap) / 2);
 }
 
-.overview-grid[data-panels='1'] {
-  grid-template-columns: minmax(0, 1fr);
+.overview-grid>.panel.is-collapsed {
+  display: none;
+}
+
+/* 折叠的面板把对应轨道收到 0fr，其余轨道随之变宽；轨道数不变，宽度变化才能插值。 */
+.overview-grid[data-collapsed~='attention'] {
+  --overview-col-1: 0fr;
+}
+
+.overview-grid[data-collapsed~='upcoming'] {
+  --overview-col-2: 0fr;
+}
+
+.overview-grid[data-collapsed~='manual'] {
+  --overview-col-3: 0fr;
+}
+
+/* 宽屏面板固定在各自轨道上，折叠后其余面板不会改投别的轨道，宽度变化才能补间。 */
+@media (min-width: 1101px) {
+  .overview-grid>#overview-attention-panel {
+    grid-column: 1;
+  }
+
+  .overview-grid>#overview-upcoming-panel {
+    grid-column: 2;
+  }
+
+  .overview-grid>#overview-manual-panel {
+    grid-column: 3;
+  }
 }
 
 /* 工作区级面板统一入场；内部卡片与列表行由 motion.css 的错峰变量控制。 */
-.overview-grid > .panel,
-.operate-main > .panel,
-.setup-main > .panel,
-.workspace-inner > .panel,
-.settings-layout > .setup-nav,
+.overview-grid>.panel,
+.operate-main>.panel,
+.setup-main>.panel,
+.workspace-inner>.panel,
+.settings-layout>.setup-nav,
 .room-finder {
   animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
@@ -1354,7 +1387,7 @@
   }
 }
 
-/* 自动任务 */
+/* 定时任务 */
 .automation-layout {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1373,7 +1406,7 @@
   animation: row-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
-.auto-task > .main-table-body {
+.auto-task>.main-table-body {
   animation: none;
 }
 
@@ -2267,12 +2300,21 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .overview-grid[data-panels='3'] {
+  /* 窄屏按两列铺满；折叠只影响可见数量，不再切换列数。 */
+  .overview-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .overview-grid[data-panels='3']>#overview-manual-panel {
+  .overview-grid>#overview-manual-panel {
     grid-column: 1 / -1;
+  }
+
+  .overview-grid[data-panels='2']>#overview-manual-panel {
+    grid-column: auto;
+  }
+
+  .overview-grid[data-panels='1'] {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2596,7 +2638,7 @@
     padding: var(--space-6);
   }
 
-   .operate-layout {
+  .operate-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 

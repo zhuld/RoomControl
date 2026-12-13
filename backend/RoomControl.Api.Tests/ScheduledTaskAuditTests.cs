@@ -10,7 +10,7 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
-/// <summary>验证自动任务后台执行按每条下发指令写入操作记录，并保留逐教室执行记录。</summary>
+/// <summary>验证定时任务后台执行按每条下发指令写入操作记录，并保留逐教室执行记录。</summary>
 public sealed class ScheduledControlJobTests
 {
     private static readonly DateTimeOffset ScheduledAtUtc = new(2026, 11, 24, 8, 30, 0, TimeSpan.Zero);
@@ -31,10 +31,10 @@ public sealed class ScheduledControlJobTests
 
         var log = Assert.Single(await db.AuditLogs.ToListAsync());
         Assert.Equal(AuditLogCategories.Schedule, log.Category);
-        Assert.Equal("自动执行自动任务 Join 7", log.Action);
+        Assert.Equal("自动执行定时任务 Join 7", log.Action);
         Assert.Equal("系统", log.Actor);
         Assert.Equal(StatusCodes.Status202Accepted, log.StatusCode);
-        Assert.Equal("教室「A101」· 控制点「上课」· 自动任务「一键上课」", log.Target);
+        Assert.Equal("教室「A101」· 控制点「上课」· 定时任务「一键上课」", log.Target);
     }
 
     [Fact]
@@ -58,15 +58,15 @@ public sealed class ScheduledControlJobTests
         Assert.All(logs, log =>
         {
             Assert.Equal(AuditLogCategories.Schedule, log.Category);
-            Assert.Equal("自动执行自动任务 Join 7", log.Action);
+            Assert.Equal("自动执行定时任务 Join 7", log.Action);
             Assert.Equal("系统", log.Actor);
             Assert.Equal(StatusCodes.Status202Accepted, log.StatusCode);
         });
         Assert.Equal(
             new[]
             {
-                "教室「A101」· 控制点「上课」· 自动任务「一键上课」",
-                "教室「A102」· 控制点「上课」· 自动任务「一键上课」"
+                "教室「A101」· 控制点「上课」· 定时任务「一键上课」",
+                "教室「A102」· 控制点「上课」· 定时任务「一键上课」"
             },
             logs.Select(log => log.Target).OrderBy(target => target, StringComparer.Ordinal).ToArray());
     }
@@ -332,7 +332,7 @@ public sealed class MissedOneTimeScheduleTests(QuartzSchedulerFixture quartz)
             Assert.Equal(ScheduleAudit.MissedAction, log.Action);
             Assert.Equal("系统", log.Actor);
             Assert.Equal(StatusCodes.Status503ServiceUnavailable, log.StatusCode);
-            Assert.Equal("教室「A101」等 2 间 · 自动任务「一次性上课」", log.Target);
+            Assert.Equal("教室「A101」等 2 间 · 定时任务「一次性上课」", log.Target);
         }
     }
 }

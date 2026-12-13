@@ -309,7 +309,7 @@ function joinMenuItems(join: JoinMapping): MenuItem[] {
     },
     {
       key: 'schedule',
-      label: '安排自动任务',
+      label: '安排定时任务',
       icon: 'automation',
       disabled: !room || !canOperate.value,
       onSelect: () => {
@@ -395,7 +395,8 @@ function roomMenuLabel(room: Room) {
                   <StatusPill v-else tone="danger" label="实时同步断开" dot />
                 </span>
                 <template v-if="controller">
-                  <span class="meta-item mono">{{ controller.name }} {{ controller.host }}:{{ controller.port }} IPID {{ controller.ipid }}</span>
+                  <span class="meta-item mono">{{ controller.name }} {{ controller.host }}:{{ controller.port }} IPID {{
+                    controller.ipid }}</span>
                 </template>
                 <span v-else class="meta-item">状态不可知，等待接入中控</span>
               </div>
@@ -514,7 +515,7 @@ function roomMenuLabel(room: Room) {
                               <span class="command-plan-time">{{ planFor(join)?.countdown }}</span>
                               <span class="command-plan-name">{{ planFor(join)?.name }}</span>
                             </span>
-                            <span v-else class="command-plan is-empty">无自动任务</span>
+                            <span v-else class="command-plan is-empty">无定时任务</span>
 
                             <span v-if="planFor(join)" class="command-schedule">
                               <UiIcon name="clock" :size="12" />

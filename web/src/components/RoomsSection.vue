@@ -187,7 +187,7 @@ async function saveRoom(room: Room) {
 }
 
 async function deleteRoom(room: Room) {
-  if (!(await confirmAction(`删除教室「${room.name}」及其中控、控制点？关联的自动任务会一并删除。`))) return
+  if (!(await confirmAction(`删除教室「${room.name}」及其中控、控制点？关联的定时任务会一并删除。`))) return
   await run(async () => {
     await request(`/api/rooms/${room.id}?version=${room.version}`, { method: 'DELETE' })
     emit('roomsChanged')
@@ -203,19 +203,18 @@ async function deleteRoom(room: Room) {
           <label class="field">
             教室名称
             <input name="roomName" v-model="roomForm.name" class="input" placeholder="例如：A101"
-              :maxlength="MAX_NAME_LENGTH"
-              required />
+              :maxlength="MAX_NAME_LENGTH" required />
             <span v-if="duplicateRoomName" class="form-note is-error">该楼栋楼层已存在同名教室</span>
           </label>
           <div class="field">
             楼栋
-            <SelectField v-model="roomForm.building" :options="buildingSelectOptions" label="楼栋"
-              placeholder="请先添加楼栋" :disabled="!buildings.length" />
+            <SelectField v-model="roomForm.building" :options="buildingSelectOptions" label="楼栋" placeholder="请先添加楼栋"
+              :disabled="!buildings.length" />
           </div>
           <div class="field">
             楼层
-            <SelectField v-model="roomForm.floor" :options="createFloorSelectOptions" label="楼层"
-              placeholder="请先添加楼层" :disabled="!createFloorOptions.length" />
+            <SelectField v-model="roomForm.floor" :options="createFloorSelectOptions" label="楼层" placeholder="请先添加楼层"
+              :disabled="!createFloorOptions.length" />
           </div>
         </div>
         <button class="btn btn-primary" :disabled="busy || !createFloorOptions.length || duplicateRoomName"

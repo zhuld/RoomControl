@@ -26,7 +26,7 @@ import UiIcon from './ui/UiIcon.vue'
 import { useConfirmDialog } from '../lib/confirm.ts'
 import ConfirmHost from './ui/ConfirmHost.vue'
 
-// 自动任务面板：先看计划与执行结果，再创建、修改、暂停、恢复或删除任务。
+// 定时任务面板：先看计划与执行结果，再创建、修改、暂停、恢复或删除任务。
 const props = defineProps<{
   rooms: Room[]
   schedules: Schedule[]
@@ -104,7 +104,7 @@ const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 
 const tasks = computed(() => groupSchedules(props.schedules))
 
-// 自动任务名称唯一；编辑时排除当前任务组，避免未改动的名称被判为冲突。
+// 定时任务名称唯一；编辑时排除当前任务组，避免未改动的名称被判为冲突。
 const duplicateTaskName = computed(() => {
   const name = form.name.trim()
   if (!name) return null
@@ -316,7 +316,7 @@ async function submitForm() {
   }
   if (duplicateTaskName.value) {
     emit('notify', {
-      message: `自动任务「${duplicateTaskName.value.name}」已存在，请使用其他名称。`,
+      message: `定时任务「${duplicateTaskName.value.name}」已存在，请使用其他名称。`,
       isError: true,
     })
     return
@@ -389,7 +389,7 @@ async function copyValue(value: string, label: string) {
 }
 
 async function testTask(task: ScheduleGroup) {
-  if (!(await confirmAction(`确定要测试任务「${task.name}」吗？自动任务将立刻执行。`))) return
+  if (!(await confirmAction(`确定要测试任务「${task.name}」吗？定时任务将立刻执行。`))) return
   const groupId = task.groupId ?? task.targets[0]?.id
   if (!groupId) {
     emit('notify', { message: '无法获取任务ID', isError: true })
@@ -575,7 +575,7 @@ watch(
       </div>
       <div v-if="filteredTasks.length" class="table-wrap room-table-wrap">
         <ContextMenu v-for="task in filteredTasks" :key="task.key" :items="taskMenuItems(task)"
-          :label="`自动任务 ${task.name} 快捷操作`">
+          :label="`定时任务 ${task.name} 快捷操作`">
           <article :id="`auto-task-${task.key}`" class="auto-task" :class="{ 'is-focus': focusTaskKey === task.key }">
             <div class="main-table-body auto-task">
               <div class="auto-task-title">
@@ -783,7 +783,7 @@ watch(
       </Teleport>
     </div>
 
-    <ConfirmDialog :open="pendingDelete !== null" title="删除自动任务" :message="pendingDelete
+    <ConfirmDialog :open="pendingDelete !== null" title="删除定时任务" :message="pendingDelete
       ? `删除「${pendingDelete.name}」将移除 ${pendingDelete.roomNames.length} 间教室的目标与全部执行记录，此操作不可撤销。`
       : ''" confirm-label="确认删除" tone="danger" @cancel="pendingDelete = null" @confirm="confirmDelete" />
 

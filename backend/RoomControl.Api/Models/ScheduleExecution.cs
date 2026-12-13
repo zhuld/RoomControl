@@ -1,6 +1,6 @@
 namespace RoomControl.Api.Models;
 
-/// <summary>单次自动任务执行结果；随所属任务目标一起删除。</summary>
+/// <summary>单次定时任务执行结果；随所属任务目标一起删除。</summary>
 public sealed class ScheduleExecution
 {
     /// <summary>执行记录主键。</summary>

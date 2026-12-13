@@ -419,14 +419,14 @@ public sealed class ConfigTransferService(
         var scheduleNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.Schedules ?? [])
         {
-            var name = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "自动任务");
+            var name = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "定时任务");
             if (!scheduleNames.Add(name))
             {
-                throw new ArgumentException($"自动任务「{name}」重复出现。");
+                throw new ArgumentException($"定时任务「{name}」重复出现。");
             }
             if (entry is null || !Enum.IsDefined(entry.Kind))
             {
-                throw new ArgumentException($"自动任务「{name}」的类型不受支持。");
+                throw new ArgumentException($"定时任务「{name}」的类型不受支持。");
             }
 
             DateTimeOffset? runAtUtc = null;
@@ -442,7 +442,7 @@ public sealed class ConfigTransferService(
                 throw new ArgumentException($"每周任务「{name}」需要选择重复日与执行时间。");
             }
 
-            var targets = ResolveTargets(entry.Targets, mappingsByTarget, $"自动任务「{name}」");
+            var targets = ResolveTargets(entry.Targets, mappingsByTarget, $"定时任务「{name}」");
             // 已过期的一次性任务在导入时停用，避免恢复配置后立即补发。
             var enabled = entry.Enabled && (entry.Kind != ScheduleKind.Once || runAtUtc > now);
             var groupId = Guid.NewGuid();

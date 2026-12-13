@@ -58,7 +58,7 @@ public sealed record ConfigJoin(
     int EnableJoinNumber,
     bool ShowConfirmationPopup);
 
-/// <summary>自动任务组；多个目标共享同一次计划定义。</summary>
+/// <summary>定时任务组；多个目标共享同一次计划定义。</summary>
 public sealed record ConfigSchedule(
     string? Name,
     ScheduleKind Kind,

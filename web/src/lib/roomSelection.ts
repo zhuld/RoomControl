@@ -13,7 +13,7 @@ interface SelectionForm {
   joinName: string
 }
 
-/** 自动任务与手动任务共用的教室范围选择：只允许有控制点的教室，控制点按名称对齐。 */
+/** 定时任务与手动任务共用的教室范围选择：只允许有控制点的教室，控制点按名称对齐。 */
 export function useRoomSelection(
   owner: SelectionOwner,
   form: SelectionForm,

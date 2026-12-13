@@ -38,7 +38,7 @@ public static class AuditLogCategories
     public const string Configuration = "configuration";
     /// <summary>控制指令相关的审计类别。</summary>
     public const string Control = "control";
-    // 「任务」分类：自动任务与手动任务的改动，以及自动任务的每次下发指令。
+    // 「任务」分类：定时任务与手动任务的改动，以及定时任务的每次下发指令。
     // 保留历史存储值 schedule，兼容既有日志记录与筛选参数。
     /// <summary>任务相关的审计类别（历史存储值 schedule）。</summary>
     public const string Schedule = "schedule";

@@ -82,7 +82,7 @@ const actionSlot = ref<HTMLElement | null>(null)
 provide(actionSlotKey, actionSlot)
 const currentDateTime = ref(new Date())
 let clockInterval: ReturnType<typeof setInterval> | undefined
-// 自动任务在后台执行后没有推送事件；轮询计划数据以清除过期的逾期提示。
+// 定时任务在后台执行后没有推送事件；轮询计划数据以清除过期的逾期提示。
 const SCHEDULE_REFRESH_MS = 15_000
 let scheduleRefreshTimer: ReturnType<typeof setInterval> | undefined
 
@@ -506,7 +506,7 @@ async function handleAuthenticated(user: CurrentUser) {
     ? preferences.workspace
     : 'overview'
   if (workspace.value === 'settings' &&
-      canAccessSettingsSection(preferences.settingsSection, user.role)) {
+    canAccessSettingsSection(preferences.settingsSection, user.role)) {
     settingsSection.value = preferences.settingsSection
   }
 }
@@ -903,9 +903,8 @@ onBeforeUnmount(() => {
     </header>
 
     <TaskRail :current-user="currentUser" :workspace="workspace" :room-count="rooms.length"
-      :online-count="onlineRoomCount" :attention-count="attentionCount"
-      :rail-collapsed="railCollapsed" @navigate="navigate" @logout="logout"
-      @toggle-collapse="railCollapsed = !railCollapsed" />
+      :online-count="onlineRoomCount" :attention-count="attentionCount" :rail-collapsed="railCollapsed"
+      @navigate="navigate" @logout="logout" @toggle-collapse="railCollapsed = !railCollapsed" />
 
     <button v-if="railOpen" type="button" class="rail-scrim" aria-label="关闭任务导航" @click="railOpen = false"></button>
 
@@ -936,11 +935,10 @@ onBeforeUnmount(() => {
             :density="density" :motion="motion" :section="settingsSection" :current-user="currentUser"
             :focus-room-id="settingsFocusRoomId" :schedules="schedules" :manual-tasks="manualTasks"
             :selected-room-id="selectedRoomId" :automation-target="automationTarget" :now="currentDateTime"
-            @rooms-changed="handleRoomsChanged" @branding-saved="handleBrandingSaved"
-            @theme-changed="setTheme" @density-changed="density = $event" @motion-changed="motion = $event"
-            @notify="handleSettingsNotify" @automation-changed="handleAutomationChanged"
-            @manual-tasks-changed="handleManualTasksChanged" @section-changed="handleSettingsSection"
-            @config-imported="handleConfigImported" />
+            @rooms-changed="handleRoomsChanged" @branding-saved="handleBrandingSaved" @theme-changed="setTheme"
+            @density-changed="density = $event" @motion-changed="motion = $event" @notify="handleSettingsNotify"
+            @automation-changed="handleAutomationChanged" @manual-tasks-changed="handleManualTasksChanged"
+            @section-changed="handleSettingsSection" @config-imported="handleConfigImported" />
 
           <LogsPage v-else-if="workspace === 'audit'" />
         </Transition>

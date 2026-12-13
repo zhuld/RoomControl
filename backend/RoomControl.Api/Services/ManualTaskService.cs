@@ -234,7 +234,7 @@ public sealed class ManualTaskService(
             var sendJoinNumber = target.JoinMapping?.SendJoinNumber;
             try
             {
-                // 手动任务由总览按钮触发，与自动任务一致，不受使能 Join 限制。
+                // 手动任务由总览按钮触发，与定时任务一致，不受使能 Join 限制。
                 await connectionService.SendDigitalPulseAsync(mappingId, enforceEnableJoin: false, cancellationToken);
                 results.Add(RunTargetResult(target, "Succeeded", null));
                 await TryWriteCommandAuditAsync(

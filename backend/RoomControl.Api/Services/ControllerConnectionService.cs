@@ -32,7 +32,7 @@ public sealed class ControllerConnectionService(
     private readonly Dictionary<Guid, WorkerHandle> _workers = [];
 
     /// <summary>
-    /// 发送一次数字脉冲。手动操作受使能 Join 限制；自动任务忽略使能，只要求中控在线。
+    /// 发送一次数字脉冲。手动操作受使能 Join 限制；定时任务忽略使能，只要求中控在线。
     /// </summary>
     /// <param name="mappingId">控制点映射主键。</param>
     /// <param name="enforceEnableJoin">是否强制检查使能 Join。</param>

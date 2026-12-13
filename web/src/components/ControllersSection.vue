@@ -254,7 +254,7 @@ async function clearCamera() {
 async function deleteController() {
   const controller = configuredRoom.value?.controller
   if (!controller) return
-  if (!(await confirmAction(`移除中控「${controller.name}」及其控制点？关联的自动任务会一并删除。`))) return
+  if (!(await confirmAction(`移除中控「${controller.name}」及其控制点？关联的定时任务会一并删除。`))) return
   await run(async () => {
     await request(`/api/controllers/${controller.id}`, { method: 'DELETE' })
     emit('roomsChanged')
@@ -352,7 +352,7 @@ async function submitJoin() {
 }
 
 async function deleteJoin(join: JoinMapping) {
-  if (!(await confirmAction(`删除控制点「${join.name}」？关联的自动任务会一并删除。`))) return
+  if (!(await confirmAction(`删除控制点「${join.name}」？关联的定时任务会一并删除。`))) return
   await run(async () => {
     await request(`/api/joins/${join.id}?version=${join.version}`, { method: 'DELETE' })
     emit('roomsChanged')
@@ -565,13 +565,13 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           </label>
           <label class="field">
             TCP 端口
-            <input name="port" v-model.number="controllerForm.port" class="input" type="number" min="1"
-              max="65535" required />
+            <input name="port" v-model.number="controllerForm.port" class="input" type="number" min="1" max="65535"
+              required />
           </label>
           <label class="field">
             客户端 IPID
-            <input name="ipid" v-model.number="controllerForm.ipid" class="input" type="number" min="0"
-              max="254" required />
+            <input name="ipid" v-model.number="controllerForm.ipid" class="input" type="number" min="0" max="254"
+              required />
           </label>
           <label v-if="configuredRoom.controller" class="checkbox">
             <input name="enabled" v-model="controllerForm.enabled" type="checkbox" />
@@ -581,8 +581,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <button class="btn btn-primary" :disabled="busy">
               {{ configuredRoom.controller ? '保存' : '连接' }}
             </button>
-            <button v-if="configuredRoom.controller" type="button" class="btn btn-danger-quiet btn-sm"
-              :disabled="busy" @click="deleteController">
+            <button v-if="configuredRoom.controller" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
+              @click="deleteController">
               移除
             </button>
           </div>
@@ -614,8 +614,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </label>
             <label class="field">
               通道号
-              <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number"
-                min="1" max="99" />
+              <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number" min="1"
+                max="99" />
             </label>
             <div class="field">
               码流
@@ -625,8 +625,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <label class="field">
               用户名
               <input name="cameraUsername" v-model="cameraForm.username" class="input"
-                :maxlength="MAX_CAMERA_USERNAME_LENGTH"
-                autocomplete="off" />
+                :maxlength="MAX_CAMERA_USERNAME_LENGTH" autocomplete="off" />
             </label>
             <label class="field">
               密码
@@ -636,8 +635,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </label>
             <div class="controller-form-actions">
               <button class="btn btn-primary" :disabled="busy">保存摄像头</button>
-              <button v-if="configuredRoom.camera" type="button" class="btn btn-danger-quiet btn-sm"
-                :disabled="busy" @click="clearCamera">
+              <button v-if="configuredRoom.camera" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
+                @click="clearCamera">
                 移除摄像头
               </button>
             </div>
@@ -655,8 +654,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </div>
             <div class="row">
               <span class="text-xs muted">{{ configuredRoom.controller?.joins.length ?? 0 }} 个</span>
-              <button v-if="configuredRoom.controller && joinRows.length" type="button"
-                class="btn btn-quiet btn-sm" @click="openCopyAll">
+              <button v-if="configuredRoom.controller && joinRows.length" type="button" class="btn btn-quiet btn-sm"
+                @click="openCopyAll">
                 全部复制到教室
               </button>
               <button v-if="configuredRoom.controller" type="button" class="btn btn-primary btn-sm"
@@ -683,8 +682,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                   'is-drag-over': dragOverJoinId === join.id,
                 }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
                   @drop="dropJoin($event, join)">
-                  <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序"
-                    aria-label="拖动调整顺序" @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
+                  <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序" aria-label="拖动调整顺序"
+                    @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
                     <UiIcon name="drag" :size="14" />
                   </span>
                   <strong>{{ join.name }}</strong>
@@ -696,7 +695,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                     <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
                     <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
                     <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
-                    <button class="btn btn-quiet btn-sm" :disabled="!configuredRoom.controller?.isOnline" @click="testJoin(join)">测试</button>
+                    <button class="btn btn-quiet btn-sm" :disabled="!configuredRoom.controller?.isOnline"
+                      @click="testJoin(join)">测试</button>
                   </div>
                 </div>
               </div>
@@ -770,7 +770,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
       <section class="dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="copy-join-title">
         <h2 id="copy-join-title">{{ copyingAll ? '全部复制控制点到教室' : '复制控制点到教室' }}</h2>
         <p v-if="copyingAll">
-          将复制当前教室的全部控制点。目标教室原有控制点会全部删除，关联的自动任务会一并删除。
+          将复制当前教室的全部控制点。目标教室原有控制点会全部删除，关联的定时任务会一并删除。
         </p>
         <p v-else>
           将“{{ copyingJoin?.name }}”复制到选中的教室；若发送 Join 冲突，将覆盖目标教室中的同 Join 控制点。

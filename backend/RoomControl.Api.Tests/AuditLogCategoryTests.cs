@@ -3,7 +3,7 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
-/// <summary>验证请求路径到日志分类的映射：自动任务与手动任务的改动同属「任务」分类。</summary>
+/// <summary>验证请求路径到日志分类的映射：定时任务与手动任务的改动同属「任务」分类。</summary>
 public sealed class AuditLogCategoryTests
 {
     [Theory]

@@ -12,7 +12,7 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
-/// <summary>验证使能 Join 只限制手动操作，自动任务不受其影响。</summary>
+/// <summary>验证使能 Join 只限制手动操作，定时任务不受其影响。</summary>
 public sealed class ControllerConnectionServiceTests
 {
     [Fact]

@@ -1,6 +1,6 @@
 namespace RoomControl.Api.Services;
 
-/// <summary>向单个控制点下发脉冲的发送能力；自动任务与手动任务共用同一实现。</summary>
+/// <summary>向单个控制点下发脉冲的发送能力；定时任务与手动任务共用同一实现。</summary>
 public interface IControlCommandSender
 {
     /// <summary>向指定控制点下发数字脉冲。</summary>

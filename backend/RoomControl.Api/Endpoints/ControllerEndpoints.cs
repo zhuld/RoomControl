@@ -90,7 +90,7 @@ internal static class ControllerEndpoints
             Results.Ok(trafficMonitor.GetRecent(controllerId)))
             .RequireAuthorization("AdminOnly");
 
-        // Join 映射支持脉冲发送与状态/使能反馈；自动任务复用同一发送服务。
+        // Join 映射支持脉冲发送与状态/使能反馈；定时任务复用同一发送服务。
         api.MapPost("/controllers/{controllerId:guid}/joins", async (
             Guid controllerId,
             JoinMappingDefinitionRequest request,

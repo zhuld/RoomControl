@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { request, toErrorMessage } from '../api'
 import { useConfirmDialog } from '../lib/confirm'
 import { formatClock, formatRelative, isOverdue } from '../lib/format'
@@ -79,56 +79,15 @@ const visiblePanelCount = computed(
 
 type OverviewPanelKey = 'attention' | 'upcoming' | 'manual'
 
-const OVERVIEW_PANEL_IDS: Record<OverviewPanelKey, string> = {
-  attention: 'overview-attention-panel',
-  upcoming: 'overview-upcoming-panel',
-  manual: 'overview-manual-panel',
-}
+const OVERVIEW_PANEL_KEYS: OverviewPanelKey[] = ['attention', 'upcoming', 'manual']
 
-// 与 --motion-base 同一时长（WAAPI 取不到 CSS 变量）。
-const PANEL_MOTION_MS = 180
-const movingPanels = new Set<OverviewPanelKey>()
+// 折叠的面板立即退出布局，其余面板的宽度由 CSS 补间网格轨道完成（见 pages.css 的 .overview-grid）。
+const collapsedPanelKeys = computed(() =>
+  OVERVIEW_PANEL_KEYS.filter((key) => collapsedPanels[key]).join(' '),
+)
 
-function overviewPanel(key: OverviewPanelKey) {
-  return document.getElementById(OVERVIEW_PANEL_IDS[key])
-}
-
-// 换列后只补间其余面板的宽度与横向位置；高度随内容即时排版，不做收起/放出动画。
-function followPanelWidth(elements: HTMLElement[], before: DOMRect[]) {
-  elements.forEach((el, index) => {
-    const prev = before[index]
-    if (!prev || typeof el.animate !== 'function') return
-    const next = el.getBoundingClientRect()
-    const dx = prev.left - next.left
-    if (Math.abs(dx) < 0.5 && Math.abs(prev.width - next.width) < 0.5) return
-    void el
-      .animate(
-        [
-          { transform: `translateX(${dx}px)`, width: `${prev.width}px` },
-          { transform: 'translateX(0px)', width: `${next.width}px` },
-        ],
-        { duration: PANEL_MOTION_MS, easing: 'ease' },
-      )
-      .finished.catch(() => undefined)
-  })
-}
-
-// 折叠/展开立即切换显隐与网格列数，只把剩余面板的宽度变化补间出来。
 function toggleOverviewPanel(key: OverviewPanelKey) {
-  if (movingPanels.has(key)) return
-  const collapsing = !collapsedPanels[key]
-  const others = (Object.keys(OVERVIEW_PANEL_IDS) as OverviewPanelKey[])
-    .filter((item) => item !== key && !collapsedPanels[item])
-    .map((item) => overviewPanel(item))
-    .filter((el): el is HTMLElement => el !== null)
-  const othersBefore = others.map((el) => el.getBoundingClientRect())
-  collapsedPanels[key] = collapsing
-  if (!others.length) return
-  movingPanels.add(key)
-  void nextTick(() => {
-    followPanelWidth(others, othersBefore)
-    window.setTimeout(() => movingPanels.delete(key), PANEL_MOTION_MS)
-  })
+  collapsedPanels[key] = !collapsedPanels[key]
 }
 
 const configuredRooms = computed(() => props.rooms.filter((room) => room.controller))
@@ -439,7 +398,7 @@ function scheduleMenuItems(group: ScheduleGroup): MenuItem[] {
   return [
     {
       key: 'manage',
-      label: '管理该自动任务',
+      label: '管理该定时任务',
       icon: 'automation',
       onSelect: () => emit('openAutomation', { scheduleId: group.targets[0]?.id }),
     },
@@ -548,14 +507,14 @@ async function toggleTaskState(task: ScheduleGroup) {
         <strong class="kpi-value" :class="{ 'is-bumped': attentionFlash }">{{ attentionCountDisplay }}</strong>
       </article>
       <article class="kpi is-info kpi-toggle" :aria-expanded="!collapsedPanels.upcoming"
-        aria-controls="overview-upcoming-panel" :aria-label="collapsedPanels.upcoming ? '展开「自动任务」面板' : '收起「自动任务」面板'"
-        :title="collapsedPanels.upcoming ? '展开「自动任务」' : '收起「自动任务」'" @click="toggleOverviewPanel('upcoming')">
+        aria-controls="overview-upcoming-panel" :aria-label="collapsedPanels.upcoming ? '展开「定时任务」面板' : '收起「定时任务」面板'"
+        :title="collapsedPanels.upcoming ? '展开「定时任务」' : '收起「定时任务」'" @click="toggleOverviewPanel('upcoming')">
         <span class="kpi-icon">
           <UiIcon name="automation" :size="17" />
         </span>
         <span class="kpi-dots">...</span>
         <div class="kpi-copy">
-          <span class="kpi-label">自动任务</span>
+          <span class="kpi-label">定时任务</span>
           <span class="kpi-detail">
             {{ upcomingGroups[0] ? `下次 ${formatRelative(upcomingGroups[0].nextRunAtUtc, now.getTime())}` :
               '暂无计划执行' }}
@@ -580,8 +539,10 @@ async function toggleTaskState(task: ScheduleGroup) {
       </article>
     </section>
 
-    <div v-if="canOperate" class="overview-grid" :data-panels="visiblePanelCount || 1">
-      <section v-show="!collapsedPanels.attention" id="overview-attention-panel" class="panel" aria-label="需要处理">
+    <div v-if="canOperate" class="overview-grid" :data-panels="visiblePanelCount || 1"
+      :data-collapsed="collapsedPanelKeys">
+      <section id="overview-attention-panel" class="panel" :class="{ 'is-collapsed': collapsedPanels.attention }"
+        aria-label="需要处理">
         <header class="panel-head">
           <div class="panel-head-copy">
             <h2>需要处理</h2>
@@ -619,20 +580,21 @@ async function toggleTaskState(task: ScheduleGroup) {
             <UiIcon name="check" :size="16" />
             <div>
               <strong>所有已接入中控的教室均在线</strong>
-              <p>实时状态同步正常，没有逾期未执行的自动任务。</p>
+              <p>实时状态同步正常，没有逾期未执行的定时任务。</p>
             </div>
           </div>
         </div>
       </section>
 
-      <section v-show="!collapsedPanels.upcoming" id="overview-upcoming-panel" class="panel" aria-label="即将自动执行">
+      <section id="overview-upcoming-panel" class="panel" :class="{ 'is-collapsed': collapsedPanels.upcoming }"
+        aria-label="即将自动执行">
         <header class="panel-head">
           <div class="panel-head-copy">
-            <h2>自动任务</h2>
+            <h2>定时任务</h2>
             <p class="panel-sub">按计划时间排序，仅显示已启用任务。</p>
           </div>
           <button v-if="canOperate" type="button" class="btn btn-ghost btn-tiny" @click="emit('openAutomation')">
-            管理自动任务
+            管理定时任务
             <UiIcon name="chevron-right" :size="14" />
           </button>
         </header>
@@ -661,8 +623,8 @@ async function toggleTaskState(task: ScheduleGroup) {
             </article>
           </ContextMenu>
         </div>
-        <EmptyState v-else icon="calendar" title="没有已启用的自动任务"
-          :description="canOperate ? '进入配置与接入 · 自动任务，为教室控制点安排一次性或每周计划。' : '管理员尚未安排自动任务。'">
+        <EmptyState v-else icon="calendar" title="没有已启用的定时任务"
+          :description="canOperate ? '进入配置与接入 · 定时任务，为教室控制点安排一次性或每周计划。' : '管理员尚未安排定时任务。'">
           <button v-if="canOperate" type="button" class="btn btn-primary btn-sm empty-action"
             @click="emit('openAutomation')">
             创建任务
@@ -670,7 +632,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         </EmptyState>
       </section>
 
-      <section v-show="canOperate && !collapsedPanels.manual" id="overview-manual-panel" class="panel"
+      <section id="overview-manual-panel" class="panel" :class="{ 'is-collapsed': collapsedPanels.manual }"
         aria-label="手动任务">
         <header class="panel-head">
           <div class="panel-head-copy">

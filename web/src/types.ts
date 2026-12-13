@@ -8,7 +8,7 @@ export type FeedbackTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 export type UserRole = (typeof userRoles)[number]['value']
 export type SettingsSection = (typeof settingsSections)[number]['value']
 
-// 从操作台或总览跳转自动任务时携带的上下文，token 用于重复触发同一目标。
+// 从操作台或总览跳转定时任务时携带的上下文，token 用于重复触发同一目标。
 export interface AutomationTarget {
   token: number
   roomId?: string
@@ -111,7 +111,7 @@ export const settingsSections = [
     eyebrow: '教室',
     title: '教室管理',
     icon: 'room',
-    description: '维护教室名称与所在位置。自动任务按服务器本地时间执行。',
+    description: '维护教室名称与所在位置。定时任务按服务器本地时间执行。',
   },
   {
     value: 'controllers',
@@ -122,8 +122,8 @@ export const settingsSections = [
   },
   {
     value: 'automation',
-    eyebrow: '自动任务',
-    title: '自动任务',
+    eyebrow: '定时任务',
+    title: '定时任务',
     icon: 'automation',
     description: '一次任务可覆盖多间教室的同名控制点，也可随时修改时间、范围与目标。',
   },

@@ -268,7 +268,7 @@ async function loadSetupData() {
   }
 }
 
-// 楼栋、中控类型接口仅管理员可读，操作员只维护自动任务时无需拉取。
+// 楼栋、中控类型接口仅管理员可读，操作员只维护定时任务时无需拉取。
 watch(
   canManageSettings,
   (allowed) => {
@@ -318,9 +318,8 @@ function jumpTo(section: SettingsSection, roomId?: string) {
 
     <div class="settings-layout">
       <nav :ref="setNavTrackRef" class="panel setup-nav" aria-label="设置步骤">
-        <span class="slide-indicator"
-          :class="{ 'is-ready': navIndicatorReady, 'is-visible': navIndicatorVisible }" :style="navIndicatorStyle"
-          aria-hidden="true"></span>
+        <span class="slide-indicator" :class="{ 'is-ready': navIndicatorReady, 'is-visible': navIndicatorVisible }"
+          :style="navIndicatorStyle" aria-hidden="true"></span>
         <button v-for="(step) in visibleSteps" :key="step.value" :ref="(el) => setStepRef(step.value, el)" type="button"
           class="setup-step" :class="{ active: activeSection === step.value }"
           :aria-current="activeSection === step.value ? 'step' : undefined" @click="jumpTo(step.value)">
@@ -392,8 +391,8 @@ function jumpTo(section: SettingsSection, roomId?: string) {
 
               <AutomationSection v-if="activeSection === 'automation'" :rooms="rooms" :schedules="schedules"
                 :current-user="currentUser" :selected-room-id="selectedRoomId" :target="automationTarget" :now="now"
-                :time-zone-id="branding.timeZoneId ?? ''"
-                @changed="emit('automationChanged')" @notify="emit('notify', $event)" />
+                :time-zone-id="branding.timeZoneId ?? ''" @changed="emit('automationChanged')"
+                @notify="emit('notify', $event)" />
 
               <ManualTasksSection v-if="activeSection === 'manual-tasks'" :rooms="rooms" :manual-tasks="manualTasks"
                 :current-user="currentUser" :selected-room-id="selectedRoomId" @changed="emit('manualTasksChanged')"
@@ -415,8 +414,8 @@ function jumpTo(section: SettingsSection, roomId?: string) {
                 @navigate="jumpTo" />
 
               <ControllersSection v-if="activeSection === 'controllers'" v-model="controllersRoomId" :rooms="rooms"
-                :controller-types="controllerTypes" @rooms-changed="emit('roomsChanged')" @notify="emit('notify', $event)"
-                @navigate="jumpTo" />
+                :controller-types="controllerTypes" @rooms-changed="emit('roomsChanged')"
+                @notify="emit('notify', $event)" @navigate="jumpTo" />
             </div>
           </Transition>
         </section>

@@ -4,7 +4,7 @@ using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Services;
 
-/// <summary>自动任务与手动任务共用的控制点加载与数字类型校验。</summary>
+/// <summary>定时任务与手动任务共用的控制点加载与数字类型校验。</summary>
 internal static class JoinMappingLoader
 {
     /// <summary>按 ID 批量加载控制点映射，并校验均为数字类型。</summary>

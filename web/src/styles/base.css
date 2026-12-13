@@ -438,14 +438,11 @@ a:hover {
 .slide-indicator.is-rail {
   border: 0;
   background: color-mix(in srgb, var(--accent) 16%, var(--rail-active));
-
 }
 
 .rail-section {
   margin-bottom: var(--space-4);
 }
-
-
 
 .rail-group-label {
   padding: 4px 10px 6px;

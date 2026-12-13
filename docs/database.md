@@ -13,7 +13,7 @@
 - [2. 表清单](#2-表清单)
 - [3. 位置与教室](#3-位置与教室)
 - [4. 控制点与设备状态](#4-控制点与设备状态)
-- [5. 自动任务](#5-自动任务)
+- [5. 定时任务](#5-定时任务)
 - [6. 手动任务](#6-手动任务)
 - [7. 站点、账号与审计](#7-站点账号与审计)
 - [8. 关系与删除行为](#8-关系与删除行为)
@@ -39,7 +39,7 @@
 | `JoinMappings` | `JoinMapping` | 控制点（界面按钮 ↔ Join 映射） |
 | `JoinSnapshots` | `JoinSnapshot` | 设备最近一次上报的 Join 值 |
 | `Schedules` | `ControlSchedule` | 自动（定时）任务的执行目标 |
-| `ScheduleExecutions` | `ScheduleExecution` | 自动任务的执行记录 |
+| `ScheduleExecutions` | `ScheduleExecution` | 定时任务的执行记录 |
 | `ManualTasks` | `ManualTask` | 手动任务定义 |
 | `ManualTaskTargets` | `ManualTaskTarget` | 手动任务覆盖的教室与控制点 |
 | `ManualTaskExecutions` | `ManualTaskExecution` | 手动任务的执行摘要 |
@@ -139,9 +139,9 @@
 - **无外键约束**，删除中控时由接口显式清理，避免残留快照。
 - 运行态数据：进程启动时全部在线状态与高电平快照会被重置，等待设备重新上报。
 
-## 5. 自动任务
+## 5. 定时任务
 
-### `Schedules` 自动任务目标
+### `Schedules` 定时任务目标
 
 同一份计划覆盖多间教室时，每间教室各生成一行，共享同一个 `GroupId`（旧版单目标任务该列为空）。
 
@@ -162,7 +162,7 @@
 
 复合索引 `(Enabled, NextRunAtUtc)`：供调度扫描待触发任务。
 
-### `ScheduleExecutions` 自动任务执行记录
+### `ScheduleExecutions` 定时任务执行记录
 
 | 列 | 类型 | 说明 |
 | --- | --- | --- |
@@ -272,7 +272,7 @@
 | `authentication` | 认证 | 登录、退出、修改密码；对象栏为来源 IP |
 | `configuration` | 配置 | 站点、楼栋/楼层、教室、中控、控制点、账号变更 |
 | `control` | 控制 | 人工下发脉冲，含手动任务执行（汇总一条 + 每个目标教室一条） |
-| `schedule` | 任务 | 自动任务与手动任务的创建/修改/暂停/恢复/删除，以及自动任务每次下发指令 |
+| `schedule` | 任务 | 定时任务与手动任务的创建/修改/暂停/恢复/删除，以及定时任务每次下发指令 |
 | `state` | 状态 | 设备上报引起的电平变化（仅在真正变化时记录） |
 | `connection` | 连接 | 中控连接成功/断开 |
 
@@ -292,7 +292,7 @@ ManualTasks  1 ──* ManualTaskExecutions    (Cascade)
 JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 ```
 
-- 删除教室 → 连带中控 → 连带控制点；接口在删除前会清理引用这些控制点的自动任务、手动任务与执行记录。
+- 删除教室 → 连带中控 → 连带控制点；接口在删除前会清理引用这些控制点的定时任务、手动任务与执行记录。
 - 删除控制点时，`Schedules.JoinMappingId` 与 `ManualTaskTargets.JoinMappingId` 会置空（`SetNull`），保留历史行；正常路径由接口主动删除任务，因此不会出现无法执行的目标。
 - 删除中控/教室前会删除 `JoinSnapshots` 中对应行（无外键约束）。
 - 手动任务失去全部目标时会被自动删除，其执行记录一并清除。

@@ -50,7 +50,7 @@ public sealed class ScheduledControlJob(
         var mapping = schedule.JoinMapping;
         try
         {
-            // 自动任务属于自动执行，不因使能 Join 为低而被拒绝。
+            // 定时任务属于自动执行，不因使能 Join 为低而被拒绝。
             await connectionService.SendDigitalPulseAsync(
                 mapping.Id,
                 enforceEnableJoin: false,

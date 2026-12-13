@@ -47,7 +47,7 @@ const previewCounts = computed(() => {
     { label: '教室', value: rooms.length },
     { label: '中控', value: controllers.length },
     { label: '控制点', value: joins },
-    { label: '自动任务', value: Array.isArray(preview.schedules) ? preview.schedules.length : 0 },
+    { label: '定时任务', value: Array.isArray(preview.schedules) ? preview.schedules.length : 0 },
     { label: '手动任务', value: Array.isArray(preview.manualTasks) ? preview.manualTasks.length : 0 },
   ]
 })

@@ -64,13 +64,13 @@ public sealed class ScheduleService(
         CancellationToken cancellationToken)
     {
         var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
-            contextFactory, mappingIds, "自动任务", cancellationToken);
+            contextFactory, mappingIds, "定时任务", cancellationToken);
         var normalizedName = name.Trim();
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 同名任务会在列表与总览中无法区分，创建前先检查其他任务是否已使用该名称。
         if (await db.Schedules.AnyAsync(item => item.Name == normalizedName, cancellationToken))
         {
-            throw new ConflictException($"自动任务「{normalizedName}」已存在，请使用其他名称。");
+            throw new ConflictException($"定时任务「{normalizedName}」已存在，请使用其他名称。");
         }
 
         // 同一任务的多间教室共享 GroupId，各自保留独立 Job 与执行记录。
@@ -102,7 +102,7 @@ public sealed class ScheduleService(
         CancellationToken cancellationToken)
     {
         var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
-            contextFactory, mappingIds, "自动任务", cancellationToken);
+            contextFactory, mappingIds, "定时任务", cancellationToken);
         var normalizedName = name.Trim();
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -119,7 +119,7 @@ public sealed class ScheduleService(
                     (item.GroupId == null || item.GroupId != groupId),
                 cancellationToken))
         {
-            throw new ConflictException($"自动任务「{normalizedName}」已存在，请使用其他名称。");
+            throw new ConflictException($"定时任务「{normalizedName}」已存在，请使用其他名称。");
         }
 
         var wantedMappings = mappings.ToDictionary(mapping => mapping.Id);

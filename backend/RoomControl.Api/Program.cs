@@ -1,5 +1,5 @@
 // RoomControl API 入口：配置数据库、认证、限流与后台服务，并注册全部 REST 端点与 SignalR Hub。
-// 端点按 品牌 → 位置 → 教室 → 中控 → 控制点 → 自动任务 → 日志 排列；字段约束与响应示例见 docs/api.md。
+// 端点按 品牌 → 位置 → 教室 → 中控 → 控制点 → 定时任务 → 日志 排列；字段约束与响应示例见 docs/api.md。
 using System.Net;
 using System.Security.Claims;
 using System.Text.Json.Serialization;

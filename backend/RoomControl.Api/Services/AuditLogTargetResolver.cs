@@ -103,8 +103,8 @@ public sealed class AuditLogTargetResolver(IDbContextFactory<ControlDbContext> d
                         .Select(item => new { item.Name, item.RoomName })
                         .SingleOrDefaultAsync();
                     return schedule is null
-                        ? new AuditTarget($"自动任务 {id}")
-                        : new AuditTarget($"教室「{schedule.RoomName}」· 自动任务「{schedule.Name}」");
+                        ? new AuditTarget($"定时任务 {id}")
+                        : new AuditTarget($"教室「{schedule.RoomName}」· 定时任务「{schedule.Name}」");
                 }
             case "manual-tasks":
                 {
@@ -189,14 +189,14 @@ public sealed class AuditLogTargetResolver(IDbContextFactory<ControlDbContext> d
             .ToListAsync();
         if (schedules.Count == 0)
         {
-            return new AuditTarget($"自动任务 {groupId}");
+            return new AuditTarget($"定时任务 {groupId}");
         }
 
         var first = schedules[0];
         var scope = schedules.Count > 1
             ? $"教室「{first.RoomName}」等 {schedules.Count} 间"
             : $"教室「{first.RoomName}」";
-        return new AuditTarget($"{scope} · 自动任务「{first.Name}」");
+        return new AuditTarget($"{scope} · 定时任务「{first.Name}」");
     }
 
     /// <summary>从路由值中尝试解析 GUID ID。</summary>
