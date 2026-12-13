@@ -96,6 +96,15 @@ internal static class ControllerEndpoints
             Results.Ok(trafficMonitor.GetRecent(controllerId)))
             .RequireAuthorization("AdminOnly");
 
+        // 管理员清空通讯数据：清除服务端内存中的 traffic 缓存，使后续打开面板时不再回填历史。
+        api.MapDelete("/controllers/{controllerId:guid}/traffic", (
+            Guid controllerId,
+            ControllerTrafficMonitor trafficMonitor) =>
+        {
+            trafficMonitor.Remove(controllerId);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
         // Join 映射支持脉冲发送与状态/使能反馈；定时任务复用同一发送服务。
         api.MapPost("/controllers/{controllerId:guid}/joins", async (
             Guid controllerId,

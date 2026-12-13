@@ -779,6 +779,27 @@
             "description": "OK"
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "parameters": [
+          {
+            "name": "controllerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/api/controllers/{controllerId}/joins": {

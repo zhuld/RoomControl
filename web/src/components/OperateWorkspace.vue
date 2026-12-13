@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { formatClock, formatRelative } from '../lib/format'
+import { request } from '../api'
 import {
   buildingOf,
   collator,
@@ -55,6 +56,7 @@ const emit = defineEmits<{
   openSettings: [section: SettingsSection, roomId: string]
   clearReceipts: []
   watchTraffic: [controllerId: string]
+  clearTraffic: []
 }>()
 
 const statusFilter = ref<StatusFilter>('all')
@@ -123,6 +125,20 @@ function closeTrafficPanel() {
 function toggleTrafficPanel() {
   if (trafficPanelOpen.value) closeTrafficPanel()
   else openTrafficPanel()
+}
+
+// 用户在通讯数据面板点击「清空」时，清除服务端内存中的 traffic 缓存，
+// 使关闭再打开面板时不再回填历史报文，然后通知父组件清空前端显示数据。
+async function handleClearTraffic() {
+  const controllerId = controller.value?.id
+  if (controllerId) {
+    try {
+      await request(`/api/controllers/${controllerId}/traffic`, { method: 'DELETE' })
+    } catch {
+      // 服务端缓存清除失败不影响前端清除，静默忽略
+    }
+  }
+  emit('clearTraffic')
 }
 
 function toggleReceipts() {
@@ -581,7 +597,7 @@ function roomMenuLabel(room: Room) {
 
             <Transition name="operate-rail">
               <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
-                :loading="trafficLoading" :error="trafficError" @close="closeTrafficPanel" />
+                :loading="trafficLoading" :error="trafficError" @close="closeTrafficPanel" @clear="handleClearTraffic" />
             </Transition>
           </div>
         </template>

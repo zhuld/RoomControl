@@ -11,7 +11,7 @@ const props = defineProps<{
   error: string
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; clear: [] }>()
 
 const followLatest = ref(true)
 // 心跳请求与应答会周期性出现，默认隐藏，避免淹没真正的控制报文。
@@ -53,7 +53,10 @@ function scrollToLatest() {
 }
 
 function clearEntries() {
+  // 先将显示序号水位线设到当前最后一条，使现有条目立即不可见；
+  // 同时向父组件发出 clear 事件，清理内存中的 trafficEntries 数据。
   clearedSequence.value = props.entries[props.entries.length - 1]?.sequence ?? 0
+  emit('clear')
 }
 
 function toggleFollow() {

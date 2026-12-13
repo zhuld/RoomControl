@@ -161,6 +161,7 @@
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
 | DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
 | GET | `/api/controllers/{controllerId}/traffic` | admin | 最近中控原始通讯报文（诊断） |
+| DELETE | `/api/controllers/{controllerId}/traffic` | admin | 清空该中控的通讯数据缓存（清除内存中的历史报文） |
 | POST | `/api/controllers/{controllerId}/joins` | admin | 创建数字控制点 |
 | PUT | `/api/controllers/{controllerId}/joins/order` | admin | 保存控制点顺序 |
 | POST | `/api/controllers/{controllerId}/joins/copy-all` | admin | 复制全部控制点到其他教室 |
@@ -734,6 +735,10 @@
 | `sequence` | 进程内单调递增序号，用于合并快照与实时推送 |
 
 缓存只保存在内存中，进程重启后清空；中控被删除时同时丢弃。
+
+### `DELETE /api/controllers/{controllerId}/traffic`
+
+仅 `admin`。清空该中控在服务端内存中的通讯数据缓存，返回 `204`。清空后，通讯数据面板再次打开时不会回填历史报文，直到新的报文通过 SignalR 推送或缓存接口重新写入。
 
 ## 11. 数字控制点
 
