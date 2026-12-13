@@ -81,7 +81,8 @@ export default defineComponent({
     function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node | null
       if (!target) return
-      if (menuEl.value?.contains(target) || anchorEl?.contains(target)) return
+      if (menuEl.value?.contains(target) ) return
+      //if (anchorEl?.contains(target)) return
       closeMenu(false)
     }
 
