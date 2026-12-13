@@ -35,23 +35,37 @@ export interface ParsedWorkspaceHash {
   section: SettingsSection | null
 }
 
-// 解析 #workspace 与 #settings/section；未知或当前角色无权访问的地址返回 null。
+// 应用只挂在构建基准路径上；任何额外的路径段都属于非法地址。
+export function isAppRootPath(pathname: string, root: string): boolean {
+  return pathname === root || (root !== '/' && pathname === root.slice(0, -1))
+}
+
+// 生成规范的工作区地址：配置页始终带步骤，其余工作区不留子路径。
+export function formatWorkspaceHash(
+  workspace: Workspace,
+  section: SettingsSection | null,
+): string {
+  return workspace === 'settings' && section ? `#settings/${section}` : `#${workspace}`
+}
+
+// 解析 #workspace 与 #settings/section；未知、路径多余或当前角色
+// 无权访问工作区/配置步骤的地址一律返回 null，由调用方回退到总览。
 export function parseWorkspaceHash(
   hash: string,
   role: UserRole | undefined,
 ): ParsedWorkspaceHash | null {
   const raw = hash.replace(/^#/, '').trim()
   if (!raw) return null
-  const [workspacePart, sectionPart] = raw.split('/')
+  const parts = raw.split('/')
+  if (parts.length > 2) return null
+  const [workspacePart, sectionPart = ''] = parts
   if (!Object.prototype.hasOwnProperty.call(workspaceMeta, workspacePart)) return null
   const workspace = workspacePart as Workspace
   if (!canAccessWorkspace(workspace, role)) return null
-  if (
-    workspace === 'settings' &&
-    sectionPart &&
-    canAccessSettingsSection(sectionPart as SettingsSection, role)
-  ) {
-    return { workspace, section: sectionPart as SettingsSection }
-  }
-  return { workspace, section: null }
+  // 只有配置页允许子路径，其他工作区带任何后缀都属于非法地址。
+  if (workspace !== 'settings') return sectionPart ? null : { workspace, section: null }
+  if (!sectionPart) return { workspace, section: null }
+  return canAccessSettingsSection(sectionPart as SettingsSection, role)
+    ? { workspace, section: sectionPart as SettingsSection }
+    : null
 }

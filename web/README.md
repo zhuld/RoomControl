@@ -1,4 +1,4 @@
-﻿# RoomControl 网页控制台
+# RoomControl 网页控制台
 
 Vue 3 + TypeScript + Vite 前端。界面按操作员任务流组织：系统总览、教室操作、配置与接入（含定时任务与手动任务）、操作记录。
 

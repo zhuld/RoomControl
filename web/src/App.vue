@@ -22,6 +22,8 @@ import {
   canAccessSettingsSection,
   canAccessWorkspace,
   defaultSettingsSection,
+  formatWorkspaceHash,
+  isAppRootPath,
   parseWorkspaceHash,
 } from './lib/settings'
 import BrandLogo from './components/ui/BrandLogo.vue'
@@ -174,24 +176,64 @@ watch(workspace, (value) => {
   if (value === 'overview' || value === 'settings') void refreshSchedulesInBackground()
 })
 
+// 应用入口：构建基准路径（默认站点根路径）。
+const APP_ROOT = (() => {
+  const path = new URL(import.meta.env.BASE_URL || '/', window.location.href).pathname
+  return path.endsWith('/') ? path : `${path}/`
+})()
+
+function buildAddress(hash = '') {
+  return `${APP_ROOT}${hash}`
+}
+
+// 地址栏只保留「入口路径 + 规范地址」；多余的路径、查询参数和非法 hash 一律重置。
+function syncAddress(hash = formatWorkspaceHash(workspace.value, settingsSection.value)) {
+  const target = buildAddress(hash)
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+  if (current !== target) {
+    window.history.replaceState(null, '', target)
+  }
+}
+
+// 未登录时地址栏不应保留指向工作区的路径。
+function clearAddress() {
+  syncAddress('')
+}
+
 // 工作区与配置步骤写入 hash，刷新或分享链接后可回到同一页面。
 watch([workspace, settingsSection], () => {
-  if (authenticated.value) preferences.settingsSection = settingsSection.value
-  const hash = workspace.value === 'settings'
-    ? `#settings/${settingsSection.value}`
-    : `#${workspace.value}`
-  if (window.location.hash !== hash) {
-    window.history.replaceState(null, '', hash)
+  if (authenticated.value) {
+    preferences.settingsSection = settingsSection.value
+    syncAddress()
   }
 })
 
-// 浏览器前进/后退或手动改地址栏时，按新 hash 同步界面；无权访问的地址保持当前页面。
+// 非法地址不再停留在当前页，直接跳回总览首页并重置地址。
+function redirectToOverview() {
+  workspace.value = 'overview'
+  syncAddress()
+  void nextTick(() => workspaceScroll.value?.scrollTo({ top: 0 }))
+}
+
+// 浏览器前进/后退或手动改地址栏时，按新 hash 同步界面；
+// 未登录退回登录页，非法路径跳回总览首页。
 function handleHashChange() {
-  if (!authenticated.value) return
-  const parsed = parseWorkspaceHash(window.location.hash, currentUser.value?.role)
-  if (!parsed) return
+  if (!authenticated.value) {
+    clearAddress()
+    return
+  }
+  const role = currentUser.value?.role
+  const parsed = parseWorkspaceHash(window.location.hash, role)
+  if (!parsed) {
+    redirectToOverview()
+    return
+  }
   workspace.value = parsed.workspace
   if (parsed.section) settingsSection.value = parsed.section
+  if (parsed.workspace === 'settings' && !canAccessSettingsSection(settingsSection.value, role)) {
+    settingsSection.value = defaultSettingsSection(role)
+  }
+  syncAddress()
 }
 
 watch(railCollapsed, (collapsed) => {
@@ -506,6 +548,10 @@ async function bootstrap() {
   checkingAuth.value = true
   startupFailed.value = false
   apiReady.value = false
+  // 入口路径以外的地址在首屏立即重置，并按「非法地址回总览」处理。
+  if (!isAppRootPath(window.location.pathname, APP_ROOT) || window.location.search) {
+    window.history.replaceState(null, '', buildAddress('#overview'))
+  }
   await waitForBackend()
   if (!apiReady.value) {
     startupFailed.value = true
@@ -532,21 +578,26 @@ async function bootstrap() {
       } catch (error) {
         showError(error)
       }
-      // 优先使用 URL hash（可分享/刷新保持），其次恢复账号上次工作区；两者都必须有权访问。
-      const parsedHash = parseWorkspaceHash(window.location.hash, currentUser.value?.role)
-      const savedValid = canAccessWorkspace(preferences.workspace, currentUser.value?.role)
-      const requested = parsedHash?.workspace ?? (savedValid ? preferences.workspace : null)
-      if (requested) {
-        workspace.value = requested
-        if (parsedHash?.section) {
-          settingsSection.value = parsedHash.section
-        } else if (
-          requested === 'settings' &&
-          canAccessSettingsSection(preferences.settingsSection, currentUser.value?.role)
-        ) {
-          settingsSection.value = preferences.settingsSection
-        }
+      // 地址栏带路径时以它为准：合法则进入该工作区，非法则跳回总览；
+      // 没有路径时恢复账号上次访问且当前角色仍可用的工作区。
+      const role = currentUser.value?.role
+      const parsedHash = parseWorkspaceHash(window.location.hash, role)
+      const requested = window.location.hash
+        ? (parsedHash?.workspace ?? 'overview')
+        : canAccessWorkspace(preferences.workspace, role)
+          ? preferences.workspace
+          : 'overview'
+      workspace.value = requested
+      if (parsedHash?.section) {
+        settingsSection.value = parsedHash.section
+      } else if (requested === 'settings') {
+        settingsSection.value = canAccessSettingsSection(preferences.settingsSection, role)
+          ? preferences.settingsSection
+          : defaultSettingsSection(role)
       }
+      syncAddress()
+    } else {
+      clearAddress()
     }
   } catch {
     authenticated.value = false
@@ -588,10 +639,13 @@ async function handleAuthenticated(user: CurrentUser) {
   workspace.value = canAccessWorkspace(preferences.workspace, user.role)
     ? preferences.workspace
     : 'overview'
-  if (workspace.value === 'settings' &&
-    canAccessSettingsSection(preferences.settingsSection, user.role)) {
-    settingsSection.value = preferences.settingsSection
+  if (workspace.value === 'settings') {
+    settingsSection.value = canAccessSettingsSection(preferences.settingsSection, user.role)
+      ? preferences.settingsSection
+      : defaultSettingsSection(user.role)
   }
+  // 登录后按当前身份把地址栏收敛到合法地址，清掉登录前遗留的路径。
+  syncAddress()
 }
 
 // 登出时同步停止 SignalR 并清空会话数据，避免切换账号后显示旧状态。
@@ -624,6 +678,7 @@ async function logout() {
     manualTasks.value = []
     snapshotError.value = ''
     workspace.value = 'overview'
+    clearAddress()
     clearReceipts()
     resetTraffic()
     dismissToasts()

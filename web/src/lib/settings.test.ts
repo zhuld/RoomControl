@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseWorkspaceHash } from './settings'
+import { formatWorkspaceHash, isAppRootPath, parseWorkspaceHash } from './settings'
 
 describe('workspace hash parsing', () => {
   it('accepts a plain workspace the role can access', () => {
@@ -13,10 +13,6 @@ describe('workspace hash parsing', () => {
       workspace: 'settings',
       section: 'automation',
     })
-    expect(parseWorkspaceHash('#settings/branding', 'operator')).toEqual({
-      workspace: 'settings',
-      section: null,
-    })
     expect(parseWorkspaceHash('#settings', 'admin')).toEqual({ workspace: 'settings', section: null })
   })
 
@@ -26,7 +22,45 @@ describe('workspace hash parsing', () => {
     expect(parseWorkspaceHash('#unknown', 'admin')).toBeNull()
     expect(parseWorkspaceHash('#audit', 'viewer')).toBeNull()
     expect(parseWorkspaceHash('#settings', 'viewer')).toBeNull()
+    expect(parseWorkspaceHash('#settings/branding', 'operator')).toBeNull()
     expect(parseWorkspaceHash('#operate', undefined)).toBeNull()
     expect(parseWorkspaceHash('#overview', undefined)).toEqual({ workspace: 'overview', section: null })
+  })
+
+  it('rejects any extra path segment', () => {
+    expect(parseWorkspaceHash('#overview/extra', 'admin')).toBeNull()
+    expect(parseWorkspaceHash('#settings/automation/extra', 'admin')).toBeNull()
+  })
+
+  it('accepts a trailing slash and leaves it to be canonicalized', () => {
+    expect(parseWorkspaceHash('#operate/', 'admin')).toEqual({ workspace: 'operate', section: null })
+  })
+})
+
+describe('app root path detection', () => {
+  it('allows only the app entry path', () => {
+    expect(isAppRootPath('/', '/')).toBe(true)
+    expect(isAppRootPath('/operate', '/')).toBe(false)
+    expect(isAppRootPath('/settings/automation', '/')).toBe(false)
+    expect(isAppRootPath('/app/', '/app/')).toBe(true)
+    expect(isAppRootPath('/app', '/app/')).toBe(true)
+    expect(isAppRootPath('/app/rooms', '/app/')).toBe(false)
+  })
+})
+
+describe('workspace hash formatting', () => {
+  it('writes settings with a section and other workspaces without one', () => {
+    expect(formatWorkspaceHash('settings', 'automation')).toBe('#settings/automation')
+    expect(formatWorkspaceHash('settings', null)).toBe('#settings')
+    expect(formatWorkspaceHash('overview', null)).toBe('#overview')
+    expect(formatWorkspaceHash('overview', 'automation')).toBe('#overview')
+  })
+
+  it('turns a parsed result back into a canonical address', () => {
+    const parsed = parseWorkspaceHash('#settings', 'operator')
+    expect(parsed).toEqual({ workspace: 'settings', section: null })
+    expect(formatWorkspaceHash('settings', parsed?.section ?? 'automation')).toBe(
+      '#settings/automation',
+    )
   })
 })
