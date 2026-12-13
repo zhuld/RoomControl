@@ -124,7 +124,7 @@ const {
 
 const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
   actionLabel: '确认执行',
-  tone: 'danger',
+  tone: 'default',
 })
 
 const roomFilterOptions = computed(() => [
@@ -611,13 +611,13 @@ watch(
                   @click="toggleTaskState(task)">
                   {{ task.enabled ? '暂停' : '恢复' }}
                 </button>
-                <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
-                  @click="requestDelete(task)">
-                  删除
-                </button>
                 <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="测试任务，立即执行一次"
                   @click="testTask(task)">
                   测试
+                </button>
+                <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
+                  @click="requestDelete(task)">
+                  删除
                 </button>
               </div>
             </div>

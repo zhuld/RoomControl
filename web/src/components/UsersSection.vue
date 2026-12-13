@@ -336,20 +336,23 @@ onMounted(() => {
             <div class="main-table-body user-table">
               <div>
                 <span class="is-strong">{{ user.username }}</span>
-                <span v-if="user.username === currentUser.username" class="user-self">当前账号</span>
+                <span v-if="user.username === currentUser.username" class="user-self"> 当前账号</span>
               </div>
               <div>
                 <span class="role-badge" :class="roleClass(user.role)">{{ user.roleDisplayName }}</span>
               </div>
               <div>
-                <StatusPill :tone="user.isActive ? 'success' : 'neutral'" :label="user.isActive ? '启用' : '禁用'"
-                  dot />
+                <StatusPill :tone="user.isActive ? 'success' : 'neutral'" :label="user.isActive ? '启用' : '禁用'" dot />
               </div>
               <span class="text-xs muted">{{ formatDateTime(user.createdAt) }}</span>
 
               <div class="table-actions">
                 <button v-if="canManageUsers" class="btn btn-quiet btn-sm" @click="openEditForm(user)">
                   编辑
+                </button>
+                <button v-if="canManageUsers && user.username !== currentUser.username"
+                  class="btn btn-quiet btn-sm" @click="toggleActive(user)">
+                  {{ user.isActive ? '禁用' : '启用' }}
                 </button>
                 <button v-if="canManageUsers && user.username !== currentUser.username"
                   class="btn btn-danger-quiet btn-sm" @click="requestDelete(user)">
@@ -360,61 +363,61 @@ onMounted(() => {
           </ContextMenu>
         </div>
       </div>
-    <EmptyState v-else-if="!loading && !loadError" icon="user" title="还没有账号" description="添加管理员、操作员或观看员，并分配最小必要权限。">
-      <button v-if="canManageUsers" type="button" class="btn btn-primary btn-sm empty-action" @click="openCreateForm">
-        添加用户
-      </button>
-    </EmptyState>
+      <EmptyState v-else-if="!loading && !loadError" icon="user" title="还没有账号" description="添加管理员、操作员或观看员，并分配最小必要权限。">
+        <button v-if="canManageUsers" type="button" class="btn btn-primary btn-sm empty-action" @click="openCreateForm">
+          添加用户
+        </button>
+      </EmptyState>
 
-    <div v-if="showForm" class="dialog-overlay" @click.self="closeForm" @keydown.esc.stop.prevent="closeForm">
-      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
-        <h2 id="user-form-title">{{ editingId ? '编辑用户' : '添加用户' }}</h2>
-        <form class="user-form" @submit.prevent="saveUser">
-          <div class="dialog-body form-grid">
-            <label class="field">
-              用户名
-              <input name="username" autocomplete="off" v-model="editingUsername" class="input"
-                placeholder="例如：operator01" :maxlength="MAX_USERNAME_LENGTH"
-                :disabled="Boolean(editingId)" required />
-              <span v-if="duplicateUsername" class="form-note is-error">该用户名已存在，请换一个名称</span>
-            </label>
-            <label class="field">
-              密码
-              <input name="password" v-model="editingPassword" class="input" type="password"
-                :placeholder="editingId ? '留空表示不修改密码' : '设置初始密码'"
-                :minlength="minimumPasswordLength" :maxlength="MAX_PASSWORD_LENGTH" />
-              <span class="form-note">
-                {{ editingRole === 'admin' ? '管理员密码至少 12 个字符' : '密码至少 8 个字符' }}
-              </span>
-            </label>
-            <div class="field">
-              角色
-              <SelectField v-model="editingRole" :options="roleSelectOptions" label="角色" :disabled="editingSelf" />
+      <div v-if="showForm" class="dialog-overlay" @click.self="closeForm" @keydown.esc.stop.prevent="closeForm">
+        <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
+          <h2 id="user-form-title">{{ editingId ? '编辑用户' : '添加用户' }}</h2>
+          <form class="user-form" @submit.prevent="saveUser">
+            <div class="dialog-body form-grid">
+              <label class="field">
+                用户名
+                <input name="username" autocomplete="off" v-model="editingUsername" class="input"
+                  placeholder="例如：operator01" :maxlength="MAX_USERNAME_LENGTH" :disabled="Boolean(editingId)"
+                  required />
+                <span v-if="duplicateUsername" class="form-note is-error">该用户名已存在，请换一个名称</span>
+              </label>
+              <label class="field">
+                密码
+                <input name="password" v-model="editingPassword" class="input" type="password"
+                  :placeholder="editingId ? '留空表示不修改密码' : '设置初始密码'" :minlength="minimumPasswordLength"
+                  :maxlength="MAX_PASSWORD_LENGTH" />
+                <span class="form-note">
+                  {{ editingRole === 'admin' ? '管理员密码至少 12 个字符' : '密码至少 8 个字符' }}
+                </span>
+              </label>
+              <div class="field">
+                角色
+                <SelectField v-model="editingRole" :options="roleSelectOptions" label="角色" :disabled="editingSelf" />
+              </div>
+              <label class="checkbox">
+                <input name="isActive" v-model="editingIsActive" type="checkbox" :disabled="editingSelf" />
+                账号启用
+              </label>
             </div>
-            <label class="checkbox">
-              <input name="isActive" v-model="editingIsActive" type="checkbox" :disabled="editingSelf" />
-              账号启用
-            </label>
-          </div>
-          <p v-if="selectedRole" class="form-note">{{ selectedRole.description }}</p>
-          <p v-if="editingSelf" class="form-note is-warning">
-            不能修改当前登录账号的角色或禁用它，请由其他管理员操作。
-          </p>
-          <p v-if="editingId" class="form-note">用户名不可修改；密码留空表示保持原密码。</p>
-          <p v-else class="form-note">初始密码可在首次登录后由用户自行修改。</p>
-          <div class="form-actions">
-            <button type="button" class="btn btn-quiet" @click="closeForm">取消</button>
-            <button type="submit" class="btn btn-primary" :disabled="busy || Boolean(duplicateUsername)">
-              {{ busy ? '保存中…' : '保存' }}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+            <p v-if="selectedRole" class="form-note">{{ selectedRole.description }}</p>
+            <p v-if="editingSelf" class="form-note is-warning">
+              不能修改当前登录账号的角色或禁用它，请由其他管理员操作。
+            </p>
+            <p v-if="editingId" class="form-note">用户名不可修改；密码留空表示保持原密码。</p>
+            <p v-else class="form-note">初始密码可在首次登录后由用户自行修改。</p>
+            <div class="form-actions">
+              <button type="button" class="btn btn-quiet" @click="closeForm">取消</button>
+              <button type="submit" class="btn btn-primary" :disabled="busy || Boolean(duplicateUsername)">
+                {{ busy ? '保存中…' : '保存' }}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
 
-    <ConfirmDialog :open="pendingDelete !== null" title="确认删除用户"
-      :message="pendingDelete ? `确定要删除用户“${pendingDelete.username}”吗？此操作无法撤销。` : ''" confirm-label="确认删除" tone="danger"
-      @cancel="pendingDelete = null" @confirm="confirmDelete" />
+      <ConfirmDialog :open="pendingDelete !== null" title="确认删除用户"
+        :message="pendingDelete ? `确定要删除用户“${pendingDelete.username}”吗？此操作无法撤销。` : ''" confirm-label="确认删除"
+        tone="danger" @cancel="pendingDelete = null" @confirm="confirmDelete" />
     </div>
   </div>
 </template>

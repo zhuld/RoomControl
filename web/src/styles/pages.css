@@ -1450,11 +1450,11 @@
 }
 
 .user-table {
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.5fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 5fr);
 }
 
 .room-table {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 4fr);
 }
 
 .audit-table {
@@ -2520,7 +2520,6 @@
 }
 
 .user-self {
-  margin-left: 6px;
   font-size: var(--text-2xs);
   color: var(--text-faint);
 }

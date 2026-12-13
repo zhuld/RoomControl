@@ -27,6 +27,7 @@ import {
   type SettingsSection,
 } from '../types'
 import ConfirmHost from './ui/ConfirmHost.vue'
+import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
 import RoomCascader from './ui/RoomCascader.vue'
 import RoomTree from './ui/RoomTree.vue'
@@ -34,6 +35,7 @@ import SelectField from './ui/SelectField.vue'
 import StatusPill from './ui/StatusPill.vue'
 import UiIcon from './ui/UiIcon.vue'
 
+import { menuSeparator, type MenuItem } from '../lib/menu'
 const props = defineProps<{
   rooms: Room[]
   controllerTypes: ControllerTypeOption[]
@@ -49,8 +51,8 @@ const emit = defineEmits<{
 
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
 const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
-  actionLabel: '确认删除',
-  tone: 'danger',
+  actionLabel: '确认执行',
+  tone: 'default',
 })
 
 const configuredRoomId = computed({
@@ -367,6 +369,38 @@ async function testJoin(join: JoinMapping) {
     emit('notify', { message: `已测试控制点「${join.name}」`, isError: false })
   }, `控制点「${join.name}」测试已发送`)
 }
+
+function joinContextMenuItems(join: JoinMapping): MenuItem[] {
+  return [
+    {
+      key: `join-copy-${join.id}`,
+      label: '复制到教室',
+      icon: 'copy',
+      onSelect: () => openCopyJoin(join),
+    },
+    {
+      key: `join-edit-${join.id}`,
+      label: '编辑',
+      icon: 'edit',
+      onSelect: () => openEditJoin(join),
+    },
+    {
+      key: `join-test-${join.id}`,
+      label: '测试',
+      icon: 'play',
+      disabled: !configuredRoom.value?.controller?.isOnline,
+      onSelect: () => void testJoin(join),
+    },
+    menuSeparator('sep-delete'),
+    {
+      key: `join-delete-${join.id}`,
+      label: '删除',
+      icon: 'x',
+      danger: true,
+      onSelect: () => void deleteJoin(join),
+    },
+  ]
+}
 function startJoinDrag(event: DragEvent, join: JoinMapping) {
   draggingJoinId.value = join.id
   dragOverJoinId.value = ''
@@ -677,28 +711,31 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                 <div class="table-actions">操作</div>
               </div>
               <div v-if="joinRows.length" class="table-wrap room-table-wrap">
-                <div v-for="join in joinRows" :key="join.id" class="main-table-body join-config-row" :class="{
-                  'is-dragging': draggingJoinId === join.id,
-                  'is-drag-over': dragOverJoinId === join.id,
-                }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
-                  @drop="dropJoin($event, join)">
-                  <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序" aria-label="拖动调整顺序"
-                    @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
-                    <UiIcon name="drag" :size="14" />
-                  </span>
-                  <strong>{{ join.name }}</strong>
-                  <span class="join-kind">{{ join.sendJoinNumber }}</span>
-                  <span class="join-kind">{{ join.stateJoinNumber }}</span>
-                  <span class="join-kind">{{ join.enableJoinNumber }}</span>
-                  <span class="join-kind">{{ join.showConfirmationPopup ? '需确认' : '直接发送' }} </span>
-                  <div class="join-config-actions">
-                    <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
-                    <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
-                    <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
-                    <button class="btn btn-quiet btn-sm" :disabled="!configuredRoom.controller?.isOnline"
-                      @click="testJoin(join)">测试</button>
+                <ContextMenu v-for="join in joinRows" :key="join.id" :items="joinContextMenuItems(join)"
+                  :label="`控制点 ${join.name} 快捷操作`">
+                  <div class="main-table-body join-config-row" :class="{
+                    'is-dragging': draggingJoinId === join.id,
+                    'is-drag-over': dragOverJoinId === join.id,
+                  }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
+                    @drop="dropJoin($event, join)">
+                    <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序" aria-label="拖动调整顺序"
+                      @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
+                      <UiIcon name="drag" :size="14" />
+                    </span>
+                    <strong>{{ join.name }}</strong>
+                    <span class="join-kind">{{ join.sendJoinNumber }}</span>
+                    <span class="join-kind">{{ join.stateJoinNumber }}</span>
+                    <span class="join-kind">{{ join.enableJoinNumber }}</span>
+                    <span class="join-kind">{{ join.showConfirmationPopup ? '需确认' : '直接发送' }} </span>
+                    <div class="join-config-actions">
+                      <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
+                      <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
+                      <button class="btn btn-quiet btn-sm" :disabled="!configuredRoom.controller?.isOnline"
+                        @click="testJoin(join)">测试</button>
+                      <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
+                    </div>
                   </div>
-                </div>
+                </ContextMenu>
               </div>
               <p v-else class="empty-history text-sm muted">
                 该中控还没有控制点，点击「添加控制点」创建 Join 映射后即可在操作台操作。

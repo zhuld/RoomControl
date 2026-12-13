@@ -73,7 +73,7 @@ const form = reactive({
 
 const { confirmation, confirmAction, resolveConfirmation } = useConfirmDialog({
   actionLabel: '确认执行',
-  tone: 'danger',
+  tone: 'default',
 })
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
@@ -462,13 +462,13 @@ function executionLabel(status: string) {
                   @click="startEdit(task)">
                   编辑
                 </button>
-                <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
-                  @click="requestDelete(task)">
-                  删除
-                </button>
                 <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm" title="测试任务，立即执行一次"
                   @click="testTask(task)">
                   测试
+                </button>
+                <button v-if="canOperate" type="button" class="btn btn-danger-quiet btn-sm" title="删除任务及其执行记录"
+                  @click="requestDelete(task)">
+                  删除
                 </button>
               </div>
             </div>

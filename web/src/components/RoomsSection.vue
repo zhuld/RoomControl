@@ -253,6 +253,7 @@ async function deleteRoom(room: Room) {
                 </div>
                 <div class="table-actions">
                   <button class="btn btn-quiet btn-sm" @click="startEditRoom(room)">编辑</button>
+                  <button class="btn btn-quiet btn-sm" @click="emit('navigate', 'controllers', room.id)">配置设备</button>
                   <button class="btn btn-danger-quiet btn-sm" @click="deleteRoom(room)">删除</button>
                 </div>
               </div>
