@@ -4,7 +4,7 @@
 
 - 实体与映射定义：[ControlDbContext.cs](../backend/RoomControl.Api/Data/ControlDbContext.cs)
 - 实体模型：`backend/RoomControl.Api/Models/`
-- 增量升级 DDL：[SchemaUpgrader.cs](../backend/RoomControl.Api/Data/SchemaUpgrader.cs)
+- 数据库初始化：[DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs)
 - 接口字段与业务规则：[docs/api.md](./api.md)
 
 ## 目录
@@ -22,8 +22,7 @@
 
 ## 1. 维护方式
 
-- 数据库结构由 [Data/Migrations](../backend/RoomControl.Api/Data/Migrations) 中的 EF Core 迁移管理；新库启动时自动建表，迁移历史记录在 `__EFMigrationsHistory`。
-- 旧版 `EnsureCreated` 创建的数据库没有迁移历史：启动时会先由 `SchemaUpgrader.UpgradeAsync()` 以幂等 DDL 补齐到基线结构，再把首条迁移登记为已应用，后续只执行新增迁移。
+- 数据库结构由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 在首次启动时通过 EF Core `EnsureCreated` 一次性创建，不使用 EF Core 迁移。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
 - 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
@@ -247,7 +246,7 @@
 登录成功会删除对应行；失败记录写入数据库，服务重启后锁定仍然有效。不存在的用户名同样累计，避免通过锁定行为判断账号是否存在。
 | `PasswordHash` | BLOB / bytea | PBKDF2-SHA256 派生结果（210,000 次迭代，32 字节） |
 | `PasswordSalt` | BLOB / bytea | 每个账号独立的 16 字节随机盐 |
-| `SecurityStamp` | TEXT / varchar(64) | 密码变更时轮换，旧认证 Cookie 立即失效；默认空串，旧库升级时补齐 |
+| `SecurityStamp` | TEXT / varchar(64) | 密码变更时轮换，旧认证 Cookie 立即失效；默认空串 |
 | `Role` | int（枚举） | `0` admin、`1` operator、`2` viewer |
 | `IsActive` | bool | 是否启用；禁用或删除后现有 Cookie 立即失效 |
 | `CreatedAt` | 时间 | 创建时间 |
@@ -308,15 +307,10 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ## 10. 变更须知
 
-数据库结构由 EF Core 迁移管理。新增或修改实体时：
+数据库结构在首次启动时由 `EnsureCreated` 一次性创建。新增或修改实体时：
 
-1. `Models/` 中的实体属性（含中文注释）。
-2. `ControlDbContext.OnModelCreating`：键、关系、索引、长度与列名映射。
-3. 生成迁移：`dotnet tool restore` 后执行
-   `dotnet ef migrations add <名称> --project backend/RoomControl.Api --startup-project backend/RoomControl.Api --output-dir Data/Migrations`。
-   提交生成的 `<时间戳>_<名称>.cs`、`.Designer.cs` 与更新后的 `ControlDbContextModelSnapshot.cs`。
-4. `SchemaUpgrader.UpgradeAsync` 仅用于旧库基线补齐；若旧库缺少新列，需同时在这里补一条幂等 DDL，保证升级后能顺利进入迁移基线。
-5. `RoomControl.Api.Tests/SchemaUpgraderTests.cs` 与 `DatabaseInitializerTests.cs`：覆盖旧库升级与迁移基线路径。
-6. 本文档与 [docs/api.md](./api.md)（若对外字段有变化）。
-
-唯一索引升级：`SchemaUpgrader` 仅在目标表没有重复数据时创建 `IX_Rooms_Building_Floor_Name` 与 `IX_ManualTasks_Name`；存在历史重复数据时跳过并记录警告，清理重复后重启服务即可生效，避免升级失败导致无法启动。
+1. 修改 `Models/` 中的实体属性（含中文注释）。
+2. 修改 `ControlDbContext.OnModelCreating`：键、关系、索引、长度与列名映射。
+3. 更新 `RoomControl.Api.Tests/DatabaseInitializerTests.cs`，验证新库可正常建表与读写。
+4. 删除旧数据库文件，让应用重新初始化。
+5. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）。

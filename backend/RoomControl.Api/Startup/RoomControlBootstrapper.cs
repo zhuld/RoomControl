@@ -6,15 +6,15 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Startup;
 
-/// <summary>启动时初始化数据库、迁移旧数据并恢复后台任务。</summary>
+/// <summary>启动时初始化数据库并恢复后台任务。</summary>
 public static class RoomControlBootstrapper
 {
     public static async Task InitializeRoomControlAsync(this WebApplication app)
     {
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
-        // 创建新库并向前兼容升级旧表，然后恢复调度任务和初始管理员。
-        await DatabaseInitializer.InitializeAsync(db, app.Logger, CancellationToken.None);
+        // 首次启动直接创建数据库结构，然后恢复调度任务和初始管理员。
+        await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
         await EndpointHelpers.SeedLocationsAsync(db, CancellationToken.None);
 
         // 旧库中的摄像头密码是明文；启动时统一转为密文，避免明文长期留在磁盘上。

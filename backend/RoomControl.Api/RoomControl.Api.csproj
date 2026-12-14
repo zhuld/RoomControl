@@ -13,10 +13,6 @@
     <ProjectReference Include="..\RoomControl.Gateway\RoomControl.Gateway.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>

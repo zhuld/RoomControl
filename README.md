@@ -117,7 +117,7 @@ RoomControl/
 ├── backend/                       # 后端 (.NET 10)
 │   ├── RoomControl.Api/           # ASP.NET Core API 项目
 │   │   ├── Contracts/             # API 请求/响应契约
-│   │   ├── Data/                  # EF Core 上下文、迁移、SchemaUpgrader
+│   │   ├── Data/                  # EF Core 上下文与数据库初始化
 │   │   ├── Endpoints/             # Minimal API 端点定义
 │   │   ├── Hubs/                  # SignalR 集线器 (ControlHub)
 │   │   ├── Integrations/          # 中控适配器 (Crestron CIP 等)
@@ -160,7 +160,7 @@ RoomControl/
 | [docs/architecture.md](./docs/architecture.md) | 系统架构、状态链路、实时一致性 | 架构师 / 开发者 |
 | [docs/security.md](./docs/security.md) | 认证、授权、限流、数据保护、安全配置 | 安全管理员 |
 | [docs/api.md](./docs/api.md) | REST 端点、SignalR 事件、数据模型、错误码 | 开发者 / 集成方 |
-| [docs/database.md](./docs/database.md) | 表结构、索引、删除行为、迁移管理 | 数据库管理员 |
+| [docs/database.md](./docs/database.md) | 表结构、索引、删除行为、数据库初始化 | 数据库管理员 |
 | [docs/tray.md](./docs/tray.md) | 托盘管理器安装、设置、故障排查 | 现场运维 |
 | [docs/user-guide.md](./docs/user-guide.md) | 登录、教室操作、配置与接入、操作记录 | 最终用户 |
 | [docs/controller-protocols/](./docs/controller-protocols/) | 中控协议说明 (CIP Raw 等) | 集成开发者 |

@@ -68,7 +68,7 @@ Authentication__AdminPassword=请替换为至少12位的本地强密码
 3. 打开“运行和调试”，选择 **RoomControl API (LAN)** 或 **RoomControl Full Stack (LAN)**。
 4. 首次运行前端前，需先在 `web` 目录执行 `npm ci`。
 
-API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库首次启动时由 EF Core 迁移创建。
+API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库首次启动时自动创建。
 
 ### 使用命令行
 
@@ -79,7 +79,7 @@ Set-Location backend\RoomControl.Api
 dotnet run --urls http://localhost:5000
 ```
 
-首次启动时，EF Core 会自动应用迁移并创建 `roomcontrol.db`。若检测到旧版 `EnsureCreated` 数据库，`SchemaUpgrader` 会先补齐缺失结构并登记迁移基线。
+首次启动时，应用会直接创建 `roomcontrol.db` 及全部表结构。
 
 ---
 
@@ -158,5 +158,5 @@ npm run build
 |---|---|---|
 | `dotnet run` 报错端口被占用 | 5000 端口已被其他进程占用 | 改用其他端口，如 `dotnet run --urls http://localhost:5001` |
 | 前端无法连接 API | Vite 代理未正确配置或 API 未启动 | 确认 API 正在运行，前端 `npm run dev` 已启动 |
-| EF Core 迁移失败 | 数据库文件被锁定或权限不足 | 关闭占用数据库的进程，确保对数据目录有写入权限 |
+| 数据库初始化失败 | 数据库文件被锁定或权限不足 | 关闭占用数据库的进程，确保对数据目录有写入权限 |
 | 登录后页面空白 | 前端未构建或 API 未响应 | 检查浏览器控制台错误，确认 API 进程运行正常 |

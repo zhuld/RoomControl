@@ -25,7 +25,7 @@
 | 文档 | 说明 | 适用对象 |
 |---|---|---|
 | [API 参考](./api.md) | REST 端点、SignalR 事件、数据模型、错误码、权限矩阵 | 开发者 / 集成方 |
-| [数据库参考](./database.md) | 表结构、索引、删除行为、EF Core 迁移管理 | 数据库管理员 / 开发者 |
+| [数据库参考](./database.md) | 表结构、索引、删除行为、数据库初始化 | 数据库管理员 / 开发者 |
 
 ### 运维与用户
 
@@ -58,4 +58,4 @@
 
 1. 新增中控协议时，在 `docs/controller-protocols/` 下新增 Markdown 文件，并在 [中控协议索引](./controller-protocols/README.md) 中登记。
 2. 变更 API 端点或字段时，同步更新 `docs/api.md` 与前端类型定义；CI 会通过 `git diff --exit-code` 检查 OpenAPI 契约是否最新。
-3. 变更数据库实体时，同步更新 `docs/database.md`，并生成新的 EF Core 迁移。
+3. 变更数据库实体时，同步更新 `docs/database.md`，并删除旧数据库文件重新初始化。

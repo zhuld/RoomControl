@@ -91,7 +91,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 ### 存储选型
 
 - **SQLite (WAL 模式)**：单文件随安装包部署，无需单独安装数据库服务，适合单站点内网。
-- **EF Core 迁移**：结构由 `Data/Migrations` 管理，旧版 `EnsureCreated` 数据库启动时由 `SchemaUpgrader` 自动基线化。
+- **一次性初始化**：首次启动通过 EF Core `EnsureCreated` 直接创建完整表结构，不使用迁移。
 
 ### 核心表（共 14 张）
 

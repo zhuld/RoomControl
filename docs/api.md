@@ -227,8 +227,6 @@
   "connectionChanges": 6,
   "cameras": { "activeSessions": 1, "rejectedRequests": 0 },
   "database": {
-    "appliedMigrations": 1,
-    "pendingMigrations": 0,
     "sizeBytes": 245760,
     "freeDiskBytes": 53687091200
   },
@@ -1506,5 +1504,5 @@
 ## 版本与兼容性
 
 - API 的路径、字段名与枚举字符串是前后端和历史数据共享的契约，修改时需同步更新前端类型（[types.ts](../web/src/types.ts)）与本文档；`GET /api/openapi/v1.json` 会从端点元数据生成当前契约，便于比对差异。
-- 数据库为 SQLite，启动时自动应用 EF Core 迁移；旧版 `EnsureCreated` 数据库会先基线化（见 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs)）。接口层不暴露数据库差异。
+- 数据库为 SQLite，首次启动由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 一次性创建表结构。接口层不暴露数据库差异。
 - 定时任务与手动任务只接受数字控制点；模拟和串口映射可通过类型化控制点 API 配置、读取状态及发送值。

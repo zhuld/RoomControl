@@ -639,7 +639,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var json = await response.Content.ReadAsStringAsync();
         Assert.Contains("\"pulses\"", json);
         Assert.Contains("\"cameras\"", json);
-        Assert.Contains("\"pendingMigrations\":0", json);
+        Assert.Contains("\"database\"", json);
         Assert.Contains("\"logDirectory\"", json);
     }
 

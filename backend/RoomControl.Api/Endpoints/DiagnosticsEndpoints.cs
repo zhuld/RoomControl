@@ -5,7 +5,7 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
-/// <summary>管理端运行诊断：进程、数据库、迁移与设备计数。</summary>
+/// <summary>管理端运行诊断：进程、数据库与设备计数。</summary>
 internal static class DiagnosticsEndpoints
 {
     public static IEndpointRouteBuilder MapDiagnosticsEndpoints(this IEndpointRouteBuilder api)
@@ -21,9 +21,6 @@ internal static class DiagnosticsEndpoints
             var onlineControllers = await db.Controllers.CountAsync(
                 item => item.IsOnline,
                 cancellationToken);
-            var appliedMigrations = db.Database.GetAppliedMigrations().Count();
-            var pendingMigrations = db.Database.GetPendingMigrations().Count();
-
             var dataSource = db.Database.GetDbConnection().DataSource;
             long? databaseSize = null;
             if (!string.IsNullOrWhiteSpace(dataSource) &&
@@ -62,8 +59,6 @@ internal static class DiagnosticsEndpoints
                 },
                 database = new
                 {
-                    appliedMigrations,
-                    pendingMigrations,
                     sizeBytes = databaseSize,
                     freeDiskBytes
                 },
