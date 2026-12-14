@@ -6,6 +6,7 @@ import {
   resolveThemeName,
   type Density,
   type MotionPreference,
+  type OverviewRoomView,
   settingsSections,
   type SettingsSection,
   type ThemeName,
@@ -22,6 +23,7 @@ export interface UiPreferences {
   room: string
   auditAutoRefresh: boolean
   auditPageSize: number
+  overviewRoomView: OverviewRoomView
   overviewCollapsed: {
     attention: boolean
     upcoming: boolean
@@ -39,6 +41,7 @@ const defaults: UiPreferences = {
   room: '',
   auditAutoRefresh: true,
   auditPageSize: 100,
+  overviewRoomView: 'grid',
   overviewCollapsed: { attention: false, upcoming: false, manual: false },
 }
 
@@ -111,6 +114,7 @@ function normalizePreferences(value: Partial<UiPreferences> | null): UiPreferenc
   if ([20, 50, 100, 200].includes(value.auditPageSize ?? 0)) {
     result.auditPageSize = value.auditPageSize!
   }
+  result.overviewRoomView = value.overviewRoomView === 'list' ? 'list' : 'grid'
   result.overviewCollapsed = {
     attention: value.overviewCollapsed?.attention === true,
     upcoming: value.overviewCollapsed?.upcoming === true,

@@ -452,10 +452,53 @@
   min-width: 360px;
 }
 
+.room-toolbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.room-view-toggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+}
+
 .room-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 10px;
+}
+
+.room-grid[data-view='list'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.room-grid[data-view='list'] .room-card-main {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding-right: 110px;
+}
+
+.room-grid[data-view='list'] .room-card-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 0;
+}
+
+.room-grid[data-view='list'] .room-join-list {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  max-width: 50%;
+}
+
+.room-grid[data-view='list'] .room-card-tools {
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 /* 教室卡：主按钮铺满卡片，状态与⋯菜单固定在右上角，避免按钮嵌套。 */
@@ -532,6 +575,10 @@
 }
 
 .room-card-title {
+  display: flex;
+  grid-template-columns: auto;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -1455,7 +1502,7 @@
 }
 
 .room-table {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) 180px;
 }
 
 .audit-table {

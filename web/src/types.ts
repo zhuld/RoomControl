@@ -209,6 +209,14 @@ export const densityOptions = [
   { value: 'compact', label: '紧凑' },
 ] as const
 
+// 总览教室列表显示方式的唯一定义来源。
+export const overviewRoomViews = [
+  { value: 'grid', label: '网格', icon: 'grid' },
+  { value: 'list', label: '列表', icon: 'list' },
+] as const
+
+export type OverviewRoomView = (typeof overviewRoomViews)[number]['value']
+
 // 界面动效的唯一定义来源：默认跟随系统，也可以按站点显式覆盖。
 export const motionOptions = [
   { value: 'auto', label: '跟随系统' },

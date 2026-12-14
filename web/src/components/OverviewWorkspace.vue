@@ -19,13 +19,14 @@ import { useChangeFlash, useTweenedNumber } from '../lib/motion'
 import { copyTextNotice } from '../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../lib/menu'
 import { useUiPreferences } from '../composables/useUiPreferences'
-import type {
-  CurrentUser,
-  ManualTask,
-  ManualTaskRunResult,
-  Room,
-  Schedule,
-  SettingsSection,
+import {
+  overviewRoomViews,
+  type CurrentUser,
+  type ManualTask,
+  type ManualTaskRunResult,
+  type Room,
+  type Schedule,
+  type SettingsSection,
 } from '../types'
 import ContextMenu from './ui/ContextMenu.vue'
 import EmptyState from './ui/EmptyState.vue'
@@ -685,11 +686,23 @@ async function toggleTaskState(task: ScheduleGroup) {
             </button>
           </div>
         </div>
-        <span class="text-xs muted">{{ filteredRooms.length }} / {{ rooms.length }} 间</span>
+        <div class="room-toolbar-right">
+          <div class="segmented room-view-toggle" role="radiogroup" aria-label="教室显示方式">
+            <button v-for="option in overviewRoomViews" :key="option.value" type="button"
+              :class="{ active: preferences.overviewRoomView === option.value }" role="radio"
+              :aria-checked="preferences.overviewRoomView === option.value" :aria-label="`${option.label}显示`"
+              :title="`${option.label}显示`" @click="preferences.overviewRoomView = option.value">
+              <UiIcon :name="option.icon" :size="14" />
+            </button>
+          </div>
+          <span v-if="!rooms.length" class="text-xs muted">还没有教室</span>
+          <span v-else-if="!filteredRooms.length" class="text-xs muted">没有符合条件的教室</span>
+          <span class="text-xs muted">{{ filteredRooms.length }} / {{ rooms.length }} 间</span>
+        </div>
       </header>
 
       <div v-if="filteredRooms.length" class="panel-body">
-        <div class="room-grid">
+        <div class="room-grid" :data-view="preferences.overviewRoomView">
           <ContextMenu v-for="room in filteredRooms" :key="room.id" :items="roomMenuItems(room)"
             :label="`教室 ${room.name} 快捷操作`" @open-change="contextKey = $event ? `room-${room.id}` : ''">
             <article :id="`overview-room-${room.id}`" class="room-card"
@@ -698,8 +711,14 @@ async function toggleTaskState(task: ScheduleGroup) {
                 :title="room.controller ? `${room.controller.name}\n\r${room.controller.host}:${room.controller.port} · IPID ${room.controller.ipid}\n\r${buildingOf(room)} · ${floorOf(room)} · ${room.name}` : `${buildingOf(room)} · ${floorOf(room)} · ${room.name} · 尚未接入中控`">
                 <div class="room-card-head">
                   <div class="room-card-title">
-                    <p class="eyebrow">{{ buildingOf(room) }} · {{ floorOf(room) }}</p>
-                    <h3>{{ room.name }} · {{ room.controller?.name || '未接入' }}</h3>
+                    <h3>{{ room.name }}</h3>
+                    <h3>{{ room.controller?.name || '未接入' }}</h3>
+                    <span v-if="preferences.overviewRoomView === 'list'" class="text-sm muted">
+                      {{ room.controller ? room.controller.host + ':' + room.controller.port + ' · IPID ' +
+                        room.controller.ipid : '' }}
+                    </span>
+                    <span v-if="preferences.overviewRoomView === 'list'" class="text-sm muted">{{ buildingOf(room) }} · {{
+                      floorOf(room) }}</span>
                   </div>
                 </div>
                 <div v-if="room.controller?.joins.length" class="room-join-list">
