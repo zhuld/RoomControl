@@ -65,23 +65,14 @@ public sealed class InProcessControllerGateway(
 
     public Task SendDigitalPulseAsync(Guid controllerId, int joinNumber, CancellationToken cancellationToken)
     {
-        if (!_connected.TryGetValue(controllerId, out var adapter))
-        {
-            throw new ControllerNotConnectedException("教室中控离线，无法下发指令。");
-        }
-
-        try
-        {
-            return adapter.SendDigitalPulseAsync(joinNumber, cancellationToken);
-        }
-        catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
-        {
-            // 连接刚好断开时统一转换为可预期错误，由调用方提示以设备实际状态为准。
-            throw new ControllerNotConnectedException(
-                "发送指令时中控连接已断开，请以设备实际状态为准。",
-                exception);
-        }
+        return SendAsync(controllerId, adapter => adapter.SendDigitalPulseAsync(joinNumber, cancellationToken));
     }
+
+    public Task SendAnalogAsync(Guid controllerId, int joinNumber, ushort value, CancellationToken cancellationToken) =>
+        SendAsync(controllerId, adapter => adapter.SendAnalogAsync(joinNumber, value, cancellationToken));
+
+    public Task SendSerialAsync(Guid controllerId, int joinNumber, string value, CancellationToken cancellationToken) =>
+        SendAsync(controllerId, adapter => adapter.SendSerialAsync(joinNumber, value, cancellationToken));
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -227,6 +218,25 @@ public sealed class InProcessControllerGateway(
 
     private Task RaiseJoinUpdatedAsync(Guid controllerId, AdapterJoinUpdate update) =>
         JoinUpdated is { } handler ? handler(controllerId, update) : Task.CompletedTask;
+
+    private Task SendAsync(Guid controllerId, Func<IControllerAdapter, Task> send)
+    {
+        if (!_connected.TryGetValue(controllerId, out var adapter))
+        {
+            throw new ControllerNotConnectedException("教室中控离线，无法下发指令。");
+        }
+
+        try
+        {
+            return send(adapter);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
+        {
+            throw new ControllerNotConnectedException(
+                "发送指令时中控连接已断开，请以设备实际状态为准。",
+                exception);
+        }
+    }
 
     private Task RaiseStateRefreshAsync(Guid controllerId, IReadOnlyCollection<int> reportedJoinNumbers) =>
         StateRefreshCompleted is { } handler ? handler(controllerId, reportedJoinNumbers) : Task.CompletedTask;

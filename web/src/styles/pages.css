@@ -2519,11 +2519,6 @@
   color: var(--info-text);
 }
 
-.user-self {
-  font-size: var(--text-2xs);
-  color: var(--text-faint);
-}
-
 .user-load-error {
   margin: var(--space-3) var(--card-pad);
 }

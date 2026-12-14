@@ -123,41 +123,44 @@ public sealed class ControllerStateStore(
         }
 
         var joinNumbers = updates.Select(update => update.JoinNumber).Distinct().ToArray();
+        var kinds = updates.Select(update => (JoinKind)update.Kind).Distinct().ToArray();
         // 以控制器、信号类型、Join 编号组成的复合键更新最新快照。
         var snapshots = await db.JoinSnapshots
             .Where(snapshot =>
                 snapshot.ControllerId == controllerId &&
-                snapshot.Kind == JoinKind.Digital &&
+                kinds.Contains(snapshot.Kind) &&
                 joinNumbers.Contains(snapshot.JoinNumber))
-            .ToDictionaryAsync(snapshot => snapshot.JoinNumber, cancellationToken);
+            .ToDictionaryAsync(snapshot => (snapshot.Kind, snapshot.JoinNumber), cancellationToken);
 
         var mappings = await db.JoinMappings.AsNoTracking()
             .Where(join =>
                 join.ControllerId == controllerId &&
-                join.Kind == JoinKind.Digital &&
+                kinds.Contains(join.Kind) &&
                 (joinNumbers.Contains(join.StateJoinNumber) || joinNumbers.Contains(join.EnableJoinNumber)))
-            .Select(join => new { join.Id, join.Name, join.StateJoinNumber, join.EnableJoinNumber })
+            .Select(join => new { join.Id, join.Name, join.Kind, join.StateJoinNumber, join.EnableJoinNumber })
             .ToArrayAsync(cancellationToken);
 
         Room? room = null;
         var reportedAt = DateTimeOffset.UtcNow;
         foreach (var update in updates)
         {
-            if (!snapshots.TryGetValue(update.JoinNumber, out var snapshot))
+            var kind = (JoinKind)update.Kind;
+            var key = (kind, update.JoinNumber);
+            if (!snapshots.TryGetValue(key, out var snapshot))
             {
                 snapshot = new JoinSnapshot
                 {
                     ControllerId = controllerId,
-                    Kind = JoinKind.Digital,
+                    Kind = kind,
                     JoinNumber = update.JoinNumber
                 };
                 db.JoinSnapshots.Add(snapshot);
-                snapshots[update.JoinNumber] = snapshot;
+                snapshots[key] = snapshot;
             }
 
-            // 从未上报过的 Join 按低电平处理，首次低电平回报不算状态变化。
-            var previousValue = snapshot.DigitalValue;
-            if (previousValue != update.Value)
+            var previousValue = ReadValue(snapshot);
+            var currentValue = ReadValue(update);
+            if (!Equals(previousValue, currentValue))
             {
                 room ??= await db.Rooms.AsNoTracking()
                     .SingleOrDefaultAsync(item => item.Id == controller.RoomId, cancellationToken);
@@ -165,13 +168,15 @@ public sealed class ControllerStateStore(
                     db,
                     room,
                     mappings
-                        .Where(join => join.StateJoinNumber == update.JoinNumber || join.EnableJoinNumber == update.JoinNumber)
+                        .Where(join => join.Kind == kind &&
+                            (join.StateJoinNumber == update.JoinNumber ||
+                             (kind == JoinKind.Digital && join.EnableJoinNumber == update.JoinNumber)))
                         .Select(join => join.Name),
                     update.JoinNumber,
-                    $"状态变更 Join {update.JoinNumber}：{AuditLogFormatting.FormatLevel(previousValue)} → {AuditLogFormatting.FormatLevel(update.Value)}");
+                    FormatStateChange(kind, update.JoinNumber, previousValue, currentValue));
             }
 
-            snapshot.DigitalValue = update.Value;
+            WriteValue(snapshot, update);
             snapshot.LastReportedAtUtc = reportedAt;
         }
 
@@ -179,16 +184,20 @@ public sealed class ControllerStateStore(
         diagnostics.RecordJoinUpdates(updates.Count);
         foreach (var update in updates)
         {
+            var kind = (JoinKind)update.Kind;
             await BroadcastJoinStateAsync(
                 controller.RoomId,
                 controllerId,
                 mappings
-                    .Where(join => join.StateJoinNumber == update.JoinNumber || join.EnableJoinNumber == update.JoinNumber)
+                    .Where(join => join.Kind == kind &&
+                        (join.StateJoinNumber == update.JoinNumber ||
+                         (kind == JoinKind.Digital && join.EnableJoinNumber == update.JoinNumber)))
                     .Select(join => join.Id)
                     .ToArray(),
+                kind,
                 update.JoinNumber,
-                update.Value,
-                snapshots[update.JoinNumber].LastReportedAtUtc);
+                ReadValue(update),
+                snapshots[(kind, update.JoinNumber)].LastReportedAtUtc);
         }
     }
 
@@ -275,6 +284,7 @@ public sealed class ControllerStateStore(
                 controller.RoomId,
                 controllerId,
                 mappingIds,
+                JoinKind.Digital,
                 snapshot.JoinNumber,
                 snapshot.DigitalValue,
                 snapshot.LastReportedAtUtc);
@@ -342,23 +352,75 @@ public sealed class ControllerStateStore(
         Guid roomId,
         Guid controllerId,
         Guid[] mappingIds,
+        JoinKind kind,
         int joinNumber,
-        bool value,
+        object? value,
         DateTimeOffset? lastReportedAtUtc) =>
         BroadcastAsync(
             roomId,
-            "joinStateChanged",
+            kind == JoinKind.Digital ? "joinStateChanged" : "joinValueChanged",
             version => new
             {
                 controllerId,
                 roomId,
                 mappingIds,
+                kind = kind.ToString().ToLowerInvariant(),
                 joinNumber,
                 value,
                 lastReportedAtUtc,
                 epoch = StateEpoch,
                 version
             });
+
+    private static object? ReadValue(JoinSnapshot snapshot) => snapshot.Kind switch
+    {
+        JoinKind.Digital => snapshot.DigitalValue,
+        JoinKind.Analog => snapshot.AnalogValue,
+        JoinKind.Serial => snapshot.SerialValue,
+        _ => throw new InvalidDataException($"Unsupported Join kind {snapshot.Kind}.")
+    };
+
+    private static object ReadValue(AdapterJoinUpdate update) => update.Kind switch
+    {
+        AdapterJoinKind.Digital => update.DigitalValue
+            ?? throw new InvalidDataException("A digital Join update has no value."),
+        AdapterJoinKind.Analog => update.AnalogValue
+            ?? throw new InvalidDataException("An analog Join update has no value."),
+        AdapterJoinKind.Serial => update.SerialValue
+            ?? throw new InvalidDataException("A serial Join update has no value."),
+        _ => throw new InvalidDataException($"Unsupported Join kind {update.Kind}.")
+    };
+
+    private static void WriteValue(JoinSnapshot snapshot, AdapterJoinUpdate update)
+    {
+        switch (update.Kind)
+        {
+            case AdapterJoinKind.Digital:
+                snapshot.DigitalValue = update.DigitalValue
+                    ?? throw new InvalidDataException("A digital Join update has no value.");
+                break;
+            case AdapterJoinKind.Analog:
+                snapshot.AnalogValue = update.AnalogValue
+                    ?? throw new InvalidDataException("An analog Join update has no value.");
+                break;
+            case AdapterJoinKind.Serial:
+                snapshot.SerialValue = update.SerialValue
+                    ?? throw new InvalidDataException("A serial Join update has no value.");
+                break;
+            default:
+                throw new InvalidDataException($"Unsupported Join kind {update.Kind}.");
+        }
+    }
+
+    private static string FormatStateChange(JoinKind kind, int joinNumber, object? previous, object current) =>
+        kind switch
+        {
+            JoinKind.Digital =>
+                $"状态变更 Join {joinNumber}：{AuditLogFormatting.FormatLevel((bool)previous!)} → {AuditLogFormatting.FormatLevel((bool)current)}",
+            JoinKind.Analog => $"模拟 Join {joinNumber} 状态已更新：{previous ?? "未上报"} → {current}",
+            JoinKind.Serial => $"串口 Join {joinNumber} 状态已更新",
+            _ => throw new InvalidDataException($"Unsupported Join kind {kind}.")
+        };
 
     public void LogUpdateFailure(Guid controllerId, Exception exception) =>
         logger.LogError(exception, "Failed to persist CIP state update for controller {ControllerId}", controllerId);

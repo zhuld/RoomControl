@@ -267,8 +267,14 @@ namespace RoomControl.Api.Data.Migrations
                     b.Property<bool>("DigitalValue")
                         .HasColumnType("INTEGER");
 
+                    b.Property<ushort?>("AnalogValue")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("LastReportedAtUtc")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SerialValue")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("ControllerId", "Kind", "JoinNumber");
 

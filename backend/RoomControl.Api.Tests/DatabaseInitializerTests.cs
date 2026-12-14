@@ -52,6 +52,8 @@ public sealed class DatabaseInitializerTests
                 await legacy.Database.ExecuteSqlRawAsync("ALTER TABLE \"ManualTasks\" DROP COLUMN \"Version\";");
                 // 模拟新界面偏好迁移前的旧用户表。
                 await legacy.Database.ExecuteSqlRawAsync("ALTER TABLE \"Users\" DROP COLUMN \"UiPreferencesJson\";");
+                // 模拟 analog 列已由早期启动补齐、但 migration history 尚未提交的中断升级。
+                await legacy.Database.ExecuteSqlRawAsync("ALTER TABLE \"JoinSnapshots\" DROP COLUMN \"SerialValue\";");
             }
 
             await using (var db = new ControlDbContext(options))

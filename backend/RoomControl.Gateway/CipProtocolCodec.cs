@@ -16,9 +16,11 @@ public static class CipProtocolCodec
 {
     private const byte JoinEvent = 0x05;
     private const byte DigitalJoin = 0x00;
+    private const byte AnalogJoin = 0x14;
     private const byte DigitalButtonJoin = 0x27;
     private const byte UpdateJoin = 0x03;
     private const byte UpdateEnded = 0x16;
+    private const int MaxAnalogOrSerialJoin = ushort.MaxValue + 1;
 
     /// <summary>构造 Sign On 报文；IPID 写入负载第 2 字节。</summary>
     /// <param name="ipid">Crestron IPID，范围 0–254。</param>
@@ -79,11 +81,75 @@ public static class CipProtocolCodec
         return pulse;
     }
 
-    /// <summary>解析数字 Join 上报；非 Join 事件或非数字类型返回 <c>null</c>。</summary>
+    /// <summary>构造模拟 Join 设置报文；Join 号从 1 开始，值范围为 0–65535。</summary>
+    public static byte[] BuildAnalogCommand(int joinNumber, ushort value)
+    {
+        ValidateWideJoinNumber(joinNumber);
+        var zeroBasedJoin = joinNumber - 1;
+        return BuildJoinEvent(
+            AnalogJoin,
+            [
+                (byte)(zeroBasedJoin >> 8),
+                (byte)zeroBasedJoin,
+                (byte)(value >> 8),
+                (byte)value
+            ]);
+    }
+
+    /// <summary>构造串口 Join 设置报文；字符串必须是 ASCII，单帧最多 247 字节。</summary>
+    public static byte[] BuildSerialCommand(int joinNumber, string value)
+    {
+        ValidateWideJoinNumber(joinNumber);
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.Length > byte.MaxValue - 8)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "A CIP serial value cannot exceed 247 ASCII bytes.");
+        }
+        if (value.Any(character => character > 0x7F))
+        {
+            throw new ArgumentException("CIP serial values must contain ASCII characters only.", nameof(value));
+        }
+
+        var text = System.Text.Encoding.ASCII.GetBytes(value);
+        var zeroBasedJoin = joinNumber - 1;
+        var payload = new byte[8 + text.Length];
+        payload[3] = checked((byte)(text.Length + 4));
+        payload[4] = 0x34;
+        payload[5] = (byte)(zeroBasedJoin >> 8);
+        payload[6] = (byte)zeroBasedJoin;
+        payload[7] = 0x03;
+        text.CopyTo(payload, 8);
+        return BuildMessage(0x12, payload);
+    }
+
+    /// <summary>解析数字、模拟或串口 Join 上报；不匹配或报文不完整时返回 <c>null</c>。</summary>
     /// <param name="message">CIP 消息。</param>
     /// <returns>Join 状态更新，不匹配时返回 null。</returns>
     public static AdapterJoinUpdate? ParseJoinUpdate(CipMessage message)
     {
+        if (message.Type == 0x12)
+        {
+            var serialPayload = message.Payload;
+            if (serialPayload.Length < 8)
+            {
+                return null;
+            }
+
+            var serialJoin = ((serialPayload[5] << 8) | serialPayload[6]) + 1;
+            var serialValue = serialPayload.AsSpan(8);
+            foreach (var character in serialValue)
+            {
+                if (character > 0x7F)
+                {
+                    return null;
+                }
+            }
+
+            return AdapterJoinUpdate.Serial(
+                serialJoin,
+                System.Text.Encoding.ASCII.GetString(serialValue));
+        }
+
         if (message.Type != JoinEvent || message.Payload.Length < 4)
         {
             return null;
@@ -98,6 +164,13 @@ public static class CipProtocolCodec
         {
             var join = (data[0] | ((data[1] & 0x7F) << 8)) + 1;
             return new AdapterJoinUpdate(join, (data[1] & 0x80) == 0);
+        }
+
+        if (payload[3] == AnalogJoin && data.Length >= 4)
+        {
+            var join = ((data[0] << 8) | data[1]) + 1;
+            var value = (ushort)((data[2] << 8) | data[3]);
+            return AdapterJoinUpdate.Analog(join, value);
         }
 
         return null;
@@ -156,6 +229,7 @@ public static class CipProtocolCodec
         0x0D => "心跳请求",
         0x0E => "心跳应答",
         JoinEvent => DescribeJoinEvent(message),
+        0x12 => DescribeSerialJoin(message),
         _ => $"报文类型 0x{message.Type:X2}",
     };
 
@@ -185,12 +259,39 @@ public static class CipProtocolCodec
             return $"Join {join} = {((data[1] & 0x80) == 0 ? "高电平" : "低电平")}";
         }
 
+        if (payload[3] == AnalogJoin && data.Length >= 4)
+        {
+            var analogJoin = ((data[0] << 8) | data[1]) + 1;
+            var value = (data[2] << 8) | data[3];
+            return $"模拟 Join {analogJoin} = {value}";
+        }
+
         if (payload[3] == DigitalButtonJoin)
         {
             return $"按键 Join {join} {((data[1] & 0x80) == 0 ? "按下" : "释放")}";
         }
 
         return $"Join 事件 0x{payload[3]:X2}";
+    }
+
+    private static string DescribeSerialJoin(CipMessage message)
+    {
+        if (ParseJoinUpdate(message) is not { Kind: AdapterJoinKind.Serial, SerialValue: { } value } update)
+        {
+            return "串口 Join";
+        }
+
+        return $"串口 Join {update.JoinNumber} = {value}";
+    }
+
+    private static void ValidateWideJoinNumber(int joinNumber)
+    {
+        if (joinNumber is < CipLimits.MinJoinNumber or > MaxAnalogOrSerialJoin)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(joinNumber),
+                $"Join number must be between {CipLimits.MinJoinNumber} and {MaxAnalogOrSerialJoin}.");
+        }
     }
 
     /// <summary>注册被接受（设备返回 00 00 00 03、00 00 00 1F 或 00 00 00）。</summary>

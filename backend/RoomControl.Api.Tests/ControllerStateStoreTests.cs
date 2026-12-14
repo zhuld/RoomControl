@@ -14,6 +14,65 @@ namespace RoomControl.Api.Tests;
 public sealed class ControllerStateStoreTests
 {
     [Fact]
+    public async Task SaveJoinUpdates_PersistsAnalogAndSerialValuesBySignalKind()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ControlDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        var contextFactory = new TestContextFactory(options);
+        Guid controllerId;
+
+        await using (var db = await contextFactory.CreateDbContextAsync())
+        {
+            await db.Database.EnsureCreatedAsync();
+            var room = new Room { Name = "A101" };
+            var controller = new Controller { Room = room, Name = "CIP", Host = "localhost" };
+            room.Controller = controller;
+            db.JoinMappings.AddRange(
+                new JoinMapping
+                {
+                    Controller = controller,
+                    Name = "Level",
+                    Kind = JoinKind.Analog,
+                    SendJoinNumber = 100,
+                    StateJoinNumber = 101
+                },
+                new JoinMapping
+                {
+                    Controller = controller,
+                    Name = "Display",
+                    Kind = JoinKind.Serial,
+                    SendJoinNumber = 200,
+                    StateJoinNumber = 201
+                });
+            db.Rooms.Add(room);
+            await db.SaveChangesAsync();
+            controllerId = controller.Id;
+        }
+
+        var store = new ControllerStateStore(
+            contextFactory,
+            new TestHubContext(),
+            new RoomControlDiagnostics(),
+            NullLogger<ControllerStateStore>.Instance);
+        await store.SaveJoinUpdatesAsync(
+            controllerId,
+            [
+                AdapterJoinUpdate.Analog(101, 4096),
+                AdapterJoinUpdate.Serial(201, "Input ready")
+            ],
+            CancellationToken.None);
+
+        await using var verify = await contextFactory.CreateDbContextAsync();
+        var analog = await verify.JoinSnapshots.SingleAsync(item => item.Kind == JoinKind.Analog);
+        var serial = await verify.JoinSnapshots.SingleAsync(item => item.Kind == JoinKind.Serial);
+        Assert.Equal((ushort?)4096, analog.AnalogValue);
+        Assert.Equal("Input ready", serial.SerialValue);
+    }
+
+    [Fact]
     public async Task ReconnectingResetsEnableStateToLowUntilThatJoinReportsAgain()
     {
         // 普通状态保留最后值，但使能状态在设备重新上报高电平前必须按低电平处理。

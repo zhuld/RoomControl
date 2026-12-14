@@ -31,18 +31,43 @@ public sealed class CipProtocolCodecTests
     }
 
     [Fact]
-    public void ParseJoinUpdate_ParsesDigitalJoinAndIgnoresOtherJoinTypes()
+    public void ParseJoinUpdate_ParsesDigitalAnalogAndSerialJoins()
     {
         var digital = CipProtocolCodec.ParseJoinUpdate(
             new CipMessage(0x05, [0x00, 0x00, 0x03, 0x00, 0x04, 0x00]));
         var analog = CipProtocolCodec.ParseJoinUpdate(
             new CipMessage(0x05, [0x00, 0x00, 0x05, 0x14, 0x00, 0x04, 0x01, 0xF4]));
         var serial = CipProtocolCodec.ParseJoinUpdate(
-            new CipMessage(0x05, [0x00, 0x00, 0x06, 0x15, 0x00, 0x01, 0x03, 0x4F, 0x4B]));
+            new CipMessage(0x12, [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x03, 0x4F, 0x4B]));
 
         Assert.Equal(new AdapterJoinUpdate(5, true), digital);
-        Assert.Null(analog);
-        Assert.Null(serial);
+        Assert.Equal(AdapterJoinUpdate.Analog(5, 500), analog);
+        Assert.Equal(AdapterJoinUpdate.Serial(101, "OK"), serial);
+    }
+
+    [Fact]
+    public void BuildAnalogAndSerialCommands_UseCipJoinLayouts()
+    {
+        Assert.Equal(
+            new byte[] { 0x05, 0x00, 0x08, 0x00, 0x00, 0x05, 0x14, 0x00, 0x04, 0x01, 0xF4 },
+            CipProtocolCodec.BuildAnalogCommand(5, 500));
+        Assert.Equal(
+            new byte[]
+            {
+                0x12, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x06, 0x34, 0x00, 0x64, 0x03, 0x4F, 0x4B
+            },
+            CipProtocolCodec.BuildSerialCommand(101, "OK"));
+    }
+
+    [Fact]
+    public void BuildAnalogAndSerialCommands_ValidateJoinRangeAndAsciiPayload()
+    {
+        Assert.Equal((byte)0xFF, CipProtocolCodec.BuildAnalogCommand(65536, ushort.MaxValue)[7]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => CipProtocolCodec.BuildAnalogCommand(65537, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CipProtocolCodec.BuildSerialCommand(0, ""));
+        Assert.Throws<ArgumentException>(() => CipProtocolCodec.BuildSerialCommand(1, "你好"));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => CipProtocolCodec.BuildSerialCommand(1, new string('A', 248)));
     }
 
     [Fact]
@@ -100,6 +125,17 @@ public sealed class CipProtocolCodecTests
         Assert.Equal(
             "Join 5 = 低电平",
             CipProtocolCodec.DescribeRaw([0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x00, 0x04, 0x80]));
+    }
+
+    [Fact]
+    public void DescribeRaw_DescribesAnalogAndSerialValues()
+    {
+        Assert.Equal(
+            "模拟 Join 5 = 500",
+            CipProtocolCodec.DescribeRaw([0x05, 0x00, 0x08, 0x00, 0x00, 0x05, 0x14, 0x00, 0x04, 0x01, 0xF4]));
+        Assert.Equal(
+            "串口 Join 101 = OK",
+            CipProtocolCodec.DescribeRaw([0x12, 0x00, 0x0A, 0, 0, 0, 0x06, 0x34, 0, 0x64, 3, 0x4F, 0x4B]));
     }
 
     [Theory]

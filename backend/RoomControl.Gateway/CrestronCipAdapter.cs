@@ -73,9 +73,12 @@ public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControl
                     var update = CipProtocolCodec.ParseJoinUpdate(message);
                     if (update is not null)
                     {
-                        lock (reportedLock)
+                        if (update.Kind == AdapterJoinKind.Digital)
                         {
-                            reportedJoinNumbers.Add(update.JoinNumber);
+                            lock (reportedLock)
+                            {
+                                reportedJoinNumbers.Add(update.JoinNumber);
+                            }
                         }
                         if (JoinUpdated is { } joinUpdated)
                         {
@@ -96,6 +99,13 @@ public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControl
                         }
                     }
                     break;
+                case 0x12:
+                    var serialUpdate = CipProtocolCodec.ParseJoinUpdate(message);
+                    if (serialUpdate is not null && JoinUpdated is { } serialJoinUpdated)
+                    {
+                        await serialJoinUpdated(serialUpdate);
+                    }
+                    break;
             }
         }
     }
@@ -103,6 +113,12 @@ public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControl
     /// <summary>向发送 Join 写入按下和释放两帧，形成一次脉冲。</summary>
     public Task SendDigitalPulseAsync(int joinNumber, CancellationToken cancellationToken) =>
         WriteRawAsync(CipProtocolCodec.BuildDigitalPulseCommand(joinNumber), cancellationToken);
+
+    public Task SendAnalogAsync(int joinNumber, ushort value, CancellationToken cancellationToken) =>
+        WriteRawAsync(CipProtocolCodec.BuildAnalogCommand(joinNumber, value), cancellationToken);
+
+    public Task SendSerialAsync(int joinNumber, string value, CancellationToken cancellationToken) =>
+        WriteRawAsync(CipProtocolCodec.BuildSerialCommand(joinNumber, value), cancellationToken);
 
     /// <summary>开始新一轮全量状态回放，并清空上一轮的上报记录。</summary>
     public Task RequestStateAsync(CancellationToken cancellationToken)

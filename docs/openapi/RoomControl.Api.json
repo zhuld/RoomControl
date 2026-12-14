@@ -803,6 +803,27 @@
       }
     },
     "/api/controllers/{controllerId}/joins": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "parameters": [
+          {
+            "name": "controllerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
       "post": {
         "tags": [
           "RoomControl.Api"
@@ -891,6 +912,29 @@
                 "string"
               ],
               "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/joins/{mappingId}/state": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "parameters": [
+          {
+            "name": "mappingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -1016,6 +1060,72 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/joins/{mappingId}/analog": {
+      "post": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "parameters": [
+          {
+            "name": "mappingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAnalogJoinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/joins/{mappingId}/serial": {
+      "post": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "parameters": [
+          {
+            "name": "mappingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSerialJoinRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -2083,6 +2193,9 @@
           },
           "showConfirmationPopup": {
             "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JoinKind"
           }
         }
       },
@@ -2378,6 +2491,14 @@
           }
         }
       },
+      "JoinKind": {
+        "enum": [
+          "Digital",
+          "Analog",
+          "Serial",
+          null
+        ]
+      },
       "JoinMappingDefinitionRequest": {
         "required": [
           "name",
@@ -2427,6 +2548,16 @@
               "string"
             ],
             "format": "int32"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JoinKind"
+              }
+            ]
           }
         }
       },
@@ -2637,6 +2768,33 @@
           "Once",
           "Weekly"
         ]
+      },
+      "SetAnalogJoinRequest": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "uint16"
+          }
+        }
+      },
+      "SetSerialJoinRequest": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
       },
       "UpdateBrandingRequest": {
         "required": [

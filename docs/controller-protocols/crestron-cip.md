@@ -2,11 +2,11 @@
 
 ## 范围
 
-当前适配器通过 TCP 使用 CIP Raw，与现有 CIP 模拟器互通。控制点目前只支持数字 Join：每个控制点配置一个发送 Join、一个状态接收 Join 和一个使能接收 Join。
+当前适配器通过 TCP 使用 CIP Raw。数字、模拟和串口 Join 均支持状态接收；数字脉冲、模拟数值及串口 ASCII 文本均可发送。每个控制点配置一个发送 Join 和一个状态接收 Join；使能 Join 仅适用于数字控制点。
 
 控制器地址和端口由中控配置提供；默认 Raw 端口为 `41794`。连接使用配置的 IPID。当前仅实现 Raw 报文，不实现其他帧封装或摄像头、触摸屏管理能力。
 
-协议实现位于 [CrestronCipAdapter.cs](../../backend/RoomControl.Api/Integrations/CrestronCipAdapter.cs) 和 [CipProtocolCodec.cs](../../backend/RoomControl.Api/Integrations/CipProtocolCodec.cs)，TCP 交互测试位于 [CrestronCipAdapterTests.cs](../../backend/RoomControl.Api.Tests/CrestronCipAdapterTests.cs)。
+协议实现位于 [CrestronCipAdapter.cs](../../backend/RoomControl.Gateway/CrestronCipAdapter.cs) 和 [CipProtocolCodec.cs](../../backend/RoomControl.Gateway/CipProtocolCodec.cs)，TCP 交互测试位于 [CrestronCipAdapterTests.cs](../../backend/RoomControl.Api.Tests/CrestronCipAdapterTests.cs)。
 
 ## TCP 报文格式
 
@@ -41,14 +41,16 @@ Join 编号对外从 1 开始；报文中的编号从 0 开始。数字 Join 最
 | --- | ---: | --- |
 | 状态请求 | `0x03` | Type `0x05` 的 Join Event，数据为 `00`；注册后及发送控制指令后请求一次状态。 |
 | 状态回放结束 | `0x03` | Type `0x05` 的 Join Event，数据为 `16`（结束）/`1C`（就绪）；一次回放的结束标记。 |
-| 数字状态 | `0x00` | 控制器上报的数字 Join；编号最高位表示状态，`0` 为开启，`1` 为关闭。状态接收 Join 用于显示控制点状态，使能接收 Join 用于控制按钮是否可操作。 |
+| 数字状态 | `0x00` | 控制器上报的数字 Join；编号最高位表示状态，`0` 为开启，`1` 为关闭。数字 Join 编号范围 1–32768。 |
+| 模拟状态/设置 | `0x14` | Type `0x05` Join Event；Join 编号和值均为大端序 16 位无符号整数，值范围 0–65535，Join 编号范围 1–65536。 |
+| 串口状态/设置 | Type `0x12` | Join 编号为大端序 16 位无符号整数，文本为 ASCII。发送单帧最多 247 字节；接收非法 ASCII 或不完整帧时忽略。Join 编号范围 1–65536。 |
 | 数字按钮/脉冲 | `0x27` | 控制台点击或定时任务执行时，对发送 Join 依次发送激活和非激活状态，形成一次脉冲。 |
 
-使能 Join 编号默认为 `0`，表示未配置并默认允许控制；配置有效 Join 编号后按高电平启用处理。每次建立连接后使能状态先重置为低电平，收到本次连接的高电平上报前，控制台按钮禁用，后端也拒绝手动脉冲请求。使能只限制人工操作：定时任务属于自动执行，不受使能 Join 约束，只要求中控在线。控制点状态只有高/低两种：状态接收 Join 未收到上报、或服务启动后尚未收到设备回报时，按默认值 `0`（关闭、低电平）处理，不会出现“未知”状态。平台以状态接收 Join 上报值作为最终设备状态，不将“指令已写入 TCP”视为设备状态已改变。
+使能 Join 编号默认为 `0`，表示未配置并默认允许数字控制；配置有效 Join 编号后按高电平启用处理。每次建立连接后使能状态先重置为低电平，收到本次连接的高电平上报前，后端拒绝手动脉冲请求。使能只限制人工数字操作。平台以设备上报值作为最终状态，不将“指令已写入 TCP”视为设备状态已改变。数字状态未收到上报时按低电平处理；模拟与串口状态未上报时分别返回 `null`，收到后保留最新数值或文本。
 
 中控在全量回放时只上报当前为高电平的 Join，为低的 Join 不上报。平台以回放结束标记（`16`）为界，把本次回放窗口内未上报的状态接收 Join 视为低电平（`0`）并推送给前端，避免界面停留在过期的高电平；未参与本次回放的使能 Join 不受影响。
 
-旧版本的数字控制点沿用原 Join 作为发送和状态接收编号；使能编号为 `0` 或未配置时默认允许操作。既有模拟/串口映射保留在数据库但不再显示或支持操作，其关联定时任务会在启动时删除。
+数字状态回放结束标记（`16`）仍只用于数字 Join 的缺省低电平纠正；模拟和串口 Join 按收到的更新保存。配置 API 接受 `kind` 为 `Digital`、`Analog` 或 `Serial`；模拟/串口映射不支持使能 Join，也不参与数字脉冲定时任务。
 
 ## 心跳与断连
 

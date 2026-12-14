@@ -97,7 +97,6 @@ public sealed class ConfigTransferService(
                             room.Controller.Ipid,
                             room.Controller.Enabled,
                             room.Controller.JoinMappings
-                                .Where(join => join.Kind == JoinKind.Digital)
                                 .OrderBy(join => join.SortOrder)
                                 .ThenBy(join => join.Name)
                                 .Select(join => new ConfigJoin(
@@ -105,7 +104,8 @@ public sealed class ConfigTransferService(
                                     join.SendJoinNumber,
                                     join.StateJoinNumber,
                                     join.EnableJoinNumber,
-                                    join.ShowConfirmationPopup))
+                                    join.ShowConfirmationPopup,
+                                    join.Kind))
                                 .ToList()),
                     // 未接入摄像头的教室导出 null；密码仅在显式请求时解密导出，默认保持脱敏。
                     room.CameraHost.Length == 0
@@ -382,7 +382,7 @@ public sealed class ConfigTransferService(
             controllers.Add(controller);
 
             var joinNames = new HashSet<string>(StringComparer.Ordinal);
-            var sendJoinNumbers = new HashSet<int>();
+            var sendJoinNumbers = new HashSet<(JoinKind Kind, int Number)>();
             var sortOrder = 0;
             foreach (var joinEntry in controllerEntry.Joins ?? [])
             {
@@ -391,22 +391,24 @@ public sealed class ConfigTransferService(
                     joinEntry?.SendJoinNumber ?? 0,
                     joinEntry?.StateJoinNumber ?? 0,
                     joinEntry?.EnableJoinNumber,
-                    subject: $"教室「{roomName}」");
+                    subject: $"教室「{roomName}」",
+                    kind: joinEntry?.Kind ?? JoinKind.Digital);
+                var joinKind = joinEntry!.Kind;
                 if (!joinNames.Add(joinName))
                 {
                     throw new ArgumentException($"教室「{roomName}」的控制点「{joinName}」重复出现。");
                 }
-                if (!sendJoinNumbers.Add(joinEntry!.SendJoinNumber))
+                if (!sendJoinNumbers.Add((joinKind, joinEntry.SendJoinNumber)))
                 {
                     throw new ArgumentException(
-                        $"教室「{roomName}」的发送 Join {joinEntry.SendJoinNumber} 被多个控制点重复使用。");
+                        $"教室「{roomName}」的 {joinKind} 发送 Join {joinEntry.SendJoinNumber} 被多个控制点重复使用。");
                 }
 
                 var mapping = new JoinMapping
                 {
                     ControllerId = controller.Id,
                     Name = joinName,
-                    Kind = JoinKind.Digital,
+                    Kind = joinKind,
                     SendJoinNumber = joinEntry.SendJoinNumber,
                     StateJoinNumber = joinEntry.StateJoinNumber,
                     EnableJoinNumber = joinEntry.EnableJoinNumber,

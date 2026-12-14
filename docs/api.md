@@ -14,7 +14,7 @@
 - [8. 楼栋与楼层](#8-楼栋与楼层)
 - [9. 教室](#9-教室)
 - [10. 中控连接](#10-中控连接)
-- [11. 数字控制点](#11-数字控制点)
+- [11. 控制点](#11-控制点)
 - [12. 控制指令](#12-控制指令)
 - [13. 定时任务](#13-定时任务)
 - [14. 手动任务](#14-手动任务)
@@ -162,13 +162,17 @@
 | DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
 | GET | `/api/controllers/{controllerId}/traffic` | admin | 最近中控原始通讯报文（诊断） |
 | DELETE | `/api/controllers/{controllerId}/traffic` | admin | 清空该中控的通讯数据缓存（清除内存中的历史报文） |
-| POST | `/api/controllers/{controllerId}/joins` | admin | 创建数字控制点 |
+| GET | `/api/controllers/{controllerId}/joins` | admin | 列出该中控所有类型的 Join 映射及状态 |
+| POST | `/api/controllers/{controllerId}/joins` | admin | 创建数字、模拟或串口控制点 |
 | PUT | `/api/controllers/{controllerId}/joins/order` | admin | 保存控制点顺序 |
 | POST | `/api/controllers/{controllerId}/joins/copy-all` | admin | 复制全部控制点到其他教室 |
 | PUT | `/api/joins/{mappingId}` | admin | 更新控制点 |
+| GET | `/api/joins/{mappingId}/state` | 已登录 | 读取数字、模拟或串口状态 |
 | DELETE | `/api/joins/{mappingId}` | admin | 删除控制点 |
 | POST | `/api/joins/{mappingId}/copy` | admin | 复制单个控制点到其他教室 |
 | POST | `/api/joins/{mappingId}/pulse` | operator / admin | 发送一次脉冲 |
+| POST | `/api/joins/{mappingId}/analog` | operator / admin | 设置模拟 Join 数值 |
+| POST | `/api/joins/{mappingId}/serial` | operator / admin | 设置串口 Join 文本 |
 | GET | `/api/schedules` | 已登录 | 全部定时任务目标 |
 | POST | `/api/schedules` | operator / admin | 创建定时任务组 |
 | PUT | `/api/schedules/groups/{groupId}` | operator / admin | 修改整组任务 |
@@ -740,9 +744,9 @@
 
 仅 `admin`。清空该中控在服务端内存中的通讯数据缓存，返回 `204`。清空后，通讯数据面板再次打开时不会回填历史报文，直到新的报文通过 SignalR 推送或缓存接口重新写入。
 
-## 11. 数字控制点
+## 11. 控制点
 
-控制点（Join 映射）把一个界面按钮关联到中控的发送 Join、状态接收 Join 和可选使能 Join。当前仅支持数字（高/低）Join。
+控制点（Join 映射）关联中控的发送 Join 和状态接收 Join。数字控制点额外支持可选使能 Join；模拟和串口控制点通过后端 API 设置值。
 
 ### `POST /api/controllers/{controllerId}/joins`
 
@@ -751,6 +755,7 @@
 ```json
 {
   "name": "上课",
+  "kind": "Digital",
   "sendJoinNumber": 5,
   "stateJoinNumber": 6,
   "enableJoinNumber": 0,
@@ -760,10 +765,11 @@
 
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
+| `kind` | string | `Digital`（默认）、`Analog` 或 `Serial` |
 | `name` | string | 必填，≤ 120 字符；同一中控内唯一（重名返回 `409`） |
-| `sendJoinNumber` | int | 1–32768，同一中控内唯一 |
-| `stateJoinNumber` | int | 1–32768 |
-| `enableJoinNumber` | int \| null | `0` 或 1–32768；`0`/`null` 表示不设置，默认允许操作 |
+| `sendJoinNumber` | int | 数字 1–32768；模拟/串口 1–65536；同一中控同类型内唯一 |
+| `stateJoinNumber` | int | 与 `sendJoinNumber` 使用相同的类型范围 |
+| `enableJoinNumber` | int \| null | 数字：`0` 或 1–32768；模拟/串口必须为 `0` 或 `null` |
 | `showConfirmationPopup` | bool | 默认 `true`；控制台发送指令与删除控制点前是否二次确认 |
 
 新控制点自动排到列表末尾（`sortOrder` = 当前最大值 + 1）。响应：`201 Created`，`Location: /api/joins/{id}`：
@@ -773,6 +779,7 @@
   "id": "…",
   "controllerId": "…",
   "name": "上课",
+  "kind": "Digital",
   "sendJoinNumber": 5,
   "stateJoinNumber": 6,
   "enableJoinNumber": 0,
@@ -782,9 +789,17 @@
 
 发送 Join 已被占用返回 `409`，`detail` 指明占用该 Join 的控制点名称。
 
+### `GET /api/controllers/{controllerId}/joins`
+
+仅 `admin`。列出该中控全部类型的映射，按 `sortOrder`、名称排序；每项包含 `kind`、发送/状态 Join 配置、`stateValue`、`stateLastReportedAtUtc` 和可选 `enableValue`。数字状态未上报时 `stateValue` 为 `false`；模拟或串口状态未上报时为 `null`。中控不存在返回 `404`。
+
 ### `PUT /api/joins/{mappingId}`
 
 仅 `admin`。请求体与创建相同，可附带 `version` 做乐观并发校验，返回 `204`；控制点名称或发送 Join 与其他控制点冲突、版本落后时返回 `409`。
+
+### `GET /api/joins/{mappingId}/state`
+
+任意已登录用户可读取对应类型状态。`value` 为数字 Join 的布尔值、模拟 Join 的 0–65535 数值、串口 Join 的文本；模拟/串口尚未上报时为 `null`，数字尚未上报时为 `false`。返回 `lastReportedAtUtc` 表示最近一次设备上报时间。
 
 ### `DELETE /api/joins/{mappingId}`
 
@@ -844,13 +859,21 @@
 | --- | --- |
 | `404` | 控制点不存在 |
 | `503` | 中控离线或未连接；连接在发送过程中断开 |
-| `409` | 控制点为旧版模拟/串口映射（已不再支持），或配置了使能 Join 且该 Join 当前不是高电平 |
+| `409` | 控制点不是数字类型，或配置了使能 Join 且该 Join 当前不是高电平 |
 
 使能规则：
 
 - 使能 Join 为 `0`（未配置）时始终允许人工操作。
 - 配置后需中控上报高电平才允许操作；每次建立连接后使能状态先重置为低电平，等待设备重新上报。
 - 使能 Join 只限制人工操作，不影响定时任务。
+
+### `POST /api/joins/{mappingId}/analog`
+
+`operator` 或 `admin`。仅适用于 `Analog` 控制点。请求体 `{ "value": 0..65535 }`，设置映射的发送 Join，写入成功返回 `202 Accepted`。值越界、类型不匹配返回 `400`/`409`；中控离线返回 `503`。
+
+### `POST /api/joins/{mappingId}/serial`
+
+`operator` 或 `admin`。仅适用于 `Serial` 控制点。请求体 `{ "value": "ASCII text" }`，文本最多 247 个 ASCII 字节；设置映射的发送 Join，写入成功返回 `202 Accepted`。类型不匹配返回 `409`，非 ASCII 或长度超限返回 `400`，中控离线返回 `503`。
 
 ## 13. 定时任务
 
@@ -1235,7 +1258,7 @@
         "ipid": 3,
         "enabled": true,
         "joins": [
-          { "name": "开机", "sendJoinNumber": 1, "stateJoinNumber": 2, "enableJoinNumber": 0, "showConfirmationPopup": true }
+          { "name": "开机", "kind": "Digital", "sendJoinNumber": 1, "stateJoinNumber": 2, "enableJoinNumber": 0, "showConfirmationPopup": true }
         ]
       },
       "camera": {
@@ -1312,13 +1335,14 @@
 
 ### 服务端事件
 
-**`joinStateChanged`**：某数字 Join 的最近值发生变化，或状态回放结束后被纠偏为低电平。
+**`joinStateChanged`**：数字 Join 的最近值发生变化，或状态回放结束后将未上报的状态 Join 纠偏为低电平。
 
 ```json
 {
   "controllerId": "…",
   "roomId": "…",
   "mappingIds": ["…控制点1…"],
+  "kind": "digital",
   "joinNumber": 6,
   "value": true,
   "lastReportedAtUtc": "2026-11-23T12:00:00+00:00",
@@ -1327,10 +1351,12 @@
 }
 ```
 
-- `mappingIds` 包含状态接收或使能接收为该 `joinNumber` 的全部控制点。
-- `value`：`true` 为高电平，`false` 为低电平（关闭）。
+- `mappingIds` 包含该信号类型中状态接收为该 `joinNumber` 的控制点；数字类型也包含使能接收映射。
+- `kind` 是 `digital`、`analog` 或 `serial`；`value` 分别为布尔值、0–65535 数值或文本。
 - `epoch` 是服务端进程的状态流标识；`version` 是该教室单调递增的事件版本。
 - 客户端应据此更新对应控制点的 `stateSnapshot` 或 `enableSnapshot`，无需整表刷新；若 `version` 跳号则调用 `GET /api/rooms/{roomId}/state` 补齐。
+
+**`joinValueChanged`**：模拟或串口 Join 的最近值发生变化，字段结构与 `joinStateChanged` 相同；`kind` 为 `analog` 或 `serial`，`value` 分别为整数或文本。该事件与数字状态事件分离，保持既有数字控制台的事件处理兼容。
 
 **`controllerStatusChanged`**：中控连接状态变化（连接成功、断开、重连失败）。
 
@@ -1481,4 +1507,4 @@
 
 - API 的路径、字段名与枚举字符串是前后端和历史数据共享的契约，修改时需同步更新前端类型（[types.ts](../web/src/types.ts)）与本文档；`GET /api/openapi/v1.json` 会从端点元数据生成当前契约，便于比对差异。
 - 数据库为 SQLite，启动时自动应用 EF Core 迁移；旧版 `EnsureCreated` 数据库会先基线化（见 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs)）。接口层不暴露数据库差异。
-- 老的模拟/串口控制点保留在数据库中但不再通过 API 展示或操作，其定时任务会在启动时清理。
+- 定时任务与手动任务只接受数字控制点；模拟和串口映射可通过类型化控制点 API 配置、读取状态及发送值。

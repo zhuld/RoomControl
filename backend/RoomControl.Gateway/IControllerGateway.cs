@@ -32,6 +32,10 @@ public interface IControllerGateway : IAsyncDisposable
 
     /// <summary>向已连接的中控发送一次数字脉冲。</summary>
     Task SendDigitalPulseAsync(Guid controllerId, int joinNumber, CancellationToken cancellationToken);
+    /// <summary>向已连接的中控设置模拟 Join。</summary>
+    Task SendAnalogAsync(Guid controllerId, int joinNumber, ushort value, CancellationToken cancellationToken);
+    /// <summary>向已连接的中控设置串口 Join。</summary>
+    Task SendSerialAsync(Guid controllerId, int joinNumber, string value, CancellationToken cancellationToken);
 
     /// <summary>停止全部连接工作循环。</summary>
     Task StopAsync(CancellationToken cancellationToken);

@@ -213,7 +213,7 @@ async function deleteRoom(room: Room) {
               :disabled="!createFloorOptions.length" />
           </div>
         </div>
-        <button class="btn btn-primary" :disabled="busy || !createFloorOptions.length || duplicateRoomName"
+        <button class="btn btn-primary" :disabled="roomForm.name.length === 0 || busy || !createFloorOptions.length || duplicateRoomName"
           @click="createRoom">添加教室</button>
       </div>
       <span v-if="!buildings.length" class="form-note is-warning">添加教室前，请先在「楼栋与楼层」中配置楼栋和楼层。</span>

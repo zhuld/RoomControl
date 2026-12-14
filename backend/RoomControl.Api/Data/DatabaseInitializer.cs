@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using RoomControl.Api.Data.Migrations;
 
 namespace RoomControl.Api.Data;
 
@@ -10,6 +11,8 @@ namespace RoomControl.Api.Data;
 /// </summary>
 public static class DatabaseInitializer
 {
+    private const string AnalogSerialJoinValuesMigration = "20261214120000_AddAnalogSerialJoinValues";
+
     public static async Task InitializeAsync(ControlDbContext db, ILogger logger, CancellationToken cancellationToken)
     {
         var hasMigrationHistory = await HasAppliedMigrationsAsync(db, cancellationToken);
@@ -20,8 +23,86 @@ public static class DatabaseInitializer
             await BaselineLegacyDatabaseAsync(db, logger, cancellationToken);
         }
 
+        await RecoverAnalogSerialJoinValuesMigrationAsync(db, logger, cancellationToken);
         await db.Database.MigrateAsync(cancellationToken);
         await EnableWalAsync(db, cancellationToken);
+    }
+
+    private static async Task RecoverAnalogSerialJoinValuesMigrationAsync(
+        ControlDbContext db,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        if (!db.Database.GetPendingMigrations().Contains(AnalogSerialJoinValuesMigration))
+        {
+            return;
+        }
+
+        var connection = db.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        try
+        {
+            var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var readColumns = connection.CreateCommand())
+            {
+                readColumns.CommandText = "PRAGMA table_info(\"JoinSnapshots\")";
+                await using var reader = await readColumns.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    columns.Add(reader.GetString(1));
+                }
+            }
+
+            // A prior startup may have added one or both columns before migration history was committed.
+            if (!columns.Contains("AnalogValue") && !columns.Contains("SerialValue"))
+            {
+                return;
+            }
+
+            if (!columns.Contains("AnalogValue"))
+            {
+                await using var addAnalog = connection.CreateCommand();
+                addAnalog.CommandText = "ALTER TABLE \"JoinSnapshots\" ADD COLUMN \"AnalogValue\" INTEGER NULL";
+                await addAnalog.ExecuteNonQueryAsync(cancellationToken);
+            }
+            if (!columns.Contains("SerialValue"))
+            {
+                await using var addSerial = connection.CreateCommand();
+                addSerial.CommandText = "ALTER TABLE \"JoinSnapshots\" ADD COLUMN \"SerialValue\" TEXT NULL";
+                await addSerial.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await using var recordMigration = connection.CreateCommand();
+            recordMigration.CommandText =
+                """
+                INSERT OR IGNORE INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                VALUES ($migrationId, $productVersion)
+                """;
+            var migrationId = recordMigration.CreateParameter();
+            migrationId.ParameterName = "$migrationId";
+            migrationId.Value = AnalogSerialJoinValuesMigration;
+            recordMigration.Parameters.Add(migrationId);
+            var productVersion = recordMigration.CreateParameter();
+            productVersion.ParameterName = "$productVersion";
+            productVersion.Value = ProductInfo.GetVersion();
+            recordMigration.Parameters.Add(productVersion);
+            await recordMigration.ExecuteNonQueryAsync(cancellationToken);
+            logger.LogInformation(
+                "Recovered migration {Migration} because its schema changes were already present.",
+                AnalogSerialJoinValuesMigration);
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await connection.CloseAsync();
+            }
+        }
     }
 
     private static async Task<bool> HasAppliedMigrationsAsync(

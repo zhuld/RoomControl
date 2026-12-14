@@ -54,7 +54,14 @@ public sealed record JoinMappingDefinitionRequest(
     int StateJoinNumber,
     int? EnableJoinNumber,
     bool ShowConfirmationPopup = true,
-    int? Version = null);
+    int? Version = null,
+    JoinKind? Kind = null);
+
+/// <summary>设置模拟 Join 的 16 位无符号值。</summary>
+public sealed record SetAnalogJoinRequest(ushort Value);
+
+/// <summary>设置串口 Join 的 ASCII 文本。</summary>
+public sealed record SetSerialJoinRequest(string Value);
 
 /// <summary>按给定顺序重排某中控下的全部控制点。</summary>
 public sealed record ReorderJoinMappingsRequest(IReadOnlyList<Guid> MappingIds);
@@ -93,8 +100,12 @@ public sealed record ChangePasswordRequest(string OldPassword, string NewPasswor
 /// <summary>修改操作日志的自动清理保留天数；0 表示永久保留。</summary>
 public sealed record UpdateLogSettingsRequest(int RetentionDays);
 
-/// <summary>控制点状态反馈；数字状态只有高低两种，未上报时按低电平返回。</summary>
-public sealed record JoinStateSnapshotResponse(bool DigitalValue, DateTimeOffset? LastReportedAtUtc);
+/// <summary>控制点状态反馈；未上报的数字状态按低电平返回。</summary>
+public sealed record JoinStateSnapshotResponse(
+    bool DigitalValue,
+    DateTimeOffset? LastReportedAtUtc,
+    ushort? AnalogValue = null,
+    string? SerialValue = null);
 
 /// <summary>一条操作日志；Action 已翻译为界面可读文案。</summary>
 public sealed record AuditLogEntryResponse(

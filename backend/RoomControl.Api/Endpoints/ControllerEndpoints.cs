@@ -105,6 +105,59 @@ internal static class ControllerEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
+        api.MapGet("/controllers/{controllerId:guid}/joins", async (
+            Guid controllerId,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
+            {
+                throw new KeyNotFoundException("中控不存在，可能已被删除。");
+            }
+
+            var mappings = await db.JoinMappings.AsNoTracking()
+                .Where(item => item.ControllerId == controllerId)
+                .OrderBy(item => item.SortOrder)
+                .ThenBy(item => item.Name)
+                .ToListAsync(cancellationToken);
+            var snapshots = await db.JoinSnapshots.AsNoTracking()
+                .Where(item => item.ControllerId == controllerId)
+                .ToDictionaryAsync(item => (item.Kind, item.JoinNumber), cancellationToken);
+
+            return Results.Ok(mappings.Select(mapping =>
+            {
+                snapshots.TryGetValue((mapping.Kind, mapping.StateJoinNumber), out var stateSnapshot);
+                object? stateValue = mapping.Kind switch
+                {
+                    JoinKind.Digital => stateSnapshot?.DigitalValue ?? false,
+                    JoinKind.Analog => stateSnapshot?.AnalogValue,
+                    JoinKind.Serial => stateSnapshot?.SerialValue,
+                    _ => throw new InvalidDataException($"Unsupported Join kind {mapping.Kind}.")
+                };
+                object? enableValue = mapping.EnableJoinNumber > 0 &&
+                    snapshots.TryGetValue((JoinKind.Digital, mapping.EnableJoinNumber), out var enableSnapshot)
+                    ? enableSnapshot.DigitalValue
+                    : null;
+
+                return new
+                {
+                    mapping.Id,
+                    mapping.ControllerId,
+                    mapping.Name,
+                    mapping.Kind,
+                    mapping.SendJoinNumber,
+                    mapping.StateJoinNumber,
+                    mapping.EnableJoinNumber,
+                    mapping.ShowConfirmationPopup,
+                    mapping.SortOrder,
+                    mapping.Version,
+                    StateValue = stateValue,
+                    StateLastReportedAtUtc = stateSnapshot?.LastReportedAtUtc,
+                    EnableValue = enableValue
+                };
+            }));
+        }).RequireAuthorization("AdminOnly");
+
         // Join 映射支持脉冲发送与状态/使能反馈；定时任务复用同一发送服务。
         api.MapPost("/controllers/{controllerId:guid}/joins", async (
             Guid controllerId,
@@ -112,15 +165,20 @@ internal static class ControllerEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            var kind = request.Kind ?? JoinKind.Digital;
             var trimmedName = DefinitionValidation.ValidateJoin(
-                request.Name, request.SendJoinNumber, request.StateJoinNumber, request.EnableJoinNumber);
+                request.Name,
+                request.SendJoinNumber,
+                request.StateJoinNumber,
+                request.EnableJoinNumber,
+                kind: kind);
 
             if (!await db.Controllers.AnyAsync(item => item.Id == controllerId, cancellationToken))
             {
                 throw new KeyNotFoundException("中控不存在，可能已被删除。");
             }
             if (await EndpointHelpers.FindJoinConflictAsync(
-                    db, controllerId, null, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
+                    db, controllerId, null, trimmedName, request.SendJoinNumber, cancellationToken, kind) is { } conflict)
             {
                 return conflict;
             }
@@ -128,7 +186,7 @@ internal static class ControllerEndpoints
             var mapping = new JoinMapping
             {
                 ControllerId = controllerId,
-                Kind = JoinKind.Digital,
+                Kind = kind,
                 // 新控制点排在当前列表末尾。
                 SortOrder = (await db.JoinMappings
                     .Where(item => item.ControllerId == controllerId)
@@ -142,6 +200,7 @@ internal static class ControllerEndpoints
                 mapping.Id,
                 mapping.ControllerId,
                 mapping.Name,
+                mapping.Kind,
                 mapping.SendJoinNumber,
                 mapping.StateJoinNumber,
                 mapping.EnableJoinNumber,
@@ -156,19 +215,32 @@ internal static class ControllerEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            var trimmedName = DefinitionValidation.ValidateJoin(
-                request.Name, request.SendJoinNumber, request.StateJoinNumber, request.EnableJoinNumber);
-
             var mapping = await db.JoinMappings.SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
                 ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
-            if (mapping.Kind != JoinKind.Digital)
+            var kind = request.Kind ?? mapping.Kind;
+            var trimmedName = DefinitionValidation.ValidateJoin(
+                request.Name,
+                request.SendJoinNumber,
+                request.StateJoinNumber,
+                request.EnableJoinNumber,
+                kind: kind);
+
+            if (kind != mapping.Kind &&
+                (await db.Schedules.AnyAsync(item => item.JoinMappingId == mappingId, cancellationToken) ||
+                 await db.ManualTaskTargets.AnyAsync(item => item.JoinMappingId == mappingId, cancellationToken)))
             {
-                throw new ConflictException("模拟与串口控制点已不再支持。");
+                throw new ConflictException("控制点已被定时或手动任务引用，不能修改信号类型。");
             }
             EndpointHelpers.EnsureVersion(mapping.Version, request.Version);
 
             if (await EndpointHelpers.FindJoinConflictAsync(
-                    db, mapping.ControllerId, mappingId, trimmedName, request.SendJoinNumber, cancellationToken) is { } conflict)
+                    db,
+                    mapping.ControllerId,
+                    mappingId,
+                    trimmedName,
+                    request.SendJoinNumber,
+                    cancellationToken,
+                    kind) is { } conflict)
             {
                 return conflict;
             }
@@ -177,6 +249,38 @@ internal static class ControllerEndpoints
             await db.SaveChangesAsync(cancellationToken);
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
+
+        api.MapGet("/joins/{mappingId:guid}/state", async (
+            Guid mappingId,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var mapping = await db.JoinMappings.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
+                ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+            var snapshot = await db.JoinSnapshots.AsNoTracking()
+                .SingleOrDefaultAsync(item =>
+                    item.ControllerId == mapping.ControllerId &&
+                    item.Kind == mapping.Kind &&
+                    item.JoinNumber == mapping.StateJoinNumber,
+                    cancellationToken);
+            object? value = mapping.Kind switch
+            {
+                JoinKind.Digital => snapshot?.DigitalValue ?? false,
+                JoinKind.Analog => snapshot?.AnalogValue,
+                JoinKind.Serial => snapshot?.SerialValue,
+                _ => throw new InvalidDataException($"Unsupported Join kind {mapping.Kind}.")
+            };
+            return Results.Ok(new
+            {
+                mapping.Id,
+                mapping.ControllerId,
+                mapping.Kind,
+                mapping.StateJoinNumber,
+                Value = value,
+                LastReportedAtUtc = snapshot?.LastReportedAtUtc
+            });
+        }).RequireAuthorization();
 
         api.MapPost("/joins/{mappingId:guid}/copy", async (
             Guid mappingId,
@@ -189,11 +293,6 @@ internal static class ControllerEndpoints
             var source = await db.JoinMappings
                 .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
                 ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
-            if (source.Kind != JoinKind.Digital)
-            {
-                throw new ConflictException("模拟与串口控制点已不再支持。");
-            }
-
             var targets = await EndpointHelpers.LoadCopyTargetControllersAsync(
                 db, request.ControllerIds, source.ControllerId, cancellationToken);
 
@@ -202,8 +301,8 @@ internal static class ControllerEndpoints
                 var conflicts = await db.JoinMappings
                     .Where(item =>
                         item.ControllerId == target.Id &&
-                        item.Kind == JoinKind.Digital &&
-                        item.SendJoinNumber == source.SendJoinNumber)
+                        (item.Name == source.Name ||
+                         (item.Kind == source.Kind && item.SendJoinNumber == source.SendJoinNumber)))
                     .ToListAsync(cancellationToken);
                 await EndpointHelpers.RemoveJoinMappingsAsync(db, scheduleService, manualTaskService, conflicts, cancellationToken);
 
@@ -232,7 +331,7 @@ internal static class ControllerEndpoints
             }
 
             var sourceMappings = await db.JoinMappings
-                .Where(item => item.ControllerId == controllerId && item.Kind == JoinKind.Digital)
+                .Where(item => item.ControllerId == controllerId)
                 .OrderBy(item => item.SortOrder)
                 .ThenBy(item => item.Name)
                 .ToListAsync(cancellationToken);
@@ -324,6 +423,26 @@ internal static class ControllerEndpoints
             CancellationToken cancellationToken) =>
         {
             await connectionService.SendDigitalPulseAsync(mappingId, enforceEnableJoin: true, cancellationToken);
+            return Results.Accepted();
+        }).RequireAuthorization("OperatorOrAdmin");
+
+        api.MapPost("/joins/{mappingId:guid}/analog", async (
+            Guid mappingId,
+            SetAnalogJoinRequest request,
+            ControllerConnectionService connectionService,
+            CancellationToken cancellationToken) =>
+        {
+            await connectionService.SendAnalogAsync(mappingId, request.Value, cancellationToken);
+            return Results.Accepted();
+        }).RequireAuthorization("OperatorOrAdmin");
+
+        api.MapPost("/joins/{mappingId:guid}/serial", async (
+            Guid mappingId,
+            SetSerialJoinRequest request,
+            ControllerConnectionService connectionService,
+            CancellationToken cancellationToken) =>
+        {
+            await connectionService.SendSerialAsync(mappingId, request.Value, cancellationToken);
             return Results.Accepted();
         }).RequireAuthorization("OperatorOrAdmin");
 

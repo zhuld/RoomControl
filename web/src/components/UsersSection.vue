@@ -333,8 +333,8 @@ onMounted(() => {
             :label="`用户 ${user.username} 快捷操作`">
             <div class="main-table-body user-table">
               <div>
-                <span class="is-strong">{{ user.username }}</span>
-                <span v-if="user.username === currentUser.username" class="user-self"> 当前账号</span>
+                <span :class="user.username === currentUser.username? 'is-strong' : ''">{{ user.username }}</span>
+
               </div>
               <div>
                 <span class="role-badge" :class="roleClass(user.role)">{{ user.roleDisplayName }}</span>

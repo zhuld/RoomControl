@@ -49,6 +49,26 @@ public sealed class ControllerConnectionServiceTests
     }
 
     [Fact]
+    public async Task AnalogCommand_IsSentToConfiguredAnalogJoin()
+    {
+        await using var harness = await Harness.CreateAsync(mappingKind: JoinKind.Analog);
+
+        await harness.Service.SendAnalogAsync(harness.MappingId, 1234, CancellationToken.None);
+
+        Assert.Equal((5, (ushort)1234), Assert.Single(harness.Adapter.AnalogCommands));
+    }
+
+    [Fact]
+    public async Task SerialCommand_IsSentToConfiguredSerialJoin()
+    {
+        await using var harness = await Harness.CreateAsync(mappingKind: JoinKind.Serial);
+
+        await harness.Service.SendSerialAsync(harness.MappingId, "ready", CancellationToken.None);
+
+        Assert.Equal((5, "ready"), Assert.Single(harness.Adapter.SerialCommands));
+    }
+
+    [Fact]
     public async Task Connect_StartsOnlyAfterApplicationStarted()
     {
         var lifetime = new TestApplicationLifetime();
@@ -61,6 +81,18 @@ public sealed class ControllerConnectionServiceTests
         lifetime.MarkStarted();
 
         await harness.Adapter.Running.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task StopBeforeApplicationStarted_CompletesWithoutFaultingBackgroundService()
+    {
+        var lifetime = new TestApplicationLifetime();
+        await using var harness = await Harness.CreateAsync(lifetime: lifetime, waitForRunning: false);
+
+        await harness.Service.StopAsync(CancellationToken.None);
+
+        Assert.True(harness.Service.ExecuteTask?.IsCompletedSuccessfully);
+        Assert.False(harness.Adapter.Running.IsCompleted);
     }
 
     [Fact]
@@ -163,7 +195,8 @@ public sealed class ControllerConnectionServiceTests
             bool enableHigh = false,
             TestApplicationLifetime? lifetime = null,
             Action<TestAdapters.Adapter>? configureAdapter = null,
-            bool waitForRunning = true)
+            bool waitForRunning = true,
+            JoinKind mappingKind = JoinKind.Digital)
         {
             var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -186,10 +219,10 @@ public sealed class ControllerConnectionServiceTests
                 {
                     Controller = controller,
                     Name = "Main light",
-                    Kind = JoinKind.Digital,
+                    Kind = mappingKind,
                     SendJoinNumber = 5,
                     StateJoinNumber = 6,
-                    EnableJoinNumber = 7
+                    EnableJoinNumber = mappingKind == JoinKind.Digital ? 7 : 0
                 };
                 controller.JoinMappings.Add(mapping);
                 db.Rooms.Add(room);
@@ -339,6 +372,8 @@ public sealed class ControllerConnectionServiceTests
             public Task Running => _running.Task;
 
             public ConcurrentQueue<int> Pulses { get; } = new();
+            public ConcurrentQueue<(int JoinNumber, ushort Value)> AnalogCommands { get; } = new();
+            public ConcurrentQueue<(int JoinNumber, string Value)> SerialCommands { get; } = new();
 
             public int StateRequestCount => Volatile.Read(ref _stateRequestCount);
 
@@ -369,6 +404,18 @@ public sealed class ControllerConnectionServiceTests
             public Task SendDigitalPulseAsync(int joinNumber, CancellationToken cancellationToken)
             {
                 Pulses.Enqueue(joinNumber);
+                return Task.CompletedTask;
+            }
+
+            public Task SendAnalogAsync(int joinNumber, ushort value, CancellationToken cancellationToken)
+            {
+                AnalogCommands.Enqueue((joinNumber, value));
+                return Task.CompletedTask;
+            }
+
+            public Task SendSerialAsync(int joinNumber, string value, CancellationToken cancellationToken)
+            {
+                SerialCommands.Enqueue((joinNumber, value));
                 return Task.CompletedTask;
             }
 

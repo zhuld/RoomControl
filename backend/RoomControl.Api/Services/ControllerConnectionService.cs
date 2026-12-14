@@ -91,13 +91,30 @@ public sealed class ControllerConnectionService(
         }
     }
 
+    /// <summary>设置模拟控制点的 16 位数值。</summary>
+    public Task SendAnalogAsync(Guid mappingId, ushort value, CancellationToken cancellationToken) =>
+        SendMappedJoinAsync(
+            mappingId,
+            JoinKind.Analog,
+            (controllerId, joinNumber) => gateway.SendAnalogAsync(
+                controllerId, joinNumber, value, cancellationToken),
+            cancellationToken);
+
+    /// <summary>设置串口控制点的 ASCII 文本。</summary>
+    public Task SendSerialAsync(Guid mappingId, string value, CancellationToken cancellationToken) =>
+        SendMappedJoinAsync(
+            mappingId,
+            JoinKind.Serial,
+            (controllerId, joinNumber) => gateway.SendSerialAsync(
+                controllerId, joinNumber, value, cancellationToken),
+            cancellationToken);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         WireGatewayEvents(stoppingToken);
         // 等宿主完成启动再连中控：启动阶段服务尚未就绪，过早连接会与数据库初始化争用，
         // 并可能在中控真正可用前写入误导性的连接记录。
-        await WaitForApplicationStartedAsync(stoppingToken);
-        if (stoppingToken.IsCancellationRequested)
+        if (!await WaitForApplicationStartedAsync(stoppingToken))
         {
             return;
         }
@@ -209,25 +226,22 @@ public sealed class ControllerConnectionService(
     }
 
     /// <summary>宿主启动完成（服务已监听、后台任务已就绪）后才继续；停机时立即返回。</summary>
-    private async Task WaitForApplicationStartedAsync(CancellationToken stoppingToken)
+    private async Task<bool> WaitForApplicationStartedAsync(CancellationToken stoppingToken)
     {
         // ApplicationStarted 在全部托管服务启动后触发，因此这里等待不会阻塞宿主启动本身。
         if (applicationLifetime.ApplicationStarted.IsCancellationRequested)
         {
-            return;
+            return true;
         }
 
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            stoppingToken,
-            applicationLifetime.ApplicationStarted);
-        try
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellation.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            // 启动完成或进程停机都会走到这里，由调用方按 stoppingToken 判断。
-        }
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var startedRegistration = applicationLifetime.ApplicationStarted.Register(
+            static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
+            completion);
+        using var stoppingRegistration = stoppingToken.Register(
+            static state => ((TaskCompletionSource<bool>)state!).TrySetResult(false),
+            completion);
+        return await completion.Task;
     }
 
     private async Task ReconcileWorkersAsync(CancellationToken cancellationToken)
@@ -256,6 +270,41 @@ public sealed class ControllerConnectionService(
                 (GatewayCipFraming)(int)item.Framing))
             .ToArray();
         await gateway.ApplyAsync(endpoints, cancellationToken);
+    }
+
+    private async Task SendMappedJoinAsync(
+        Guid mappingId,
+        JoinKind expectedKind,
+        Func<Guid, int, Task> send,
+        CancellationToken cancellationToken)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var mapping = await db.JoinMappings.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
+            ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+        if (mapping.Kind != expectedKind)
+        {
+            throw new ConflictException(
+                expectedKind == JoinKind.Analog
+                    ? "该操作需要模拟控制点。"
+                    : "该操作需要串口控制点。");
+        }
+        if (!gateway.IsConnected(mapping.ControllerId))
+        {
+            throw new ControllerUnavailableException("教室中控离线，无法下发指令。");
+        }
+
+        try
+        {
+            await send(mapping.ControllerId, mapping.SendJoinNumber);
+        }
+        catch (Exception exception) when (
+            exception is ControllerNotConnectedException or IOException or SocketException or ObjectDisposedException)
+        {
+            throw new ControllerUnavailableException(
+                "发送指令时中控连接已断开，请以设备实际状态为准。",
+                exception);
+        }
     }
 
     private async Task SetConnectionSafelyAsync(Guid controllerId, bool isOnline, string? error)

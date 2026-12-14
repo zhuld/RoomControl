@@ -147,6 +147,10 @@ a:hover {
   font-size: var(--text-xs);
 }
 
+.is-strong {
+  font-weight: 700;
+}
+
 .text-2xs {
   font-size: var(--text-2xs);
 }

@@ -32,6 +32,8 @@ public sealed class CrestronCipAdapterTests
         await adapter.ConnectAsync(timeout.Token);
         var receiveTask = adapter.RunAsync(timeout.Token);
         await adapter.SendDigitalPulseAsync(5, timeout.Token);
+        await adapter.SendAnalogAsync(5, 500, timeout.Token);
+        await adapter.SendSerialAsync(101, "OK", timeout.Token);
 
         var update = await receivedUpdate.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(new AdapterJoinUpdate(5, true), update);
@@ -80,6 +82,12 @@ public sealed class CrestronCipAdapterTests
         Assert.Equal(new byte[] { 0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x27, 0x04, 0x00 },
             await ReadRawMessageAsync(stream, cancellationToken));
         Assert.Equal(new byte[] { 0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x27, 0x04, 0x80 },
+            await ReadRawMessageAsync(stream, cancellationToken));
+        Assert.Equal(
+            CipProtocolCodec.BuildAnalogCommand(5, 500),
+            await ReadRawMessageAsync(stream, cancellationToken));
+        Assert.Equal(
+            CipProtocolCodec.BuildSerialCommand(101, "OK"),
             await ReadRawMessageAsync(stream, cancellationToken));
         await stream.WriteAsync(new byte[] { 0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x00, 0x04, 0x00 },
             cancellationToken);

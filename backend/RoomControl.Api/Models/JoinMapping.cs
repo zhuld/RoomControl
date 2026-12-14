@@ -17,22 +17,21 @@ public sealed class JoinMapping
     public int SendJoinNumber { get; set; }
     /// <summary>读取状态反馈的 Join 号。</summary>
     public int StateJoinNumber { get; set; }
-    // 0 表示未配置使能 Join，此时默认允许操作
     /// <summary>可选使能 Join 号，0 表示未配置，此时默认允许操作。</summary>
     public int EnableJoinNumber { get; set; }
-    // 删除该控制点前是否弹出确认弹窗
     /// <summary>删除该控制点前是否弹出确认弹窗。</summary>
     public bool ShowConfirmationPopup { get; set; } = true;
-    // 控制台按钮的显示顺序，由配置页拖拽排序维护
     /// <summary>控制台按钮的显示顺序，由配置页拖拽排序维护。</summary>
     public int SortOrder { get; set; }
     /// <summary>乐观并发版本；每次配置变更递增。</summary>
     public int Version { get; set; }
 }
 
-/// <summary>Join 的信号类型；当前仅支持数字 Join。</summary>
+/// <summary>Join 的信号类型。</summary>
 public enum JoinKind
 {
     /// <summary>数字型 Join。</summary>
-    Digital
+    Digital,
+    Analog,
+    Serial
 }

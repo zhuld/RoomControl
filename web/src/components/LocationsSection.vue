@@ -217,7 +217,7 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
         <input name="buildingFloorCount" v-model.number="buildingForm.floorCount" class="input floor-count-input"
           type="number" min="0" :max="MAX_AUTO_FLOORS" step="1" aria-label="自动创建的楼层数" />
       </label>
-      <button class="btn btn-primary" :disabled="busy || duplicateBuildingName || floorCountInvalid">
+      <button class="btn btn-primary" :disabled="buildingForm.name.length === 0 || busy || duplicateBuildingName || floorCountInvalid">
         添加楼栋
       </button>
       <span v-if="duplicateBuildingName" class="form-note is-error">已存在同名楼栋，请换一个名称</span>

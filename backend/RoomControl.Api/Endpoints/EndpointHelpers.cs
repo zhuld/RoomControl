@@ -120,11 +120,11 @@ internal static class EndpointHelpers
         Guid? excludeMappingId,
         string name,
         int sendJoinNumber,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        JoinKind kind = JoinKind.Digital)
     {
         IQueryable<JoinMapping> nameQuery = db.JoinMappings.Where(item =>
             item.ControllerId == controllerId &&
-            item.Kind == JoinKind.Digital &&
             item.Name == name);
         if (excludeMappingId is { } nameExcludeId)
         {
@@ -137,7 +137,7 @@ internal static class EndpointHelpers
 
         IQueryable<JoinMapping> sendQuery = db.JoinMappings.AsNoTracking().Where(item =>
             item.ControllerId == controllerId &&
-            item.Kind == JoinKind.Digital &&
+            item.Kind == kind &&
             item.SendJoinNumber == sendJoinNumber);
         if (excludeMappingId is { } sendExcludeId)
         {
@@ -156,6 +156,7 @@ internal static class EndpointHelpers
         JoinMappingDefinitionRequest request)
     {
         mapping.Name = name;
+        mapping.Kind = request.Kind ?? mapping.Kind;
         mapping.SendJoinNumber = request.SendJoinNumber;
         mapping.StateJoinNumber = request.StateJoinNumber;
         mapping.EnableJoinNumber = request.EnableJoinNumber ?? 0;
@@ -220,7 +221,7 @@ internal static class EndpointHelpers
         {
             ControllerId = targetControllerId,
             Name = source.Name,
-            Kind = JoinKind.Digital,
+            Kind = source.Kind,
             SendJoinNumber = source.SendJoinNumber,
             StateJoinNumber = source.StateJoinNumber,
             EnableJoinNumber = source.EnableJoinNumber,

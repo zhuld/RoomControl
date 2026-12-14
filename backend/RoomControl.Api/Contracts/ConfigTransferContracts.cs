@@ -50,13 +50,14 @@ public sealed record ConfigController(
     bool Enabled,
     IReadOnlyList<ConfigJoin>? Joins);
 
-/// <summary>数字控制点；列表顺序即控制台按钮顺序。</summary>
+/// <summary>控制点；列表顺序即控制台按钮顺序。</summary>
 public sealed record ConfigJoin(
     string? Name,
     int SendJoinNumber,
     int StateJoinNumber,
     int EnableJoinNumber,
-    bool ShowConfirmationPopup);
+    bool ShowConfirmationPopup,
+    JoinKind Kind = JoinKind.Digital);
 
 /// <summary>定时任务组；多个目标共享同一次计划定义。</summary>
 public sealed record ConfigSchedule(

@@ -1,7 +1,32 @@
 namespace RoomControl.Gateway;
 
-/// <summary>适配器收到的一次数字 Join 状态上报。</summary>
-public sealed record AdapterJoinUpdate(int JoinNumber, bool Value);
+/// <summary>Join 信号类型。</summary>
+public enum AdapterJoinKind
+{
+    Digital = 0,
+    Analog = 1,
+    Serial = 2
+}
+
+/// <summary>适配器收到的一次 Join 状态上报。</summary>
+public sealed record AdapterJoinUpdate(
+    int JoinNumber,
+    AdapterJoinKind Kind,
+    bool? DigitalValue,
+    ushort? AnalogValue,
+    string? SerialValue)
+{
+    public AdapterJoinUpdate(int joinNumber, bool value)
+        : this(joinNumber, AdapterJoinKind.Digital, value, null, null)
+    {
+    }
+
+    public static AdapterJoinUpdate Analog(int joinNumber, ushort value) =>
+        new(joinNumber, AdapterJoinKind.Analog, null, value, null);
+
+    public static AdapterJoinUpdate Serial(int joinNumber, string value) =>
+        new(joinNumber, AdapterJoinKind.Serial, null, null, value);
+}
 
 /// <summary>中控链路上一条原始报文的方向。</summary>
 public enum AdapterTrafficDirection
@@ -13,7 +38,7 @@ public enum AdapterTrafficDirection
 /// <summary>适配器在读写链路上捕获到的原始字节，用于管理员实时监视通讯。</summary>
 public sealed record AdapterTrafficFrame(AdapterTrafficDirection Direction, byte[] Data);
 
-/// <summary>控制器传输适配器的连接、状态接收与数字 Join 控制抽象。</summary>
+/// <summary>控制器传输适配器的连接、状态接收与 Join 控制抽象。</summary>
 public interface IControllerAdapter : IAsyncDisposable
 {
     /// <summary>Join 上报；处理器按报文顺序串行执行，用于保证状态回放与上报的先后关系。</summary>
@@ -31,6 +56,8 @@ public interface IControllerAdapter : IAsyncDisposable
     Task ConnectAsync(CancellationToken cancellationToken);
     Task RunAsync(CancellationToken cancellationToken);
     Task SendDigitalPulseAsync(int joinNumber, CancellationToken cancellationToken);
+    Task SendAnalogAsync(int joinNumber, ushort value, CancellationToken cancellationToken);
+    Task SendSerialAsync(int joinNumber, string value, CancellationToken cancellationToken);
     Task RequestStateAsync(CancellationToken cancellationToken);
 }
 

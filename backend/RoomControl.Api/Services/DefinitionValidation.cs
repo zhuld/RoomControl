@@ -104,7 +104,8 @@ internal static class DefinitionValidation
         int sendJoinNumber,
         int stateJoinNumber,
         int? enableJoinNumber,
-        string subject = "")
+        string subject = "",
+        JoinKind kind = JoinKind.Digital)
     {
         var prefix = string.IsNullOrEmpty(subject) ? string.Empty : $"{subject}的";
         var trimmed = name?.Trim() ?? string.Empty;
@@ -112,12 +113,16 @@ internal static class DefinitionValidation
         {
             throw new ArgumentException($"{prefix}控制点名称必填且不能超过 {Limits.MaxNameLength} 个字符。");
         }
-        if (sendJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
-            stateJoinNumber is < Limits.MinJoinNumber or > Limits.MaxJoinNumber ||
-            enableJoinNumber is < 0 or > Limits.MaxJoinNumber)
+        var maxJoinNumber = kind == JoinKind.Digital ? Limits.MaxJoinNumber : ushort.MaxValue + 1;
+        if (!Enum.IsDefined(kind) ||
+            sendJoinNumber is < Limits.MinJoinNumber || sendJoinNumber > maxJoinNumber ||
+            stateJoinNumber is < Limits.MinJoinNumber || stateJoinNumber > maxJoinNumber ||
+            enableJoinNumber is < 0 || enableJoinNumber > Limits.MaxJoinNumber ||
+            (kind != JoinKind.Digital && enableJoinNumber.GetValueOrDefault() != 0))
         {
-            throw new ArgumentException(
-                $"{prefix}发送与状态 Join 需在 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber} 之间；使能 Join 可为 0 或 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber}。");
+            throw new ArgumentException(kind == JoinKind.Digital
+                ? $"{prefix}发送与状态 Join 需在 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber} 之间；使能 Join 可为 0 或 {Limits.MinJoinNumber}–{Limits.MaxJoinNumber}。"
+                : $"{prefix}模拟与串口 Join 需在 {Limits.MinJoinNumber}–{maxJoinNumber} 之间，且不能配置使能 Join。");
         }
 
         return trimmed;
