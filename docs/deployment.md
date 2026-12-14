@@ -1,0 +1,165 @@
+# 生产部署指南
+
+本文档说明 RoomControl 在 Windows 生产环境下的部署方式，包括一键安装、离线发布包、Windows 服务模式、HTTPS 反向代理、升级与回滚。
+
+---
+
+## 部署方式对比
+
+| 方式 | 适用场景 | 目标机前提 |
+|---|---|---|
+| 源码一键安装（`install.ps1`） | 有开发工具的部署机，直接构建 | .NET 10 SDK、Node.js 20.19+ |
+| 离线发布包（`publish.ps1` + `Install-RoomControl.ps1`） | 无法安装开发工具的目标机 | .NET 10 ASP.NET Core 运行时 + 桌面运行时 |
+
+---
+
+## 方式一：源码一键安装
+
+以管理员身份打开 PowerShell，在项目根目录运行：
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\install.ps1 -AllowInsecureHttp
+```
+
+### 常用参数
+
+| 参数 | 说明 | 示例 |
+|---|---|---|
+| `-AllowInsecureHttp` | 允许非回环 HTTP（明文传输，仅限可信内网） | `-AllowInsecureHttp` |
+| `-InstallAsService` | 将 API 注册为 Windows 服务，随系统启动 | `-InstallAsService` |
+| `-ServiceName` | 自定义服务名称 | `-ServiceName "RoomControl"` |
+| `-ListenUrl` | API 监听地址 | `-ListenUrl "http://127.0.0.1:5000"` |
+| `-TimeZoneId` | 站点时区 ID | `-TimeZoneId "China Standard Time"` |
+| `-RequireHttps` | 强制 Cookie 始终带 Secure | `-RequireHttps` |
+| `-AllowedOrigins` | 允许的跨站来源（反向代理场景） | `-AllowedOrigins "https://room.example.com"` |
+| `-KnownProxies` | 信任的代理 IP（用于真实客户端 IP 统计） | `-KnownProxies "10.0.0.10"` |
+| `-ServiceAccount` | 服务运行账户 | `-ServiceAccount "NT AUTHORITY\LocalService"` |
+| `-RemoveService` | 卸载 Windows 服务 | `-RemoveService` |
+
+### 安装行为
+
+- 默认安装到 `C:\Program Files\RoomControl`。
+- SQLite 数据库、日志、备份、密钥环位于 `C:\ProgramData\RoomControl`。
+- 安装完成后**不会自动启动 API**，也不会自动打开浏览器。
+- 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
+- 生成 `C:\Program Files\RoomControl\appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）。
+
+### 服务模式
+
+使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。
+
+```powershell
+.\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"
+```
+
+停止或卸载服务：
+
+```powershell
+.\install.ps1 -RemoveService
+```
+
+可使用安装目录中的 `Start-RoomControl.ps1` 和 `Stop-RoomControl.ps1` 手动启动或停止；检测到 Windows 服务时这两个脚本会操作服务。
+
+---
+
+## 方式二：离线发布包
+
+### 1. 在打包机构建
+
+打包机需要 Windows、.NET 10 SDK 和 Node.js 20.19+。在项目根目录运行：
+
+```powershell
+.\publish.ps1
+```
+
+输出：
+
+- `artifacts\RoomControl-<版本>-win-x64\`：可直接复制的发布目录
+- `artifacts\RoomControl-<版本>-win-x64.zip`：发布压缩包（脚本同时打印 SHA256）
+
+版本号默认取 `git describe --tags --always`，可用 `-Version` 指定，例如 `.\\publish.ps1 -Version 1.0.0`。
+
+### 2. 在目标机安装
+
+目标机只需预装 **.NET 10 ASP.NET Core 运行时**和 .NET 10 桌面运行时，无需 SDK 或 Node.js。
+
+将压缩包解压到任意目录，以管理员身份运行：
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\Install-RoomControl.ps1 -AllowInsecureHttp
+```
+
+安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式。
+
+支持的参数与 `install.ps1` 一致，此外还包括 `-InstallDir`、`-DataDir`。
+
+---
+
+## 3. HTTPS 反向代理（生产推荐）
+
+生产环境默认拒绝非 HTTPS 请求（回环访问除外）。如需从其他电脑访问，请配置 HTTPS 反向代理（如 Nginx、IIS、Apache），并转发以下头：
+
+- `X-Forwarded-For`：真实客户端 IP
+- `X-Forwarded-Proto`：原始协议（http/https）
+- `X-Forwarded-Host`：原始主机名
+
+反向代理应将后端监听限制在回环地址，并通过 `-KnownProxies` 指定代理 IP，避免不可信来源伪造转发头。
+
+```powershell
+.\install.ps1 -InstallAsService -ListenUrl "http://127.0.0.1:5000" -RequireHttps `
+  -KnownProxies "10.0.0.10" `
+  -AllowedOrigins "https://room.example.com" `
+  -ServiceAccount "NT AUTHORITY\LocalService"
+```
+
+若代理改写了 `Host`，可通过 `Security:AllowedOrigins`（环境变量如 `Security__AllowedOrigins__0=https://room.example.com`）补充浏览器实际访问的来源，否则跨站来源校验会返回 `403`。
+
+> 不要将明文 HTTP 服务直接暴露到公网。如确需在可信内网使用 HTTP，安装时显式传入 `-AllowInsecureHttp`，并了解登录密码和会话 Cookie 可能被窃听的风险。
+
+---
+
+## 4. 备份与恢复
+
+### 自动备份
+
+平台每天凌晨 2 点（站点时区）使用 SQLite `VACUUM INTO` 生成一致性快照，写入 `<数据目录>\backups`，默认保留 14 份，超出后自动删除最旧文件。
+
+管理员也可调用 `POST /api/backups` 手动触发备份。
+
+### 手动备份建议
+
+建议定期整体备份数据目录（含 `roomcontrol.db` 与 `keys` 密钥环）。密钥环丢失后，既有会话失效且摄像头密码无法解密。
+
+### 升级与回滚
+
+升级时再次运行安装脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码。初始管理员密码只在数据库首次创建管理员时生效。
+
+升级前脚本会：
+
+1. 停止旧进程/服务。
+2. 把当前安装文件完整复制到 `安装目录\previous`（复制完成后写入 `backup-complete.txt` 标记）。
+3. 生成 `Rollback-RoomControl.ps1`。
+
+回滚会恢复上一版程序文件、清理新版新增的程序文件（保留 `appsettings*.json` 等配置）。备份只能使用一次。回滚只恢复程序文件，不降级数据库结构；如升级已执行迁移，请从备份目录恢复对应数据库备份。
+
+若升级中途失败，脚本会尝试重新启动此前停止或新建的 Windows 服务，避免平台停在停止状态。
+
+---
+
+## 5. 单实例限制
+
+同一 SQLite 数据库只允许一个 API 进程（数据库旁的 `.lock` 文件提供跨进程保护），避免定时任务和设备连接重复执行。若确需多实例，请为每个实例配置独立数据库并评估 SignalR/定时任务的分工；当前版本不提供多节点横向扩展。
+
+---
+
+## 6. 故障排查
+
+| 问题 | 可能原因 | 解决办法 |
+|---|---|---|
+| API 启动失败 | 配置错误、端口被占用、数据库权限不足 | 查看控制台输出或 `<数据目录>\logs\api-error.log` |
+| 托盘图标灰色 | 未配置安装目录 | 右键“设置”，选择包含 `RoomControl.Api.dll` 的安装目录 |
+| 托盘图标红色 | 健康检查失败 | 查看 `<数据目录>\logs\api-error.log`，常见原因为数据库不存在或端口被占用 |
+| 无法从其他电脑访问 | 防火墙未放行、未配置反向代理 | 放行对应端口，或配置 HTTPS 反向代理并转发 `X-Forwarded-*` 头 |
+| 登录限流 | 短时间内尝试次数过多 | 等待限流窗口过期，或调整 `RateLimiting:LoginPermitLimit` |

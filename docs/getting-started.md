@@ -1,0 +1,162 @@
+# 快速开始（开发环境）
+
+本文档说明如何在 Windows 上搭建 RoomControl 本地开发环境，首次运行前后端，并进行调试。
+
+---
+
+## 前提条件
+
+| 工具 | 版本 | 说明 |
+|---|---|---|
+| .NET 10 SDK | 10.0.x | 后端编译与运行 |
+| Node.js | 20.19+ | 前端构建与开发服务器 |
+| Visual Studio Code | 最新版 | 推荐 IDE，安装 C# Dev Kit 扩展 |
+| Git | 最新版 | 版本控制 |
+
+---
+
+## 1. 获取源码
+
+```powershell
+git clone https://github.com/zhuld/RoomControl.git
+cd RoomControl
+```
+
+---
+
+## 2. 配置环境变量
+
+将仓库根目录的 `.env.example` 复制为 `.env`，并按需修改：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+`.env` 内容示例：
+
+```
+# 本机开发环境变量：复制为 .env 后按需修改，.env 不会提交到仓库。
+Authentication__AdminUser=admin
+Authentication__AdminPassword=请替换为至少12位的本地强密码
+
+# 可选：反向代理改写了 Host 时，补充浏览器实际访问的来源
+# Security__AllowedOrigins__0=https://room.example.com
+
+# 可选：站点时区；留空表示服务器本地时区
+# Site__TimeZoneId=Asia/Shanghai
+
+# 可选：API 滚动日志目录
+# Diagnostics__LogDirectory=C:\ProgramData\RoomControl\logs
+
+# 可选：Cookie 与摄像头密码的加密密钥目录
+# DataProtection__KeysPath=C:\ProgramData\RoomControl\keys
+
+# 平台只使用 SQLite；默认连接串见 appsettings.Development.json。
+# ConnectionStrings__RoomControl=Data Source=C:\ProgramData\RoomControl\roomcontrol.db
+```
+
+> `.env` 已加入 `.gitignore`，不会提交到仓库。API 在 Development 环境会自动读取仓库根目录的 `.env`（已存在的环境变量优先）。
+
+---
+
+## 3. 启动后端（API）
+
+### 使用 VS Code
+
+1. 安装 VS Code 的 **C# Dev Kit** 扩展。
+2. 在仓库根目录打开工作区。
+3. 打开“运行和调试”，选择 **RoomControl API (LAN)** 或 **RoomControl Full Stack (LAN)**。
+4. 首次运行前端前，需先在 `web` 目录执行 `npm ci`。
+
+API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库首次启动时由 EF Core 迁移创建。
+
+### 使用命令行
+
+```powershell
+$env:Authentication__AdminUser = "admin"
+$env:Authentication__AdminPassword = "请替换为至少12位的本地密码"
+Set-Location backend\RoomControl.Api
+dotnet run --urls http://localhost:5000
+```
+
+首次启动时，EF Core 会自动应用迁移并创建 `roomcontrol.db`。若检测到旧版 `EnsureCreated` 数据库，`SchemaUpgrader` 会先补齐缺失结构并登记迁移基线。
+
+---
+
+## 4. 启动前端（Web）
+
+```powershell
+Set-Location web
+npm ci
+npm run dev
+```
+
+Vite 开发服务器默认监听 `0.0.0.0:5173`，并将 `/api` 与 `/hubs` 代理到本机 `http://localhost:5000`。打开 Vite 输出的本机地址即可访问控制台。
+
+---
+
+## 5. 首次登录与配置
+
+1. 在浏览器打开 `http://localhost:5000`（或 Vite 开发服务器地址）。
+2. 使用 `.env` 中设置的管理员账号和密码登录。
+3. 进入**配置**页，按以下顺序完成接入：
+   - **站点设置**：配置站点名称、副标题、Logo、日志保留天数。
+   - **楼栋与楼层**：添加楼栋（可选自动创建楼层）或单独添加楼层。
+   - **教室管理**：选择已配置的楼栋与楼层，添加教室。
+   - **教室设备**：为教室接入中控（首期支持 Crestron CIP Raw）与海康威视摄像头。
+   - **定时任务**：创建一次性或按周重复的自动任务。
+   - **手动任务**：创建聚合多间教室同名控制点的手动触发任务。
+   - **用户与权限**：创建操作员/观看员账号。
+   - **导入与导出**：备份或恢复站点配置。
+
+> 已有模拟器项目：`D:\zld\visual studio\Projects\CIP-Server`。启动模拟器并配置 IP 表后，再在 RoomControl 中添加中控连接。默认 CIP Raw 端口为 `41794`。
+
+---
+
+## 6. 远程调试（让其他电脑访问开发环境）
+
+需要在另一台电脑上打开页面，断点仍在本机 VS Code 中生效时：
+
+1. 在管理员 PowerShell 中放行开发端口：
+
+```powershell
+New-NetFirewallRule -DisplayName "RoomControl Dev Web 5173" -Direction Inbound `
+  -Protocol TCP -LocalPort 5173 -Action Allow -Profile Domain,Private -RemoteAddress LocalSubnet
+New-NetFirewallRule -DisplayName "RoomControl Dev API 5000" -Direction Inbound `
+  -Protocol TCP -LocalPort 5000 -Action Allow -Profile Domain,Private -RemoteAddress LocalSubnet
+```
+
+2. 在“运行和调试”中选择 **RoomControl Full Stack (LAN)**：后端改为监听 `http://0.0.0.0:5000`，前端以 `npm run dev:host` 监听 `0.0.0.0:5173`。
+3. 查看 Vite 输出的 `Network:` 地址，在另一台电脑打开 `http://<开发机IP>:5173`。
+4. 页面请求由 Vite 代理转发到本机 `http://localhost:5000`，代理已开启 `xfwd`，登录限流和操作日志仍按真实客户端 IP 统计。
+
+> 仅限同一可信内网使用；不要把开发端口暴露到公网。
+
+---
+
+## 7. 验证
+
+```powershell
+# 后端测试
+dotnet test backend\RoomControl.Api.Tests\RoomControl.Api.Tests.csproj
+
+# 托盘管理器构建
+dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release
+
+# 前端构建（含类型检查）
+Set-Location web
+npm run build
+```
+
+前端目前没有单元测试，交互改动需按工作区手动回归。
+
+---
+
+## 常见问题
+
+| 问题 | 可能原因 | 解决办法 |
+|---|---|---|
+| `dotnet run` 报错端口被占用 | 5000 端口已被其他进程占用 | 改用其他端口，如 `dotnet run --urls http://localhost:5001` |
+| 前端无法连接 API | Vite 代理未正确配置或 API 未启动 | 确认 API 正在运行，前端 `npm run dev` 已启动 |
+| EF Core 迁移失败 | 数据库文件被锁定或权限不足 | 关闭占用数据库的进程，确保对数据目录有写入权限 |
+| 登录后页面空白 | 前端未构建或 API 未响应 | 检查浏览器控制台错误，确认 API 进程运行正常 |

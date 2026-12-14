@@ -1,0 +1,198 @@
+# 系统架构
+
+本文档深入说明 RoomControl 的系统架构、状态链路、实时一致性机制、数据库设计原则及关键设计决策。
+
+---
+
+## 1. 整体架构
+
+RoomControl 采用分层架构，面向单站点内网部署，所有组件可在单台 Windows 机器上运行。
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                   网页控制台 (Vue 3 + TypeScript)            │
+│  控制台（状态查看、脉冲发送、手动任务） │ 配置（8 步接入流程）  │
+└──────────────────────┬──────────────────────────────────────┘
+                       │ HTTP / SignalR (WS)
+┌──────────────────────▼──────────────────────────────────────┐
+│              ASP.NET Core API (.NET 10, Minimal API)         │
+│  ┌─────────────┐ ┌─────────────┐ ┌───────────────────────┐ │
+│  │ REST 端点   │ │ SignalR Hub │ │ 中控连接管理器          │ │
+│  │ /api/*      │ │ /hubs/control│ │ IControllerGateway    │ │
+│  └─────────────┘ └─────────────┘ └───────────┬───────────┘ │
+│  ┌───────────────────────────────────────────────────────┐ │
+│  │  Quartz.NET 定时任务调度                                 │ │
+│  └───────────────────────────────────────────────────────┘ │
+│  ┌───────────────────────────────────────────────────────┐ │
+│  │  EF Core + SQLite (WAL)                                │ │
+│  │  状态持久化、审计日志、配置备份                           │ │
+│  └───────────────────────────────────────────────────────┘ │
+└──────────────────────┬──────────────────────────────────────┘
+                       │ TCP (CIP Raw)
+┌──────────────────────▼──────────────────────────────────────┐
+│              中控设备 (Crestron CIP / 模拟器)                  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 技术栈
+
+| 层 | 技术 | 职责 |
+|---|---|---|
+| API / 后台 | .NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR、Serilog | REST 接口、定时调度、实时推送、结构化日志 |
+| 前端 | Vue 3、TypeScript、Vite | 单页应用，控制台与配置两大部分 |
+| 托盘管理器 | .NET 10 WPF | 通知区域常驻，启停平台、维护本机设置 |
+| 数据库 | SQLite (WAL 模式) | 单文件，无需单独安装数据库服务 |
+
+---
+
+## 2. 状态链路
+
+```
+CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页
+```
+
+### 各环节说明
+
+1. **中控设备**：通过 TCP CIP Raw 协议上报 Join 状态，接收脉冲指令。
+2. **设备网关**：实现 `IControllerGateway` 接口，负责连接建立、注册、心跳、Join 指令发送、状态解析。默认在 API 进程内运行，后续可替换为独立进程而不改动业务端点。
+3. **后端状态存储**：`JoinSnapshots` 表保存每个 (控制器, 信号类型, Join 编号) 的最近一次值；`Controllers` 表保存中控在线状态。
+4. **REST 快照**：`GET /api/rooms` 返回完整教室状态树；`GET /api/rooms/{roomId}/state` 返回单房间快照，用于版本跳号补齐。
+5. **SignalR 增量推送**：`/hubs/control` 推送 `joinStateChanged`、`controllerStatusChanged`、`controllerTraffic` 事件，仅推送变化，不补发断线期间事件。
+6. **网页**：客户端加入教室分组，接收增量推送，版本跳号时调用快照接口补齐。
+
+---
+
+## 3. 实时一致性
+
+### Epoch 与 Version 机制
+
+- 每次推送携带 `epoch`（服务端进程的状态流标识，重启后变化）与 `version`（每个教室单调递增的事件版本号）。
+- 客户端发现 `version` 跳号时，调用 `GET /api/rooms/{roomId}/state` 补齐单个教室。
+- 服务端重启导致 `epoch` 变化时，客户端调用 `GET /api/rooms` 整体校准。
+
+### 客户端校准时机
+
+- 首次加入教室分组
+- 重新加入教室分组
+- 自动重连成功后
+- 页面从后台恢复到前台
+- 自动重连多次失败后仍继续重试，避免界面长期停留在旧状态
+
+### 状态语义
+
+- 控制点状态以中控上报为准，**不将“指令已写入 TCP”视为设备状态已变更**。
+- 从未上报或服务启动后尚未收到回报时，按低电平（关闭）处理，不出现“未知”状态。
+- 服务重启时将全部快照重置为低电平，等待设备重新上报。
+
+---
+
+## 4. 数据库设计
+
+### 存储选型
+
+- **SQLite (WAL 模式)**：单文件随安装包部署，无需单独安装数据库服务，适合单站点内网。
+- **EF Core 迁移**：结构由 `Data/Migrations` 管理，旧版 `EnsureCreated` 数据库启动时由 `SchemaUpgrader` 自动基线化。
+
+### 核心表（共 14 张）
+
+| 表 | 职责 |
+|---|---|
+| `Buildings` | 楼栋选项 |
+| `Floors` | 楼层选项（归属楼栋） |
+| `Rooms` | 教室（含摄像头配置内嵌列） |
+| `Controllers` | 中控设备与连接配置 |
+| `JoinMappings` | 控制点（Join 映射） |
+| `JoinSnapshots` | 设备最近一次上报的 Join 值 |
+| `Schedules` | 定时任务执行目标 |
+| `ScheduleExecutions` | 定时任务执行记录 |
+| `ManualTasks` | 手动任务定义 |
+| `ManualTaskTargets` | 手动任务覆盖的教室与控制点 |
+| `ManualTaskExecutions` | 手动任务执行摘要 |
+| `SiteSettings` | 站点品牌与日志保留天数（单行表） |
+| `Users` | 登录账号 |
+| `LoginAttempts` | 登录失败计数与锁定 |
+| `AuditLogs` | 操作日志（追加写） |
+
+### 关系与删除行为
+
+```
+Buildings 1 ──* Floors            (Cascade)
+Rooms     1 ──0..1 Controllers    (Cascade)
+Controllers 1 ──* JoinMappings    (Cascade)
+Controllers 1 ──* JoinSnapshots   (无外键，接口显式清理)
+JoinMappings 1 ──* Schedules               (SetNull)
+Schedules    1 ──* ScheduleExecutions      (Restrict，接口先删记录)
+ManualTasks  1 ──* ManualTaskTargets       (Cascade)
+ManualTasks  1 ──* ManualTaskExecutions    (Cascade)
+JoinMappings 1 ──* ManualTaskTargets       (SetNull)
+```
+
+### 通用约定
+
+- **时间存储**：SQLite 不支持 `DateTimeOffset`，统一通过 ValueConverter 存为 UTC ticks（INTEGER）。
+- **名称快照**：`Rooms.Building/Floor`、`Schedules.RoomName/JoinName`、`ManualTaskTargets.RoomName/JoinName` 为冗余快照，保证删除后历史记录仍可读。
+- **运行态数据**：`Controllers.IsOnline/LastError` 与 `JoinSnapshots` 在进程启动时重置，不属于持久业务数据。
+- **单行表**：`SiteSettings` 只存在固定 ID 的一行。
+- **追加写**：`AuditLogs` 与执行记录只插入、不修改，仅由保留策略或所属任务删除时清理。
+
+---
+
+## 5. 安全架构
+
+### 认证与会话
+
+- 登录成功后下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时；HTTPS 下附带 `Secure`。
+- 每次请求重新校验账号是否存在且启用；密码修改或重置会轮换安全戳，旧 Cookie 立即失效。
+- 密码使用 PBKDF2-SHA256（210,000 次迭代、每账号独立随机盐）存储；固定时间比较避免时序攻击。
+
+### 授权
+
+| 角色 | 权限范围 |
+|---|---|
+| `admin` | 全部配置、用户管理、操作日志、控制指令、定时任务 |
+| `operator` | 查看状态、查看操作日志、发送控制指令、定时任务全管理 |
+| `viewer` | 只读：查看教室、控制点状态与中控在线情况 |
+
+### 防护措施
+
+- 登录按 IP 限流（20 次/分钟），其余 API 按 IP 限流（300 次/分钟）。
+- 账号连续失败 5 次锁定 5 分钟，失败记录持久化。
+- 生产环境默认拒绝非 HTTPS（回环除外）；CSP、HSTS、`X-Content-Type-Options`、`X-Frame-Options` 等响应头。
+- 对 `/api` 与 `/hubs` 请求校验 `Origin` 作为 CSRF 防护。
+- 摄像头密码使用 Data Protection 加密落库，密钥环需与数据库一起备份。
+
+---
+
+## 6. 可观测性
+
+### 健康检查
+
+| 探针 | 路径 | 说明 |
+|---|---|---|
+| 存活 | `/health/live` | 进程存活，不访问数据库 |
+| 就绪 | `/health/ready` | 数据库连通性 + 磁盘空间 |
+| 兼容 | `/health` | 等同 `/health/ready` |
+
+### 诊断
+
+- `GET /api/diagnostics`：在线中控数、脉冲计数、迁移状态、磁盘空间、摄像头会话数。
+- `System.Diagnostics.Metrics`：`roomcontrol.pulses`、`roomcontrol.join_updates`、`roomcontrol.connection_changes`。
+- Serilog 结构化日志：控制台 + `<数据目录>\logs\api-YYYYMMDD.log`，按天/20 MB 滚动，保留 14 天。
+
+### 备份
+
+- SQLite `VACUUM INTO` 每日 2 点自动备份，默认保留 14 份。
+- 管理员可调用 `POST /api/backups` 手动触发。
+
+---
+
+## 7. 关键设计决策
+
+| 决策 | 理由 |
+|---|---|
+| SQLite 而非客户端数据库 | 单站点内网，无需单独安装数据库服务，部署简单 |
+| Minimal API 而非控制器 | 轻量、高性能，适合中小型 API 表面 |
+| SignalR 增量推送而非轮询 | 实时性更好，减少带宽和服务器负载 |
+| `epoch` + `version` 校准 | 处理服务端重启和客户端缓冲区溢出，保证状态一致性 |
+| 名称快照而非外键引用 | 便于配置导入导出，历史数据在楼栋/楼层删除后仍可读 |
+| 托盘管理器独立进程 | 现场人员无需命令行即可启停平台，降低运维门槛 |
