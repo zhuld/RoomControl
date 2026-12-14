@@ -54,7 +54,7 @@ const emit = defineEmits<{
   sendCommand: [room: Room, join: JoinMapping]
   scheduleCommand: [room: Room, join: JoinMapping]
   openSettings: [section: SettingsSection, roomId: string]
-  clearReceipts: []
+  clearReceipts: [roomId: string]
   watchTraffic: [controllerId: string]
   clearTraffic: []
 }>()
@@ -70,6 +70,7 @@ const canManage = computed(() => props.currentUser?.role === 'admin')
 const failedReceiptCount = computed(
   () => props.receipts.filter((receipt) => receipt.status === 'failed').length,
 )
+const receiptsCount = computed(() => props.receipts.filter((receipt) => receipt.roomId === props.selectedRoomId).length)
 
 const selectedRoom = computed(
   () => props.rooms.find((room) => room.id === props.selectedRoomId) ?? null,
@@ -431,8 +432,8 @@ function roomMenuLabel(room: Room) {
                   :aria-expanded="receiptRailOpen" aria-controls="operate-receipts"
                   :title="receiptRailOpen ? '收起操作回执' : '展开操作回执'" @click="toggleReceipts">
                   <UiIcon name="inbox" :size="16" />操作回执
-                  <span v-if="receipts.length" :key="receipts.length" class="btn-count"
-                    :class="{ 'is-danger': failedReceiptCount > 0 }">{{ receipts.length }}</span>
+                  <span v-if="receiptsCount" :key="receipts.length" class="btn-count"
+                    :class="{ 'is-danger': failedReceiptCount > 0 }">{{ receiptsCount }}</span>
                 </button>
               </div>
 
@@ -560,8 +561,8 @@ function roomMenuLabel(room: Room) {
                     <h2>操作回执</h2>
                   </div>
                   <div class="receipt-rail-actions">
-                    <button v-if="receipts.length" type="button" class="btn btn-ghost btn-sm" title="清空当前会话回执"
-                      @click="emit('clearReceipts')">
+                    <button v-if="receiptsCount && selectedRoom" type="button" class="btn btn-ghost btn-sm"
+                      title="清空当前会话回执" @click="emit('clearReceipts', selectedRoom.id)">
                       清空
                     </button>
                     <button type="button" class="btn btn-ghost btn-sm receipt-rail-close" title="收起操作回执"
@@ -573,18 +574,20 @@ function roomMenuLabel(room: Room) {
 
                 <div v-if="receipts.length" class="receipt-list">
                   <TransitionGroup name="receipt" appear>
-                    <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
-                      <span class="dot receipt-dot" :class="`is-${receiptTone(receipt.status)}`"></span>
-                      <div class="receipt-copy">
-                        <strong>{{ receipt.roomName }}</strong>
-                        <div class="receipt-meta">
-                          <span>{{ receipt.joinName }}</span>
-                          <StatusPill :tone="receiptTone(receipt.status)" :label="receiptLabel(receipt.status)" />
-                          <span class="tabular">{{ formatClock(receipt.at) }}</span>
+                    <template v-for="receipt in receipts" :key="receipt.id">
+                      <article v-if="receipt.roomId === selectedRoomId" class="receipt">
+                        <span class="dot receipt-dot" :class="`is-${receiptTone(receipt.status)}`"></span>
+                        <div class="receipt-copy">
+                          <strong>{{ receipt.roomName }}</strong>
+                          <div class="receipt-meta">
+                            <span>{{ receipt.joinName }}</span>
+                            <StatusPill :tone="receiptTone(receipt.status)" :label="receiptLabel(receipt.status)" />
+                            <span class="tabular">{{ formatClock(receipt.at) }}</span>
+                          </div>
+                          <p v-if="receipt.message" class="receipt-error">{{ receipt.message }}</p>
                         </div>
-                        <p v-if="receipt.message" class="receipt-error">{{ receipt.message }}</p>
-                      </div>
-                    </article>
+                      </article>
+                    </template>
                   </TransitionGroup>
                 </div>
                 <EmptyState v-else icon="inbox" title="本会话尚无回执" description="发送指令后，这里会显示发送中、已发送或失败原因。" />
@@ -597,7 +600,8 @@ function roomMenuLabel(room: Room) {
 
             <Transition name="operate-rail">
               <ControllerTrafficPanel v-if="trafficPanelOpen" :controller="controller" :entries="trafficEntries"
-                :loading="trafficLoading" :error="trafficError" @close="closeTrafficPanel" @clear="handleClearTraffic" />
+                :loading="trafficLoading" :error="trafficError" @close="closeTrafficPanel"
+                @clear="handleClearTraffic" />
             </Transition>
           </div>
         </template>

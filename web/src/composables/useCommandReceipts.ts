@@ -30,7 +30,15 @@ export function useCommandReceipts() {
     }
   }
 
-  function clearReceipts() {
+  function clearReceipts(roomId?: string) {
+  if (roomId) {
+    receipts.value = receipts.value.filter((receipt) => receipt.roomId !== roomId)
+    try {
+      sessionStorage.setItem(RECEIPT_STORAGE_KEY, JSON.stringify(receipts.value))
+    } catch {
+      // 忽略存储失败，回执仍保留在内存中。
+    }
+  } else {
     receipts.value = []
     try {
       sessionStorage.removeItem(RECEIPT_STORAGE_KEY)
@@ -38,6 +46,7 @@ export function useCommandReceipts() {
       // 忽略存储失败。
     }
   }
+}
 
   function addReceipt(receipt: CommandReceipt) {
     receipts.value = [receipt, ...receipts.value].slice(0, MAX_RECEIPTS)
