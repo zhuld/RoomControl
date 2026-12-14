@@ -1785,7 +1785,7 @@
   left: 0;
   top: 50%;
   width: 4px;
-  height: 14px;
+  height: 16px;
   border-radius: 1px;
   transform: translateY(-50%);
   background: var(--accent);
@@ -2077,7 +2077,8 @@
   width: 20px;
   height: 20px;
   display: grid;
-  place-items: center;
+  align-items: center;
+  justify-content: center ;
   border: 0;
   border-radius: 50%;
   background: transparent;

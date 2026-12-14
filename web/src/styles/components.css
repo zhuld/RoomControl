@@ -111,7 +111,7 @@
 }
 
 .btn-tiny {
-  height: 20px;
+  height: 22px;
   padding: 0 10px;
   font-size: var(--text-xs);
 }
@@ -305,7 +305,7 @@
   left: 0;
   top: 50%;
   width: 4px;
-  height: 12px;
+  height: 14px;
   border-radius: 1px;
   transform: translateY(-50%);
   background: var(--accent);
