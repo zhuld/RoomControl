@@ -701,7 +701,7 @@ async function toggleTaskState(task: ScheduleGroup) {
         </div>
       </header>
 
-      <div v-if="filteredRooms.length" class="panel-body">
+      <div v-if="filteredRooms.length">
         <div class="room-grid" :data-view="preferences.overviewRoomView">
           <ContextMenu v-for="room in filteredRooms" :key="room.id" :items="roomMenuItems(room)"
             :label="`教室 ${room.name} 快捷操作`" @open-change="contextKey = $event ? `room-${room.id}` : ''">

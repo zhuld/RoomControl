@@ -1,8 +1,13 @@
 <script setup lang="ts">
+// 登录页背景动画：粒子缓慢漂浮，靠近时互相连线，指针附近轻微排斥。
+// 该组件使用 canvas 渲染粒子系统，支持自定义颜色、粒子数量、连线距离和速度。
+// 具有响应式设计，会根据容器尺寸自动调整粒子数量，并尊系统减少动效设置。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { prefersReducedMotion } from '../../lib/motion'
 
 // 登录页背景动画：粒子缓慢漂浮，靠近时互相连线，指针附近轻微排斥。
+// 粒子对象，包含位置(x, y)和速度(vx, vy)属性。
+// 粒子在画布内移动并相互连线，形成动态背景效果。
 interface Particle {
   x: number
   y: number
@@ -12,32 +17,60 @@ interface Particle {
 
 const props = withDefaults(
   defineProps<{
+    // 自定义颜色。如果不指定，将使用主题强调色(--accent)。主题切换后由下一次尺寸变化重新读取。
     color?: string
+    // 粒子数量。大于0时使用固定数量，否则根据面积自动计算。
     count?: number
+    // 粒子连线的最大距离。超过此距离不绘制连线。
     maxDistance?: number
+    // 粒子移动速度。数值越快，粒子移动越快。
     speed?: number
   }>(),
-  { color: '', count: 0, maxDistance: 150, speed: 0.3 },
+  { color: '', count: 0, maxDistance: 150, speed: 1 },
 )
 
-const REPEL_RADIUS = 150
+const REPEL_RADIUS = 150 // 指粒子围绕鼠标位置时的排斥半径，距离该范围内将产生排斥力
 
-const canvasEl = ref<HTMLCanvasElement | null>(null)
+const canvasEl = ref<HTMLCanvasElement | null>(null) // canvas 画元素引用
+
+// canvas 2D 渲染上下文，在 resize 时初始化
 let context: CanvasRenderingContext2D | null = null
+
+// 粒子数组，每个粒子包含位置和速度
 let particles: Particle[] = []
+
+// 画布宽度，随容器尺寸变化
 let width = 0
+
+// 画布高度，随容器尺寸变化
 let height = 0
+
+// requestAnimationFrame 的句柄，用于控制动画循环
 let frameHandle = 0
+
+// 动画是否正在运行
 let running = false
+
+// 尺寸变化观察器，监控 canvas 容器尺寸变化
 let resizeObserver: ResizeObserver | undefined
+
+// 减少动效媒体查询，用于检测系统是否启用了减少动效
 let motionQuery: MediaQueryList | null = null
+
+// MutationObserver 用于监听 document 的 data-motion 属性变化
 let motionObserver: MutationObserver | null = null
+
+// 当前使用的画笔颜色，由 resolveColor() 决定
 let strokeColor = ''
+
+// pointer 对象用于追踪鼠标/触指位置
+// 使用 NaN 初始化表示尚未获取有效坐标
 const pointer = { x: Number.NaN, y: Number.NaN }
 
 let alwaysRun = true // 是否始终运行，设为 true 将忽略系统减少动效设置
 
 // 未指定颜色时跟随主题强调色；主题切换后由下一次尺寸变化重新读取。
+// 如果 props.color 有值，直接返回；否则从 CSS 变量 --accent 获取主题颜色。
 function resolveColor() {
   if (props.color) return props.color
   return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
@@ -46,10 +79,12 @@ function resolveColor() {
 function particleCount() {
   if (props.count > 0) return props.count
   // 按面积决定数量，窄屏不会过于拥挤。
+  // 计算公式：面积除以 14000，取 min(110, max(30, round(...))) 确保粒子数在 30-110 之间。
   return Math.min(110, Math.max(30, Math.round((width * height) / 14_000)))
 }
 
 function newParticle(): Particle {
+  // 创建一个新粒子，随机初始位置并在画布内部
   return {
     x: Math.random() * width,
     y: Math.random() * height,
@@ -59,6 +94,8 @@ function newParticle(): Particle {
 }
 
 // 容器尺寸变化时只增减粒子，避免拖动窗口时整片粒子重新排布。
+// 目标数量多于当前时移除粒子，少于时添加新粒子。
+// 现有粒子的位置保留尽可能多，只在超出范围时随机重新定位。
 function syncParticles() {
   const target = particleCount()
   while (particles.length > target) particles.pop()
@@ -76,6 +113,7 @@ function resize() {
   width = Math.max(1, Math.round(rect.width))
   height = Math.max(1, Math.round(rect.height))
   // 高分屏按设备像素比放大画布，超过 2 倍只会增加开销。
+  // devicePixelRatio 可能很大（如 2+），所以上限设为 2 以平衡性能和质量。
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
   canvas.width = Math.round(width * ratio)
   canvas.height = Math.round(height * ratio)
@@ -108,6 +146,8 @@ function moveParticles() {
     const distanceSq = dx * dx + dy * dy
     if (distanceSq === 0 || distanceSq > REPEL_RADIUS * REPEL_RADIUS) continue
     const distance = Math.sqrt(distanceSq)
+    // 排斥力计算：距离越近，排斥力越强
+    // 公式：(R² - d²) / R² * 1.4，其中 R 是半径，d 是当前距离
     const push = ((REPEL_RADIUS * REPEL_RADIUS - distanceSq) / (REPEL_RADIUS * REPEL_RADIUS)) * 1.4
     particle.x += (dx / distance) * push
     particle.y += (dy / distance) * push
@@ -132,7 +172,7 @@ function render() {
     const dy = y1 - y2
     const distanceSq = dx * dx + dy * dy
     if (distanceSq > linkDistanceSq) return
-    ctx.globalAlpha = (1 - distanceSq / linkDistanceSq) * 0.35
+    ctx.globalAlpha = (1 - distanceSq / linkDistanceSq) * 0.35 // 根据距离计算透明度：距离越近，线条越明显
     ctx.beginPath()
     ctx.moveTo(x1, y1)
     ctx.lineTo(x2, y2)
@@ -140,24 +180,27 @@ function render() {
   }
 
   for (let i = 0; i < particles.length; i += 1) {
+    // 遍历每个粒子，绘制与其他粒子的连线，以及与指针的连线
     const particle = particles[i]
     for (let j = i + 1; j < particles.length; j += 1) {
       const other = particles[j]
       drawLink(particle.x, particle.y, other.x, other.y)
     }
+    // 如果有指针位置，绘制粒子到指针的连线
     if (hasPointer) drawLink(particle.x, particle.y, pointer.x, pointer.y)
   }
 
-  ctx.globalAlpha = 0.5
+  ctx.globalAlpha = 0.5 // 粒子填充半透明效果
   for (const particle of particles) {
+    // 绘制粒子：在粒子位置绘制半径为1.6的圆形
     ctx.beginPath()
     ctx.arc(particle.x, particle.y, 1.6, 0, Math.PI * 2)
     ctx.fill()
   }
   ctx.globalAlpha = 1
 }
-
 function tick() {
+  // 仅当动画正在运行时才更新
   if (!running) return
   moveParticles()
   render()
@@ -165,15 +208,19 @@ function tick() {
 }
 
 function startMotion() {
+  // 如果已经在运行则不重复启动
   if (running) return
   running = true
   frameHandle = requestAnimationFrame(tick)
 }
 
 function stopMotion() {
+  // 停止动画运行
   running = false
+  // 重置指针位置为 NaN，防止残留效果
   pointer.x = Number.NaN
   pointer.y = Number.NaN
+  // 取消当前的动画帧
   if (frameHandle) cancelAnimationFrame(frameHandle)
   frameHandle = 0
 }
@@ -193,6 +240,7 @@ function syncMotion() {
 }
 
 function handlePointerMove(event: PointerEvent) {
+  // 仅当动画正在运行时才更新指针位置
   if (!running) return
   const canvas = canvasEl.value
   if (!canvas) return
@@ -210,6 +258,7 @@ function handlePointerOut(event: PointerEvent) {
 }
 
 onMounted(() => {
+  // 初始化：获取 canvas 引用并进行初始化设置
   const canvas = canvasEl.value
   if (!canvas) return
   resize()
@@ -218,15 +267,19 @@ onMounted(() => {
   window.addEventListener('pointermove', handlePointerMove, { passive: true })
   window.addEventListener('pointerout', handlePointerOut, { passive: true })
 
+  // 设置减少动效媒体查询，当系统设置变化时同步动画状态
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   motionQuery.addEventListener('change', syncMotion)
+  // 监听 data-motion 属性变化，用于响应主题或设置变化
   motionObserver = new MutationObserver(syncMotion)
   motionObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] })
 
+  // 启动或停止动画，根据系统设置决定
   syncMotion()
 })
 
 onBeforeUnmount(() => {
+  // 清理：停止动画并移除所有事件监听器和观察器
   stopMotion()
   resizeObserver?.disconnect()
   motionQuery?.removeEventListener('change', syncMotion)
