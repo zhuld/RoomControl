@@ -489,7 +489,7 @@
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  padding-right: 80px;
+  padding: 10px 60px 10px 0px;
 }
 
 .room-grid[data-view='list'] .room-card-head {
@@ -497,6 +497,14 @@
   flex: 1 1 auto;
   min-width: 0;
   padding-right: 0;
+}
+
+.room-grid[data-view='list'] .room-card-head .room-card-title h3 {
+  min-width: 8vw;
+}
+
+.room-grid[data-view='list'] .room-card-head .room-card-title span {
+  min-width: 16vw;
 }
 
 .room-grid[data-view='list'] .room-join-list {
