@@ -59,6 +59,7 @@ const emit = defineEmits<{
   densityChanged: [density: Density]
   motionChanged: [motion: MotionPreference]
   sectionChanged: [section: SettingsSection]
+  selectRoom: [roomId: string]
   automationChanged: []
   manualTasksChanged: []
   configImported: []
@@ -415,7 +416,7 @@ function jumpTo(section: SettingsSection, roomId?: string) {
 
               <ControllersSection v-if="activeSection === 'controllers'" v-model="controllersRoomId" :rooms="rooms"
                 :controller-types="controllerTypes" @rooms-changed="emit('roomsChanged')"
-                @notify="emit('notify', $event)" @navigate="jumpTo" />
+                @notify="emit('notify', $event)" @navigate="jumpTo" @select-room="emit('selectRoom', $event)" />
             </div>
           </Transition>
         </section>

@@ -12,6 +12,9 @@ import {
 } from '../types'
 import EmptyState from './ui/EmptyState.vue'
 import UiIcon from './ui/UiIcon.vue'
+import ContextMenu from './ui/ContextMenu.vue'
+import { menuSeparator, type MenuItem } from '../lib/menu.ts'
+import { copyTextNotice } from '../lib/clipboard.ts'
 
 const props = defineProps<{
   buildings: BuildingOption[]
@@ -90,6 +93,33 @@ async function createBuilding() {
 function startEditBuilding(building: BuildingOption) {
   editingBuildingId.value = building.id
   buildingEditName.value = building.name
+}
+
+async function copyValue(value: string, label: string) {
+  emit('notify', await copyTextNotice(value, label))
+}
+function buildingMenuItems(building: BuildingOption): MenuItem[] {
+  return [
+    {
+      key: 'rename',
+      label: '重命名',
+      icon: 'edit',
+      onSelect: () => startEditBuilding(building),
+    },
+    {
+      key: 'copyName',
+      label: '复制楼栋名称',
+      icon: 'copy',
+      onSelect: () => copyValue(building.name, '楼栋名称'),
+    },
+    menuSeparator('sep-delete'),
+    {
+      key: 'delete',
+      label: '删除',
+      icon: 'x',
+      onSelect: () => deleteBuilding(building),
+    },
+  ]
 }
 
 async function saveBuilding(building: BuildingOption) {
@@ -210,14 +240,15 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
 <template>
   <div class="panel-body">
     <form class="location-add" @submit.prevent="createBuilding">
-      <input name="buildingName" v-model="buildingForm.name" class="input" placeholder="新增楼栋，如：A 栋" :maxlength="MAX_LOCATION_NAME_LENGTH"
-        required />
+      <input name="buildingName" v-model="buildingForm.name" class="input" placeholder="新增楼栋，如：A 栋"
+        :maxlength="MAX_LOCATION_NAME_LENGTH" required />
       <label class="floor-count-field" title="添加楼栋时自动创建楼层，沿用站点现有命名；0 表示稍后手动添加">
         楼层数
         <input name="buildingFloorCount" v-model.number="buildingForm.floorCount" class="input floor-count-input"
           type="number" min="0" :max="MAX_AUTO_FLOORS" step="1" aria-label="自动创建的楼层数" />
       </label>
-      <button class="btn btn-primary" :disabled="buildingForm.name.length === 0 || busy || duplicateBuildingName || floorCountInvalid">
+      <button class="btn btn-primary"
+        :disabled="buildingForm.name.length === 0 || busy || duplicateBuildingName || floorCountInvalid">
         添加楼栋
       </button>
       <span v-if="duplicateBuildingName" class="form-note is-error">已存在同名楼栋，请换一个名称</span>
@@ -225,56 +256,58 @@ async function deleteFloor(building: BuildingOption, floor: FloorOption) {
     </form>
 
     <div v-if="buildings.length" class="location-list">
-      <article v-for="building in buildings" :key="building.id" class="location-card"
-        :class="{ 'is-building-dragging': draggingBuildingId === building.id, 'is-building-drag-over': dragOverBuildingId === building.id }"
-        draggable="true" @dragstart="startBuildingDrag(building.id)" @dragend="endBuildingDrag"
-        @dragover.prevent="dragOverBuildingId = building.id" @dragleave="dragOverBuildingId = ''"
-        @drop.prevent="dropBuilding(building.id)">
-        <header class="location-head">
-          <template v-if="editingBuildingId === building.id">
-            <input name="buildingEditName" v-model="buildingEditName" class="input location-name-input" :maxlength="MAX_LOCATION_NAME_LENGTH"
-              required />
-            <button class="btn btn-primary btn-sm" :disabled="busy" @click="saveBuilding(building)">保存</button>
-            <button class="btn btn-quiet btn-sm" @click="editingBuildingId = ''">取消</button>
-          </template>
-          <template v-else>
-            <UiIcon name="drag" :size="14" />
-            <strong>{{ building.name }}</strong>
-            <span class="location-count">{{ building.floors.length }} 层</span>
-            <div class="location-actions">
-              <button class="btn btn-quiet btn-sm" @click="startEditBuilding(building)">重命名</button>
-              <button class="btn btn-danger-quiet btn-sm" @click="deleteBuilding(building)">删除</button>
-            </div>
-          </template>
-        </header>
-
-        <div class="floor-list">
-          <div v-for="floor in building.floors" :key="floor.id" class="floor-chip">
-            <template v-if="editingFloorId === floor.id">
-              <input name="floorEditName" v-model="floorEditName" class="input floor-chip-input" :maxlength="MAX_LOCATION_NAME_LENGTH"
-                required />
-              <button class="btn btn-primary btn-sm" :disabled="busy" @click="saveFloor(floor)">保存</button>
-              <button class="btn btn-quiet btn-sm" @click="editingFloorId = ''">取消</button>
+      <ContextMenu v-for="building in buildings" :key="building.id" :items="buildingMenuItems(building)" label="楼栋操作">
+        <article :key="building.id" class="location-card"
+          :class="{ 'is-building-dragging': draggingBuildingId === building.id, 'is-building-drag-over': dragOverBuildingId === building.id }"
+          draggable="true" @dragstart="startBuildingDrag(building.id)" @dragend="endBuildingDrag"
+          @dragover.prevent="dragOverBuildingId = building.id" @dragleave="dragOverBuildingId = ''"
+          @drop.prevent="dropBuilding(building.id)">
+          <header class="location-head">
+            <template v-if="editingBuildingId === building.id">
+              <input name="buildingEditName" v-model="buildingEditName" class="input location-name-input"
+                :maxlength="MAX_LOCATION_NAME_LENGTH" required />
+              <button class="btn btn-primary btn-sm" :disabled="busy" @click="saveBuilding(building)">保存</button>
+              <button class="btn btn-quiet btn-sm" @click="editingBuildingId = ''">取消</button>
             </template>
             <template v-else>
-              <span>{{ floor.name }}</span>
-              <button type="button" class="chip-action" title="重命名楼层" @click="startEditFloor(floor)">
-                <UiIcon name="edit" :size="12" />
-              </button>
-              <button type="button" class="chip-action is-danger" title="删除楼层" @click="deleteFloor(building, floor)">
-                <UiIcon name="x" :size="12" />
-              </button>
+              <UiIcon name="drag" :size="14" />
+              <strong>{{ building.name }}</strong>
+              <span class="location-count">{{ building.floors.length }} 层</span>
+              <div class="location-actions">
+                <button class="btn btn-quiet btn-sm" @click="startEditBuilding(building)">重命名</button>
+                <button class="btn btn-danger-quiet btn-sm" @click="deleteBuilding(building)">删除</button>
+              </div>
             </template>
+          </header>
+
+          <div class="floor-list">
+            <div v-for="floor in building.floors" :key="floor.id" class="floor-chip">
+              <template v-if="editingFloorId === floor.id">
+                <input name="floorEditName" v-model="floorEditName" class="input floor-chip-input"
+                  :maxlength="MAX_LOCATION_NAME_LENGTH" required />
+                <button class="btn btn-primary btn-sm" :disabled="busy" @click="saveFloor(floor)">保存</button>
+                <button class="btn btn-quiet btn-sm" @click="editingFloorId = ''">取消</button>
+              </template>
+              <template v-else>
+                <span>{{ floor.name }}</span>
+                <button type="button" class="chip-action" title="重命名楼层" @click="startEditFloor(floor)">
+                  <UiIcon name="edit" :size="12" />
+                </button>
+                <button type="button" class="chip-action is-danger" title="删除楼层" @click="deleteFloor(building, floor)">
+                  <UiIcon name="x" :size="12" />
+                </button>
+              </template>
+            </div>
+            <form class="floor-add" @submit.prevent="createFloor(building)">
+              <input name="floorDraft" v-model="floorDrafts[building.id]" class="input" placeholder="新增楼层，如：5F"
+                :maxlength="MAX_LOCATION_NAME_LENGTH" />
+              <button class="btn btn-outline btn-sm"
+                :disabled="busy || !floorDrafts[building.id] || hasDuplicateFloor(building)">添加</button>
+            </form>
+            <p v-if="hasDuplicateFloor(building)" class="form-note is-error floor-add-error">已存在同名楼层，请换一个名称</p>
           </div>
-          <form class="floor-add" @submit.prevent="createFloor(building)">
-            <input name="floorDraft" v-model="floorDrafts[building.id]" class="input" placeholder="新增楼层，如：5F"
-              :maxlength="MAX_LOCATION_NAME_LENGTH" />
-            <button class="btn btn-outline btn-sm"
-              :disabled="busy || !floorDrafts[building.id] || hasDuplicateFloor(building)">添加</button>
-          </form>
-          <p v-if="hasDuplicateFloor(building)" class="form-note is-error floor-add-error">已存在同名楼层，请换一个名称</p>
-        </div>
-      </article>
+        </article>
+      </ContextMenu>
     </div>
     <EmptyState v-else icon="room" title="尚未配置楼栋" description="添加楼栋后即可为其添加楼层，之后创建教室时选择。" />
   </div>

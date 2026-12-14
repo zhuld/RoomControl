@@ -46,6 +46,7 @@ const emit = defineEmits<{
   roomsChanged: []
   notify: [payload: { message: string; isError: boolean }]
   navigate: [section: SettingsSection]
+  selectRoom: [roomId: string]
 }>()
 
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
@@ -613,9 +614,17 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <button class="btn btn-primary" :disabled="busy">
               {{ configuredRoom.controller ? '保存' : '连接' }}
             </button>
+          </div>
+          <div class="controller-form-actions">
             <button v-if="configuredRoom.controller" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
               @click="deleteController">
               移除
+            </button>
+          </div>
+          <div class="controller-form-actions">
+            <button v-if="configuredRoom.controller?.isOnline" type="button" class="btn btn-quiet btn-sm"
+              @click="emit('selectRoom', configuredRoom.id)">
+              转到操作
             </button>
           </div>
         </form>
