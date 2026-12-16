@@ -86,6 +86,17 @@
   --motion-press: 90ms ease;
   --motion-stagger-step: 24ms;
 
+  /* 渐变背景色：全部基于语义色令牌，随主题自动适配。
+   * 使用 color-mix 将主题色与表面色混合，避免在深色主题下出现过于刺眼的纯色块。
+   */
+  --bg-gradient-accent: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 65%, var(--surface)) 100%);
+  --bg-gradient-surface: radial-gradient(circle at top left, var(--surface-subtle) 0%, var(--surface) 100%);
+  --bg-gradient-success: linear-gradient(135deg, var(--success) 0%, color-mix(in srgb, var(--success) 60%, var(--surface)) 100%);
+  --bg-gradient-warning: linear-gradient(135deg, var(--warning) 0%, color-mix(in srgb, var(--warning) 60%, var(--surface)) 100%);
+  --bg-gradient-info: linear-gradient(135deg, var(--info) 0%, color-mix(in srgb, var(--info) 60%, var(--surface)) 100%);
+  --bg-gradient-hero: linear-gradient(180deg, var(--surface-subtle) 0%, var(--surface) 100%);
+  --bg-gradient-card: linear-gradient(180deg, var(--surface-raised) 0%, var(--surface) 100%);
+
 }
 
 /* 密度：仅影响数据密集界面的行高、内边距与正文尺寸。 */

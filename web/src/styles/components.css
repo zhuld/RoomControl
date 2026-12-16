@@ -1593,6 +1593,68 @@ kbd {
   pointer-events: none;
 }
 
+/* ---------------------------------------------------------------------------
+ * 渐变背景工具类：配合 tokens.css 中的 --bg-gradient-* 令牌使用，
+ * 可直接在任意元素上加类名即可应用，随主题自动适配浅色/深色。
+ * ------------------------------------------------------------------------- */
+
+.bg-gradient-accent {
+  background: var(--bg-gradient-accent);
+}
+
+.bg-gradient-surface {
+  background: var(--bg-gradient-surface);
+}
+
+.bg-gradient-success {
+  background: var(--bg-gradient-success);
+}
+
+.bg-gradient-warning {
+  background: var(--bg-gradient-warning);
+}
+
+.bg-gradient-info {
+  background: var(--bg-gradient-info);
+}
+
+.bg-gradient-hero {
+  background: var(--bg-gradient-hero);
+}
+
+.bg-gradient-card {
+  background: var(--bg-gradient-card);
+}
+
+/* 文字渐变：适用于标题、徽章等需要色彩强调的文本元素。 */
+.text-gradient-accent {
+  background: var(--bg-gradient-accent);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-success {
+  background: var(--bg-gradient-success);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-warning {
+  background: var(--bg-gradient-warning);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-info {
+  background: var(--bg-gradient-info);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
 /* 切换过渡：只定义入场，离场立即移除，切换导航不会被动画拖慢。 */
 .swap-enter-active {
   transition: opacity var(--motion-enter), transform var(--motion-enter);
