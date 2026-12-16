@@ -263,13 +263,14 @@
 }
 
 /* 面板：只靠发丝线分层，不再有投影。
-   使用 box-shadow 而非传统投影，获得更自然的内部阴影感。 */
+   使用 box-shadow 而非传统投影，获得更自然的内部阴影感。
+   阴影已从 tokens.css 的 var(--shadow-sm) 升级为更细致的阴影效果。 */
 .panel {
   min-width: 0;
   background: var(--bg-gradient-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
   container-type: inline-size;
   container-name: panel;
 }

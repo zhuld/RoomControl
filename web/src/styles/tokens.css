@@ -101,17 +101,21 @@
 
 
 
-  /* 面板与卡片的阴影体系：
-   - shadow-sm：轻度阴影，用于卡片间距分层
-   - shadow-md：中度阴影，用于面板和对话框
-   - shadow-lg：重度阴影，用于模态对话框和悬停卡片
-   - shadow-xl：极重阴影，用于激活态反馈
+  /* 拟物化阴影体系：
+   - shadow-xs：最小间隔，用于分隔线
+   - shadow-sm：轻度，卡片基础阴影
+   - shadow-md：中等，面板和主要卡片
+   - shadow-lg：重度，悬停态升起效果
+   - shadow-xl：极重，按下激活反馈
+   - shadow-inset：内阴影，用于输入框和凹陷面板
 */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 24px 38px -8px rgba(0, 0, 0, 0.12), 0 9px 46px -12px rgba(0, 0, 0, 0.14);
-  --shadow-xl: 0 36px 54px -18px rgba(0, 0, 0, 0.16), 0 24px 36px -12px rgba(0, 0, 0, 0.2);
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.07), 0 4px 10px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.1), 0 8px 20px rgba(0, 0, 0, 0.09);
+  --shadow-xl: 0 8px 24px rgba(0, 0, 0, 0.12), 0 16px 40px rgba(0, 0, 0, 0.14);
+  --shadow-2xl: 0 20px 40px rgba(0, 0, 0, 0.2), 0 30px 60px rgba(0, 0, 0, 0.24);
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.1), inset 0 -1px 3px rgba(255, 255, 255, 0.05);
 }
 
 [data-density='comfortable'] {
