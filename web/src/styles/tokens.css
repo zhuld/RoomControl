@@ -99,10 +99,21 @@
   --bg-gradient-card: linear-gradient(180deg, var(--surface-raised) 0%, var(--surface) 100%);
   --bg-gradient-rail: linear-gradient(180deg, var(--rail) 0%, var(--accent) 200%);
 
+
+
+  /* 面板与卡片的阴影体系：
+   - shadow-sm：轻度阴影，用于卡片间距分层
+   - shadow-md：中度阴影，用于面板和对话框
+   - shadow-lg：重度阴影，用于模态对话框和悬停卡片
+   - shadow-xl：极重阴影，用于激活态反馈
+*/
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 24px 38px -8px rgba(0, 0, 0, 0.12), 0 9px 46px -12px rgba(0, 0, 0, 0.14);
+  --shadow-xl: 0 36px 54px -18px rgba(0, 0, 0, 0.16), 0 24px 36px -12px rgba(0, 0, 0, 0.2);
 }
 
-/* 密度：仅影响数据密集界面的行高、内边距与正文尺寸。 */
-:root,
 [data-density='comfortable'] {
   --control-h: 34px;
   --row-h: 36px;

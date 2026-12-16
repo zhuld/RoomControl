@@ -185,6 +185,8 @@
   font-size: var(--text-sm);
   font-weight: 400;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  /* 拟物化：微内阴影模拟键盘输入框的凹陷感 */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(0, 0, 0, 0.05);
 }
 
 .input:hover:not(:disabled),
@@ -260,7 +262,8 @@
   margin-top: var(--space-2);
 }
 
-/* 面板：只靠发丝线分层，不再有投影。 */
+/* 面板：只靠发丝线分层，不再有投影。
+   使用 box-shadow 而非传统投影，获得更自然的内部阴影感。 */
 .panel {
   min-width: 0;
   background: var(--bg-gradient-card);
@@ -498,7 +501,7 @@
   border: 1px solid var(--border);
   border-bottom: 2px solid var(--border-strong);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
   min-width: 0;
   transition: border-color var(--motion-base), box-shadow var(--motion-base), background var(--motion-base),
     transform var(--motion-fast);
