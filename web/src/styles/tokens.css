@@ -69,9 +69,10 @@
   --shadow-md: 0 10px 28px -18px rgba(15, 23, 32, 0.35);
   --shadow-lg: 0 24px 56px -30px rgba(15, 23, 32, 0.45);
 
-  /* 主按钮的压边与按下内阴影：内嵌而非浮起，故不并入上面的浮层投影。 */
-  --btn-edge-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18);
-  --btn-pressed-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  /* 主按钮的压边与按下反馈：内嵌阴影模拟实体按键压边，避免浮起投影。
+   使用 rgba 而非实色，配合主题色自动适配浅色/深色。 */
+  --btn-edge-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.15), inset 0 1px 2px rgba(255, 255, 255, 0.05);
+  --btn-pressed-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
 
   --motion-fast: 120ms ease;
   --motion-base: 180ms ease;

@@ -379,7 +379,6 @@ a:hover {
   min-height: 0;
   background: var(--bg-gradient-rail);
   color: var(--rail-text);
-  border-right: 1px solid var(--rail-line);
   transition: width var(--motion-base);
   animation: fade-in var(--motion-base) 30ms backwards;
 }
@@ -545,7 +544,6 @@ a:hover {
 
 .rail-footer {
   flex: 0 0 auto;
-  border-top: 1px solid var(--rail-line);
   padding: var(--space-2);
 }
 

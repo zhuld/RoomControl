@@ -45,6 +45,7 @@
   border-bottom-color: var(--accent-strong);
   color: var(--accent-contrast);
   box-shadow: var(--btn-edge-shadow);
+  transition: box-shadow var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast);
 }
 
 .btn-primary:hover:not(:disabled) {
