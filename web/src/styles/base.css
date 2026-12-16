@@ -18,7 +18,7 @@ body {
   font-size: var(--text-body);
   line-height: 1.5;
   color: var(--text);
-  background: var(--canvas);
+  background: var(--bg-gradient-surface);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -836,7 +836,7 @@ a:hover {
   justify-content: center;
   gap: var(--space-4);
   padding: var(--space-5);
-  background: var(--canvas);
+  background: var(--bg-gradient-card);
   color: var(--text-muted);
   font-size: var(--text-md);
   animation: fade-in var(--motion-base) backwards;
