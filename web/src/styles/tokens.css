@@ -96,6 +96,7 @@
   --bg-gradient-info: linear-gradient(135deg, var(--info) 0%, color-mix(in srgb, var(--info) 60%, var(--surface)) 100%);
   --bg-gradient-hero: linear-gradient(180deg, var(--surface-subtle) 0%, var(--surface) 100%);
   --bg-gradient-card: linear-gradient(180deg, var(--surface-raised) 0%, var(--surface) 100%);
+  --bg-gradient-rail: linear-gradient(180deg, var(--rail) 0%, var(--accent) 200%);
 
 }
 

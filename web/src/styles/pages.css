@@ -43,7 +43,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   box-shadow: var(--shadow-lg);
   animation: rise-in var(--motion-enter) backwards;
 }
@@ -151,7 +151,7 @@
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-inset);
+  background: var(--bg-gradient-surface);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
@@ -329,7 +329,7 @@
   margin: 1px 0px 4px 0px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   color: inherit;
   text-align: left;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast),
@@ -402,7 +402,7 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-sm);
-  background: var(--surface-inset);
+  background: var(--bg-gradient-surface);
   color: var(--text-muted);
 }
 
@@ -471,9 +471,11 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 10px;
+  padding: var(--card-pad);
 }
 
 .room-grid[data-view='list'] {
+  padding: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
@@ -527,7 +529,7 @@
   border: 2px solid var(--border);
   border-bottom: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   color: inherit;
   margin-top: 1px;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast),
@@ -871,7 +873,7 @@
   padding: var(--card-pad);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--bg-gradient-hero);
   animation: rise-in var(--motion-enter) backwards;
 }
 
@@ -984,7 +986,7 @@
   inset: 0;
   z-index: 1;
   justify-content: center;
-  background: var(--surface);
+  background: var(--bg-gradient-card);
 }
 
 .control-video-retry {
@@ -998,7 +1000,7 @@
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   color: var(--text-muted);
   transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
@@ -1038,7 +1040,7 @@
   padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   font-size: var(--text-2xs);
   color: var(--text-muted);
 }
@@ -1085,7 +1087,7 @@
   overflow: hidden;
   border: 2px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   margin: 1px 0px 0px 0px;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast),
     transform var(--motion-fast);
@@ -1596,7 +1598,7 @@
   padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
 }
 
 .room-option {
@@ -1689,7 +1691,7 @@
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -1885,7 +1887,7 @@
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   color: var(--text-secondary);
   font-size: var(--text-sm);
   text-align: left;
@@ -2127,7 +2129,7 @@
   padding: 0 4px 0 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   font-size: var(--text-xs);
   color: var(--text-secondary);
   transition: border-color var(--motion-fast), background var(--motion-fast), color var(--motion-fast);

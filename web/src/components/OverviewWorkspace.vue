@@ -466,7 +466,7 @@ async function toggleTaskState(task: ScheduleGroup) {
   <div class="workspace-inner">
 
     <section v-if="canOperate" class="kpi-grid overview-summary" aria-label="站点概况">
-      <article class="kpi is-accent">
+      <article class="kpi is-accent bg-gradient-card">
         <span class="kpi-icon">
           <UiIcon name="room" :size="17" />
         </span>

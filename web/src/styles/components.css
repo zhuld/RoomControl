@@ -57,7 +57,7 @@
 }
 
 .btn-outline {
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   border-color: var(--border-strong);
   color: var(--text-secondary);
   user-select: none;
@@ -146,7 +146,7 @@
   padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   color: var(--text-secondary);
   font-family: var(--font-data);
   font-size: var(--text-2xs);
@@ -179,7 +179,7 @@
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface-inset);
+  background: var(--bg-gradient-surface);
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 400;
@@ -262,7 +262,7 @@
 /* 面板：只靠发丝线分层，不再有投影。 */
 .panel {
   min-width: 0;
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
@@ -493,7 +493,7 @@
   gap: 10px;
   min-height: 0px;
   padding: 11px 14px;
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   border: 1px solid var(--border);
   border-bottom: 2px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -564,7 +564,7 @@
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-inset);
+  background: var(--bg-gradient-surface);
   color: var(--text-muted);
 }
 
@@ -748,7 +748,7 @@
   max-height: min(88dvh, 860px);
   overflow: auto;
   padding: var(--space-5);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -848,7 +848,7 @@
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface-raised);
+  background: var(--bg-gradient-card);
   box-shadow: var(--shadow-md);
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -921,7 +921,7 @@
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   overflow: hidden;
 }
 
@@ -964,7 +964,7 @@
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--bg-gradient-card);
   color: var(--text-muted);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -1196,7 +1196,7 @@ kbd {
   max-height: min(320px, 60vh);
   padding: 4px;
   overflow: auto;
-  background: var(--surface-raised);
+  background: var(--bg-gradient-card);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
@@ -1302,7 +1302,7 @@ kbd {
 .date-popover {
   z-index: 120;
   padding: var(--space-3);
-  background: var(--surface-raised);
+  background: var(--bg-gradient-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
@@ -1466,7 +1466,7 @@ kbd {
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface-raised);
+  background: var(--bg-gradient-card);
   box-shadow: var(--shadow-lg);
   outline: none;
   animation: action-menu-in var(--motion-fast);
