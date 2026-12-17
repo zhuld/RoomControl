@@ -244,15 +244,15 @@ export const receiptStatuses = [
 
 // 主题的唯一定义来源：新增或调整主题只需修改这里。
 export const themeOptions = [
-  { value: 'pine', label: '松绿', swatch: 'var(--swatch-pine)' },
-  { value: 'sand', label: '暖砂', swatch: 'var(--swatch-sand)' },
-  { value: 'ocean', label: '海蓝', swatch: 'var(--swatch-ocean)' },
-  { value: 'iris', label: '紫藤', swatch: 'var(--swatch-iris)' },
-  { value: 'rose', label: '玫瑰', swatch: 'var(--swatch-rose)' },
-  { value: 'graphite', label: '石墨', swatch: 'var(--swatch-graphite)' },
-  { value: 'midnight', label: '深夜蓝', swatch: 'var(--swatch-midnight)' },
-  { value: 'slate', label: '石板灰', swatch: 'var(--swatch-slate)' },
-  { value: 'charcoal', label: '木炭黑', swatch: 'var(--swatch-charcoal)' },
+  { value: 'pine', label: '天际青', swatch: 'var(--swatch-pine)' },
+  { value: 'sand', label: '暖阳沙', swatch: 'var(--swatch-sand)' },
+  { value: 'ocean', label: '紫藤梦', swatch: 'var(--swatch-ocean)' },
+  { value: 'iris', label: '深海蓝', swatch: 'var(--swatch-iris)' },
+  { value: 'rose', label: '胭脂粉', swatch: 'var(--swatch-rose)' },
+  { value: 'graphite', label: '幽墨石', swatch: 'var(--swatch-graphite)' },
+  { value: 'midnight', label: '星夜蓝', swatch: 'var(--swatch-midnight)' },
+  { value: 'slate', label: '雾岫灰', swatch: 'var(--swatch-slate)' },
+  { value: 'charcoal', label: '墨玉黑', swatch: 'var(--swatch-charcoal)' },
 
 ] as const
 

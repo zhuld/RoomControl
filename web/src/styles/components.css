@@ -7,22 +7,22 @@
   justify-content: center;
   gap: 6px;
   height: var(--control-h);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-5);
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.01em;
   white-space: nowrap;
   text-decoration: none;
-  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast),
-    box-shadow var(--motion-fast), transform var(--motion-fast);
+  transition: all var(--motion-base);
 }
 
 .btn:disabled {
-  opacity: 0.48;
+  opacity: 0.5;
   cursor: not-allowed;
+  transform: none;
 }
 
 .btn svg {
@@ -35,31 +35,36 @@
 
 /* 按下时轻微收缩，配合主按钮的内阴影得到实体按键的触感。 */
 .btn:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.97);
 }
 
-/* 主按钮用内嵌下沿阴影模拟实体按键的压边，不用投影浮起。 */
+/* 主按钮：渐变背景 + 悬停升起，更现代的触感。 */
 .btn-primary {
-  background: var(--accent);
+  background: var(--bg-gradient-accent);
   border-color: var(--accent);
   border-bottom-color: var(--accent-strong);
   color: var(--accent-contrast);
-  box-shadow: var(--btn-edge-shadow);
-  transition: box-shadow var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--motion-base);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: linear-gradient(135deg, var(--accent-strong) 0%, var(--accent) 100%);
   border-color: var(--accent-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
 }
 
 .btn-primary:active:not(:disabled) {
   box-shadow: var(--btn-pressed-shadow);
+  transform: scale(0.97);
 }
 
+/* 次要按钮：毛玻璃外观，悬停时淡色填充。 */
 .btn-outline {
-  background: var(--bg-gradient-card);
-  border-color: var(--border-strong);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   color: var(--text-secondary);
   user-select: none;
   cursor: pointer;
@@ -69,6 +74,7 @@
   border-color: var(--accent-border);
   color: var(--accent-strong);
   background: var(--accent-soft);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-quiet {
@@ -81,6 +87,7 @@
   background: var(--surface-hover);
   border-color: var(--border-strong);
   color: var(--text);
+  transform: translateY(-1px);
 }
 
 .btn-ghost {
@@ -103,6 +110,7 @@
 .btn-danger-quiet:hover:not(:disabled) {
   background: var(--danger-soft);
   border-color: var(--danger);
+  transform: translateY(-1px);
 }
 
 .btn-sm {
@@ -177,31 +185,31 @@
 .select {
   width: 100%;
   height: var(--control-h);
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-gradient-surface);
+  border-radius: var(--radius-md);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
   color: var(--text);
   font-size: var(--text-sm);
-  font-weight: 400;
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
-  /* 拟物化：微内阴影模拟键盘输入框的凹陷感 */
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(0, 0, 0, 0.05);
+  font-weight: 500;
+  transition: all var(--motion-base);
 }
 
 .input:hover:not(:disabled),
 .select:hover:not(:disabled) {
-  border-color: var(--text-faint);
+  border-color: var(--text-muted);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
-/* 聚焦不用外发光：加粗描边到 2px 强调色，边角保持直角。 */
+/* 聚焦：强调色描边 + 柔和外发光，更现代的聚焦反馈。 */
 .input:focus,
 .select:focus {
   outline: none;
   background: var(--surface);
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent), var(--shadow-sm);
 }
 
 .input:disabled,
@@ -267,12 +275,14 @@
    阴影已从 tokens.css 的 var(--shadow-sm) 升级为更细致的阴影效果。 */
 .panel {
   min-width: 0;
-  background: var(--bg-gradient-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-glass-md);
   container-type: inline-size;
   container-name: panel;
+  transition: box-shadow var(--motion-base), border-color var(--motion-base);
 }
 
 /* 面板头统一为桌面工具条：固定高度、中线对齐、底部发丝线。 */
@@ -368,19 +378,19 @@
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 7px;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
   border: 1px solid var(--neutral-border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-full);
   background: var(--neutral-soft);
   color: var(--neutral-text);
-  font-size: var(--text-2xs);
-  font-weight: 650;
-  letter-spacing: 0.03em;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition: background var(--motion-base), border-color var(--motion-base), color var(--motion-base);
+  transition: all var(--motion-base);
 }
 
 /* 状态切换时短暂外扩一圈描边，提示这一项刚刚变了；静态渲染不播放。 */
@@ -424,13 +434,13 @@
 
 /* 指示灯：6px 方形色块，比圆点更像设备面板上的 LED。 */
 .dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   flex: 0 0 auto;
-  border-radius: 1px;
+  border-radius: var(--radius-full);
   background: currentColor;
-  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
-  transition: background var(--motion-base), color var(--motion-base), box-shadow var(--motion-base);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent), 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
+  transition: all var(--motion-base);
 }
 
 .dot.is-pulse {
@@ -493,20 +503,25 @@
 
 .kpi {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto ;
-  align-items:start;
-  gap: 10px;
-  min-height: 0px;
-  padding: 11px 14px;
-  background: var(--bg-gradient-card);
-  border: 1px solid var(--border);
-  border-bottom: 2px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 18px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-glass-sm);
   min-width: 0;
-  transition: border-color var(--motion-base), box-shadow var(--motion-base), background var(--motion-base),
-    transform var(--motion-fast);
+  transition: all var(--motion-base);
   animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
+}
+
+.kpi:hover {
+  box-shadow: var(--shadow-glass-md);
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
 }
 
 .kpi-toggle{
@@ -562,15 +577,22 @@
 }
 
 .kpi-icon {
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-gradient-surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
   color: var(--text-muted);
+  transition: all var(--motion-base);
+}
+
+.kpi:hover .kpi-icon {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  transform: scale(1.05);
 }
 
 .kpi-copy {
@@ -579,11 +601,11 @@
 
 .kpi-label {
   display: block;
-  font-size: var(--text-sm);
-  font-weight: 650;
+  font-size: var(--text-xs);
+  font-weight: 600;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -592,17 +614,17 @@
 /* 指标读数：正文无衬线 + 等宽数字，字号大时比等宽字面更好读，扫视时数字也不会跳动。 */
 .kpi-value {
   display: block;
-  /* 卡片较窄时不要用固定最小宽度挤掉标题，读数按内容宽度排布。 */
   min-width: 0;
-  margin-top: 0;
+  margin-top: 4px;
   font-family: var(--font-data);
-  font-size: var(--text-2xl);
-  font-weight: 650;
+  font-size: var(--text-xl);
+  font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
   text-align: right;
   white-space: nowrap;
+  color: var(--text);
 }
 
 /* 读数变化：短暂着色并上移 1px，补间结束后回到正文色。 */

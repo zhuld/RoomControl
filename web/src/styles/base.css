@@ -16,7 +16,7 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   font-size: var(--text-body);
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--text);
   background: var(--bg-gradient-surface);
   -webkit-font-smoothing: antialiased;
@@ -24,6 +24,7 @@ body {
   text-rendering: optimizeLegibility;
 
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 h1,
@@ -88,8 +89,8 @@ a:hover {
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -97,16 +98,26 @@ a:hover {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: var(--text-faint);
   border: 2px solid transparent;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-full);
   background-clip: content-box;
+  transition: background var(--motion-fast);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-faint);
+  background: var(--text-muted);
   border: 2px solid transparent;
   background-clip: content-box;
+}
+
+/* 横向滚动条更细，减少视觉干扰 */
+::-webkit-scrollbar-horizontal {
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  border-radius: var(--radius-full);
 }
 
 .sr-only {
@@ -367,7 +378,7 @@ a:hover {
 }
 
 .topbar-theme {
-  width: 100px;
+  width: 110px;
 }
 
 /* 任务导航栏 */
@@ -465,7 +476,7 @@ a:hover {
   gap: 9px;
   width: 100%;
   min-height: 34px;
-  padding: 0 11.5px;
+  padding: 0 15px;
   margin-bottom: 2px;
   border: 0;
   border-radius: var(--radius-sm);

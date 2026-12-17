@@ -1,96 +1,99 @@
-/*
+﻿/*
  * 主题色令牌：所有主题相关的颜色变量集中在此文件。
  * 与 tokens.css 分离，便于主题独立管理与按需替换。
  */
 
 /* 默认主题（松绿）及 swatch 预览色 */
 :root {
-  --canvas: #eef1f4;
-  --surface: #fafafa;
-  --surface-subtle: #f8fafc;
-  --surface-raised: #fafafa;
-  --surface-inset: #f2f5fc;
-  --surface-hover: #f4f8fc;
+  --canvas: #e2e6ec;
+  --surface: #f2f4f8;
+  --surface-subtle: #edf1f6;
+  --surface-raised: #f0f3f7;
+  --surface-inset: #e9edf3;
+  --surface-hover: #e7ebf0;
 
   --text: #0f1720;
   --text-secondary: #45525f;
   --text-muted: #66737f;
   --text-faint: #93a0ac;
 
-  --border: #e2e8ee;
-  --border-strong: #cbd5df;
+  --border: #d9e0e8;
+  --border-strong: #c4cdd7;
 
-  --accent: #1f7a5c;
-  --accent-strong: #176349;
-  --accent-soft: #e8f4ee;
-  --accent-border: #bfe0d1;
-  --accent-contrast: #ffffff;
+  --accent: #0ea5e9;
+  --accent-strong: #0284c7;
+  --accent-soft: #e0f2fe;
+  --accent-border: #7dd3fc;
+  --accent-contrast: #000000;
 
-  --success: #2f8a5f;
-  --success-soft: #e9f5ee;
-  --success-text: #23704c;
-  --success-border: #bfdfcd;
+  --success: #10b981;
+  --success-soft: #d1fae5;
+  --success-text: #059669;
+  --success-border: #6ee7b7;
 
-  --warning: #b0741f;
-  --warning-soft: #faf2e4;
-  --warning-text: #8f5d18;
-  --warning-border: #ecd5ad;
+  --warning: #f59e0b;
+  --warning-soft: #fef3c7;
+  --warning-text: #d97706;
+  --warning-border: #fcd34d;
 
-  --danger: #b4453a;
-  --danger-soft: #faece9;
-  --danger-text: #963a30;
-  --danger-border: #eac7c2;
+  --danger: #ef4444;
+  --danger-soft: #fee2e2;
+  --danger-text: #dc2626;
+  --danger-border: #fca5a5;
   --danger-contrast: #ffffff;
 
-  --info: #3b6f9e;
-  --info-soft: #eaf1f7;
-  --info-text: #2f5c84;
-  --info-border: #c7d9e8;
+  --info: #3b82f6;
+  --info-soft: #dbeafe;
+  --info-text: #2563eb;
+  --info-border: #93c5fd;
 
-  --neutral: #5f6b76;
-  --neutral-soft: #f1f4f6;
-  --neutral-text: #4d5964;
-  --neutral-border: #d8e0e7;
+  --neutral: #64748b;
+  --neutral-soft: #f1f5f9;
+  --neutral-text: #475569;
+  --neutral-border: #cbd5e1;
 
-  --overlay: rgba(9, 15, 20, 0.48);
+  --overlay: rgba(9, 15, 20, 0.45);
 
-  --rail: #111a17;
-  --rail-text: #e9f1ec;
-  --rail-muted: #93a69c;
-  --rail-line: #26332e;
-  --rail-hover: #1b2621;
-  --rail-active: #27382f;
+  --rail: #0f172a;
+  --rail-text: #f8fafc;
+  --rail-muted: #94a3b8;
+  --rail-line: #1e293b;
+  --rail-hover: #334155;
+  --rail-active: #475569;
 
   /* 主题预览色块的描边，跟随文字色派生。 */
   --swatch-border: color-mix(in srgb, var(--text) 18%, transparent);
 
   /* 主题选择器的预览色，仅用于展示，不参与组件着色。 */
-  --swatch-pine: #1f7a5c;
+  --swatch-pine: #0ea5e9;
   --swatch-sand: #b07822;
   --swatch-ocean: #28708f;
   --swatch-iris: #67529e;
   --swatch-rose: #a34759;
-  --swatch-graphite: #161b1f;
+  --swatch-graphite: #4fbf94;
   --swatch-midnight: #818cf8;
   --swatch-slate: #94a3b8;
   --swatch-charcoal: #a1a1aa;
+
+  /* 主题显示名称，供 UI 界面展示。 */
+  --theme-name: 天际青;
 }
 
 [data-theme='sand'] {
-  --canvas: #f4f1ea;
-  --surface: #fafafa;
-  --surface-subtle: #f8fafc;
-  --surface-raised: #fafafa;
-  --surface-inset: #f2f5fc;
-  --surface-hover: #f4f8fc;
+  --canvas: #e9e3d8;
+  --surface: #f2ede3;
+  --surface-subtle: #efe8dc;
+  --surface-raised: #efe8dc;
+  --surface-inset: #e8e2d4;
+  --surface-hover: #e7e1d2;
 
   --text: #221d16;
   --text-secondary: #4f463b;
   --text-muted: #756a5c;
   --text-faint: #a19585;
 
-  --border: #e7e0d4;
-  --border-strong: #d3c8b7;
+  --border: #ddd3c1;
+  --border-strong: #ccc2ae;
 
   --accent: #b07822;
   --accent-strong: #8f6018;
@@ -132,23 +135,26 @@
   --rail-line: #3a3026;
   --rail-hover: #2b241c;
   --rail-active: #3d3226;
+
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 暖阳沙;
 }
 
 [data-theme='iris'] {
-  --canvas: #f1eff6;
-  --surface: #fafafa;
-  --surface-subtle: #f8fafc;
-  --surface-raised: #fafafa;
-  --surface-inset: #f2f5fc;
-  --surface-hover: #f4f8fc;
+  --canvas: #e8e5f0;
+  --surface: #f1eef6;
+  --surface-subtle: #edeaff;
+  --surface-raised: #f1eef6;
+  --surface-inset: #e7e3ee;
+  --surface-hover: #e6e2ec;
 
   --text: #181322;
   --text-secondary: #4a4358;
   --text-muted: #746c84;
   --text-faint: #a49cb3;
 
-  --border: #e6e2ee;
-  --border-strong: #d2ccdf;
+  --border: #ddd4ea;
+  --border-strong: #ccc6dd;
 
   --accent: #67529e;
   --accent-strong: #523f85;
@@ -191,23 +197,26 @@
   --rail-hover: #241e35;
   --rail-active: #322a47;
 
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 紫藤梦;
+
 }
 
 [data-theme='rose'] {
-  --canvas: #f7f0f1;
-  --surface: #fafafa;
-  --surface-subtle: #f8fafc;
-  --surface-raised: #fafafa;
-  --surface-inset: #f2f5fc;
-  --surface-hover: #f4f8fc;
+  --canvas: #ece1e3;
+  --surface: #f5ecee;
+  --surface-subtle: #f0e6e8;
+  --surface-raised: #f5ecee;
+  --surface-inset: #eadfe2;
+  --surface-hover: #e9dddf;
 
   --text: #241519;
   --text-secondary: #57434a;
   --text-muted: #816d75;
   --text-faint: #af9aa1;
 
-  --border: #ecdfe3;
-  --border-strong: #d9c6cc;
+  --border: #dbcdcf;
+  --border-strong: #c9babc;
 
   --accent: #a34759;
   --accent-strong: #873747;
@@ -250,23 +259,26 @@
   --rail-hover: #332026;
   --rail-active: #452b32;
 
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 胭脂粉;
+
 }
 
 [data-theme='ocean'] {
-  --canvas: #edf2f6;
-  --surface: #fafafa;
-  --surface-subtle: #f8fafc;
-  --surface-raised: #fafafa;
-  --surface-inset: #f2f5fc;
-  --surface-hover: #f4f8fc;
+  --canvas: #e4eaf0;
+  --surface: #ecebf3;
+  --surface-subtle: #e7eef4;
+  --surface-raised: #ecebf3;
+  --surface-inset: #e3e7ed;
+  --surface-hover: #e2e8ee;
 
   --text: #0f1a21;
   --text-secondary: #43525c;
   --text-muted: #687985;
   --text-faint: #97a7b2;
 
-  --border: #dfe7ed;
-  --border-strong: #c6d4de;
+  --border: #d5dee5;
+  --border-strong: #c3ccd4;
 
   --accent: #28708f;
   --accent-strong: #1d5872;
@@ -309,16 +321,19 @@
   --rail-hover: #182b35;
   --rail-active: #223c49;
 
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 深海蓝;
+
 }
 
 [data-theme='graphite'] {
   color-scheme: dark;
 
-  --canvas: #0e1317;
-  --surface: #151b20;
-  --surface-subtle: #1a2127;
+  --canvas: #0c0f12;
+  --surface: #13181d;
+  --surface-subtle: #181e24;
   --surface-raised: #1c242a;
-  --surface-inset: #1e262d;
+  --surface-inset: #1b2127;
   --surface-hover: #202931;
 
   --text: #e6edf3;
@@ -326,8 +341,8 @@
   --text-muted: #8a969f;
   --text-faint: #6b7780;
 
-  --border: #273139;
-  --border-strong: #38454f;
+  --border: #242e36;
+  --border-strong: #35424c;
 
   --accent: #4fbf94;
   --accent-strong: #74d3ae;
@@ -361,38 +376,41 @@
   --neutral-text: #c2cbc8;
   --neutral-border: #39444b;
 
-  --overlay: rgba(0, 0, 0, 0.62);
+  --overlay: rgba(0, 0, 0, 0.65);
 
-  --rail: #0b0f12;
+  --rail: #0a0d10;
   --rail-text: #e6ecea;
   --rail-muted: #8b9692;
-  --rail-line: #242e33;
-  --rail-hover: #161e22;
-  --rail-active: #1f2c29;
+  --rail-line: #222b32;
+  --rail-hover: #151d22;
+  --rail-active: #1e292e;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.8);
-  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.85);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.85);
+  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.9);
+
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 幽墨石;
 
 }
 
 [data-theme='midnight'] {
   color-scheme: dark;
 
-  --canvas: #0f172a;
-  --surface: #1e293b;
-  --surface-subtle: #334155;
-  --surface-raised: #1e293b;
-  --surface-inset: #0f172a;
-  --surface-hover: #334155;
+  --canvas: #0b0e18;
+  --surface: #151c2d;
+  --surface-subtle: #1e263b;
+  --surface-raised: #1c283f;
+  --surface-inset: #111928;
+  --surface-hover: #23314e;
 
   --text: #f8fafc;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
   --text-faint: #64748b;
 
-  --border: #334155;
-  --border-strong: #475569;
+  --border: #2d394f;
+  --border-strong: #3d4c65;
 
   --accent: #818cf8;
   --accent-strong: #a5b4fc;
@@ -426,38 +444,41 @@
   --neutral-text: #cbd5e1;
   --neutral-border: #475569;
 
-  --overlay: rgba(0, 0, 0, 0.62);
+  --overlay: rgba(0, 0, 0, 0.65);
 
   --rail: #020617;
   --rail-text: #f1f5f9;
   --rail-muted: #94a3b8;
-  --rail-line: #1e293b;
-  --rail-hover: #0f172a;
+  --rail-line: #1c273a;
+  --rail-hover: #0d1628;
   --rail-active: #1e293b;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.8);
-  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.85);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.85);
+  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.9);
+
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 星夜蓝;
 
 }
 
 [data-theme='slate'] {
   color-scheme: dark;
 
-  --canvas: #1e293b;
-  --surface: #334155;
-  --surface-subtle: #475569;
-  --surface-raised: #334155;
+  --canvas: #17212d;
+  --surface: #22303f;
+  --surface-subtle: #2d3e4f;
+  --surface-raised: #2a3a4c;
   --surface-inset: #1e293b;
-  --surface-hover: #475569;
+  --surface-hover: #374a5d;
 
   --text: #f8fafc;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
   --text-faint: #64748b;
 
-  --border: #475569;
-  --border-strong: #64748b;
+  --border: #3e5266;
+  --border-strong: #566e82;
 
   --accent: #94a3b8;
   --accent-strong: #cbd5e1;
@@ -491,37 +512,40 @@
   --neutral-text: #cbd5e1;
   --neutral-border: #64748b;
 
-  --overlay: rgba(0, 0, 0, 0.62);
+  --overlay: rgba(0, 0, 0, 0.65);
 
   --rail: #0f172a;
   --rail-text: #f8fafc;
   --rail-muted: #94a3b8;
-  --rail-line: #1e293b;
-  --rail-hover: #0f172a;
+  --rail-line: #1c273a;
+  --rail-hover: #0d1628;
   --rail-active: #1e293b;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.8);
-  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.85);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.85);
+  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.9);
+
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 雾岫灰;
 }
 
 [data-theme='charcoal'] {
   color-scheme: dark;
 
-  --canvas: #171717;
-  --surface: #262626;
-  --surface-subtle: #3a3a3a;
+  --canvas: #141414;
+  --surface: #1f1f1f;
+  --surface-subtle: #2a2a2a;
   --surface-raised: #262626;
-  --surface-inset: #171717;
-  --surface-hover: #3a3a3a;
+  --surface-inset: #1a1a1a;
+  --surface-hover: #2d2d2d;
 
   --text: #f5f5f5;
   --text-secondary: #d4d4d4;
   --text-muted: #a3a3a3;
   --text-faint: #737373;
 
-  --border: #3a3a3a;
-  --border-strong: #525252;
+  --border: #353535;
+  --border-strong: #4d4d4d;
 
   --accent: #a1a1aa;
   --accent-strong: #d4d4d4;
@@ -555,17 +579,20 @@
   --neutral-text: #d4d4d4;
   --neutral-border: #525252;
 
-  --overlay: rgba(0, 0, 0, 0.62);
+  --overlay: rgba(0, 0, 0, 0.65);
 
   --rail: #0a0a0a;
   --rail-text: #f5f5f5;
   --rail-muted: #a3a3a3;
-  --rail-line: #171717;
-  --rail-hover: #171717;
+  --rail-line: #141414;
+  --rail-hover: #141414;
   --rail-active: #262626;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.8);
-  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.85);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.85);
+  --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.9);
+
+    /* 主题显示名称，供 UI 界面展示。 */
+    --theme-name: 墨玉黑;
 
 }

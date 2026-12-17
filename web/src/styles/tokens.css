@@ -1,35 +1,39 @@
 /*
- * RoomControl 设计令牌
+ * RoomControl 设计令牌 — 现代化升级版
  * 1. 主题只覆写语义色板，组件不得直接引用十六进制颜色。
  * 2. 间距、字号、圆角、密度在此集中定义，页面不自定义魔法数字。
  * 3. 状态色只有 success / warning / danger / info / neutral 五类语义。
- * 4. 桌面控制台基准：控件 34px、表格行 36px、面板头 46px；紧凑档再各减 4px。
+ * 4. 桌面控制台基准：控件 36px、表格行 38px、面板头 48px；紧凑档再各减 4px。
+ * 5. 新增毛玻璃与半透明令牌，用于高级感卡片与浮层。
  */
 
 :root {
   color-scheme: light;
 
-  /* 内网部署不引外部字体：拉丁字母优先取系统里更"设备感"的字面，中文用系统无衬线；
-     数字与编号统一走等宽字体，避免读数跳动。
-     等宽字体普遍不含中文字形，若不显式接中文族名，Windows 会回落到宋体导致中文发虚，
-     因此在 monospace 之前统一挂上 --font-cjk。 */
+  /* 现代化字体栈：优先使用系统变量字体，拉丁文更细腻，中文回退到系统无衬线；
+     数字与编号走等宽字体并显式挂载 CJK 族名，避免 Windows 回落宋体导致中文发虚。 */
   --font-cjk: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB',
     'Noto Sans SC', 'Source Han Sans SC', 'Noto Sans CJK SC';
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', var(--font-cjk), system-ui, sans-serif;
-  --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Cascadia Mono',
-    'JetBrains Mono', 'Liberation Mono', 'DejaVu Sans Mono', var(--font-cjk), monospace;
+  --font-sans: 'Segoe UI Variable', 'Segoe UI Variable Text', 'Segoe UI', var(--font-cjk),
+    system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, 'Cascadia Code', 'Cascadia Mono',
+    'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, 'Liberation Mono',
+    'DejaVu Sans Mono', var(--font-cjk), monospace;
   --font-data: var(--font-mono);
   --tracking-label: 0.12em;
 
+  /* 字号体系：微调让标题更有层次感，正文更易读。 */
   --text-2xs: 10px;
   --text-xs: 11px;
   --text-sm: 12px;
   --text-md: 13px;
   --text-lg: 15px;
-  --text-xl: 17px;
-  --text-2xl: 21px;
-  --text-3xl: 26px;
+  --text-xl: 18px;
+  --text-2xl: 22px;
+  --text-3xl: 28px;
+  --text-4xl: 34px;
 
+  /* 间距体系：新增更大留白，用于卡片内边距与页面分区。 */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -38,101 +42,106 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 56px;
 
-  /* 桌面软件的小圆角体系：控件 5px、卡片 6px、浮层 8px。 */
-  --radius-xs: 3px;
-  --radius-sm: 5px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  /* 现代化圆角体系：控件 6px、卡片 8px、浮层 12px、大卡片 16px。 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
 
   /* 教室选择栏宽度 */
   --room-finder-width: 200px;
 
-  --rail-width: 200px;
-  --rail-compact-width: 58px;
-  --topbar-height: 56px;
-  --statusbar-height: 28px;
-  --content-max: 2000px;
-  --panel-head-h: 46px;
+  --rail-width: 220px;
+  --rail-compact-width: 64px;
+  --topbar-height: 60px;
+  --statusbar-height: 32px;
+  --content-max: 2200px;
+  --panel-head-h: 48px;
 
-  --toast-width: 400px;
-  --traffic-width: 300px;
+  --toast-width: 420px;
+  --traffic-width: 320px;
 
-  --control-h: 34px;
-  --row-h: 36px;
-  --card-pad: 18px;
-  --gap: 14px;
-  --text-body: 13.5px;
+  --control-h: 36px;
+  --row-h: 38px;
+  --card-pad: 20px;
+  --gap: 16px;
+  --text-body: 14px;
 
   /* 平面化：面板只靠发丝线分层，浮层使用短投影。 */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 32, 0.06);
-  --shadow-md: 0 10px 28px -18px rgba(15, 23, 32, 0.35);
-  --shadow-lg: 0 24px 56px -30px rgba(15, 23, 32, 0.45);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 32, 0.08), 0 2px 6px rgba(15, 23, 32, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 32, 0.08), 0 8px 24px rgba(15, 23, 32, 0.06);
+  --shadow-lg: 0 8px 32px rgba(15, 23, 32, 0.1), 0 16px 48px rgba(15, 23, 32, 0.08);
+  --shadow-xl: 0 16px 64px rgba(15, 23, 32, 0.14);
 
-  /* 主按钮的压边与按下反馈：内嵌阴影模拟实体按键压边，避免浮起投影。
-   使用 rgba 而非实色，配合主题色自动适配浅色/深色。 */
-  --btn-edge-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.15), inset 0 1px 2px rgba(255, 255, 255, 0.05);
-  --btn-pressed-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+  /* 毛玻璃阴影：适用于悬浮卡片与弹层，更轻盈现代。 */
+  --shadow-glass-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-glass-md: 0 4px 20px rgba(0, 0, 0, 0.08);
+  --shadow-glass-lg: 0 8px 40px rgba(0, 0, 0, 0.1);
+  --shadow-glass-xl: 0 16px 64px rgba(0, 0, 0, 0.12);
 
-  --motion-fast: 120ms ease;
-  --motion-base: 180ms ease;
-  /* 导航滑块要跨过整段菜单：拉长行程时间并带轻微回弹，位移才看得出来。 */
-  --motion-slow: 240ms ease;
+  /* 主按钮的压边与按下反馈：内嵌阴影模拟实体按键压边。 */
+  --btn-edge-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.06);
+  --btn-pressed-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+
+  --motion-fast: 140ms ease;
+  --motion-base: 200ms ease;
+  --motion-slow: 280ms cubic-bezier(0.23, 1, 0.32, 1);
 
   /* 入场只做淡入与几像素位移，离场更短，避免拖住下一次交互。 */
-  --motion-enter: 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
-  --motion-exit: 120ms ease-in;
+  --motion-enter: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-exit: 140ms ease-in;
 
   /* 按下反馈要快于配色过渡，才像实体按键；列表错峰只用于前 12 项。 */
-  --motion-press: 90ms ease;
-  --motion-stagger-step: 24ms;
+  --motion-press: 100ms ease;
+  --motion-stagger-step: 26ms;
+
+  /* 毛玻璃背景：半透明表面 + 模糊，随主题自动适配。 */
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.35);
+  --glass-blur: blur(16px) saturate(180%);
 
   /* 渐变背景色：全部基于语义色令牌，随主题自动适配。
    * 使用 color-mix 将主题色与表面色混合，避免在深色主题下出现过于刺眼的纯色块。
    */
-  --bg-gradient-accent: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 65%, var(--surface)) 100%);
-  --bg-gradient-surface: radial-gradient(circle at top left, var(--surface-subtle) 0%, var(--surface) 100%);
-  --bg-gradient-success: linear-gradient(135deg, var(--success) 0%, color-mix(in srgb, var(--success) 60%, var(--surface)) 100%);
-  --bg-gradient-warning: linear-gradient(135deg, var(--warning) 0%, color-mix(in srgb, var(--warning) 60%, var(--surface)) 100%);
-  --bg-gradient-info: linear-gradient(135deg, var(--info) 0%, color-mix(in srgb, var(--info) 60%, var(--surface)) 100%);
+  --bg-gradient-accent: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 70%, var(--surface)) 100%);
+  --bg-gradient-surface: radial-gradient(circle at center, var(--surface-subtle) 0%, var(--surface) 65%, var(--canvas) 100%);
+  --bg-gradient-success: linear-gradient(135deg, var(--success) 0%, color-mix(in srgb, var(--success) 65%, var(--surface)) 100%);
+  --bg-gradient-warning: linear-gradient(135deg, var(--warning) 0%, color-mix(in srgb, var(--warning) 65%, var(--surface)) 100%);
+  --bg-gradient-info: linear-gradient(135deg, var(--info) 0%, color-mix(in srgb, var(--info) 65%, var(--surface)) 100%);
   --bg-gradient-hero: linear-gradient(180deg, var(--surface-subtle) 0%, var(--surface) 100%);
   --bg-gradient-card: linear-gradient(180deg, var(--surface-raised) 0%, var(--surface) 100%);
-  --bg-gradient-rail: linear-gradient(180deg, var(--rail) 0%, var(--accent) 200%);
+  --bg-gradient-rail: linear-gradient(180deg, var(--rail) 0%, color-mix(in srgb, var(--accent) 15%, var(--rail)) 100%);
+  --bg-gradient-glass: linear-gradient(180deg, var(--glass-bg) 0%, color-mix(in srgb, var(--glass-bg) 40%, transparent) 100%);
+}
 
-
-
-  /* 拟物化阴影体系：
-   - shadow-xs：最小间隔，用于分隔线
-   - shadow-sm：轻度，卡片基础阴影
-   - shadow-md：中等，面板和主要卡片
-   - shadow-lg：重度，悬停态升起效果
-   - shadow-xl：极重，按下激活反馈
-   - shadow-inset：内阴影，用于输入框和凹陷面板
-*/
-  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.05);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.07), 0 4px 10px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.1), 0 8px 20px rgba(0, 0, 0, 0.09);
-  --shadow-xl: 0 8px 24px rgba(0, 0, 0, 0.12), 0 16px 40px rgba(0, 0, 0, 0.14);
-  --shadow-2xl: 0 20px 40px rgba(0, 0, 0, 0.2), 0 30px 60px rgba(0, 0, 0, 0.24);
-  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.1), inset 0 -1px 3px rgba(255, 255, 255, 0.05);
+[data-theme='graphite'],
+[data-theme='midnight'],
+[data-theme='slate'],
+[data-theme='charcoal'] {
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.12);
 }
 
 [data-density='comfortable'] {
-  --control-h: 34px;
-  --row-h: 36px;
-  --card-pad: 18px;
-  --gap: 14px;
-  --text-body: 13.5px;
+  --control-h: 36px;
+  --row-h: 38px;
+  --card-pad: 20px;
+  --gap: 16px;
+  --text-body: 14px;
 }
 
 [data-density='compact'] {
-  --control-h: 30px;
-  --row-h: 32px;
-  --card-pad: 14px;
-  --gap: 10px;
-  --text-body: 12.5px;
-  --panel-head-h: 42px;
+  --control-h: 32px;
+  --row-h: 34px;
+  --card-pad: 16px;
+  --gap: 12px;
+  --text-body: 13px;
+  --panel-head-h: 44px;
 
   .panel-sub,
   .rail-note,
