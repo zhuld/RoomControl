@@ -108,7 +108,7 @@
   align-items: center;
   gap: 12px;
   font-size: var(--text-sm);
-  color: var(--rail-text);
+  color: var(--rail-muted);
   animation: rise-in var(--motion-enter) backwards;
   transition: transform var(--motion-fast);
 }
@@ -138,7 +138,7 @@
 
 .login-feature strong {
   display: block;
-  color: var(--rail-text);
+  color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
 }
@@ -632,7 +632,6 @@
   align-items: center;
   gap: 4px;
   padding-left: 8px;
-  background: linear-gradient(90deg, transparent, var(--surface) 26%);
 }
 
 .room-card-head {
