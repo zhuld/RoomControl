@@ -10,6 +10,11 @@ public static class DatabaseInitializer
     {
         await db.Database.EnsureCreatedAsync(cancellationToken);
         await MigrateCameraRtspUrlAsync(db, cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("""
+            UPDATE "Users"
+            SET "SecurityStamp" = lower(hex(randomblob(16)))
+            WHERE "SecurityStamp" IS NULL OR trim("SecurityStamp") = '';
+            """, cancellationToken);
         await EnableWalAsync(db, cancellationToken);
     }
 

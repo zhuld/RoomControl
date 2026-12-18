@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -313,6 +315,65 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("ws", "http://localhost", HttpStatusCode.Unauthorized)]
+    [InlineData("wss", "https://localhost", HttpStatusCode.Unauthorized)]
+    [InlineData("ws", "http://evil.example", HttpStatusCode.Forbidden)]
+    [InlineData("wss", "https://evil.example", HttpStatusCode.Forbidden)]
+    [InlineData("ws", "https://localhost", HttpStatusCode.Forbidden)]
+    [InlineData("wss", "http://localhost", HttpStatusCode.Forbidden)]
+    public async Task ForwardedWebSocketOrigin_IsValidatedAgainstHttpOrigin(
+        string forwardedProto, string origin, HttpStatusCode expected)
+    {
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/hubs/control");
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("X-Forwarded-Proto", forwardedProto);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ForwardedWebSocket_CanConnectAndJoinRoom()
+    {
+        using var client = factory.CreateClient();
+        using var login = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username = "admin", password = RoomControlApiFactory.AdminPassword });
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+
+        var webSocketClient = factory.Server.CreateWebSocketClient();
+        webSocketClient.ConfigureRequest = request =>
+        {
+            request.Headers.Cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+            request.Headers.Origin = "http://localhost";
+            request.Headers["X-Forwarded-Proto"] = "ws";
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = await webSocketClient.ConnectAsync(
+            new Uri("ws://localhost/hubs/control"), timeout.Token);
+
+        await socket.SendAsync(
+            Encoding.UTF8.GetBytes("{\"protocol\":\"json\",\"version\":1}\u001e"),
+            WebSocketMessageType.Text, true, timeout.Token);
+        var buffer = new byte[4096];
+        var handshake = await socket.ReceiveAsync(buffer, timeout.Token);
+        Assert.Equal("{}\u001e", Encoding.UTF8.GetString(buffer, 0, handshake.Count));
+
+        var roomId = Guid.NewGuid();
+        await socket.SendAsync(
+            Encoding.UTF8.GetBytes($"{{\"type\":1,\"invocationId\":\"1\",\"target\":\"JoinRoom\",\"arguments\":[\"{roomId}\"]}}\u001e"),
+            WebSocketMessageType.Text, true, timeout.Token);
+        var completion = await socket.ReceiveAsync(buffer, timeout.Token);
+        using var message = JsonDocument.Parse(
+            Encoding.UTF8.GetString(buffer, 0, completion.Count).TrimEnd('\u001e'));
+        Assert.Equal(3, message.RootElement.GetProperty("type").GetInt32());
+        Assert.Equal("1", message.RootElement.GetProperty("invocationId").GetString());
+        Assert.False(message.RootElement.TryGetProperty("error", out _));
     }
 
     [Fact]

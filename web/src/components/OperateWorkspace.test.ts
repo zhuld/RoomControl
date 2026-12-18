@@ -75,10 +75,11 @@ describe('视频服务状态', () => {
     expect(html).toContain('/api/rooms/room-1/camera/webrtc?controls=false&amp;t=0')
   })
 
-  it('未配置摄像头时保留原有占位提示', async () => {
+  it('未配置摄像头时不显示视频窗口并正常显示设备控制', async () => {
     const html = await renderWorkspace('unavailable', { ...room, camera: null })
-    expect(html).toContain('在「教室设备」配置 RTSP 摄像头')
+    expect(html).not.toContain('aria-label="教室视频画面"')
     expect(html).not.toContain('视频服务暂不可用')
     expect(html).not.toContain('<iframe')
+    expect(html).toContain('开关')
   })
 })

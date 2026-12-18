@@ -74,15 +74,15 @@ async function login() {
         <ul class="login-features">
           <li class="login-feature">
             <UiIcon name="connection" :size="16" />
-            <div><strong>实时状态</strong>中控连接与 Join 回报通过实时通道同步。</div>
+            <div><strong>实时状态</strong><span>中控连接与 Join 回报通过实时通道同步。</span></div>
           </li>
           <li class="login-feature">
             <UiIcon name="shield" :size="16" />
-            <div><strong>受控操作</strong>高风险指令可要求二次确认，角色权限即时生效。</div>
+            <div><strong>受控操作</strong><span>高风险指令可要求二次确认，角色权限即时生效。</span></div>
           </li>
           <li class="login-feature">
             <UiIcon name="audit" :size="16" />
-            <div><strong>可追溯</strong>每次下发都有会话回执，服务端保留操作记录。</div>
+            <div><strong>可追溯</strong><span>每次下发都有会话回执，服务端保留操作记录。</span></div>
           </li>
         </ul>
       </div>

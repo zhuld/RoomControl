@@ -27,6 +27,19 @@ public static class RoomControlPipeline
 
         // 先解析可信代理头，后续限流和 Cookie 安全策略才能读取原始客户端信息。
         app.UseForwardedHeaders();
+        app.Use(async (context, next) =>
+        {
+            // 部分代理将 WebSocket 的原始协议转发为 ws/wss；HTTP 管道需要对应的 http/https。
+            if (string.Equals(context.Request.Scheme, "ws", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Request.Scheme = "http";
+            }
+            else if (string.Equals(context.Request.Scheme, "wss", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Request.Scheme = "https";
+            }
+            await next();
+        });
         if (app.Configuration.GetValue("Authentication:AllowInsecureHttp", false))
         {
             app.Logger.LogWarning(

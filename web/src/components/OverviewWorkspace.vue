@@ -78,7 +78,7 @@ type OverviewPanelKey = 'attention' | 'upcoming' | 'manual'
 
 const OVERVIEW_PANEL_KEYS: OverviewPanelKey[] = ['attention', 'upcoming', 'manual']
 
-// 折叠的面板立即退出布局，其余面板的宽度由 CSS 补间网格轨道完成（见 pages.css 的 .overview-grid）。
+// 折叠的面板在离场过渡结束后退出布局，其余面板的宽度由 CSS 补间网格轨道完成（见 pages.css 的 .overview-grid）。
 const collapsedPanelKeys = computed(() =>
   OVERVIEW_PANEL_KEYS.filter((key) => collapsedPanels[key]).join(' '),
 )
@@ -538,8 +538,8 @@ async function toggleTaskState(task: ScheduleGroup) {
 
     <div v-if="canOperate" class="overview-grid" :data-panels="visiblePanelCount || 1"
       :data-collapsed="collapsedPanelKeys">
-      <section id="overview-attention-panel" class="panel" :class="{ 'is-collapsed': collapsedPanels.attention }"
-        aria-label="需要处理">
+      <Transition name="overview-panel"><section v-show="!collapsedPanels.attention" id="overview-attention-panel"
+        class="panel" aria-label="需要处理">
         <header class="panel-head">
           <div class="panel-head-copy">
             <h2>需要处理</h2>
@@ -581,10 +581,9 @@ async function toggleTaskState(task: ScheduleGroup) {
             </div>
           </div>
         </div>
-      </section>
-
-      <section id="overview-upcoming-panel" class="panel" :class="{ 'is-collapsed': collapsedPanels.upcoming }"
-        aria-label="即将自动执行">
+      </section></Transition>
+      <Transition name="overview-panel"><section v-show="!collapsedPanels.upcoming" id="overview-upcoming-panel"
+        class="panel" aria-label="即将自动执行">
         <header class="panel-head">
           <div class="panel-head-copy">
             <h2>定时任务</h2>
@@ -627,10 +626,9 @@ async function toggleTaskState(task: ScheduleGroup) {
             创建任务
           </button>
         </EmptyState>
-      </section>
-
-      <section id="overview-manual-panel" class="panel" :class="{ 'is-collapsed': collapsedPanels.manual }"
-        aria-label="手动任务">
+      </section></Transition>
+      <Transition name="overview-panel"><section v-show="!collapsedPanels.manual" id="overview-manual-panel"
+        class="panel" aria-label="手动任务">
         <header class="panel-head">
           <div class="panel-head-copy">
             <h2>手动任务</h2>
@@ -667,7 +665,7 @@ async function toggleTaskState(task: ScheduleGroup) {
             创建手动任务
           </button>
         </EmptyState>
-      </section>
+      </section></Transition>
     </div>
 
 

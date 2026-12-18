@@ -128,6 +128,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 - `X-Forwarded-Proto`：原始协议（http/https）
 - `X-Forwarded-Host`：原始主机名
 
+代理还须支持 `/hubs/control` 的 WebSocket 升级。对于可信代理，后端也接受 WebSocket 请求的 `ws`/`wss` 转发协议，并分别按 `http`/`https` 校验来源。
+
 反向代理应将后端监听限制在回环地址，并通过 `-KnownProxies` 指定代理 IP，避免不可信来源伪造转发头。
 
 ```powershell

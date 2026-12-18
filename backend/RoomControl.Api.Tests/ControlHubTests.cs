@@ -49,6 +49,19 @@ public sealed class ControlHubTests
         Assert.Empty(fixture.Groups.Removed);
     }
 
+    [Fact]
+    public async Task JoinRoom_AbortsConnectionAfterPasswordChange()
+    {
+        await using var fixture = await ControlHubFixture.CreateAsync(isActive: true);
+        var hub = fixture.CreateHub();
+        Assert.True(fixture.Service.ChangePassword("ops", "secret123456", "secret654321"));
+
+        await hub.JoinRoom(Guid.NewGuid());
+
+        Assert.True(fixture.Context.Aborted);
+        Assert.Empty(fixture.Groups.Added);
+    }
+
     private sealed class ControlHubFixture : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;

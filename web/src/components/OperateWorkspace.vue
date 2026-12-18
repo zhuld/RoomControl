@@ -498,21 +498,16 @@ function roomMenuLabel(room: Room) {
           </div>
           <div class="operate-panel" :class="{ 'is-rail-open': receiptRailOpen, 'is-traffic-open': trafficPanelOpen }">
             <section class="panel operate-panel" aria-label="设备控制">
-              <div v-if="joins.length" class="panel-body control-stage">
+              <div v-if="joins.length" class="panel-body control-stage" :class="{ 'no-camera': !camera }">
                 <!-- 视频区：MediaMTX 将 RTSP 转为 WebRTC 后提供播放页。 -->
-                <figure class="control-video" aria-label="教室视频画面">
-                  <div ref="cameraFrame" class="control-video-frame"
-                    :class="{ 'has-camera': camera, 'is-error': cameraError || (camera && mediaMtxState !== 'available') }">
-                    <iframe v-if="camera && mediaMtxState === 'available'" :key="cameraStreamKey" class="control-video-stream"
+                <figure v-if="camera" class="control-video" aria-label="教室视频画面">
+                  <div ref="cameraFrame" class="control-video-frame has-camera"
+                    :class="{ 'is-error': cameraError || mediaMtxState !== 'available' }">
+                    <iframe v-if="mediaMtxState === 'available'" :key="cameraStreamKey" class="control-video-stream"
                       :src="cameraStreamSrc" :title="`${selectedRoom.name} 摄像头画面`"
                       allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"
                       @error="cameraError = true" @load="cameraError = false" />
-                    <span v-if="!camera" class="control-video-empty">
-                      <UiIcon name="video" :size="26" />
-                      <strong>视频窗口</strong>
-                      <span>在「教室设备」配置 RTSP 摄像头后在此显示画面</span>
-                    </span>
-                    <span v-else-if="mediaMtxState !== 'available'" class="control-video-empty" role="status">
+                    <span v-if="mediaMtxState !== 'available'" class="control-video-empty" role="status">
                       <UiIcon name="video" :size="26" />
                       <strong>{{ mediaMtxState === 'unavailable' ? '视频服务暂不可用' : '无法确认视频服务状态' }}</strong>
                       <span>{{ mediaMtxState === 'unavailable'
@@ -544,7 +539,7 @@ function roomMenuLabel(room: Room) {
                   </div>
                 </figure>
 
-                <!-- 控制点按后端排序（SortOrder）自上而下排列在视频窗口右侧，与视频同高并独立滚动。 -->
+                <!-- 控制点按后端排序（SortOrder）排列；配置摄像头时与视频并排显示。 -->
                 <div class="control-buttons">
                   <div class="command-list">
                     <ContextMenu v-for="join in joins" :key="join.id" :items="joinMenuItems(join)"

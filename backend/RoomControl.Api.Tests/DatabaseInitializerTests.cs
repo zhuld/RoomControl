@@ -72,6 +72,41 @@ public sealed class DatabaseInitializerTests
         }
     }
 
+    [Fact]
+    public async Task Initialize_AssignsUniqueStampsToLegacyUsersAndPreservesExistingStamps()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            var options = CreateOptions(path);
+            await using var db = new ControlDbContext(options);
+            await db.Database.EnsureCreatedAsync();
+            db.Users.AddRange(
+                new User { Username = "legacy-one", SecurityStamp = "" },
+                new User { Username = "legacy-two", SecurityStamp = " " },
+                new User { Username = "current", SecurityStamp = "existing-stamp" });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
+            var stamps = await db.Users.AsNoTracking().ToDictionaryAsync(user => user.Username, user => user.SecurityStamp);
+
+            Assert.False(string.IsNullOrWhiteSpace(stamps["legacy-one"]));
+            Assert.False(string.IsNullOrWhiteSpace(stamps["legacy-two"]));
+            Assert.NotEqual(stamps["legacy-one"], stamps["legacy-two"]);
+            Assert.Equal("existing-stamp", stamps["current"]);
+
+            await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
+            var repeated = await db.Users.AsNoTracking().ToDictionaryAsync(user => user.Username, user => user.SecurityStamp);
+            Assert.Equal(stamps["legacy-one"], repeated["legacy-one"]);
+            Assert.Equal(stamps["legacy-two"], repeated["legacy-two"]);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
     private static string CreateTempPath() =>
         Path.Combine(Path.GetTempPath(), $"roomcontrol-init-{Guid.NewGuid():N}.db");
 

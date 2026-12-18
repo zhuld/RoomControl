@@ -294,10 +294,19 @@
 
 .overview-grid>.panel {
   margin: 0 calc(var(--gap) / 2);
+  interpolate-size: allow-keywords;
 }
 
-.overview-grid>.panel.is-collapsed {
-  display: none;
+.overview-panel-enter-active,
+.overview-panel-leave-active {
+  overflow: hidden;
+  transition: height var(--motion-base), opacity var(--motion-base);
+}
+
+.overview-panel-enter-from,
+.overview-panel-leave-to {
+  height: 0;
+  opacity: 0;
 }
 
 /* 折叠的面板把对应轨道收到 0fr，其余轨道随之变宽；轨道数不变，宽度变化才能插值。 */
@@ -991,6 +1000,22 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 180px;
   gap: var(--space-4);
+}
+
+.control-stage.no-camera {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.control-stage.no-camera .control-buttons {
+  position: static;
+}
+
+.control-stage.no-camera .command-list {
+  position: static;
+  inset: auto;
+  overflow: visible;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 }
 
 .control-video {
