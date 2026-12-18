@@ -15,8 +15,39 @@
     [string[]]$AllowedOrigins = @(),
     [string[]]$KnownProxies = @(),
     # 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
-    [string]$ServiceAccount = "LocalSystem"
+    [string]$ServiceAccount = "LocalSystem",
+    [switch]$Help
 )
+
+if ($Help) {
+    @'
+RoomControl 源码安装脚本
+
+用法：
+  .\install.ps1 [参数]
+
+常用参数：
+  -Help                 显示此帮助并退出
+  -InstallDir <路径>    程序安装目录（默认：Program Files\RoomControl）
+  -DataDir <路径>       数据目录（默认：ProgramData\RoomControl）
+  -ListenUrl <URL>      API 监听地址（默认：http://0.0.0.0:5000）
+  -InstallAsService     将 API 注册为 Windows 服务
+  -RemoveService        停止并删除 Windows 服务，不改动程序和数据文件
+  -ServiceName <名称>   Windows 服务名称（默认：RoomControl）
+  -TimeZoneId <ID>      站点时区，例如 China Standard Time
+  -RequireHttps         强制会话 Cookie 使用 Secure
+  -AllowInsecureHttp    允许非回环 HTTP 明文传输凭据
+  -AllowedOrigins <URL> 允许的来源，可传入多个值
+  -KnownProxies <IP>    信任的反向代理 IP，可传入多个值
+  -ServiceAccount <账户> 服务运行账户（默认：LocalSystem）
+
+示例：
+  .\install.ps1 -AllowInsecureHttp
+  .\install.ps1 -InstallAsService -RequireHttps -TimeZoneId "China Standard Time"
+  .\install.ps1 -RemoveService
+'@
+    return
+}
 
 # 任何非零错误都终止安装，避免失败后继续启动不完整的发布目录。
 $ErrorActionPreference = "Stop"
@@ -112,7 +143,8 @@ try {
     & dotnet publish $trayProject -c Release -o $publishDirectory
     if ($LASTEXITCODE -ne 0) { throw "托盘管理器发布失败。" }
 
-    & $mediaMtxScript -DestinationDirectory $publishDirectory
+    & $mediaMtxScript -DestinationDirectory $publishDirectory `
+        -ExistingMediaMtxDirectory (Join-Path $InstallDir "mediamtx")
     if ($LASTEXITCODE -ne 0) { throw "MediaMTX 下载或校验失败。" }
 
     # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和 SignalR。

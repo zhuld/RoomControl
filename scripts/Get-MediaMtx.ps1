@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$DestinationDirectory,
-    [string]$ArchivePath = ""
+    [string]$ArchivePath = "",
+    [string]$ExistingMediaMtxDirectory = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,9 +14,52 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $configTemplate = Join-Path $repositoryRoot "scripts\mediamtx.yml"
 $temporaryDirectory = Join-Path $env:TEMP "RoomControl-MediaMTX-$PID"
 $downloadedArchive = [string]::IsNullOrWhiteSpace($ArchivePath)
+$destination = Join-Path $DestinationDirectory "mediamtx"
 
 if (-not (Test-Path -LiteralPath $configTemplate)) {
     throw "MediaMTX default configuration template was not found: $configTemplate"
+}
+
+if ($downloadedArchive) {
+    $existingDirectories = @($destination)
+    if (-not [string]::IsNullOrWhiteSpace($ExistingMediaMtxDirectory)) {
+        $existingDirectories += $ExistingMediaMtxDirectory
+    }
+
+    foreach ($existingDirectory in ($existingDirectories | Select-Object -Unique)) {
+        $existingExecutable = Join-Path $existingDirectory "mediamtx.exe"
+        $existingLicense = Join-Path $existingDirectory "LICENSE"
+        if (-not (Test-Path -LiteralPath $existingExecutable) -or
+            -not (Test-Path -LiteralPath $existingLicense)) {
+            continue
+        }
+
+        $existingVersion = ""
+        $versionFile = Join-Path $existingDirectory "version.txt"
+        if (Test-Path -LiteralPath $versionFile) {
+            $existingVersion = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+        }
+        if ($existingVersion -ne $version) {
+            $versionInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($existingExecutable)
+            foreach ($versionText in @($versionInfo.ProductVersion, $versionInfo.FileVersion)) {
+                if ($versionText -match "(?<!\d)v?$([regex]::Escape($version))(?!\d)") {
+                    $existingVersion = $version
+                    break
+                }
+            }
+        }
+        if ($existingVersion -ne $version) {
+            continue
+        }
+
+        New-Item -ItemType Directory -Force -Path $destination | Out-Null
+        Copy-Item -LiteralPath $existingExecutable -Destination (Join-Path $destination "mediamtx.exe") -Force
+        Copy-Item -LiteralPath $existingLicense -Destination (Join-Path $destination "LICENSE") -Force
+        Copy-Item -LiteralPath $configTemplate -Destination (Join-Path $destination "mediamtx.yml") -Force
+        [IO.File]::WriteAllText((Join-Path $destination "version.txt"), "$version`n", [Text.Encoding]::ASCII)
+        Write-Host "Reusing existing MediaMTX $version; download skipped."
+        return
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $temporaryDirectory | Out-Null
@@ -44,11 +88,11 @@ try {
         throw "MediaMTX release archive is missing mediamtx.exe or LICENSE."
     }
 
-    $destination = Join-Path $DestinationDirectory "mediamtx"
     New-Item -ItemType Directory -Force -Path $destination | Out-Null
     Copy-Item -LiteralPath $executablePath -Destination $destination -Force
     Copy-Item -LiteralPath $licensePath -Destination $destination -Force
     Copy-Item -LiteralPath $configTemplate -Destination (Join-Path $destination "mediamtx.yml") -Force
+    [IO.File]::WriteAllText((Join-Path $destination "version.txt"), "$version`n", [Text.Encoding]::ASCII)
     Write-Host "Verified and added MediaMTX $version."
 }
 finally {
