@@ -1720,7 +1720,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    controls?: boolean;
+                };
                 header?: never;
                 path: {
                     roomId: string;

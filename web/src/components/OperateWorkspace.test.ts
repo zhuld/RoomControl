@@ -72,7 +72,7 @@ describe('视频服务状态', () => {
   it('服务可用时显示播放器', async () => {
     const html = await renderWorkspace('available')
     expect(html).toContain('<iframe')
-    expect(html).toContain('/api/rooms/room-1/camera/webrtc')
+    expect(html).toContain('/api/rooms/room-1/camera/webrtc?controls=false&amp;t=0')
   })
 
   it('未配置摄像头时保留原有占位提示', async () => {

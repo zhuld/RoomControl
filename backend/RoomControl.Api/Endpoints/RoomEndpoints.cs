@@ -307,6 +307,7 @@ internal static class RoomEndpoints
 
         api.MapGet("/rooms/{roomId:guid}/camera/webrtc", async (
             Guid roomId,
+            bool? controls,
             ControlDbContext db,
             ICameraSecretProtector secretProtector,
             MediaMtxClient mediaMtx,
@@ -330,7 +331,12 @@ internal static class RoomEndpoints
                 room.CameraUsername,
                 secretProtector.Unprotect(room.CameraPassword),
                 cancellationToken);
-            return Results.Redirect(mediaMtx.GetWebRtcUrl(room.Id, httpContext.Request));
+            var playbackUrl = mediaMtx.GetWebRtcUrl(room.Id, httpContext.Request);
+            if (controls.HasValue)
+            {
+                playbackUrl += controls.Value ? "?controls=true" : "?controls=false";
+            }
+            return Results.Redirect(playbackUrl);
         }).Produces(StatusCodes.Status302Found);
 
         return api;

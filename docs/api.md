@@ -619,7 +619,7 @@
 
 ### `GET /api/rooms/{roomId}/camera/webrtc`
 
-任意登录用户。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
+任意登录用户。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。可选查询参数 `controls=false` 关闭播放页控件；不指定时保持 MediaMTX 默认行为。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
 
 ## 10. 中控连接
 

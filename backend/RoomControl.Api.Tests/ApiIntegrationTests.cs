@@ -578,6 +578,17 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.Equal(
                 $"http://mediamtx.test:8889/room-{roomId:N}",
                 playback.Headers.Location?.ToString());
+            using var playbackWithoutControls = await noRedirectClient.GetAsync(
+                $"/api/rooms/{roomId}/camera/webrtc?controls=false&t=1");
+            Assert.Equal(HttpStatusCode.Redirect, playbackWithoutControls.StatusCode);
+            Assert.Equal(
+                $"http://mediamtx.test:8889/room-{roomId:N}?controls=false",
+                playbackWithoutControls.Headers.Location?.ToString());
+            using var playbackWithControls = await noRedirectClient.GetAsync(
+                $"/api/rooms/{roomId}/camera/webrtc?controls=true");
+            Assert.Equal(
+                $"http://mediamtx.test:8889/room-{roomId:N}?controls=true",
+                playbackWithControls.Headers.Location?.ToString());
             Assert.Equal("SAMEORIGIN", playback.Headers.GetValues("X-Frame-Options").Single());
             Assert.Contains(
                 "frame-ancestors 'self'",

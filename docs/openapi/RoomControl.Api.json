@@ -1323,6 +1323,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "controls",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

@@ -90,7 +90,7 @@ const isCameraFullscreen = ref(false)
 const cameraStreamSrc = computed(() => {
   const current = camera.value
   if (!current) return ''
-  return `${current.cameraWebRtcUrl}?t=${cameraStreamKey.value}`
+  return `${current.cameraWebRtcUrl}?controls=false&t=${cameraStreamKey.value}`
 })
 
 watch(
