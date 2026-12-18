@@ -170,8 +170,8 @@ public sealed class JoinStatePipeline(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // 单批写入失败不应终止整个管道，后续命令仍需继续处理。
                 logger.LogError(exception, "批量保存中控 {ControllerId} 的 Join 状态失败", group.Key);
+                throw;
             }
         }
     }

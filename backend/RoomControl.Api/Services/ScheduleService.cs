@@ -127,6 +127,7 @@ public sealed class ScheduleService(
             .Where(item => item.JoinMappingId is null || !wantedMappings.ContainsKey(item.JoinMappingId.Value))
             .ToList();
         var kept = existing.Except(removed).ToList();
+        var groupEnabled = existing.FirstOrDefault()?.Enabled ?? true;
 
         // 从任务中移除的教室直接删除目标与其执行记录。
         if (removed.Count > 0)
@@ -150,7 +151,6 @@ public sealed class ScheduleService(
             .Select(item => item.JoinMappingId!.Value)
             .ToHashSet();
         // 新增的教室沿用该组当前的启用状态，避免修改暂停中的任务时把个别目标悄悄启用。
-        var groupEnabled = kept.Count > 0 ? kept[0].Enabled : true;
         var created = mappings
             .Where(mapping => !keptMappingIds.Contains(mapping.Id))
             .Select(mapping => NewSchedule(

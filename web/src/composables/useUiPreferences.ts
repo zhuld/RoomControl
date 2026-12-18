@@ -142,9 +142,9 @@ async function writePreferences() {
 async function flushPreferences() {
   if (!initialized || saving || !dirty) return
   saving = true
-  dirty = false
   try {
     await writePreferences()
+    dirty = false
   } catch (error) {
     showToast(`界面偏好保存失败：${toErrorMessage(error)}`, true)
   } finally {
@@ -180,27 +180,16 @@ export function useUiPreferences() {
       saveTimer = undefined
     }
     assignPreferences(structuredClone(defaults))
-    let response: { preferences: Partial<UiPreferences> | null }
-    try {
-      response = await readJson<{ preferences: Partial<UiPreferences> | null }>(
-        '/api/auth/ui-preferences',
-      )
-    } catch (error) {
-      initialized = true
-      throw error
-    }
+    const response = await readJson<{ preferences: Partial<UiPreferences> | null }>(
+      '/api/auth/ui-preferences',
+    )
     if (response.preferences) {
       assignPreferences(normalizePreferences(response.preferences))
       removeLegacyPreferences()
     } else {
       assignPreferences(readLegacyPreferences())
-      try {
-        await writePreferences()
-        removeLegacyPreferences()
-      } catch (error) {
-        initialized = true
-        throw error
-      }
+      await writePreferences()
+      removeLegacyPreferences()
     }
     initialized = true
   }

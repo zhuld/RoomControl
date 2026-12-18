@@ -95,9 +95,11 @@ public sealed class UserService
     /// </summary>
     public UserDto? UpdateUser(Guid id, UpdateUserRequest request, string currentUsername)
     {
+        using var transaction = _db.Database.BeginTransaction();
         var user = _db.Users.SingleOrDefault(u => u.Id == id);
         if (user is null)
         {
+            transaction.Rollback();
             return null;
         }
 
@@ -144,6 +146,7 @@ public sealed class UserService
 
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
+        transaction.Commit();
 
         return ToDto(user);
     }
@@ -151,9 +154,11 @@ public sealed class UserService
     /// <summary>删除账号；拒绝删除自己或最后一名启用的管理员。账号不存在时返回 <c>false</c>。</summary>
     public bool DeleteUser(Guid id, string currentUsername)
     {
+        using var transaction = _db.Database.BeginTransaction();
         var user = _db.Users.SingleOrDefault(u => u.Id == id);
         if (user is null)
         {
+            transaction.Rollback();
             return false;
         }
 
@@ -171,6 +176,7 @@ public sealed class UserService
 
         _db.Users.Remove(user);
         _db.SaveChanges();
+        transaction.Commit();
         return true;
     }
 

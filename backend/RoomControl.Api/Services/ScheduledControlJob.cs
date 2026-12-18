@@ -69,11 +69,17 @@ public sealed class ScheduledControlJob(
                 mapping.SendJoinNumber,
                 AuditLogResults.FromException(exception));
         }
+        catch (OperationCanceledException)
+        {
+            execution.Status = "Cancelled";
+            execution.Error = "执行已取消";
+            logger.LogInformation("Scheduled control {ScheduleId} was cancelled.", schedule.Id);
+        }
         finally
         {
             // 手动触发只额外执行一次，不推进周期任务，也不改变原任务的启停状态。
             execution.CompletedAtUtc = DateTimeOffset.UtcNow;
-            if (!runOnce && schedule.Kind == ScheduleKind.Once)
+            if (execution.Status != "Cancelled" && !runOnce && schedule.Kind == ScheduleKind.Once)
             {
                 schedule.Enabled = false;
                 schedule.NextRunAtUtc = null;

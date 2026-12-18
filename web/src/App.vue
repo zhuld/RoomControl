@@ -1011,10 +1011,18 @@ async function connectToRoomHub(roomIds: string[]) {
       return
     }
     await Promise.all(roomIds.map((roomId) => connection.invoke('JoinRoom', roomId)))
+    if (token !== hubConnectToken) {
+      await connection.stop()
+      return
+    }
     hub = connection
     hubState.value = 'connected'
     // 从读取快照到加入分组之间的推送已经错过，先用最新快照补齐。
     await reconcileRooms()
+    if (token !== hubConnectToken) {
+      await connection.stop()
+      return
+    }
     await refreshTraffic(connection)
   } catch {
     if (token === hubConnectToken) hubState.value = 'disconnected'

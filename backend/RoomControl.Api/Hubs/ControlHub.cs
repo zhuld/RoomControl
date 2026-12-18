@@ -42,7 +42,7 @@ public sealed class ControlHub : Hub
     private Task WithActiveUserAsync(Func<Task> action)
     {
         var username = Context.User?.Identity?.Name;
-        if (string.IsNullOrWhiteSpace(username) || _userService.GetActiveRole(username) is null)
+        if (!IsCurrentSession(username))
         {
             Context.Abort();
             return Task.CompletedTask;
@@ -55,14 +55,7 @@ public sealed class ControlHub : Hub
     private Task WithAdminUserAsync(Func<Task> action)
     {
         var username = Context.User?.Identity?.Name;
-        if (string.IsNullOrWhiteSpace(username))
-        {
-            Context.Abort();
-            return Task.CompletedTask;
-        }
-
-        var role = _userService.GetActiveRole(username);
-        if (role is null)
+        if (!IsCurrentSession(username, out var role))
         {
             Context.Abort();
             return Task.CompletedTask;
@@ -74,5 +67,33 @@ public sealed class ControlHub : Hub
         }
 
         return action();
+    }
+
+    private bool IsCurrentSession(string? username) =>
+        IsCurrentSession(username, out _);
+
+    private bool IsCurrentSession(string? username, out UserRole? role)
+    {
+        role = null;
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return false;
+        }
+
+        var session = _userService.GetActiveSession(username);
+        if (session is null)
+        {
+            return false;
+        }
+
+        var cookieStamp = Context.User?.FindFirst(UserService.SecurityStampClaimType)?.Value;
+        if (string.IsNullOrWhiteSpace(cookieStamp) ||
+            !string.Equals(cookieStamp, session.Value.SecurityStamp, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        role = session.Value.Role;
+        return true;
     }
 }

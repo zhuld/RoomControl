@@ -58,7 +58,8 @@ public sealed class ControlHubTests
             _connection = connection;
             Service = service;
             UserId = userId;
-            Context = new TestCallerContext("ops");
+            var session = service.GetActiveSession("ops");
+            Context = new TestCallerContext("ops", session?.SecurityStamp);
             Groups = new TestGroupManager();
         }
 
@@ -90,10 +91,17 @@ public sealed class ControlHubTests
         public async ValueTask DisposeAsync() => await _connection.DisposeAsync();
     }
 
-    private sealed class TestCallerContext(string username) : HubCallerContext
+    private sealed class TestCallerContext(string username, string? securityStamp) : HubCallerContext
     {
         private readonly ClaimsPrincipal _user =
-            new(new ClaimsIdentity([new Claim(ClaimTypes.Name, username)], "test"));
+            new(new ClaimsIdentity(
+                securityStamp is null
+                    ? [new Claim(ClaimTypes.Name, username)]
+                    : [
+                        new Claim(ClaimTypes.Name, username),
+                        new Claim(UserService.SecurityStampClaimType, securityStamp),
+                    ],
+                "test"));
 
         public bool Aborted { get; private set; }
         public override string ConnectionId => "conn-1";

@@ -112,6 +112,7 @@ public sealed class ManualTaskService(
         task.Name = normalizedName;
         task.JoinName = mappings[0].Name;
         task.ConfirmBeforeRun = confirmBeforeRun;
+        task.Version++;
 
         // 目标重建是“先删后插”的多条语句，必须与任务本身一起提交；
         // 否则插入失败会让任务丢失全部目标。
