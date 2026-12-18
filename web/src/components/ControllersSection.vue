@@ -676,6 +676,8 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </label>
             <div class="controller-form-actions">
               <button class="btn btn-primary" :disabled="busy">保存摄像头</button>
+              </div>
+            <div class="controller-form-actions">
               <button v-if="configuredRoom.camera" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
                 @click="clearCamera">
                 移除摄像头
