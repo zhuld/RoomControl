@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using RoomControl.Api.Integrations;
@@ -42,6 +43,26 @@ public sealed class MediaMtxClientTests
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => CreateClient(http).IsAvailableAsync(cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData("{\"version\":\"v1.22.1\"}", "v1.22.1")]
+    [InlineData("{\"version\":\"custom-build\"}", "custom-build")]
+    public async Task GetVersionAsync_ReturnsRunningInstanceVersion(string body, string expected)
+    {
+        using var http = new HttpClient(new VersionHandler(HttpStatusCode.OK, body));
+        Assert.Equal(expected, await CreateClient(http).GetVersionAsync(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "{}")]
+    [InlineData(HttpStatusCode.OK, "{}")]
+    [InlineData(HttpStatusCode.OK, "not json")]
+    public async Task GetVersionAsync_WhenResponseIsInvalid_ReportsUnavailable(HttpStatusCode status, string body)
+    {
+        using var http = new HttpClient(new VersionHandler(status, body));
+        await Assert.ThrowsAsync<CameraUnavailableException>(
+            () => CreateClient(http).GetVersionAsync(CancellationToken.None));
     }
 
     [Fact]
@@ -166,6 +187,20 @@ public sealed class MediaMtxClientTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw new HttpRequestException("Connection failed");
+        }
+    }
+
+    private sealed class VersionHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            Assert.Equal("/v3/info", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
         }
     }
 

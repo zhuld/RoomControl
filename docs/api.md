@@ -131,6 +131,7 @@
 | GET | `/health/ready` | 匿名 | 数据库就绪探针 |
 | GET | `/health/mediamtx` | 匿名 | MediaMTX 控制接口探针，可用返回 `200`，不可用返回 `503` |
 | GET | `/api/version` | 匿名 | 后端版本号 |
+| GET | `/api/mediamtx/version` | 已登录 | 当前 MediaMTX 实例的版本号 |
 | GET | `/api/branding` | 匿名 | 读取站点名称、副标题与 Logo |
 | PUT | `/api/branding` | admin | 保存站点品牌 |
 | POST | `/api/auth/login` | 匿名（限流 20/分钟/IP） | 登录并建立会话 |
@@ -250,6 +251,10 @@
 ```json
 { "version": "1.2.0" }
 ```
+
+### `GET /api/mediamtx/version`
+
+任意登录用户。返回当前 MediaMTX 控制接口报告的版本，例如 `{ "version": "v1.22.1" }`；成功响应不缓存。服务不可达或版本响应无效时返回 `503`。
 
 ### `GET /api/branding`
 

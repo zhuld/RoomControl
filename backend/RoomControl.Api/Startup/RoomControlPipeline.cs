@@ -102,6 +102,14 @@ public static class RoomControlPipeline
         api.MapConfigEndpoints();
         api.MapDiagnosticsEndpoints();
         api.MapBackupEndpoints();
+        api.MapGet("/mediamtx/version", async (
+            HttpContext context,
+            MediaMtxClient mediaMtx,
+            CancellationToken cancellationToken) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { version = await mediaMtx.GetVersionAsync(cancellationToken) });
+        });
 
         // 机器可读的接口契约；与管理接口一致，仅管理员可读取。
         app.MapOpenApi("/api/openapi/{documentName}.json").RequireAuthorization("AdminOnly");

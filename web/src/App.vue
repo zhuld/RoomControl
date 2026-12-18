@@ -91,6 +91,7 @@ const SCHEDULE_REFRESH_MS = 15_000
 let scheduleRefreshTimer: ReturnType<typeof setInterval> | undefined
 let mediaMtxRefreshTimer: ReturnType<typeof setInterval> | undefined
 const mediaMtxState = ref<MediaMtxState>('unknown')
+const mediaMtxVersion = ref('未知')
 let mediaMtxRefreshing = false
 let mediaMtxSession = 0
 
@@ -531,8 +532,27 @@ async function refreshMediaMtxStatus() {
     if (session === mediaMtxSession) {
       mediaMtxState.value = response.ok ? 'available' : response.status === 503 ? 'unavailable' : 'unknown'
     }
+    if (response.ok && session === mediaMtxSession) {
+      try {
+        const versionResponse = await fetch('/api/mediamtx/version', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5_000),
+        })
+        if (!versionResponse.ok) throw new Error(`HTTP ${versionResponse.status}`)
+        const data: { version?: unknown } = await versionResponse.json()
+        if (typeof data.version !== 'string' || !data.version.trim()) throw new Error('Invalid MediaMTX version')
+        if (session === mediaMtxSession) mediaMtxVersion.value = data.version
+      } catch {
+        if (session === mediaMtxSession) mediaMtxVersion.value = '未知'
+      }
+    } else if (session === mediaMtxSession) {
+      mediaMtxVersion.value = '未知'
+    }
   } catch {
-    if (session === mediaMtxSession) mediaMtxState.value = 'unknown'
+    if (session === mediaMtxSession) {
+      mediaMtxState.value = 'unknown'
+      mediaMtxVersion.value = '未知'
+    }
   } finally {
     mediaMtxRefreshing = false
   }
@@ -541,7 +561,10 @@ async function refreshMediaMtxStatus() {
 watch(authenticated, (value) => {
   mediaMtxSession += 1
   if (value) void refreshMediaMtxStatus()
-  else mediaMtxState.value = 'unknown'
+  else {
+    mediaMtxState.value = 'unknown'
+    mediaMtxVersion.value = '未知'
+  }
 })
 
 async function loadCurrentUser() {
@@ -1148,7 +1171,7 @@ onBeforeUnmount(() => {
         <span class="statusbar-spacer"></span>
         <span class="statusbar-item">{{ currentUser?.username ?? '未登录' }}</span>
         <span class="statusbar-item">{{ branding.displayName }}</span>
-        <span class="statusbar-item">Web v{{ webVersion }} / API v{{ apiVersion }}</span>
+        <span class="statusbar-item">Web v{{ webVersion }} / API v{{ apiVersion }} / MediaMTX {{ mediaMtxVersion }}</span>
       </footer>
     </div>
 

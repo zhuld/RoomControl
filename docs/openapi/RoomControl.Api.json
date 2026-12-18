@@ -1794,6 +1794,18 @@
           }
         }
       }
+    },
+    "/api/mediamtx/version": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {

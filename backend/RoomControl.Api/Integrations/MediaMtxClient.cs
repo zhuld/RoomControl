@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 
 namespace RoomControl.Api.Integrations;
@@ -34,6 +35,40 @@ public sealed class MediaMtxClient(
             return false;
         }
     }
+
+    public async Task<string> GetVersionAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(1));
+        using var healthClient = httpClientFactory?.CreateClient("MediaMtxHealth");
+        try
+        {
+            using var response = await (healthClient ?? http).GetAsync($"{_apiUrl}/v3/info", timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new CameraUnavailableException($"MediaMTX 版本查询失败（HTTP {(int)response.StatusCode}）。");
+            }
+
+            var info = await response.Content.ReadFromJsonAsync<MediaMtxInfo>(timeout.Token);
+            return !string.IsNullOrWhiteSpace(info?.Version)
+                ? info.Version
+                : throw new CameraUnavailableException("MediaMTX 未返回有效版本号。");
+        }
+        catch (HttpRequestException error)
+        {
+            throw new CameraUnavailableException("无法连接 MediaMTX 控制 API。", error);
+        }
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new CameraUnavailableException("MediaMTX 版本查询超时。", error);
+        }
+        catch (JsonException error)
+        {
+            throw new CameraUnavailableException("MediaMTX 版本响应无效。", error);
+        }
+    }
+
+    private sealed record MediaMtxInfo(string? Version);
 
     public async Task SetPathAsync(
         Guid roomId,

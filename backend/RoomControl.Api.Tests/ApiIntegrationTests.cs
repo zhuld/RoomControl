@@ -99,13 +99,23 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(
+            CancellationToken cancellationToken)
+        {
+            if (request.RequestUri?.AbsolutePath == "/v3/info")
+            {
+                return Task.FromResult(new HttpResponseMessage(healthStatus())
+                {
+                    Content = JsonContent.Create(new { version = "v1.22.1" })
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(
                 request.RequestUri?.AbsolutePath == "/v3/paths/list"
                     ? healthStatus()
                     : request.Method == HttpMethod.Get || request.Method == HttpMethod.Delete
                     ? HttpStatusCode.NotFound
                     : HttpStatusCode.OK));
+        }
     }
 }
 
@@ -135,6 +145,37 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             using var response = await client.GetAsync("/health/mediamtx");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
+        }
+        finally
+        {
+            factory.MediaMtxHealthStatus = HttpStatusCode.OK;
+        }
+    }
+
+    [Fact]
+    public async Task MediaMtxVersion_RequiresLoginAndReturnsCurrentVersion()
+    {
+        using var anonymous = factory.CreateClient();
+        using var denied = await anonymous.GetAsync("/api/mediamtx/version");
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+
+        using var client = await LoginAsync();
+        using var response = await client.GetAsync("/api/mediamtx/version");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("v1.22.1", body.RootElement.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task MediaMtxVersion_WhenControlApiFails_ReturnsUnavailable()
+    {
+        factory.MediaMtxHealthStatus = HttpStatusCode.ServiceUnavailable;
+        try
+        {
+            using var client = await LoginAsync();
+            using var response = await client.GetAsync("/api/mediamtx/version");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         }
         finally
         {
