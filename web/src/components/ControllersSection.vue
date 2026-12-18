@@ -533,7 +533,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
       <div v-if="sortedRooms.length" class="panel room-finder">
         <strong class="panel-head">选择教室</strong>
         <div class="controller-search">
-          <RoomCascader v-model="configuredRoomId" stacked :rooms="rooms" />
+          <RoomCascader v-model="configuredRoomId" stacked select-room :rooms="rooms" />
         </div>
         <RoomTree :groups="controllerGroups" :selected-id="configuredRoomId" label="选择教室"
           @select="configuredRoomId = $event">

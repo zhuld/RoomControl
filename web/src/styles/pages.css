@@ -2022,6 +2022,10 @@
   width: 100%;
 }
 
+.controller-search .room-cascader-room {
+  display: none;
+}
+
 .health-list {
   display: grid;
   gap: 6px;
@@ -2345,7 +2349,7 @@
 }
 
 .join-config-row {
-  grid-template-columns: minmax(0, 20px) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 240px);
+  grid-template-columns: minmax(0, 20px) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 225px);
   transition: opacity var(--motion-fast), background var(--motion-fast), box-shadow var(--motion-fast);
 }
 
@@ -2756,6 +2760,29 @@
 @media (max-width: 760px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 899px) {
+  .controller-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .controller-layout>.room-finder {
+    position: static;
+    max-height: none;
+  }
+
+  .controller-layout .room-finder>.room-tree {
+    display: none;
+  }
+
+  .controller-search .room-cascader.is-stacked {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .controller-search .room-cascader-room {
+    display: contents;
   }
 }
 
