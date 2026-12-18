@@ -2,7 +2,7 @@
 
 **教室 / 会议室集中控制平台** — 面向单站点内网部署的中控管理系统。
 
-RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指令、实时状态推送、定时任务与手动任务，并可为教室接入海康威视网络摄像头在操作台预览画面；真实中控硬件与其它品牌摄像头的深度集成暂不在首期范围内。
+RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指令、实时状态推送、定时任务与手动任务，并可接入任意兼容 RTSP 的网络摄像头，通过 MediaMTX 转为 WebRTC 在操作台预览画面。
 
 平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + SignalR** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端，**SQLite (WAL)** 作为单文件数据库，并提供 **.NET 10 WPF 托盘管理器**用于本机启停与配置。适合在教学楼、会议中心等单站点内网环境下快速部署、无需单独安装数据库服务。
 
@@ -45,7 +45,8 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 1. 将仓库根目录的 `.env.example` 复制为 `.env`，并将管理员密码替换为至少 12 个字符的本地强密码。
 2. 安装 VS Code 的 C# Dev Kit 扩展，并在仓库根目录打开工作区。
-3. 打开“运行和调试”，选择 **RoomControl Full Stack (LAN)** 启动前后端；首次运行前端需先在 `web` 目录执行 `npm ci`。
+3. 首次调试前，在仓库根目录执行 `.\scripts\Get-MediaMtx.ps1 -DestinationDirectory .\backend\RoomControl.Api` 下载 MediaMTX。
+4. 打开“运行和调试”，选择 **RoomControl Full Stack (LAN)** 启动前后端；首次运行前端需先在 `web` 目录执行 `npm ci`。API 会同步启动和停止 MediaMTX。
 
 API 默认监听 `http://localhost:5000`；前端 Vite 监听 `0.0.0.0:5173` 并代理 API 与 SignalR 请求到本机。
 

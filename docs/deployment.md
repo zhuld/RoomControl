@@ -53,6 +53,28 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"
 ```
 
+### MediaMTX 摄像头中转
+
+摄像头配置使用完整 RTSP URL。RoomControl 不再调用海康 ISAPI，而是通过随发布包提供的 MediaMTX Control API 为每间教室动态注册按需 RTSP 源；网页播放 MediaMTX 提供的 WebRTC 页面。API 启动时启动 MediaMTX，API 正常停止、托盘停止或 Windows 服务停止时也会停止 MediaMTX。
+
+源码安装和发布包会下载并校验固定版本 MediaMTX v1.22.1（Windows x64），随包包含其 MIT 许可证。首次部署会把默认配置复制到 `C:\ProgramData\RoomControl\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
+
+```yaml
+api: yes
+apiAddress: 127.0.0.1:9997
+webrtc: yes
+webrtcAddress: 0.0.0.0:8889
+webrtcLocalUDPAddress: :8189
+moq: no
+paths: {}
+```
+
+若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
+
+防火墙应只向需要预览的客户端开放 MediaMTX 的 TCP 8889 和 UDP 8189；TCP 9997 的 Control API 保持在本机回环地址，不要暴露到局域网或公网。MediaMTX 所在主机还需能访问摄像头的 RTSP 端口（通常为 TCP 554）。MediaMTX 负责协议转发，不会转码；为保证浏览器兼容性，摄像头应输出 WebRTC 浏览器支持的编码（通常为 H.264）。
+
+部署后直接在「教室设备」中填写摄像头 RTSP URL，并在独立字段中填写用户名和密码；不要把凭据嵌入 URL。密码仍由 RoomControl 加密存储。
+
 停止或卸载服务：
 
 ```powershell

@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using System.Net;
 using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
 using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
@@ -40,8 +43,20 @@ public sealed class QuartzSchedulerFixture : IDisposable
             services.GetRequiredService<ISchedulerFactory>(),
             services.GetRequiredService<SiteTimeZone>(),
             TestSecrets.Protector,
+            new MediaMtxClient(
+                new HttpClient(new MediaMtxStubHandler()),
+                new ConfigurationBuilder().AddInMemoryCollection().Build()),
             new ControllerConfigNotifier(),
             services.GetRequiredService<ILogger<ConfigTransferService>>());
+
+    private sealed class MediaMtxStubHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(
+                request.Method == HttpMethod.Delete ? HttpStatusCode.NotFound : HttpStatusCode.OK));
+    }
 
     // 故意不释放容器：Quartz 会把 LoggerFactory 保存在进程级静态字段中，
     // 释放后若其它测试宿主再次使用调度器，就会访问已释放的 LoggerFactory。

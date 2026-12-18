@@ -306,13 +306,11 @@ export interface ControllerTrafficEntry {
   hex: string
 }
 
-// 海康网络摄像头的连接参数；接口不返回密码，仅用于界面回显与预览地址拼接。
+// RTSP 摄像头的连接参数；接口不返回密码，画面由 MediaMTX 以 WebRTC 提供。
 export interface RoomCamera {
-  cameraHost: string
-  cameraPort: number
-  cameraChannel: number
-  cameraStream: number
+  cameraRtspUrl: string
   cameraUsername: string
+  cameraWebRtcUrl: string
 }
 
 export interface Room {
@@ -451,9 +449,6 @@ export interface ControllerTypeOption {
 export const MAX_AUTO_FLOORS = 100
 export const MIN_JOIN_NUMBER = 1
 export const MAX_JOIN_NUMBER = 32768
-export const CAMERA_DEFAULT_PORT = 80
-export const CAMERA_DEFAULT_CHANNEL = 1
-export const CAMERA_DEFAULT_STREAM = 2
 export const MAX_LOGO_BYTES = 200 * 1024
 export const MAX_LOG_RETENTION_DAYS = 3650
 export const DEFAULT_LOG_RETENTION_DAYS = 60
@@ -468,6 +463,7 @@ export const MIN_ADMIN_PASSWORD_LENGTH = 12
 export const MAX_PASSWORD_LENGTH = 128
 export const MAX_CAMERA_USERNAME_LENGTH = 120
 export const MAX_CAMERA_PASSWORD_LENGTH = 200
+export const MAX_CAMERA_RTSP_URL_LENGTH = 2048
 
 export const defaultBranding: Branding = {
   displayName: 'RoomControl',

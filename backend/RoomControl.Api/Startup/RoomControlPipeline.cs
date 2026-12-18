@@ -114,7 +114,7 @@ public static class RoomControlPipeline
 
     private static void AddSecurityHeaders(WebApplication app)
     {
-        // 统一附加安全响应头；页面不嵌入 iframe，也不依赖外部引荐来源。
+        // 统一附加安全响应头；仅允许嵌入配置好的 MediaMTX WebRTC 播放页。
         // 通过 OnStarting 写入，确保异常处理清空响应后仍会带上这些头。
         var allowAnyWebSocket = app.Configuration.GetValue("Security:AllowAnyWebSocket", false);
         var allowedConnectSources =
@@ -124,8 +124,14 @@ public static class RoomControlPipeline
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
+                var isCameraPlaybackRedirect =
+                    context.Request.Path.StartsWithSegments("/api/rooms") &&
+                    context.Request.Path.Value?.EndsWith("/camera/webrtc", StringComparison.OrdinalIgnoreCase) == true;
+                var mediaMtxOrigin = GetMediaMtxOrigin(
+                    app.Configuration["Camera:MediaMtxWebRtcUrl"],
+                    context);
                 headers["X-Content-Type-Options"] = "nosniff";
-                headers["X-Frame-Options"] = "DENY";
+                headers["X-Frame-Options"] = isCameraPlaybackRedirect ? "SAMEORIGIN" : "DENY";
                 headers["Referrer-Policy"] = "no-referrer";
                 // 跨源隔离：页面、脚本与接口都不应被外部文档嵌入或跨源读取。
                 headers["Cross-Origin-Opener-Policy"] = "same-origin";
@@ -136,14 +142,17 @@ public static class RoomControlPipeline
                 headers["Content-Security-Policy"] =
                     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
                     "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; " +
+                    $"frame-src 'self' {mediaMtxOrigin}; " +
                     $"connect-src {BuildConnectSources(context, allowAnyWebSocket, allowedConnectSources)}; " +
-                    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+                    $"object-src 'none'; base-uri 'self'; " +
+                    $"frame-ancestors {(isCameraPlaybackRedirect ? "'self'" : "'none'")}; form-action 'self'";
                 headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
                 // 仅在 TLS 终止后的请求上声明 HSTS，纯 HTTP 局域网部署保持兼容。
                 if (context.Request.IsHttps)
                 {
                     headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
                 }
+
                 // API 返回账号、状态与日志数据，禁止中间缓存保存。
                 if (context.Request.Path.StartsWithSegments("/api"))
                 {
@@ -153,6 +162,18 @@ public static class RoomControlPipeline
             });
             await next();
         });
+    }
+
+    private static string GetMediaMtxOrigin(string? configuredUrl, HttpContext context)
+    {
+        var fallbackScheme = context.Request.IsHttps ? "https" : "http";
+        var url = string.IsNullOrWhiteSpace(configuredUrl)
+            ? $"{fallbackScheme}://{context.Request.Host.Host}:8889"
+            : configuredUrl.Trim();
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            uri.Scheme is "http" or "https"
+                ? uri.GetLeftPart(UriPartial.Authority)
+                : "'none'";
     }
 
     private static void AddOriginValidation(WebApplication app)

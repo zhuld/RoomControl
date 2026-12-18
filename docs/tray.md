@@ -19,6 +19,8 @@ C:\Program Files\RoomControl\
   RoomControl.Api.dll
   RoomControl.Tray.exe
   RoomControl.Tray.exe.config
+  mediamtx\mediamtx.exe
+  mediamtx\LICENSE
   Start-RoomControl.ps1
   Stop-RoomControl.ps1
 ```
@@ -28,6 +30,7 @@ C:\Program Files\RoomControl\
 - 在公共开始菜单创建 `RoomControl\RoomControl 管理器` 快捷方式；
 - 写入 `C:\ProgramData\RoomControl\launcher.json`；安装目录、数据目录、端口和管理员用户名以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
 - 启动平台时把 `DataProtection__KeysPath` 指向 `<数据目录>\keys`，用于持久化 Cookie 与摄像头密码的加密密钥；该目录需与数据库一起备份。
+- 将 MediaMTX 配置保存在 `<数据目录>\mediamtx.yml`；API 进程树负责其启动和停止，升级不会覆盖用户配置。
 
 安装进程以管理员身份运行，因此不会直接启动托盘程序，避免通知区域出现提权实例。安装完成后从开始菜单启动即可；托盘程序会识别安装脚本已经启动的平台进程。
 
@@ -52,6 +55,8 @@ C:\Program Files\RoomControl\
 双击图标时：平台运行中则打开管理界面，否则打开设置窗口。重复启动托盘程序不会创建第二个实例，而是唤醒已有实例并打开设置窗口。
 
 托盘每 5 秒刷新一次状态，通过 `/health` 判断进程是否真正可用。进程存在但健康检查失败时，图标显示红色，菜单会提示查看日志。
+
+API 启动时等待 MediaMTX Control API 就绪；MediaMTX 启动失败会使 API 启动失败。停止 API 进程树或 Windows 服务会一并停止 MediaMTX。
 
 ## 设置
 

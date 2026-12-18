@@ -12,12 +12,9 @@ import {
   sortRoomsByLocation,
 } from '../lib/rooms'
 import {
-  CAMERA_DEFAULT_CHANNEL,
-  CAMERA_DEFAULT_PORT,
-  CAMERA_DEFAULT_STREAM,
   MAX_CAMERA_PASSWORD_LENGTH,
+  MAX_CAMERA_RTSP_URL_LENGTH,
   MAX_CAMERA_USERNAME_LENGTH,
-  MAX_HOST_LENGTH,
   MAX_JOIN_NUMBER,
   MAX_NAME_LENGTH,
   MIN_JOIN_NUMBER,
@@ -67,10 +64,7 @@ const controllerForm = reactive({
 
 // 摄像头为可选设备：主机地址留空表示不接入；密码不回显，留空即沿用已保存的密码。
 const cameraForm = reactive({
-  host: '',
-  port: CAMERA_DEFAULT_PORT,
-  channel: CAMERA_DEFAULT_CHANNEL,
-  stream: CAMERA_DEFAULT_STREAM,
+  rtspUrl: '',
   username: '',
   password: '',
 })
@@ -78,12 +72,6 @@ const cameraForm = reactive({
 const adapterTypeOptions = computed(() =>
   props.controllerTypes.map((type) => ({ value: type.key, label: type.displayName })),
 )
-// 海康 ISAPI 只有主/子两路码流，值以字符串交给通用选择器。
-const cameraStreamOptions = [
-  { value: '2', label: '子码流（推荐）' },
-  { value: '1', label: '主码流' },
-]
-
 // 添加与编辑共用同一份表单状态，joinDialogTargetId 为空表示新建。
 const joinForm = reactive({
   name: '',
@@ -174,10 +162,7 @@ function fillCameraForm() {
 }
 
 function applyCameraForm(camera: Room['camera']) {
-  cameraForm.host = camera?.cameraHost ?? ''
-  cameraForm.port = camera?.cameraPort ?? CAMERA_DEFAULT_PORT
-  cameraForm.channel = camera?.cameraChannel ?? CAMERA_DEFAULT_CHANNEL
-  cameraForm.stream = camera?.cameraStream ?? CAMERA_DEFAULT_STREAM
+  cameraForm.rtspUrl = camera?.cameraRtspUrl ?? ''
   cameraForm.username = camera?.cameraUsername ?? ''
   // 密码不回显：切换教室或移除摄像头后清空，留空提交表示沿用已保存的密码。
   cameraForm.password = ''
@@ -217,22 +202,19 @@ async function saveController() {
 async function saveCamera() {
   const room = configuredRoom.value
   if (!room) return
-  const host = cameraForm.host.trim()
+  const rtspUrl = cameraForm.rtspUrl.trim()
   await run(async () => {
     await request(`/api/rooms/${room.id}/camera`, {
       method: 'PUT',
       body: JSON.stringify({
-        host,
-        port: cameraForm.port,
-        channel: cameraForm.channel,
-        stream: cameraForm.stream,
+        rtspUrl,
         username: cameraForm.username.trim(),
         password: cameraForm.password,
       }),
     })
     cameraForm.password = ''
     emit('roomsChanged')
-  }, host ? `教室「${room.name}」摄像头配置已保存` : `教室「${room.name}」摄像头已移除`)
+  }, rtspUrl ? `教室「${room.name}」摄像头配置已保存` : `教室「${room.name}」摄像头已移除`)
 }
 
 async function clearCamera() {
@@ -630,39 +612,25 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
         </form>
         <p class="form-note">保存后后台会自动重连；状态以中控实际回报为准，尚未回报时按低电平（关闭）显示。</p>
 
-        <!-- 网络摄像头为可选设备：只支持海康威视 ISAPI，画面由服务端转发到操作台。 -->
+        <!-- 摄像头通过 RTSP 接入 MediaMTX，并以 WebRTC 播放。 -->
         <div class="camera-config">
           <div class="join-config-heading">
             <div>
               <h3>网络摄像头<span class="optional">可选</span></h3>
-              <p class="panel-sub">接入后，「教室操作」的视频区显示服务端转发的 MJPEG 画面；主机地址留空即不接入。</p>
+              <p class="panel-sub">接入 RTSP 摄像头后，MediaMTX 会转为 WebRTC 并在「教室操作」中显示。</p>
             </div>
             <span class="text-xs muted">
-              {{ configuredRoom.camera ? `已接入 ${configuredRoom.camera.cameraHost}` : '未接入' }}
+              {{ configuredRoom.camera ? '已接入 RTSP 摄像头' : '未接入' }}
             </span>
           </div>
 
           <form class="controller-form-grid" @submit.prevent="saveCamera">
-            <label class="field">
-              主机地址
-              <input name="cameraHost" v-model="cameraForm.host" class="input" placeholder="例如 192.168.1.64"
-                :maxlength="MAX_HOST_LENGTH" autocomplete="off" />
+            <label class="field field-wide">
+              RTSP 地址
+              <input name="cameraRtspUrl" v-model="cameraForm.rtspUrl" class="input" type="url"
+                placeholder="rtsp://192.168.1.64:554/stream"
+                :maxlength="MAX_CAMERA_RTSP_URL_LENGTH" autocomplete="off" />
             </label>
-            <label class="field">
-              HTTP 端口
-              <input name="cameraPort" v-model.number="cameraForm.port" class="input" type="number" min="1"
-                max="65535" />
-            </label>
-            <label class="field">
-              通道号
-              <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number" min="1"
-                max="99" />
-            </label>
-            <div class="field">
-              码流
-              <SelectField :model-value="String(cameraForm.stream)" :options="cameraStreamOptions" label="码流"
-                @update:model-value="cameraForm.stream = Number($event)" />
-            </div>
             <label class="field">
               用户名
               <input name="cameraUsername" v-model="cameraForm.username" class="input"
@@ -676,7 +644,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </label>
             <div class="controller-form-actions">
               <button class="btn btn-primary" :disabled="busy">保存摄像头</button>
-              </div>
+            </div>
             <div class="controller-form-actions">
               <button v-if="configuredRoom.camera" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
                 @click="clearCamera">
@@ -684,9 +652,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
               </button>
             </div>
           </form>
-          <p class="form-note">
-            仅支持海康威视 ISAPI（httpPreview）；地址填摄像头的 IP 或主机名，端口通常为 80，通道 1 对应第 1 路画面。
-          </p>
+          <p class="form-note">填写摄像头完整 RTSP URL；账号密码单独填写，不要放进 URL。留空表示移除摄像头。</p>
         </div>
 
         <div class="join-config">

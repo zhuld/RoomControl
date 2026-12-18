@@ -3,9 +3,13 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
@@ -38,6 +42,8 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         SetEnvironment("DataProtection__KeysPath", Path.Combine(_root, "keys"));
         SetEnvironment("Security__AllowedOrigins__0", "http://allowed.example");
         SetEnvironment("Diagnostics__LogDirectory", Path.Combine(_root, "logs"));
+        SetEnvironment("Camera__MediaMtxWebRtcUrl", "http://mediamtx.test:8889");
+        SetEnvironment("Camera__MediaMtx__Enabled", "false");
         // 集成测试共用一个客户端 IP；放宽登录限流，避免用例数量增长后互相误伤。
         SetEnvironment("RateLimiting__LoginPermitLimit", "500");
         // 避免开发者本地的 .env 影响测试配置。
@@ -49,6 +55,13 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<MediaMtxClient>();
+            services.AddSingleton(provider => new MediaMtxClient(
+                new HttpClient(new MediaMtxStubHandler()),
+                provider.GetRequiredService<IConfiguration>()));
+        });
     }
 
     protected override void Dispose(bool disposing)
@@ -79,6 +92,17 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     {
         _previousEnvironment[name] = Environment.GetEnvironmentVariable(name);
         Environment.SetEnvironmentVariable(name, value);
+    }
+
+    private sealed class MediaMtxStubHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(
+                request.Method == HttpMethod.Get || request.Method == HttpMethod.Delete
+                    ? HttpStatusCode.NotFound
+                    : HttpStatusCode.OK));
     }
 }
 
@@ -195,6 +219,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal("same-origin", response.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
         var csp = response.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'self'", csp);
+        Assert.Contains("frame-src 'self'", csp);
         Assert.Contains("frame-ancestors 'none'", csp);
         // connect-src 只放行同源与当前主机，不再允许任意 ws/wss 主机。
         Assert.Contains("connect-src 'self' ws://", csp);
@@ -488,14 +513,44 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             $"/api/rooms/{roomId}/camera",
             new
             {
-                host = "192.168.1.64",
-                port = 8000,
-                channel = 1,
-                stream = 2,
+                rtspUrl = "rtsp://192.168.1.64:554/Streaming/Channels/102",
                 username = "camera-admin",
                 password = "Camera#2024"
             });
         Assert.Equal(HttpStatusCode.NoContent, saveCamera.StatusCode);
+
+        using (var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms")))
+        {
+            var camera = rooms.RootElement.EnumerateArray()
+                .Single(room => room.GetProperty("id").GetGuid() == roomId)
+                .GetProperty("camera");
+            Assert.Equal(
+                "rtsp://192.168.1.64:554/Streaming/Channels/102",
+                camera.GetProperty("cameraRtspUrl").GetString());
+            Assert.Equal(
+                $"/api/rooms/{roomId}/camera/webrtc",
+                camera.GetProperty("cameraWebRtcUrl").GetString());
+            Assert.False(camera.TryGetProperty("password", out _));
+        }
+
+        using (var noRedirectClient = factory.CreateClient(
+                   new WebApplicationFactoryClientOptions { AllowAutoRedirect = false }))
+        {
+            var login = await noRedirectClient.PostAsJsonAsync(
+                "/api/auth/login",
+                new { username = "admin", password = RoomControlApiFactory.AdminPassword });
+            Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+
+            var playback = await noRedirectClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc");
+            Assert.Equal(HttpStatusCode.Redirect, playback.StatusCode);
+            Assert.Equal(
+                $"http://mediamtx.test:8889/room-{roomId:N}",
+                playback.Headers.Location?.ToString());
+            Assert.Equal("SAMEORIGIN", playback.Headers.GetValues("X-Frame-Options").Single());
+            Assert.Contains(
+                "frame-ancestors 'self'",
+                playback.Headers.GetValues("Content-Security-Policy").Single());
+        }
 
         var defaultExport = await client.GetStringAsync("/api/config/export");
         Assert.Null(ReadCameraPassword(defaultExport, roomName));

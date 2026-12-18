@@ -1,0 +1,103 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using RoomControl.Api.Integrations;
+
+namespace RoomControl.Api.Tests;
+
+public sealed class MediaMtxClientTests
+{
+    [Fact]
+    public async Task SetPath_AddsAuthenticatedOnDemandRtspSource()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var http = new HttpClient(new RecordingHandler(requests));
+        var client = CreateClient(http);
+        var roomId = Guid.NewGuid();
+
+        await client.SetPathAsync(
+            roomId,
+            "rtsp://192.168.1.64:554/stream",
+            "camera-admin",
+            "p@ss:word",
+            CancellationToken.None);
+
+        Assert.Collection(
+            requests,
+            request =>
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.EndsWith($"/v3/config/paths/get/room-{roomId:N}", request.Path);
+            },
+            request =>
+            {
+                Assert.Equal(HttpMethod.Post, request.Method);
+                Assert.EndsWith($"/v3/config/paths/add/room-{roomId:N}", request.Path);
+                using var body = JsonDocument.Parse(request.Body!);
+                Assert.True(body.RootElement.GetProperty("sourceOnDemand").GetBoolean());
+                Assert.Equal("tcp", body.RootElement.GetProperty("rtspTransport").GetString());
+                var source = body.RootElement.GetProperty("source").GetString()!;
+                Assert.Contains("camera-admin:p%40ss%3Aword@", source);
+                Assert.Contains("192.168.1.64:554/stream", source);
+            });
+    }
+
+    [Fact]
+    public async Task SetPath_UpdatesExistingPath()
+    {
+        using var http = new HttpClient(new RecordingHandler([], HttpStatusCode.OK));
+        var client = CreateClient(http);
+
+        await client.SetPathAsync(
+            Guid.NewGuid(),
+            "rtsp://camera.example.com:554/live",
+            string.Empty,
+            string.Empty,
+            CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task SetPath_ReportsManagementApiFailure()
+    {
+        using var http = new HttpClient(new RecordingHandler([], HttpStatusCode.NotFound, HttpStatusCode.ServiceUnavailable));
+        var client = CreateClient(http);
+
+        await Assert.ThrowsAsync<CameraUnavailableException>(() => client.SetPathAsync(
+            Guid.NewGuid(),
+            "rtsp://camera.example.com:554/live",
+            string.Empty,
+            string.Empty,
+            CancellationToken.None));
+    }
+
+    private static MediaMtxClient CreateClient(HttpClient http)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Camera:MediaMtxApiUrl"] = "http://127.0.0.1:9997"
+            })
+            .Build();
+        return new MediaMtxClient(http, configuration);
+    }
+
+    private sealed class RecordingHandler(
+        List<(HttpMethod Method, string Path, string? Body)> requests,
+        HttpStatusCode firstStatus = HttpStatusCode.NotFound,
+        HttpStatusCode nextStatus = HttpStatusCode.OK) : HttpMessageHandler
+    {
+        private int _requestCount;
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var body = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken);
+            requests.Add((request.Method, request.RequestUri!.AbsolutePath, body));
+            var status = _requestCount++ == 0 ? firstStatus : nextStatus;
+            return new HttpResponseMessage(status);
+        }
+    }
+}

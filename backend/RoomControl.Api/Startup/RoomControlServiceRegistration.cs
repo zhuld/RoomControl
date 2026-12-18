@@ -78,6 +78,7 @@ public static class RoomControlServiceRegistration
                 ["Authentication:AdminUser"] = "openapi-generation",
                 ["Authentication:AdminPassword"] = "openapi-generation",
                 ["Authentication:AllowInsecureHttp"] = "true",
+                ["Camera:MediaMtx:Enabled"] = "false",
             });
         }
 
@@ -118,6 +119,8 @@ public static class RoomControlServiceRegistration
         });
 
         AddRateLimiting(builder);
+        builder.Services.AddSingleton<MediaMtxProcessService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<MediaMtxProcessService>());
         AddBackgroundServices(builder, siteTimeZone);
 
         builder.Services.AddAuthorization(options =>
@@ -294,9 +297,8 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<JoinStatePipeline>();
         builder.Services.AddSingleton<ControllerTrafficMonitor>();
         builder.Services.AddSingleton<ControllerConnectionService>();
-        // 摄像头预览是长连接，客户端复用同一个 HttpClient。
-        builder.Services.AddSingleton<HikvisionCameraClient>();
-        builder.Services.AddSingleton<CameraStreamHub>();
+        builder.Services.AddHttpClient<MediaMtxClient>(client =>
+            client.Timeout = TimeSpan.FromSeconds(10));
         builder.Services.AddSingleton<IControlCommandSender>(services =>
             services.GetRequiredService<ControllerConnectionService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<JoinStatePipeline>());

@@ -175,7 +175,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ### 诊断
 
-- `GET /api/diagnostics`：在线中控数、脉冲计数、迁移状态、磁盘空间、摄像头会话数。
+- `GET /api/diagnostics`：在线中控数、脉冲计数、迁移状态、磁盘空间；旧版 `cameras` 计数字段保留兼容。
 - `System.Diagnostics.Metrics`：`roomcontrol.pulses`、`roomcontrol.join_updates`、`roomcontrol.connection_changes`。
 - Serilog 结构化日志：控制台 + `<数据目录>\logs\api-YYYYMMDD.log`，按天/20 MB 滚动，保留 14 天。
 

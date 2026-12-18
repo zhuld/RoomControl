@@ -32,14 +32,15 @@ public sealed record ConfigRoom(
     ConfigController? Controller,
     ConfigCamera? Camera);
 
-/// <summary>海康摄像头连接参数；密码默认脱敏，仅在显式请求 includeSecrets 时导出。</summary>
+/// <summary>摄像头连接参数；密码默认脱敏，仅在显式请求 includeSecrets 时导出。</summary>
 public sealed record ConfigCamera(
     string? Host,
     int Port,
     int Channel,
     int Stream,
     string? Username,
-    string? Password);
+    string? Password,
+    string? RtspUrl = null);
 
 /// <summary>中控连接参数与全部控制点。</summary>
 public sealed record ConfigController(

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Quartz;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Services;
@@ -21,6 +22,8 @@ public sealed class ConfigTransferService(
     SiteTimeZone siteTimeZone,
     /// <summary>摄像头密码加密器。</summary>
     ICameraSecretProtector secretProtector,
+    /// <summary>MediaMTX 动态流配置客户端。</summary>
+    MediaMtxClient mediaMtx,
     /// <summary>中控配置变更通知。</summary>
     ControllerConfigNotifier configNotifier,
     /// <summary>日志记录器。</summary>
@@ -108,7 +111,7 @@ public sealed class ConfigTransferService(
                                     join.Kind))
                                 .ToList()),
                     // 未接入摄像头的教室导出 null；密码仅在显式请求时解密导出，默认保持脱敏。
-                    room.CameraHost.Length == 0
+                    room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0
                         ? null
                         : new ConfigCamera(
                             room.CameraHost,
@@ -118,7 +121,8 @@ public sealed class ConfigTransferService(
                             room.CameraUsername,
                             includeSecrets && room.CameraPassword.Length > 0
                                 ? secretProtector.Unprotect(room.CameraPassword)
-                                : null)))
+                                : null,
+                            room.CameraRtspUrl.Length > 0 ? room.CameraRtspUrl : null)))
                 .ToList(),
             ExportSchedules(schedules),
             manualTasks
@@ -146,6 +150,14 @@ public sealed class ConfigTransferService(
         var previousScheduleIds = await db.Schedules.AsNoTracking()
             .Select(schedule => schedule.Id)
             .ToListAsync(cancellationToken);
+        var previousCameraRoomIds = await db.Rooms.AsNoTracking()
+            .Where(room => room.CameraRtspUrl != string.Empty || room.CameraHost != string.Empty)
+            .Select(room => room.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var roomId in previousCameraRoomIds)
+        {
+            await mediaMtx.RemovePathAsync(roomId, cancellationToken);
+        }
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -343,16 +355,29 @@ public sealed class ConfigTransferService(
             var room = new Room { Name = roomName, Building = buildingName, Floor = floorName };
             if (entry?.Camera is { } cameraEntry)
             {
-                RoomCameraConfig.Apply(
-                    room,
-                    cameraEntry.Host,
-                    cameraEntry.Port,
-                    cameraEntry.Channel,
-                    cameraEntry.Stream,
-                    cameraEntry.Username,
-                    cameraEntry.Password,
-                    secretProtector,
-                    subject: $"教室「{roomName}」");
+                if (!string.IsNullOrWhiteSpace(cameraEntry.RtspUrl))
+                {
+                    RoomCameraConfig.ApplyRtsp(
+                        room,
+                        cameraEntry.RtspUrl,
+                        cameraEntry.Username,
+                        cameraEntry.Password,
+                        secretProtector,
+                        subject: $"教室「{roomName}」");
+                }
+                else
+                {
+                    RoomCameraConfig.ApplyLegacy(
+                        room,
+                        cameraEntry.Host,
+                        cameraEntry.Port,
+                        cameraEntry.Channel,
+                        cameraEntry.Stream,
+                        cameraEntry.Username,
+                        cameraEntry.Password,
+                        secretProtector,
+                        subject: $"教室「{roomName}」");
+                }
             }
             rooms.Add(room);
 

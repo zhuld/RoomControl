@@ -3,58 +3,74 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
-/// <summary>验证摄像头主机校验：允许局域网私有地址，拒绝本机、链路本地与多播等受限地址。</summary>
+/// <summary>验证通用 RTSP 地址校验、摄像头密钥保护与旧版配置兼容。</summary>
 public sealed class RoomCameraConfigTests
 {
     [Theory]
-    [InlineData("192.168.1.64")]
-    [InlineData("10.0.0.10")]
-    [InlineData("172.16.5.4")]
-    [InlineData("camera.example.com")]
-    public void Apply_AllowsLanCameras(string host)
+    [InlineData("rtsp://192.168.1.64:554/stream")]
+    [InlineData("rtsp://10.0.0.10:8554/live/main")]
+    [InlineData("rtsp://172.16.5.4:554/live")]
+    [InlineData("rtsp://camera.example.com:554/cam/realmonitor")]
+    public void ApplyRtsp_AllowsLanCameras(string rtspUrl)
     {
         var room = new Room();
 
-        RoomCameraConfig.Apply(room, host, 8000, 2, 1, "admin", "pwd", TestSecrets.Protector, string.Empty);
+        RoomCameraConfig.ApplyRtsp(room, rtspUrl, "admin", "pwd", TestSecrets.Protector, string.Empty);
 
-        Assert.Equal(host, room.CameraHost);
-        Assert.Equal(8000, room.CameraPort);
+        Assert.Equal(rtspUrl, room.CameraRtspUrl);
         Assert.Equal("admin", room.CameraUsername);
-        // 数据库只保存密文，读取时通过同一密钥环解密。
+        Assert.DoesNotContain("pwd", room.CameraRtspUrl);
         Assert.NotEqual("pwd", room.CameraPassword);
         Assert.Equal("pwd", TestSecrets.Protector.Unprotect(room.CameraPassword));
     }
 
     [Theory]
-    [InlineData("127.0.0.1")]
-    [InlineData("169.254.169.254")]
-    [InlineData("0.0.0.0")]
-    [InlineData("224.0.0.1")]
-    [InlineData("::1")]
-    public void Apply_RejectsLocalAndMetadataAddresses(string host)
+    [InlineData("rtsp://127.0.0.1:554/stream")]
+    [InlineData("rtsp://169.254.169.254:554/stream")]
+    [InlineData("rtsp://0.0.0.0:554/stream")]
+    [InlineData("rtsp://224.0.0.1:554/stream")]
+    [InlineData("rtsp://[::1]:554/stream")]
+    [InlineData("http://192.168.1.64/stream")]
+    [InlineData("rtsp://admin:pwd@192.168.1.64/stream")]
+    [InlineData("rtsp://192.168.1.64/stream?password=pwd")]
+    public void ApplyRtsp_RejectsUnsupportedOrUnsafeAddresses(string rtspUrl)
     {
         var room = new Room();
 
-        Assert.Throws<ArgumentException>(
-            () => RoomCameraConfig.Apply(room, host, 80, 1, 2, "admin", "pwd", TestSecrets.Protector, string.Empty));
+        Assert.Throws<ArgumentException>(() =>
+            RoomCameraConfig.ApplyRtsp(room, rtspUrl, "admin", "pwd", TestSecrets.Protector, string.Empty));
     }
 
     [Fact]
-    public void Apply_EmptyHostClearsConfig()
+    public void ApplyRtsp_EmptyUrlClearsConfig()
     {
         var room = new Room
         {
             CameraHost = "192.168.1.64",
-            CameraPort = 8000,
+            CameraRtspUrl = "rtsp://192.168.1.64:554/stream",
             CameraUsername = "admin",
             CameraPassword = "pwd"
         };
 
-        RoomCameraConfig.Apply(room, "  ", 80, 1, 2, null, null, TestSecrets.Protector, string.Empty);
+        RoomCameraConfig.ApplyRtsp(room, "  ", null, null, TestSecrets.Protector, string.Empty);
 
         Assert.Equal(string.Empty, room.CameraHost);
-        Assert.Equal(80, room.CameraPort);
+        Assert.Equal(string.Empty, room.CameraRtspUrl);
         Assert.Equal(string.Empty, room.CameraUsername);
         Assert.Equal(string.Empty, room.CameraPassword);
+    }
+
+    [Fact]
+    public void ApplyLegacy_ConvertsHikvisionChannelToRtspUrl()
+    {
+        var room = new Room();
+
+        RoomCameraConfig.ApplyLegacy(
+            room, "192.168.1.64", 8000, 2, 1, "admin", "pwd", TestSecrets.Protector, string.Empty);
+
+        Assert.Equal("rtsp://192.168.1.64:554/Streaming/Channels/201", room.CameraRtspUrl);
+        Assert.Equal(8000, room.CameraPort);
+        Assert.Equal(2, room.CameraChannel);
+        Assert.Equal(1, room.CameraStream);
     }
 }

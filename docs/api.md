@@ -156,7 +156,7 @@
 | PUT | `/api/rooms/{roomId}` | admin | 更新教室名称与位置 |
 | DELETE | `/api/rooms/{roomId}` | admin | 删除教室及其中控 |
 | PUT | `/api/rooms/{roomId}/camera` | admin | 配置或清除教室网络摄像头 |
-| GET | `/api/rooms/{roomId}/camera/stream` | 已登录 | 转发摄像头的 MJPEG 预览流 |
+| GET | `/api/rooms/{roomId}/camera/webrtc` | 已登录 | 配置 MediaMTX 流并重定向到 WebRTC 播放页 |
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
 | DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
@@ -494,11 +494,9 @@
     "stateEpoch": "8f14e45fceea167a5a36dedd4bea2543",
     "stateVersion": 37,
     "camera": {
-      "cameraHost": "192.168.1.64",
-      "cameraPort": 80,
-      "cameraChannel": 1,
-      "cameraStream": 2,
-      "cameraUsername": "admin"
+      "cameraRtspUrl": "rtsp://192.168.1.64:554/stream",
+      "cameraUsername": "admin",
+      "cameraWebRtcUrl": "/api/rooms/{roomId}/camera/webrtc"
     },
     "controller": {
       "id": "…",
@@ -534,7 +532,7 @@
 - `stateSnapshot.digitalValue` 为 `false` 表示低电平/关闭；从未上报过的 Join 同样返回 `false`，`lastReportedAtUtc` 为 `null`。
 - 未配置使能 Join（`enableJoinNumber <= 0`）时 `enableSnapshot` 为 `null`。
 - 未接入中控的教室 `controller` 为 `null`。
-- 未接入网络摄像头的教室 `camera` 为 `null`；接口从不返回摄像头密码，`cameraStream` 为 `1`（主码流）或 `2`（子码流）。
+- 未接入网络摄像头的教室 `camera` 为 `null`；接口返回 RTSP URL、用户名与 MediaMTX WebRTC 播放地址，不返回摄像头密码。
 - 教室按名称升序返回；分组与排序由前端完成。
 - `stateEpoch` 标识服务端本次进程的状态流；`stateVersion` 是该教室最近一次推送的版本号。两者与 SignalR 事件中的同名字段对应。
 
@@ -598,14 +596,11 @@
 
 ### `PUT /api/rooms/{roomId}/camera`
 
-仅 `admin`。配置教室的可选网络摄像头（海康威视 ISAPI）；主机地址留空表示不接入，并清空其余字段。返回 `204`。
+仅 `admin`。配置教室的可选 RTSP 网络摄像头；`rtspUrl` 留空表示移除摄像头，并清空其余字段。RoomControl 将输入源注册到 MediaMTX。返回 `204`。
 
 ```json
 {
-  "host": "192.168.1.64",
-  "port": 80,
-  "channel": 1,
-  "stream": 2,
+  "rtspUrl": "rtsp://192.168.1.64:554/stream",
   "username": "admin",
   "password": "camera-pass"
 }
@@ -613,28 +608,15 @@
 
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
-| `host` | string | 可空；空串表示不接入。≤ 255 字符，填摄像头 IP 或主机名 |
-| `port` | number | 默认 80，范围 1–65535（海康 HTTP 端口） |
-| `channel` | number | 默认 1，范围 1–99；与码流组合成 ISAPI 通道号 `channel × 100 + stream` |
-| `stream` | number | `1` 主码流、`2` 子码流（默认，带宽更小） |
+| `rtspUrl` | string | 必填；空串表示移除。≤ 2048 字符，必须是 RTSP URL；不允许在 URL 中嵌入认证信息、查询参数或片段 |
 | `username` | string | 可空，≤ 120 字符 |
 | `password` | string | 可空，≤ 200 字符；**留空表示沿用已保存的密码**（接口不回显密码）。密码在数据库中加密保存 |
 
-参数非法返回 `400`，教室不存在返回 `404`。仅支持海康威视 ISAPI 的 `httpPreview`（MJPEG），认证方式为 Basic 或 Digest(MD5)。
+参数非法返回 `400`，教室不存在返回 `404`，MediaMTX 控制 API 不可用或拒绝修改时返回 `503`。RTSP 源凭据仅发送给 MediaMTX 控制 API，不包含在房间列表响应中。
 
-### `GET /api/rooms/{roomId}/camera/stream`
+### `GET /api/rooms/{roomId}/camera/webrtc`
 
-任意登录用户。服务端带账号密码访问
-`http://{host}:{port}/ISAPI/Streaming/channels/{channel × 100 + stream}/httpPreview`，
-把摄像头的 MJPEG 长连接原样转发给浏览器（`Content-Type: multipart/x-mixed-replace`），供前端 `<img>` 直接显示。
-
-- 同一教室的多个浏览器标签共享一条摄像头上游连接；服务端按完整 MJPEG 帧分发，避免重复占用摄像头连接。
-- 单教室同时观看人数默认 4，可用 `Camera:MaxViewersPerRoom` 调整；超过上限返回 `503`。
-- 全局预览会话默认上限 32（`Camera:MaxSessions`），避免多个教室同时预览耗尽摄像头连接；超限返回 `503`。
-- 首帧超时默认 15 秒（`Camera:FirstFrameTimeoutSeconds`）；摄像头连通但不出图时返回 `503`，不会让请求一直悬挂。
-- 浏览器无法播放 RTSP，因此画面必须由服务端转发；前端通过 `<img>` 持续读取该流。
-- 未配置摄像头返回 `404`，摄像头不可达或认证失败返回 `503`（`title` 为 `Camera unavailable`，`detail` 为中文原因）。
-- 连接建立只限制 10 秒响应头超时；建连后随摄像头节奏持续推送，客户端断开即结束。
+任意登录用户。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
 
 ## 10. 中控连接
 
@@ -1261,11 +1243,12 @@
       },
       "camera": {
         "host": "192.168.1.64",
-        "port": 80,
+        "port": 554,
         "channel": 1,
         "stream": 2,
         "username": "admin",
-        "password": null
+        "password": null,
+        "rtspUrl": "rtsp://192.168.1.64:554/stream"
       }
     }
   ],
@@ -1293,6 +1276,7 @@
 - 教室与任务目标均以**名称**引用，不含数据库 ID，因此可以导入到另一个实例。
 - `rooms[].controller.joins` 的数组顺序即控制台按钮顺序。
 - `rooms[].camera` 只包含已接入摄像头的教室；`password` 默认脱敏为 `null`，传入 `includeSecrets=true` 时才返回明文密码。
+- 新版摄像头配置使用 `rtspUrl`；仍可导入旧版 `host`、`channel`、`stream` 字段并转换为海康常见 RTSP 路径。
 - `schedules` 表示任务**组**：每条记录对应共享 `groupId` 的同一计划，`targets` 列出覆盖的教室控制点；组内全部目标启用时 `enabled` 为 `true`。
 - 无法解析控制点的旧任务目标不会写入导出文件。
 
@@ -1430,11 +1414,9 @@
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `cameraHost` | string | 摄像头 IP 或主机名（≤ 255） |
-| `cameraPort` | int | 海康 HTTP 端口，默认 80 |
-| `cameraChannel` | int | 通道号（1–99） |
-| `cameraStream` | int | `1` 主码流、`2` 子码流 |
+| `cameraRtspUrl` | string | RTSP 地址（不含认证信息） |
 | `cameraUsername` | string | 登录用户名（≤ 120） |
+| `cameraWebRtcUrl` | string | 受登录保护的 RoomControl 播放入口；配置 MediaMTX 流后重定向至 WebRTC 播放页 |
 
 密码只保存不返回，因此响应中没有密码字段。
 

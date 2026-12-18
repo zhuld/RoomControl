@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
@@ -58,16 +57,16 @@ internal static class RoomEndpoints
                 // 客户端用 epoch + version 判断实时事件是否连续，跳号时补拉单房间快照。
                 StateEpoch = stateStore.StateEpoch,
                 StateVersion = roomStateVersions.GetValueOrDefault(room.Id),
-                // 摄像头只返回连接参数，密码不出网；是否接入由 host 是否为空判断。
-                Camera = room.CameraHost.Length == 0
+                // 摄像头只返回 RTSP 地址与 MediaMTX 播放地址，密码不出网。
+                Camera = room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0
                     ? null
                     : new
                     {
-                        room.CameraHost,
-                        room.CameraPort,
-                        room.CameraChannel,
-                        room.CameraStream,
-                        room.CameraUsername
+                        CameraRtspUrl = room.CameraRtspUrl.Length > 0
+                            ? room.CameraRtspUrl
+                            : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream),
+                        room.CameraUsername,
+                        CameraWebRtcUrl = $"/api/rooms/{room.Id}/camera/webrtc"
                     },
                 Controller = room.Controller is null ? null : new
                 {
@@ -241,6 +240,7 @@ internal static class RoomEndpoints
             ControlDbContext db,
             ScheduleService scheduleService,
             ManualTaskService manualTaskService,
+            MediaMtxClient mediaMtx,
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
@@ -248,6 +248,10 @@ internal static class RoomEndpoints
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
             EndpointHelpers.EnsureVersion(room.Version, version);
+            if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0)
+            {
+                await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
+            }
             if (room.Controller is { } controller)
             {
                 await EndpointHelpers.DeleteControllerDependentsAsync(
@@ -261,78 +265,73 @@ internal static class RoomEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
-        // 网络摄像头：配置挂在教室上；浏览器无法播放 RTSP，由服务端代理海康 ISAPI 的 MJPEG 预览流。
+        // 网络摄像头：保存 RTSP 源并注册到 MediaMTX，浏览器通过 WebRTC 播放。
         api.MapPut("/rooms/{roomId:guid}/camera", async (
             Guid roomId,
             SaveRoomCameraRequest request,
             ControlDbContext db,
             ICameraSecretProtector secretProtector,
+            MediaMtxClient mediaMtx,
             CancellationToken cancellationToken) =>
         {
             var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            RoomCameraConfig.Apply(
+            var wasConfigured = room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0;
+            RoomCameraConfig.ApplyRtsp(
                 room,
-                request.Host,
-                request.Port,
-                request.Channel,
-                request.Stream,
+                request.RtspUrl,
                 request.Username,
                 request.Password,
                 secretProtector,
                 subject: string.Empty);
+            if (room.CameraRtspUrl.Length == 0)
+            {
+                if (wasConfigured)
+                {
+                    await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
+                }
+            }
+            else
+            {
+                await mediaMtx.SetPathAsync(
+                    room.Id,
+                    room.CameraRtspUrl,
+                    room.CameraUsername,
+                    secretProtector.Unprotect(room.CameraPassword),
+                    cancellationToken);
+            }
+
             await db.SaveChangesAsync(cancellationToken);
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
-        api.MapGet("/rooms/{roomId:guid}/camera/stream", async (
+        api.MapGet("/rooms/{roomId:guid}/camera/webrtc", async (
             Guid roomId,
             ControlDbContext db,
-            CameraStreamHub cameraStreamHub,
             ICameraSecretProtector secretProtector,
+            MediaMtxClient mediaMtx,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
             var room = await db.Rooms.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            if (room.CameraHost.Length == 0)
+            var rtspUrl = room.CameraRtspUrl.Length > 0
+                ? room.CameraRtspUrl
+                : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
+            if (rtspUrl.Length == 0)
             {
                 throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
             }
 
-            var settings = new HikvisionCameraSettings(
-                room.CameraHost,
-                room.CameraPort,
-                room.CameraChannel,
-                room.CameraStream,
+            await mediaMtx.SetPathAsync(
+                room.Id,
+                rtspUrl,
                 room.CameraUsername,
-                secretProtector.Unprotect(room.CameraPassword));
-            using var preview = await cameraStreamHub.SubscribeAsync(room.Id, settings, cancellationToken);
-            httpContext.Response.StatusCode = StatusCodes.Status200OK;
-            httpContext.Response.ContentType = preview.ContentType;
-            httpContext.Response.Headers.CacheControl = "no-store";
-            // 关闭响应缓冲，让 MJPEG 帧按摄像头节奏实时下发给浏览器。
-            httpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
-
-            try
-            {
-                await foreach (var frame in preview.Frames.ReadAllAsync(cancellationToken))
-                {
-                    await httpContext.Response.Body.WriteAsync(frame, cancellationToken);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // 关闭预览窗口或切换教室时前端会中断长连接，属于正常结束。
-            }
-            catch (IOException)
-            {
-                // 摄像头断流或客户端提前断开。
-            }
-
-            return Results.Empty;
-        });
+                secretProtector.Unprotect(room.CameraPassword),
+                cancellationToken);
+            return Results.Redirect(mediaMtx.GetWebRtcUrl(room.Id, httpContext.Request));
+        }).Produces(StatusCodes.Status302Found);
 
         return api;
     }

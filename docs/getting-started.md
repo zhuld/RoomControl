@@ -65,10 +65,12 @@ Authentication__AdminPassword=请替换为至少12位的本地强密码
 
 1. 安装 VS Code 的 **C# Dev Kit** 扩展。
 2. 在仓库根目录打开工作区。
-3. 打开“运行和调试”，选择 **RoomControl API (LAN)** 或 **RoomControl Full Stack (LAN)**。
-4. 首次运行前端前，需先在 `web` 目录执行 `npm ci`。
+3. 首次调试前，在仓库根目录执行 `.\scripts\Get-MediaMtx.ps1 -DestinationDirectory .\backend\RoomControl.Api`，下载并校验 Windows x64 版 MediaMTX。
+4. 打开“运行和调试”，选择 **RoomControl API (LAN)** 或 **RoomControl Full Stack (LAN)**。
+5. 首次运行前端前，需先在 `web` 目录执行 `npm ci`。
 
 API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库首次启动时自动创建。
+API 调试启动时会自动启动项目目录中的 MediaMTX，正常停止 API 时会同步停止。下载的文件不纳入 Git；可在 `backend\RoomControl.Api\mediamtx\mediamtx.yml` 调整本机设置。
 
 ### 使用命令行
 
@@ -103,7 +105,7 @@ Vite 开发服务器默认监听 `0.0.0.0:5173`，并将 `/api` 与 `/hubs` 代�
    - **站点设置**：配置站点名称、副标题、Logo、日志保留天数。
    - **楼栋与楼层**：添加楼栋（可选自动创建楼层）或单独添加楼层。
    - **教室管理**：选择已配置的楼栋与楼层，添加教室。
-   - **教室设备**：为教室接入中控（首期支持 Crestron CIP Raw）与海康威视摄像头。
+   - **教室设备**：为教室接入中控（首期支持 Crestron CIP Raw）与 RTSP 摄像头（MediaMTX 随 RoomControl 一同部署）。
    - **定时任务**：创建一次性或按周重复的自动任务。
    - **手动任务**：创建聚合多间教室同名控制点的手动触发任务。
    - **用户与权限**：创建操作员/观看员账号。
@@ -157,6 +159,7 @@ npm run build
 | 问题 | 可能原因 | 解决办法 |
 |---|---|---|
 | `dotnet run` 报错端口被占用 | 5000 端口已被其他进程占用 | 改用其他端口，如 `dotnet run --urls http://localhost:5001` |
+| MediaMTX 文件不存在或启动失败 | 未下载、配置无效或端口被占用 | 运行上述下载命令，检查 API 日志及 9997、8889、8189 等端口 |
 | 前端无法连接 API | Vite 代理未正确配置或 API 未启动 | 确认 API 正在运行，前端 `npm run dev` 已启动 |
 | 数据库初始化失败 | 数据库文件被锁定或权限不足 | 关闭占用数据库的进程，确保对数据目录有写入权限 |
 | 登录后页面空白 | 前端未构建或 API 未响应 | 检查浏览器控制台错误，确认 API 进程运行正常 |

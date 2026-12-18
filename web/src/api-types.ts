@@ -1669,7 +1669,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/rooms/{roomId}/camera/stream": {
+    "/api/rooms/{roomId}/camera/webrtc": {
         parameters: {
             query?: never;
             header?: never;
@@ -1687,8 +1687,8 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Found */
+                302: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2412,6 +2412,7 @@ export interface components {
             stream: number | string;
             username: null | string;
             password: null | string;
+            rtspUrl?: null | string;
         };
         ConfigController: {
             adapterType: null | string;
@@ -2548,22 +2549,7 @@ export interface components {
             taskIds: string[];
         };
         SaveRoomCameraRequest: {
-            host: null | string;
-            /**
-             * Format: int32
-             * @default 80
-             */
-            port: number | string;
-            /**
-             * Format: int32
-             * @default 1
-             */
-            channel: number | string;
-            /**
-             * Format: int32
-             * @default 2
-             */
-            stream: number | string;
+            rtspUrl: null | string;
             username?: null | string;
             password?: null | string;
         };

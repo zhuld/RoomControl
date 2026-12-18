@@ -14,6 +14,10 @@
   flex-wrap: wrap;
 }
 
+.controller-form-actions{
+  align-items: end;
+}
+
 .auto-toolbar-right,
 .audit-date-range {
   display: flex;
@@ -1027,6 +1031,7 @@
   width: 100%;
   height: 100%;
   background: var(--video-bg);
+  border: 0;
   object-fit: contain;
   animation: media-in var(--motion-base);
 }
@@ -2278,6 +2283,10 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   gap: var(--space-3);
+}
+
+.controller-form-grid .field-wide {
+  grid-column: 1 / -1;
 }
 
 .join-config {

@@ -1287,7 +1287,7 @@
         }
       }
     },
-    "/api/rooms/{roomId}/camera/stream": {
+    "/api/rooms/{roomId}/camera/webrtc": {
       "get": {
         "tags": [
           "RoomControl.Api"
@@ -1304,8 +1304,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "302": {
+            "description": "Found"
           }
         }
       }
@@ -2023,6 +2023,12 @@
               "null",
               "string"
             ]
+          },
+          "rtspUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2667,42 +2673,15 @@
       },
       "SaveRoomCameraRequest": {
         "required": [
-          "host"
+          "rtspUrl"
         ],
         "type": "object",
         "properties": {
-          "host": {
+          "rtspUrl": {
             "type": [
               "null",
               "string"
             ]
-          },
-          "port": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32",
-            "default": 80
-          },
-          "channel": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32",
-            "default": 1
-          },
-          "stream": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32",
-            "default": 2
           },
           "username": {
             "type": [

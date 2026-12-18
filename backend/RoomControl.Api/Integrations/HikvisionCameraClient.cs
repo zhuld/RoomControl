@@ -11,10 +11,6 @@ public sealed record HikvisionCameraSettings(
     string Username,
     string Password);
 
-/// <summary>摄像头无法访问、认证失败或返回非图像内容时抛出，API 将其映射为 503 响应。</summary>
-public sealed class CameraUnavailableException(string message, Exception? innerException = null)
-    : Exception(message, innerException);
-
 /// <summary>已经建立的预览流；释放时一并断开与摄像头的长连接。</summary>
 public sealed class CameraPreviewStream : IDisposable
 {

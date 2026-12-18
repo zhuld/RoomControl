@@ -30,6 +30,7 @@ $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 $webDirectory = Join-Path $repositoryRoot "web"
 $deployScript = Join-Path $repositoryRoot "scripts\Deploy-RoomControl.ps1"
+$mediaMtxScript = Join-Path $repositoryRoot "scripts\Get-MediaMtx.ps1"
 $buildRequirements = Join-Path $repositoryRoot "scripts\BuildRequirements.ps1"
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 # 默认安装目录位于 Program Files，且部署时需要设置数据目录 ACL，因此在构建前先检查权限。
@@ -39,7 +40,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
 if (-not (Test-Path $apiProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
-    -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements)) {
+    -not (Test-Path $deployScript) -or -not (Test-Path $mediaMtxScript) -or -not (Test-Path $buildRequirements)) {
     throw "请从项目根目录运行 install.ps1。"
 }
 
@@ -110,6 +111,9 @@ try {
     Write-Host "正在发布托盘管理器..."
     & dotnet publish $trayProject -c Release -o $publishDirectory
     if ($LASTEXITCODE -ne 0) { throw "托盘管理器发布失败。" }
+
+    & $mediaMtxScript -DestinationDirectory $publishDirectory
+    if ($LASTEXITCODE -ne 0) { throw "MediaMTX 下载或校验失败。" }
 
     # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和 SignalR。
     $webRoot = Join-Path $publishDirectory "wwwroot"

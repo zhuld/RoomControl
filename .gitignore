@@ -13,6 +13,7 @@ Thumbs.db
 backend/**/bin/
 backend/**/obj/
 backend/**/TestResults/
+backend/RoomControl.Api/mediamtx/
 backend/**/*.db
 backend/**/*.db-shm
 backend/**/*.db-wal

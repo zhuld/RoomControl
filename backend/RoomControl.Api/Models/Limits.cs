@@ -71,4 +71,7 @@ public static class Limits
 
     /// <summary>摄像头密码密文列的最大长度；Data Protection 密文明显长于明文。</summary>
     public const int MaxCameraPasswordCipherLength = 2048;
+
+    /// <summary>摄像头 RTSP 地址的最大长度。</summary>
+    public const int MaxCameraRtspUrlLength = 2048;
 }

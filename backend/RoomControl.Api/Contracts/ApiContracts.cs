@@ -11,12 +11,9 @@ public sealed record UpdateUiPreferencesRequest(System.Text.Json.JsonElement Pre
 /// <summary>创建教室时提交的名称及所属楼栋和楼层；更新时 Version 用于乐观并发校验。</summary>
 public sealed record CreateRoomRequest(string Name, string? Building, string? Floor, int? Version = null);
 
-/// <summary>配置教室网络摄像头（海康威视 ISAPI）；主机地址留空表示不接入，密码留空表示沿用已保存的密码。</summary>
+/// <summary>配置教室网络摄像头；RTSP 地址留空表示不接入，密码留空表示沿用已保存的密码。</summary>
 public sealed record SaveRoomCameraRequest(
-    string? Host,
-    int Port = RoomCameraDefaults.Port,
-    int Channel = RoomCameraDefaults.Channel,
-    int Stream = RoomCameraDefaults.Stream,
+    string? RtspUrl,
     string? Username = null,
     string? Password = null);
 

@@ -110,6 +110,12 @@ $sourcePath = (Resolve-Path -LiteralPath $SourceDirectory).Path
 if (-not (Test-Path -LiteralPath (Join-Path $sourcePath "RoomControl.Api.dll"))) {
     throw "发布文件目录缺少 RoomControl.Api.dll：$sourcePath"
 }
+$mediaMtxDirectory = Join-Path $sourcePath "mediamtx"
+foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $mediaMtxDirectory $mediaMtxFile))) {
+        throw "发布文件目录缺少 MediaMTX 文件 $mediaMtxFile：$mediaMtxDirectory"
+    }
+}
 
 # 框架依赖发布要求目标机已安装运行时；缺失时直接提示，而不是等到启动阶段才失败。
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
@@ -227,6 +233,18 @@ if (Get-ChildItem -LiteralPath $dataPath -Force -ErrorAction SilentlyContinue) {
 }
 
 $installPath = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+$mediaMtxConfigPath = Join-Path $dataPath "mediamtx.yml"
+if (-not (Test-Path -LiteralPath $mediaMtxConfigPath)) {
+    $previousMediaMtxConfig = Join-Path $installPath "mediamtx\mediamtx.yml"
+    $sourceMediaMtxConfig = Join-Path $sourcePath "mediamtx\mediamtx.yml"
+    $configToPreserve = if (Test-Path -LiteralPath $previousMediaMtxConfig) {
+        $previousMediaMtxConfig
+    }
+    else {
+        $sourceMediaMtxConfig
+    }
+    Copy-Item -LiteralPath $configToPreserve -Destination $mediaMtxConfigPath -Force
+}
 # 升级前停止服务与占用安装目录的旧进程，避免覆盖正在使用的 DLL。
 $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 $restartExistingService = $false
@@ -247,7 +265,14 @@ Get-CimInstance Win32_Process | Where-Object {
     $_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Tray.exe") -and
     $_.ProcessId -ne $PID -and
     $_.CommandLine -like "*$installPath*"
-} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+} | ForEach-Object {
+    if (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue) {
+        & (Join-Path $env:SystemRoot "System32\taskkill.exe") /PID $_.ProcessId /T /F | Out-Null
+        if ($LASTEXITCODE -ne 0 -and (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue)) {
+            throw "无法停止旧进程（PID $($_.ProcessId)）及其子进程。"
+        }
+    }
+}
 
 # 保存升级前的完整安装目录，供 Rollback-RoomControl.ps1 回滚。
 $rollbackRoot = Join-Path $InstallDir "previous"
@@ -410,6 +435,34 @@ if (Test-Path -LiteralPath $productionSettingsPath) {
 if ($requireHttpsValue -and $allowInsecureHttpValue) {
     throw "生产配置不能同时启用 RequireHttps 和 AllowInsecureHttp。"
 }
+$cameraSettings = [ordered]@{
+    MediaMtxApiUrl = "http://127.0.0.1:9997"
+    MediaMtxWebRtcUrl = ""
+}
+if ($null -ne $currentSettings -and
+    $null -ne $currentSettings.PSObject.Properties['Camera'] -and
+    $null -ne $currentSettings.Camera) {
+    foreach ($property in $currentSettings.Camera.PSObject.Properties) {
+        $cameraSettings[$property.Name] = $property.Value
+    }
+}
+$mediaMtxSettings = [ordered]@{
+    Enabled = $true
+    ConfigPath = $mediaMtxConfigPath
+}
+if ($null -ne $currentSettings -and
+    $null -ne $currentSettings.PSObject.Properties['Camera'] -and
+    $null -ne $currentSettings.Camera -and
+    $null -ne $currentSettings.Camera.PSObject.Properties['MediaMtx'] -and
+    $null -ne $currentSettings.Camera.MediaMtx) {
+    foreach ($property in $currentSettings.Camera.MediaMtx.PSObject.Properties) {
+        $mediaMtxSettings[$property.Name] = $property.Value
+    }
+}
+if ([string]::IsNullOrWhiteSpace([string]$mediaMtxSettings.ConfigPath)) {
+    $mediaMtxSettings.ConfigPath = $mediaMtxConfigPath
+}
+$cameraSettings.MediaMtx = $mediaMtxSettings
 if ($InstallAsService) {
     $productionSettings = [ordered]@{
         ConnectionStrings = [ordered]@{ RoomControl = "Data Source=$databasePath" }
@@ -425,6 +478,7 @@ if ($InstallAsService) {
         Diagnostics       = [ordered]@{ LogDirectory = (Join-Path $DataDir "logs") }
         Backup            = [ordered]@{ Directory = (Join-Path $DataDir "backups"); RetentionCount = 14 }
         Site              = [ordered]@{ TimeZoneId = $siteTimeZone }
+        Camera            = $cameraSettings
     }
 }
 else {
@@ -470,6 +524,7 @@ else {
     }
     $forwardedHeadersSettings.KnownProxies = $knownProxyValues
     $productionSettings.ForwardedHeaders = $forwardedHeadersSettings
+    $productionSettings.Camera = $cameraSettings
 }
 [System.IO.File]::WriteAllText(
     $productionSettingsPath,
@@ -493,7 +548,14 @@ if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
 Get-CimInstance Win32_Process | Where-Object {
     `$_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Tray.exe") -and
     `$_.CommandLine -like "*`$installDir*"
-} | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force }
+} | ForEach-Object {
+    if (Get-Process -Id `$_.ProcessId -ErrorAction SilentlyContinue) {
+        & (Join-Path `$env:SystemRoot "System32\taskkill.exe") /PID `$_.ProcessId /T /F | Out-Null
+        if (`$LASTEXITCODE -ne 0 -and (Get-Process -Id `$_.ProcessId -ErrorAction SilentlyContinue)) {
+            throw "无法停止旧进程（PID `$(`$_.ProcessId)）及其子进程。"
+        }
+    }
+}
 
 # 记录备份中的文件，用于清理上一版不存在的程序文件；配置文件与脚本一律保留。
 `$backedUp = @{}
@@ -601,12 +663,13 @@ if (`$null -ne `$service) {
 # 数据库首次启动时已创建管理员；重启时留空密码，避免把密码保存到磁盘。
 `$env:Authentication__AdminPassword = ""
 `$env:ASPNETCORE_URLS = '$quotedListenUrl'
+`$env:Camera__MediaMtx__ConfigPath = '$quotedDataDir\mediamtx.yml'
 Set-Location -LiteralPath "`$PSScriptRoot"
 & dotnet "`$PSScriptRoot\RoomControl.Api.dll"
 "@
 Set-Content -Path $startScript -Value $startScriptContent -Encoding UTF8
 
-# 生成停止脚本，只终止命令行指向本次安装路径的 dotnet 进程。
+# 生成停止脚本，终止命令行指向本次安装路径的 dotnet 进程及其子进程。
 $stopScript = Join-Path $InstallDir "Stop-RoomControl.ps1"
 $stopScriptContent = @"
 `$ErrorActionPreference = "Stop"
@@ -630,7 +693,10 @@ if (`$null -eq `$process) {
     Write-Host "RoomControl 当前未运行。"
     exit 0
 }
-Stop-Process -Id `$process.ProcessId
+& (Join-Path `$env:SystemRoot "System32\taskkill.exe") /PID `$process.ProcessId /T /F | Out-Null
+if (`$LASTEXITCODE -ne 0 -and (Get-Process -Id `$process.ProcessId -ErrorAction SilentlyContinue)) {
+    throw "无法停止 RoomControl 进程（PID `$(`$process.ProcessId)）及其子进程。"
+}
 Write-Host "RoomControl 已停止。"
 "@
 Set-Content -Path $stopScript -Value $stopScriptContent -Encoding UTF8

@@ -79,22 +79,14 @@ const controller = computed(() => selectedRoom.value?.controller ?? null)
 const joins = computed(() => controller.value?.joins ?? [])
 const canViewTraffic = computed(() => canManage.value && controller.value !== null)
 
-// 摄像头画面由服务端代理 MJPEG 推给 <img>；key 递增用于「重新连接」，
-// 地址里带上连接参数，配置变更后 src 变化会自动重新拉流而不是沿用旧连接。
+// MediaMTX 提供内置 WebRTC 播放页；key 递增用于重新创建播放器。
 const camera = computed(() => selectedRoom.value?.camera ?? null)
 const cameraStreamKey = ref(0)
 const cameraError = ref(false)
 const cameraStreamSrc = computed(() => {
-  const room = selectedRoom.value
   const current = camera.value
-  if (!room || !current) return ''
-  const signature = [
-    encodeURIComponent(current.cameraHost),
-    current.cameraPort,
-    current.cameraChannel,
-    current.cameraStream,
-  ].join('-')
-  return `/api/rooms/${room.id}/camera/stream?s=${signature}&t=${cameraStreamKey.value}`
+  if (!current) return ''
+  return `${current.cameraWebRtcUrl}?t=${cameraStreamKey.value}`
 })
 
 watch(
@@ -475,21 +467,22 @@ function roomMenuLabel(room: Room) {
           <div class="operate-panel" :class="{ 'is-rail-open': receiptRailOpen, 'is-traffic-open': trafficPanelOpen }">
             <section class="panel operate-panel" aria-label="设备控制">
               <div v-if="joins.length" class="panel-body control-stage">
-                <!-- 视频区：接入海康摄像头时显示服务端转发的 MJPEG 画面，否则保留占位说明。 -->
+                <!-- 视频区：MediaMTX 将 RTSP 转为 WebRTC 后提供播放页。 -->
                 <figure class="control-video" aria-label="教室视频画面">
                   <div class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
                     <span class="control-video-caption">{{ selectedRoom.name }}</span>
-                    <img v-if="camera" :key="cameraStreamKey" class="control-video-stream" :src="cameraStreamSrc"
-                      :alt="`${selectedRoom.name} 摄像头画面`" referrerpolicy="no-referrer" @error="cameraError = true"
-                      @load="cameraError = false" />
+                    <iframe v-if="camera" :key="cameraStreamKey" class="control-video-stream"
+                      :src="cameraStreamSrc" :title="`${selectedRoom.name} 摄像头画面`"
+                      allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer"
+                      @error="cameraError = true" @load="cameraError = false" />
                     <span v-if="!camera || cameraError" class="control-video-empty">
                       <UiIcon name="video" :size="26" />
                       <strong>{{ cameraError ? '摄像头画面无法显示' : '视频窗口' }}</strong>
                       <span>
                         {{
                           cameraError
-                            ? '请确认摄像头电源、网络与账号密码后重试。'
-                            : '在「教室设备」接入海康网络摄像头后在此显示画面'
+                            ? '请确认摄像头 RTSP 地址、账号密码以及 MediaMTX 服务状态。'
+                            : '在「教室设备」配置 RTSP 摄像头后在此显示画面'
                         }}
                       </span>
                       <button v-if="cameraError" type="button" class="btn btn-outline btn-sm" @click="reloadCamera">

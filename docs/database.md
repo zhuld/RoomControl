@@ -78,15 +78,16 @@
 | `Building` | string(60) | 楼栋名称**快照**；重命名楼栋时由接口同步更新 |
 | `Floor` | string(60) | 楼层名称**快照**；重命名楼层时由接口同步更新 |
 | `Version` | int | 乐观并发版本，默认 0；每次修改递增 |
-| `CameraHost` | string(255) | 摄像头 IP 或主机名；空串表示未接入 |
-| `CameraPort` | int | 海康 HTTP 端口，默认 `80` |
-| `CameraChannel` | int | 通道号，默认 `1`；ISAPI 通道编号 = `CameraChannel × 100 + CameraStream` |
-| `CameraStream` | int | `1` 主码流、`2` 子码流（默认，带宽更小） |
+| `CameraRtspUrl` | string(2048) | RTSP 地址（不含认证信息）；空串表示未接入 |
+| `CameraHost` | string(255) | 兼容旧版海康配置的主机字段 |
+| `CameraPort` | int | 兼容旧版配置的端口字段 |
+| `CameraChannel` | int | 兼容旧版海康配置的通道号 |
+| `CameraStream` | int | 兼容旧版海康配置的码流号 |
 | `CameraUsername` | string(120) | 摄像头登录用户名 |
 | `CameraPassword` | string(2048) | 摄像头登录密码；使用 Data Protection 加密保存（`dp:v1:` 前缀），接口从不返回密文或明文 |
 
 1 教室 ↔ 0..1 中控（`Controllers.RoomId` 唯一，级联删除）。
-教室可选的网络摄像头（海康 ISAPI）以内嵌列保存在本表，不单独建表；`CameraHost` 为空即为未接入。
+教室摄像头连接参数以内嵌列保存在本表，不单独建表；旧数据库启动时会将 `CameraHost`、通道和码流转换为常见的海康 RTSP 路径，并补建 `CameraRtspUrl` 列。
 
 ### `Controllers` 中控
 

@@ -16,11 +16,11 @@ public sealed class Room
     /// <summary>关联的中控设备。</summary>
     public Controller? Controller { get; set; }
 
-    // 网络摄像头（海康威视 ISAPI）：主机地址为空表示未接入，其余字段仅在接入后生效。
+    // 通用 RTSP 摄像头；旧字段保留用于迁移既有海康配置和旧版配置文件。
     /// <summary>摄像头主机地址，为空表示未接入。</summary>
     public string CameraHost { get; set; } = string.Empty;
     /// <summary>摄像头 TCP 端口。</summary>
-    public int CameraPort { get; set; } = 80;
+    public int CameraPort { get; set; } = RoomCameraDefaults.Port;
     /// <summary>摄像头 ISAPI 通道号。</summary>
     public int CameraChannel { get; set; } = 1;
     // 1 = 主码流，2 = 子码流；与通道号拼成 ISAPI 通道编号（如 101 / 102），子码流更适合网页预览。
@@ -29,4 +29,6 @@ public sealed class Room
     public string CameraUsername { get; set; } = string.Empty;
     /// <summary>摄像头登录密码。</summary>
     public string CameraPassword { get; set; } = string.Empty;
+    /// <summary>摄像头 RTSP 地址（不含认证信息）。</summary>
+    public string CameraRtspUrl { get; set; } = string.Empty;
 }

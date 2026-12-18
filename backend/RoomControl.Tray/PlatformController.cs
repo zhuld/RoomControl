@@ -188,6 +188,8 @@ namespace RoomControl.Tray
                 // 托盘不保存管理员密码；已有数据库不会因空密码重置账号。
                 startInfo.EnvironmentVariables["Authentication__AdminPassword"] = string.Empty;
                 startInfo.EnvironmentVariables["ASPNETCORE_URLS"] = settings.ListenUrl;
+                startInfo.EnvironmentVariables["Camera__MediaMtx__ConfigPath"] =
+                    Path.Combine(settings.DataDir, "mediamtx.yml");
 
                 process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
                 process.OutputDataReceived += OnOutputDataReceived;

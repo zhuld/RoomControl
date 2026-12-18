@@ -1,0 +1,7 @@
+api: yes
+apiAddress: 127.0.0.1:9997
+webrtc: yes
+webrtcAddress: 0.0.0.0:8889
+webrtcLocalUDPAddress: :8189
+moq: no
+paths: {}
