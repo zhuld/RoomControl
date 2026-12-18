@@ -131,11 +131,11 @@ namespace RoomControl.Tray
             _lastStatus = status;
             var display = GetStatusDisplay(status);
             _host.SetIconSource(TrayIconFactory.Get(status.State));
-            _host.SetTooltipText("RoomControl - " + display);
+            _host.SetTooltipText("RoomControl - " + display + "\nMediaMTX：" + status.MediaMtxStatus);
             UpdateMenuItemState();
 
             var detail = GetDetailDisplay(status);
-            _host.UpdateStatusText("状态：" + display, string.IsNullOrEmpty(detail) ? null : detail);
+            _host.UpdateStatusText("状态：" + display, status.MediaMtxStatus, string.IsNullOrEmpty(detail) ? null : detail);
         }
 
         private static string GetStatusDisplay(PlatformStatus status)

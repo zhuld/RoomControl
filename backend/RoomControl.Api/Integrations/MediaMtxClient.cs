@@ -5,12 +5,35 @@ using Microsoft.Extensions.Configuration;
 namespace RoomControl.Api.Integrations;
 
 /// <summary>通过 MediaMTX 控制 API 管理每个教室的按需 RTSP 输入路径。</summary>
-public sealed class MediaMtxClient(HttpClient http, IConfiguration configuration)
+public sealed class MediaMtxClient(
+    HttpClient http,
+    IConfiguration configuration,
+    IHttpClientFactory? httpClientFactory = null)
 {
     private readonly string _apiUrl =
         (configuration["Camera:MediaMtxApiUrl"] ?? "http://127.0.0.1:9997").TrimEnd('/');
     private readonly string? _webRtcUrl =
         configuration["Camera:MediaMtxWebRtcUrl"]?.Trim().TrimEnd('/');
+
+    public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(1));
+        using var healthClient = httpClientFactory?.CreateClient("MediaMtxHealth");
+        try
+        {
+            using var response = await (healthClient ?? http).GetAsync($"{_apiUrl}/v3/paths/list", timeout.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
 
     public async Task SetPathAsync(
         Guid roomId,

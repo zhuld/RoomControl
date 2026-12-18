@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { request, toErrorMessage } from '../api'
 import { useAsyncAction } from '../lib/action'
 import { useConfirm } from '../lib/confirm'
+import { cameraAddressFromUrl, cameraBrandOptions, cameraRtspUrl, cameraStreamOptions } from '../lib/camera'
 import {
   buildingOf,
   floorOf,
@@ -15,6 +16,7 @@ import {
   MAX_CAMERA_PASSWORD_LENGTH,
   MAX_CAMERA_RTSP_URL_LENGTH,
   MAX_CAMERA_USERNAME_LENGTH,
+  MAX_HOST_LENGTH,
   MAX_JOIN_NUMBER,
   MAX_NAME_LENGTH,
   MIN_JOIN_NUMBER,
@@ -62,12 +64,14 @@ const controllerForm = reactive({
   enabled: true,
 })
 
-// 摄像头为可选设备：主机地址留空表示不接入；密码不回显，留空即沿用已保存的密码。
+// 密码不回显，留空即沿用已保存的密码。
 const cameraForm = reactive({
-  rtspUrl: '',
+  ...cameraAddressFromUrl(''),
   username: '',
   password: '',
 })
+
+const generatedCameraUrl = computed(() => cameraRtspUrl(cameraForm))
 
 const adapterTypeOptions = computed(() =>
   props.controllerTypes.map((type) => ({ value: type.key, label: type.displayName })),
@@ -162,7 +166,7 @@ function fillCameraForm() {
 }
 
 function applyCameraForm(camera: Room['camera']) {
-  cameraForm.rtspUrl = camera?.cameraRtspUrl ?? ''
+  Object.assign(cameraForm, cameraAddressFromUrl(camera?.cameraRtspUrl ?? ''))
   cameraForm.username = camera?.cameraUsername ?? ''
   // 密码不回显：切换教室或移除摄像头后清空，留空提交表示沿用已保存的密码。
   cameraForm.password = ''
@@ -202,7 +206,7 @@ async function saveController() {
 async function saveCamera() {
   const room = configuredRoom.value
   if (!room) return
-  const rtspUrl = cameraForm.rtspUrl.trim()
+  const rtspUrl = generatedCameraUrl.value
   await run(async () => {
     await request(`/api/rooms/${room.id}/camera`, {
       method: 'PUT',
@@ -222,10 +226,9 @@ async function clearCamera() {
   if (!room) return
   if (!(await confirmAction(`移除教室「${room.name}」的网络摄像头配置？操作台将不再显示画面。`))) return
   await run(async () => {
-    // 主机地址留空即清空摄像头配置。
     await request(`/api/rooms/${room.id}/camera`, {
       method: 'PUT',
-      body: JSON.stringify({ host: '' }),
+      body: JSON.stringify({ rtspUrl: '' }),
     })
     applyCameraForm(null)
     emit('roomsChanged')
@@ -625,12 +628,43 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           </div>
 
           <form class="controller-form-grid" @submit.prevent="saveCamera">
-            <label class="field field-wide">
+            <div class="field">
+              摄像头品牌
+              <SelectField v-model="cameraForm.brand" :options="cameraBrandOptions" label="摄像头品牌" />
+            </div>
+            <label v-if="cameraForm.brand === 'custom'" class="field field-wide">
               RTSP 地址
               <input name="cameraRtspUrl" v-model="cameraForm.rtspUrl" class="input" type="url"
                 placeholder="rtsp://192.168.1.64:554/stream"
                 :maxlength="MAX_CAMERA_RTSP_URL_LENGTH" autocomplete="off" />
             </label>
+            <template v-else>
+              <label class="field">
+                摄像头地址
+                <input name="cameraHost" v-model.trim="cameraForm.host" class="input"
+                  placeholder="IP 地址或主机名" :maxlength="MAX_HOST_LENGTH"
+                  pattern="[A-Za-z0-9][A-Za-z0-9.-]*" required autocomplete="off" />
+              </label>
+              <label class="field">
+                RTSP 端口
+                <input name="cameraPort" v-model.number="cameraForm.port" class="input"
+                  type="number" min="1" max="65535" required />
+              </label>
+              <label v-if="cameraForm.brand !== 'kedacom'" class="field">
+                通道号
+                <input name="cameraChannel" v-model.number="cameraForm.channel" class="input"
+                  type="number" min="1" max="99" required />
+              </label>
+              <div class="field">
+                码流
+                <SelectField v-model="cameraForm.stream" :options="cameraStreamOptions" label="摄像头码流" />
+              </div>
+              <label class="field field-wide">
+                RTSP 地址（自动生成，只读）
+                <input class="input" type="text" :value="cameraForm.host ? generatedCameraUrl : ''"
+                  placeholder="填写摄像头地址后自动生成" readonly />
+              </label>
+            </template>
             <label class="field">
               用户名
               <input name="cameraUsername" v-model="cameraForm.username" class="input"
@@ -652,7 +686,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
               </button>
             </div>
           </form>
-          <p class="form-note">填写摄像头完整 RTSP URL；账号密码单独填写，不要放进 URL。留空表示移除摄像头。</p>
+          <p class="form-note">品牌预设适用于常见型号；如无法播放，请选择自定义并参考设备说明书。账号密码请单独填写，不要放进 URL。自定义地址留空表示移除摄像头。</p>
         </div>
 
         <div class="join-config">

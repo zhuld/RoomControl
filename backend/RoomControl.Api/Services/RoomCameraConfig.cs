@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.WebUtilities;
 using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Services;
@@ -28,11 +30,11 @@ public static class RoomCameraConfig
             !string.Equals(uri.Scheme, "rtsp", StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
             uri.UserInfo.Length > 0 ||
-            uri.Query.Length > 0 ||
+            !IsAllowedQuery(uri) ||
             uri.Fragment.Length > 0)
         {
             throw new ArgumentException(
-                $"{subject}的摄像头地址必须是有效的 RTSP URL，且不能在 URL 中包含账号、密码、查询参数或片段。");
+                $"{subject}的摄像头地址必须是有效的 RTSP URL，不能包含账号、密码或片段；仅大华常见地址允许通道和码流查询参数。");
         }
 
         var host = uri.IdnHost;
@@ -66,7 +68,7 @@ public static class RoomCameraConfig
         }
 
         var path = uri.GetComponents(UriComponents.Path, UriFormat.UriEscaped);
-        var normalizedUrl = $"rtsp://{host}:{port}/{path}";
+        var normalizedUrl = $"rtsp://{host}:{port}/{path}{uri.Query}";
         if (normalizedUrl.Length > Limits.MaxCameraRtspUrlLength)
         {
             throw new ArgumentException(
@@ -146,6 +148,27 @@ public static class RoomCameraConfig
         room.CameraUsername = string.Empty;
         room.CameraPassword = string.Empty;
         room.CameraRtspUrl = string.Empty;
+    }
+
+    private static bool IsAllowedQuery(Uri uri)
+    {
+        if (uri.Query.Length == 0)
+        {
+            return true;
+        }
+
+        if (!string.Equals(uri.AbsolutePath, "/cam/realmonitor", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var query = QueryHelpers.ParseQuery(uri.Query);
+        return query.Count == 2 &&
+            query.TryGetValue("channel", out var channel) && channel.Count == 1 &&
+            int.TryParse(channel[0], NumberStyles.None, CultureInfo.InvariantCulture, out var channelNumber) &&
+            channelNumber is >= 1 and <= Limits.MaxCameraChannel &&
+            query.TryGetValue("subtype", out var subtype) && subtype.Count == 1 &&
+            subtype[0] is "0" or "1";
     }
 
     /// <summary>主机地址只允许主机名或点分十进制 IPv4 地址，禁止嵌入路径等 URL 片段。</summary>

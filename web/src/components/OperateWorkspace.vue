@@ -21,6 +21,7 @@ import type {
   CurrentUser,
   FeedbackTone,
   JoinMapping,
+  MediaMtxState,
   ReceiptStatus,
   Room,
   Schedule,
@@ -40,6 +41,7 @@ const props = defineProps<{
   selectedRoomId: string
   currentUser: CurrentUser | null
   hubState: 'connecting' | 'connected' | 'disconnected'
+  mediaMtxState: MediaMtxState
   lastHubEventAt: string | null
   receipts: CommandReceipt[]
   schedules: Schedule[]
@@ -98,6 +100,10 @@ watch(
     cameraStreamKey.value = 0
   },
 )
+
+watch(() => props.mediaMtxState, (state) => {
+  if (state === 'available') cameraError.value = false
+})
 
 function reloadCamera() {
   cameraError.value = false
@@ -495,32 +501,39 @@ function roomMenuLabel(room: Room) {
               <div v-if="joins.length" class="panel-body control-stage">
                 <!-- 视频区：MediaMTX 将 RTSP 转为 WebRTC 后提供播放页。 -->
                 <figure class="control-video" aria-label="教室视频画面">
-                  <div ref="cameraFrame" class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
-                    <iframe v-if="camera" :key="cameraStreamKey" class="control-video-stream"
+                  <div ref="cameraFrame" class="control-video-frame"
+                    :class="{ 'has-camera': camera, 'is-error': cameraError || (camera && mediaMtxState !== 'available') }">
+                    <iframe v-if="camera && mediaMtxState === 'available'" :key="cameraStreamKey" class="control-video-stream"
                       :src="cameraStreamSrc" :title="`${selectedRoom.name} 摄像头画面`"
                       allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"
                       @error="cameraError = true" @load="cameraError = false" />
-                    <span v-if="!camera || cameraError" class="control-video-empty">
+                    <span v-if="!camera" class="control-video-empty">
                       <UiIcon name="video" :size="26" />
-                      <strong>{{ cameraError ? '摄像头画面无法显示' : '视频窗口' }}</strong>
-                      <span>
-                        {{
-                          cameraError
-                            ? '请确认摄像头 RTSP 地址、账号密码以及 MediaMTX 服务状态。'
-                            : '在「教室设备」配置 RTSP 摄像头后在此显示画面'
-                        }}
-                      </span>
-                      <button v-if="cameraError" type="button" class="btn btn-outline btn-sm" @click="reloadCamera">
+                      <strong>视频窗口</strong>
+                      <span>在「教室设备」配置 RTSP 摄像头后在此显示画面</span>
+                    </span>
+                    <span v-else-if="mediaMtxState !== 'available'" class="control-video-empty" role="status">
+                      <UiIcon name="video" :size="26" />
+                      <strong>{{ mediaMtxState === 'unavailable' ? '视频服务暂不可用' : '无法确认视频服务状态' }}</strong>
+                      <span>{{ mediaMtxState === 'unavailable'
+                        ? '请联系管理员检查 MediaMTX 服务，恢复后将自动重新连接。'
+                        : '请检查平台连接，服务恢复后将自动重新连接。' }}</span>
+                    </span>
+                    <span v-else-if="cameraError" class="control-video-empty">
+                      <UiIcon name="video" :size="26" />
+                      <strong>摄像头画面无法显示</strong>
+                      <span>请确认摄像头 RTSP 地址、账号密码以及 MediaMTX 服务状态。</span>
+                      <button type="button" class="btn btn-outline btn-sm" @click="reloadCamera">
                         重新连接
                       </button>
                     </span>
                     <div class="control-video-toolbar">
                       <span class="control-video-caption">{{ selectedRoom.name }}</span>
-                      <button v-if="camera && !cameraError" type="button" class="control-video-retry"
+                      <button v-if="camera && mediaMtxState === 'available' && !cameraError" type="button" class="control-video-retry"
                         title="重新连接摄像头" aria-label="重新连接摄像头" @click="reloadCamera">
                         <UiIcon name="refresh" :size="14" />
                       </button>
-                      <button v-if="camera && (!cameraError || isCameraFullscreen)" type="button"
+                      <button v-if="camera && (isCameraFullscreen || (mediaMtxState === 'available' && !cameraError))" type="button"
                         class="control-video-retry"
                         :title="isCameraFullscreen ? '退出全屏' : '全屏播放'"
                         :aria-label="isCameraFullscreen ? '退出全屏' : '全屏播放'"

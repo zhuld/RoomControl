@@ -11,6 +11,8 @@ public sealed class RoomCameraConfigTests
     [InlineData("rtsp://10.0.0.10:8554/live/main")]
     [InlineData("rtsp://172.16.5.4:554/live")]
     [InlineData("rtsp://camera.example.com:554/cam/realmonitor")]
+    [InlineData("rtsp://192.168.1.64:554/cam/realmonitor?channel=2&subtype=1")]
+    [InlineData("rtsp://192.168.1.64:554/cam/realmonitor?subtype=0&channel=1")]
     public void ApplyRtsp_AllowsLanCameras(string rtspUrl)
     {
         var room = new Room();
@@ -33,6 +35,13 @@ public sealed class RoomCameraConfigTests
     [InlineData("http://192.168.1.64/stream")]
     [InlineData("rtsp://admin:pwd@192.168.1.64/stream")]
     [InlineData("rtsp://192.168.1.64/stream?password=pwd")]
+    [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=1&subtype=0&password=pwd")]
+    [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=1&channel=2&subtype=0")]
+    [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=0&subtype=0")]
+    [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=100&subtype=0")]
+    [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=1&subtype=2")]
+    [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=1&subtype=0&subtype=1")]
+    [InlineData("rtsp://192.168.1.64/other?channel=1&subtype=0")]
     public void ApplyRtsp_RejectsUnsupportedOrUnsafeAddresses(string rtspUrl)
     {
         var room = new Room();

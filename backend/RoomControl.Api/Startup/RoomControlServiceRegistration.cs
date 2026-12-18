@@ -297,6 +297,7 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<JoinStatePipeline>();
         builder.Services.AddSingleton<ControllerTrafficMonitor>();
         builder.Services.AddSingleton<ControllerConnectionService>();
+        builder.Services.AddHttpClient("MediaMtxHealth").RemoveAllLoggers();
         builder.Services.AddHttpClient<MediaMtxClient>(client =>
             client.Timeout = TimeSpan.FromSeconds(10));
         builder.Services.AddSingleton<IControlCommandSender>(services =>

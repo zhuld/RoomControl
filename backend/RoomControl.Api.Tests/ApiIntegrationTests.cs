@@ -51,6 +51,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     }
 
     public string LogDirectory => Path.Combine(_root, "logs");
+    public HttpStatusCode MediaMtxHealthStatus { get; set; } = HttpStatusCode.OK;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -59,7 +60,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<MediaMtxClient>();
             services.AddSingleton(provider => new MediaMtxClient(
-                new HttpClient(new MediaMtxStubHandler()),
+                new HttpClient(new MediaMtxStubHandler(() => MediaMtxHealthStatus)),
                 provider.GetRequiredService<IConfiguration>()));
         });
     }
@@ -94,13 +95,15 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable(name, value);
     }
 
-    private sealed class MediaMtxStubHandler : HttpMessageHandler
+    private sealed class MediaMtxStubHandler(Func<HttpStatusCode> healthStatus) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(
-                request.Method == HttpMethod.Get || request.Method == HttpMethod.Delete
+                request.RequestUri?.AbsolutePath == "/v3/paths/list"
+                    ? healthStatus()
+                    : request.Method == HttpMethod.Get || request.Method == HttpMethod.Delete
                     ? HttpStatusCode.NotFound
                     : HttpStatusCode.OK));
     }
@@ -110,6 +113,35 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
 [Collection(ApiIntegrationCollection.Name)]
 public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassFixture<RoomControlApiFactory>
 {
+    [Fact]
+    public async Task MediaMtxHealth_IsAnonymousAndNotCached()
+    {
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/health/mediamtx");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("ok", body.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task MediaMtxHealth_WhenControlApiFails_ReturnsUnavailable()
+    {
+        factory.MediaMtxHealthStatus = HttpStatusCode.ServiceUnavailable;
+        try
+        {
+            using var client = factory.CreateClient();
+            using var response = await client.GetAsync("/health/mediamtx");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+        }
+        finally
+        {
+            factory.MediaMtxHealthStatus = HttpStatusCode.OK;
+        }
+    }
+
     [Fact]
     public async Task AnonymousApiRequest_ReturnsUnauthorized()
     {
@@ -566,6 +598,31 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             .SingleAsync();
         Assert.StartsWith("dp:v1:", stored);
         Assert.DoesNotContain("Camera#2024", stored);
+    }
+
+    [Fact]
+    public async Task CameraConfig_PreservesDahuaStreamParameters()
+    {
+        using var client = await LoginAsync();
+        var building = $"摄像头楼-{Guid.NewGuid():N}";
+        await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 });
+        var floor = await ReadSingleFloorAsync(client, building);
+        var roomResponse = await client.PostAsJsonAsync("/api/rooms", new { name = "大华教室", building, floor });
+        Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
+        using var roomDocument = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        var roomId = roomDocument.RootElement.GetProperty("id").GetGuid();
+        const string url = "rtsp://192.168.1.64:554/cam/realmonitor?channel=2&subtype=1";
+
+        var response = await client.PutAsJsonAsync(
+            $"/api/rooms/{roomId}/camera",
+            new { rtspUrl = url, username = "camera-admin", password = "Camera#2024" });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms"));
+        var camera = rooms.RootElement.EnumerateArray()
+            .Single(room => room.GetProperty("id").GetGuid() == roomId)
+            .GetProperty("camera");
+        Assert.Equal(url, camera.GetProperty("cameraRtspUrl").GetString());
     }
 
     [Fact]

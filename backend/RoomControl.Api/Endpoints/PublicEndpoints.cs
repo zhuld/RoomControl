@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
@@ -34,6 +35,18 @@ internal static class PublicEndpoints
         // 健康检查用于安装脚本与反向代理探活。live 只表示进程存活，ready 额外验证数据库与磁盘。
         app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
         app.MapGet("/health/ready", CheckReadyAsync);
+        app.MapGet("/health/mediamtx", async (
+            HttpContext context,
+            MediaMtxClient mediaMtx,
+            CancellationToken cancellationToken) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return await mediaMtx.IsAvailableAsync(cancellationToken)
+                ? (IResult)Results.Ok(new { status = "ok" })
+                : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "MediaMTX unavailable");
+        }).AllowAnonymous()
+            .Produces(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         // 保留原有 /health 语义，兼容现有安装脚本与反向代理探针。
         app.MapGet("/health", CheckReadyAsync);
 

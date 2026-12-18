@@ -40,6 +40,7 @@ import {
   type CurrentUser,
   type JoinMapping,
   type ManualTask,
+  type MediaMtxState,
   type Room,
   type RoomStateSnapshot,
   type Schedule,
@@ -88,6 +89,10 @@ let clockInterval: ReturnType<typeof setInterval> | undefined
 // 定时任务在后台执行后没有推送事件；轮询计划数据以清除过期的逾期提示。
 const SCHEDULE_REFRESH_MS = 15_000
 let scheduleRefreshTimer: ReturnType<typeof setInterval> | undefined
+let mediaMtxRefreshTimer: ReturnType<typeof setInterval> | undefined
+const mediaMtxState = ref<MediaMtxState>('unknown')
+let mediaMtxRefreshing = false
+let mediaMtxSession = 0
 
 const hubState = ref<'connecting' | 'connected' | 'disconnected'>('disconnected')
 const lastHubEventAt = ref<string | null>(null)
@@ -512,9 +517,32 @@ async function refreshSchedulesInBackground() {
 function handleScheduleVisibilityChange() {
   if (document.hidden) return
   void refreshSchedulesInBackground()
+  void refreshMediaMtxStatus()
   // 页面长时间隐藏时推送可能已中断，回到前台先校准一次。
   void reconcileRooms()
 }
+
+async function refreshMediaMtxStatus() {
+  if (!authenticated.value || document.hidden || mediaMtxRefreshing) return
+  mediaMtxRefreshing = true
+  const session = mediaMtxSession
+  try {
+    const response = await fetch('/health/mediamtx', { cache: 'no-store', signal: AbortSignal.timeout(5_000) })
+    if (session === mediaMtxSession) {
+      mediaMtxState.value = response.ok ? 'available' : response.status === 503 ? 'unavailable' : 'unknown'
+    }
+  } catch {
+    if (session === mediaMtxSession) mediaMtxState.value = 'unknown'
+  } finally {
+    mediaMtxRefreshing = false
+  }
+}
+
+watch(authenticated, (value) => {
+  mediaMtxSession += 1
+  if (value) void refreshMediaMtxStatus()
+  else mediaMtxState.value = 'unknown'
+})
 
 async function loadCurrentUser() {
   try {
@@ -985,6 +1013,7 @@ onMounted(() => {
     currentDateTime.value = new Date()
   }, 1000)
   scheduleRefreshTimer = setInterval(refreshSchedulesInBackground, SCHEDULE_REFRESH_MS)
+  mediaMtxRefreshTimer = setInterval(refreshMediaMtxStatus, 5_000)
   document.addEventListener('visibilitychange', handleScheduleVisibilityChange)
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('hashchange', handleHashChange)
@@ -993,6 +1022,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (clockInterval !== undefined) clearInterval(clockInterval)
   if (scheduleRefreshTimer !== undefined) clearInterval(scheduleRefreshTimer)
+  if (mediaMtxRefreshTimer !== undefined) clearInterval(mediaMtxRefreshTimer)
   clearHubRetry()
   document.removeEventListener('visibilitychange', handleScheduleVisibilityChange)
   window.removeEventListener('keydown', handleGlobalKeydown)
@@ -1081,7 +1111,8 @@ onBeforeUnmount(() => {
               @open-automation="openAutomation" @open-settings="openSettings" @notify="handleSettingsNotify" />
 
             <OperateWorkspace v-else-if="workspace === 'operate'" :rooms="rooms" :selected-room-id="selectedRoomId"
-              :current-user="currentUser" :hub-state="hubState" :last-hub-event-at="lastHubEventAt" :receipts="receipts"
+              :current-user="currentUser" :hub-state="hubState" :media-mtx-state="mediaMtxState"
+              :last-hub-event-at="lastHubEventAt" :receipts="receipts"
               :schedules="schedules" :now="currentDateTime" :traffic-entries="trafficEntries"
               :traffic-loading="trafficLoading" :traffic-error="trafficError" @select-room="selectedRoomId = $event"
               @send-command="sendDigitalPulse" @schedule-command="scheduleCommand" @open-settings="openSettings"
@@ -1106,6 +1137,9 @@ onBeforeUnmount(() => {
         <span class="statusbar-item" :class="`is-${hubStateTone}`">
           <UiIcon name="connection" :size="11" />
           {{ hubStateLabel }}
+        </span>
+        <span class="statusbar-item" :class="mediaMtxState === 'available' ? 'is-success' : mediaMtxState === 'unavailable' ? 'is-danger' : 'is-warning'">
+          MediaMTX：{{ mediaMtxState === 'available' ? '运行中' : mediaMtxState === 'unavailable' ? '不可用' : '状态未知' }}
         </span>
         <span class="statusbar-item">在线中控</span>
         <span class="mono">{{ onlineRoomCount }}/{{ configuredRoomCount }}</span>

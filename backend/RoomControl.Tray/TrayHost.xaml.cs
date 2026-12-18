@@ -54,9 +54,10 @@ namespace RoomControl.Tray
             ExitItem.IsEnabled = !operationRunning;
         }
 
-        public void UpdateStatusText(string statusText, string? detailText)
+        public void UpdateStatusText(string statusText, string mediaMtxStatus, string? detailText)
         {
             StatusItem.Header = statusText;
+            MediaMtxStatusItem.Header = "MediaMTX：" + mediaMtxStatus;
             if (string.IsNullOrEmpty(detailText))
             {
                 DetailItem.Header = string.Empty;

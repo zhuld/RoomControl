@@ -26,6 +26,7 @@ export type ScheduleKind = (typeof scheduleKinds)[number]['value']
 export type Workspace = (typeof workspaces)[number]['value']
 export type Density = (typeof densityOptions)[number]['value']
 export type FeedbackTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
+export type MediaMtxState = 'unknown' | 'available' | 'unavailable'
 // 角色取值由 userRoles 单一定义推导，避免类型与选项两处维护。
 export type UserRole = (typeof userRoles)[number]['value']
 export type SettingsSection = (typeof settingsSections)[number]['value']

@@ -767,6 +767,7 @@ a:hover {
   font-size: var(--text-2xs);
   line-height: 1;
   white-space: nowrap;
+  overflow-x: auto;
   user-select: none;
   animation: fade-in var(--motion-base) 60ms backwards;
 }
@@ -776,6 +777,7 @@ a:hover {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .statusbar-item+.statusbar-item::before {

@@ -14,6 +14,7 @@
             <tb:TaskbarIcon.ContextMenu>
                 <ContextMenu>
                     <MenuItem x:Name="StatusItem" Header="状态：正在检查..." IsEnabled="False"/>
+                    <MenuItem x:Name="MediaMtxStatusItem" Header="MediaMTX：状态未知" IsEnabled="False"/>
                     <MenuItem x:Name="DetailItem" Header="" IsEnabled="False" Visibility="Collapsed"/>
                     <MenuItem x:Name="VersionItem" Header="" IsEnabled="False"/>
                     <Separator/>

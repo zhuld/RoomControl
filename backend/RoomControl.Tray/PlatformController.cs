@@ -26,6 +26,7 @@ namespace RoomControl.Tray
         public PlatformState State { get; set; }
         public int ProcessId { get; set; }
         public string Message { get; set; } = string.Empty;
+        public string MediaMtxStatus { get; set; } = "状态未知";
 
         public bool IsRunning
         {
@@ -109,7 +110,8 @@ namespace RoomControl.Tray
                 {
                     State = PlatformState.Running,
                     ProcessId = processInfo.ProcessId,
-                    Message = "平台运行中"
+                    Message = "平台运行中",
+                    MediaMtxStatus = CheckMediaMtx(settings)
                 };
             }
 
@@ -451,6 +453,27 @@ namespace RoomControl.Tray
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        private static string CheckMediaMtx(TraySettings settings)
+        {
+            try
+            {
+                using (var response = HealthClient.GetAsync(settings.LocalHealthUrl + "/health/mediamtx").GetAwaiter().GetResult())
+                {
+                    if (response.IsSuccessStatusCode) return "运行中";
+                    if ((int)response.StatusCode == 503) return "不可用";
+                    return "状态未知";
+                }
+            }
+            catch (HttpRequestException)
+            {
+                return "状态未知";
+            }
+            catch (OperationCanceledException)
+            {
+                return "状态未知";
             }
         }
 

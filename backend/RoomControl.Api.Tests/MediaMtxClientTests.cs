@@ -7,6 +7,43 @@ namespace RoomControl.Api.Tests;
 
 public sealed class MediaMtxClientTests
 {
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task IsAvailableAsync_ReportsControlApiResponse(HttpStatusCode status, bool expected)
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var http = new HttpClient(new RecordingHandler(requests, status));
+        var client = CreateClient(http);
+
+        Assert.Equal(expected, await client.IsAvailableAsync(CancellationToken.None));
+        Assert.Equal((HttpMethod.Get, "/v3/paths/list", null), Assert.Single(requests));
+    }
+
+    [Fact]
+    public async Task IsAvailableAsync_WhenConnectionFails_ReturnsFalse()
+    {
+        using var http = new HttpClient(new FailingHandler());
+        Assert.False(await CreateClient(http).IsAvailableAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task IsAvailableAsync_WhenControlApiTimesOut_ReturnsFalse()
+    {
+        using var http = new HttpClient(new TimeoutHandler());
+        Assert.False(await CreateClient(http).IsAvailableAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task IsAvailableAsync_WhenCancelled_PropagatesCancellation()
+    {
+        using var http = new HttpClient(new FailingHandler());
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateClient(http).IsAvailableAsync(cancellation.Token));
+    }
+
     [Fact]
     public async Task SetPath_AddsAuthenticatedOnDemandRtspSource()
     {
@@ -57,6 +94,26 @@ public sealed class MediaMtxClientTests
     }
 
     [Fact]
+    public async Task SetPath_PreservesDahuaQueryWithCredentials()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var http = new HttpClient(new RecordingHandler(requests));
+        var client = CreateClient(http);
+
+        await client.SetPathAsync(
+            Guid.NewGuid(),
+            "rtsp://192.168.1.64:554/cam/realmonitor?channel=2&subtype=1",
+            "admin",
+            "p@ss:word",
+            CancellationToken.None);
+
+        using var body = JsonDocument.Parse(requests[1].Body!);
+        var source = body.RootElement.GetProperty("source").GetString()!;
+        Assert.Contains("admin:p%40ss%3Aword@", source);
+        Assert.EndsWith("/cam/realmonitor?channel=2&subtype=1", source);
+    }
+
+    [Fact]
     public async Task SetPath_ReportsManagementApiFailure()
     {
         using var http = new HttpClient(new RecordingHandler([], HttpStatusCode.NotFound, HttpStatusCode.ServiceUnavailable));
@@ -98,6 +155,28 @@ public sealed class MediaMtxClientTests
             requests.Add((request.Method, request.RequestUri!.AbsolutePath, body));
             var status = _requestCount++ == 0 ? firstStatus : nextStatus;
             return new HttpResponseMessage(status);
+        }
+    }
+
+    private sealed class FailingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new HttpRequestException("Connection failed");
+        }
+    }
+
+    private sealed class TimeoutHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("The delay should only end on cancellation.");
         }
     }
 }

@@ -129,6 +129,7 @@
 | GET | `/health` | 匿名 | 数据库连通性检查（等同 `/health/ready`，保留兼容） |
 | GET | `/health/live` | 匿名 | 进程存活探针，不访问数据库 |
 | GET | `/health/ready` | 匿名 | 数据库就绪探针 |
+| GET | `/health/mediamtx` | 匿名 | MediaMTX 控制接口探针，可用返回 `200`，不可用返回 `503` |
 | GET | `/api/version` | 匿名 | 后端版本号 |
 | GET | `/api/branding` | 匿名 | 读取站点名称、副标题与 Logo |
 | PUT | `/api/branding` | admin | 保存站点品牌 |
@@ -213,6 +214,8 @@
 ```
 
 数据库不可用或数据库所在磁盘剩余空间低于 `Diagnostics:MinimumFreeDiskMegabytes`（默认 512 MB）时，`/health/ready` 与 `/health` 返回 `503` ProblemDetails。
+
+`/health/mediamtx` 检查配置的 MediaMTX 控制 API 是否可达，成功返回 `{ "status": "ok" }`，失败返回 `503` ProblemDetails；该检查不改变 `/health` 和 `/health/ready` 的语义。
 
 ### `GET /api/diagnostics`
 
@@ -608,7 +611,7 @@
 
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
-| `rtspUrl` | string | 必填；空串表示移除。≤ 2048 字符，必须是 RTSP URL；不允许在 URL 中嵌入认证信息、查询参数或片段 |
+| `rtspUrl` | string | 必填；空串表示移除。≤ 2048 字符，必须是 RTSP URL；不允许嵌入认证信息或片段。仅 `/cam/realmonitor` 路径允许查询参数 `channel`（1–99）和 `subtype`（0 或 1），两者各一次，不允许其他参数 |
 | `username` | string | 可空，≤ 120 字符 |
 | `password` | string | 可空，≤ 200 字符；**留空表示沿用已保存的密码**（接口不回显密码）。密码在数据库中加密保存 |
 
