@@ -16,6 +16,8 @@ const icons: Record<string, string[]> = {
   menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
   search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.3-4.3'],
   refresh: ['M20 11a8 8 0 1 0-.6 4', 'M20 4v7h-7'],
+  maximize: ['M8 3H3v5', 'M16 3h5v5', 'M3 16v5h5', 'M21 16v5h-5'],
+  minimize: ['M3 8h5V3', 'M21 8h-5V3', 'M3 16h5v5', 'M21 16h-5v5'],
   check: ['M20 6 9 17l-5-5'],
   x: ['M18 6 6 18', 'M6 6l12 12'],
   plus: ['M12 5v14', 'M5 12h14'],

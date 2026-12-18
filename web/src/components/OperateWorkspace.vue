@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatClock, formatRelative } from '../lib/format'
 import { request } from '../api'
 import {
@@ -83,6 +83,8 @@ const canViewTraffic = computed(() => canManage.value && controller.value !== nu
 const camera = computed(() => selectedRoom.value?.camera ?? null)
 const cameraStreamKey = ref(0)
 const cameraError = ref(false)
+const cameraFrame = ref<HTMLElement | null>(null)
+const isCameraFullscreen = ref(false)
 const cameraStreamSrc = computed(() => {
   const current = camera.value
   if (!current) return ''
@@ -101,6 +103,29 @@ function reloadCamera() {
   cameraError.value = false
   cameraStreamKey.value += 1
 }
+
+function updateCameraFullscreen() {
+  isCameraFullscreen.value = cameraFrame.value !== null && document.fullscreenElement === cameraFrame.value
+}
+
+async function toggleCameraFullscreen() {
+  const frame = cameraFrame.value
+  if (!frame) return
+
+  try {
+    if (document.fullscreenElement === frame) {
+      await document.exitFullscreen()
+    } else if (frame.requestFullscreen) {
+      await frame.requestFullscreen()
+    } else {
+      showToast('当前浏览器不支持视频全屏。', true)
+    }
+  } catch {
+    showToast('无法切换视频全屏，请检查浏览器权限。', true)
+  }
+}
+
+onMounted(() => document.addEventListener('fullscreenchange', updateCameraFullscreen))
 
 // 面板只表达要监视哪台中控，真正的 SignalR 订阅由根组件的连接统一管理。
 function openTrafficPanel() {
@@ -152,6 +177,7 @@ watch(canManage, (canView) => {
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', updateCameraFullscreen)
   if (trafficPanelOpen.value) emit('watchTraffic', '')
 })
 
@@ -469,11 +495,10 @@ function roomMenuLabel(room: Room) {
               <div v-if="joins.length" class="panel-body control-stage">
                 <!-- 视频区：MediaMTX 将 RTSP 转为 WebRTC 后提供播放页。 -->
                 <figure class="control-video" aria-label="教室视频画面">
-                  <div class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
-                    <span class="control-video-caption">{{ selectedRoom.name }}</span>
+                  <div ref="cameraFrame" class="control-video-frame" :class="{ 'has-camera': camera, 'is-error': cameraError }">
                     <iframe v-if="camera" :key="cameraStreamKey" class="control-video-stream"
                       :src="cameraStreamSrc" :title="`${selectedRoom.name} 摄像头画面`"
-                      allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer"
+                      allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"
                       @error="cameraError = true" @load="cameraError = false" />
                     <span v-if="!camera || cameraError" class="control-video-empty">
                       <UiIcon name="video" :size="26" />
@@ -489,10 +514,20 @@ function roomMenuLabel(room: Room) {
                         重新连接
                       </button>
                     </span>
-                    <button v-else type="button" class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头"
-                      @click="reloadCamera">
-                      <UiIcon name="refresh" :size="14" />
-                    </button>
+                    <div class="control-video-toolbar">
+                      <span class="control-video-caption">{{ selectedRoom.name }}</span>
+                      <button v-if="camera && !cameraError" type="button" class="control-video-retry"
+                        title="重新连接摄像头" aria-label="重新连接摄像头" @click="reloadCamera">
+                        <UiIcon name="refresh" :size="14" />
+                      </button>
+                      <button v-if="camera && (!cameraError || isCameraFullscreen)" type="button"
+                        class="control-video-retry"
+                        :title="isCameraFullscreen ? '退出全屏' : '全屏播放'"
+                        :aria-label="isCameraFullscreen ? '退出全屏' : '全屏播放'"
+                        @click="toggleCameraFullscreen">
+                        <UiIcon :name="isCameraFullscreen ? 'minimize' : 'maximize'" :size="14" />
+                      </button>
+                    </div>
                   </div>
                 </figure>
 
