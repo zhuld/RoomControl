@@ -305,6 +305,80 @@ internal static class RoomEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
+        api.MapGet("/rooms/{roomId:guid}/camera/ptz-capability", async (
+            Guid roomId,
+            ControlDbContext db,
+            ICameraSecretProtector secretProtector,
+            OnvifPtzClient ptzClient,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            var room = await db.Rooms.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+            {
+                throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
+            }
+
+            httpContext.Response.Headers.CacheControl = "no-store";
+            var supportsPtz = await ptzClient.SupportsPtzAsync(
+                room.CameraHost,
+                room.CameraUsername,
+                secretProtector.Unprotect(room.CameraPassword),
+                cancellationToken);
+            return Results.Ok(new { supportsPtz });
+        })
+            .WithDescription("检查摄像头是否公开了带 PTZ 配置的 ONVIF 媒体配置文件。")
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapPost("/rooms/{roomId:guid}/camera/ptz", async (
+            Guid roomId,
+            CameraPtzRequest request,
+            ControlDbContext db,
+            ICameraSecretProtector secretProtector,
+            OnvifPtzClient ptzClient,
+            CancellationToken cancellationToken) =>
+        {
+            var room = await db.Rooms.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+            {
+                throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
+            }
+            if (!Enum.IsDefined(request.Direction))
+            {
+                throw new ArgumentException("摄像头 PTZ 移动方向无效。");
+            }
+
+            var password = secretProtector.Unprotect(room.CameraPassword);
+            var supportsPtz = await ptzClient.SupportsPtzAsync(
+                room.CameraHost,
+                room.CameraUsername,
+                password,
+                cancellationToken);
+            if (request.Moving && !supportsPtz)
+            {
+                throw new ArgumentException("该摄像头未检测到 ONVIF PTZ 能力。");
+            }
+            if (!supportsPtz)
+            {
+                return Results.NoContent();
+            }
+
+            await ptzClient.MoveAsync(
+                room.CameraHost,
+                room.CameraUsername,
+                password,
+                request.Direction,
+                request.Moving,
+                cancellationToken);
+            return Results.NoContent();
+        })
+            .WithDescription("通过 ONVIF 连续移动摄像头或停止移动；仅支持 ONVIF PTZ 的摄像头可移动。")
+            .RequireAuthorization("OperatorOrAdmin");
+
         api.MapGet("/rooms/{roomId:guid}/camera/webrtc", async (
             Guid roomId,
             bool? controls,

@@ -635,25 +635,24 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <label v-if="cameraForm.brand === 'custom'" class="field field-wide">
               RTSP 地址
               <input name="cameraRtspUrl" v-model="cameraForm.rtspUrl" class="input" type="url"
-                placeholder="rtsp://192.168.1.64:554/stream"
-                :maxlength="MAX_CAMERA_RTSP_URL_LENGTH" autocomplete="off" />
+                placeholder="rtsp://192.168.1.64:554/stream" :maxlength="MAX_CAMERA_RTSP_URL_LENGTH"
+                autocomplete="off" />
             </label>
             <template v-else>
               <label class="field">
                 摄像头地址
-                <input name="cameraHost" v-model.trim="cameraForm.host" class="input"
-                  placeholder="IP 地址或主机名" :maxlength="MAX_HOST_LENGTH"
-                  pattern="[A-Za-z0-9][A-Za-z0-9.-]*" required autocomplete="off" />
+                <input name="cameraHost" v-model.trim="cameraForm.host" class="input" placeholder="IP 地址或主机名"
+                  :maxlength="MAX_HOST_LENGTH" pattern="[A-Za-z0-9][A-Za-z0-9.-]*" required autocomplete="off" />
               </label>
               <label class="field">
                 RTSP 端口
-                <input name="cameraPort" v-model.number="cameraForm.port" class="input"
-                  type="number" min="1" max="65535" required />
+                <input name="cameraPort" v-model.number="cameraForm.port" class="input" type="number" min="1"
+                  max="65535" required />
               </label>
               <label v-if="cameraForm.brand !== 'kedacom'" class="field">
                 通道号
-                <input name="cameraChannel" v-model.number="cameraForm.channel" class="input"
-                  type="number" min="1" max="99" required />
+                <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number" min="1"
+                  max="99" required />
               </label>
               <div class="field">
                 码流

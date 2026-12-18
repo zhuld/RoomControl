@@ -643,6 +643,10 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         using var roomDocument = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
         var roomId = roomDocument.RootElement.GetProperty("id").GetGuid();
 
+        var noCameraCapability = await client.GetAsync(
+            $"/api/rooms/{roomId}/camera/ptz-capability");
+        Assert.Equal(HttpStatusCode.NotFound, noCameraCapability.StatusCode);
+
         var saveCamera = await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}/camera",
             new
@@ -652,6 +656,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 password = "Camera#2024"
             });
         Assert.Equal(HttpStatusCode.NoContent, saveCamera.StatusCode);
+
+        var invalidPtzDirection = await client.PostAsJsonAsync(
+            $"/api/rooms/{roomId}/camera/ptz",
+            new { direction = 99, moving = true });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPtzDirection.StatusCode);
 
         using (var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms")))
         {

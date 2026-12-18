@@ -1711,6 +1711,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rooms/{roomId}/camera/ptz-capability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 检查摄像头是否公开了带 PTZ 配置的 ONVIF 媒体配置文件。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    roomId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rooms/{roomId}/camera/ptz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 通过 ONVIF 连续移动摄像头或停止移动；仅支持 ONVIF PTZ 的摄像头可移动。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    roomId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CameraPtzRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rooms/{roomId}/camera/webrtc": {
         parameters: {
             query?: never;
@@ -2463,6 +2539,12 @@ export interface components {
             limit: number | string;
             /** Format: int32 */
             offset: number | string;
+        };
+        /** @enum {unknown} */
+        CameraPtzDirection: "Up" | "Down" | "Left" | "Right" | "ZoomIn" | "ZoomOut";
+        CameraPtzRequest: {
+            direction: components["schemas"]["CameraPtzDirection"];
+            moving: boolean;
         };
         ChangePasswordRequest: {
             oldPassword: string;

@@ -17,6 +17,20 @@ public sealed record SaveRoomCameraRequest(
     string? Username = null,
     string? Password = null);
 
+/// <summary>摄像头 PTZ 移动方向；停止时方向保留为当前按下方向。</summary>
+public enum CameraPtzDirection
+{
+    Up,
+    Down,
+    Left,
+    Right,
+    ZoomIn,
+    ZoomOut
+}
+
+/// <summary>ONVIF PTZ 连续移动或停止请求。</summary>
+public sealed record CameraPtzRequest(CameraPtzDirection Direction, bool Moving);
+
 /// <summary>更新站点名称、副标题和可选的 Data URL Logo。</summary>
 public sealed record UpdateBrandingRequest(string DisplayName, string Subtitle, string? LogoDataUrl);
 

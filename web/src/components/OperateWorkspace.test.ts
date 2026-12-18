@@ -75,6 +75,11 @@ describe('视频服务状态', () => {
     expect(html).toContain('/api/rooms/room-1/camera/webrtc?controls=false&amp;t=0')
   })
 
+  it('ONVIF 能力未检测到时不显示云台控件', async () => {
+    const html = await renderWorkspace('available')
+    expect(html).not.toContain('aria-label="摄像头 PTZ 控制"')
+  })
+
   it('未配置摄像头时不显示视频窗口并正常显示设备控制', async () => {
     const html = await renderWorkspace('unavailable', { ...room, camera: null })
     expect(html).not.toContain('aria-label="教室视频画面"')

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatClock, formatRelative } from '../lib/format'
-import { request } from '../api'
+import { readJson, request, toErrorMessage } from '../api'
 import {
   buildingOf,
   collator,
@@ -85,8 +85,16 @@ const canViewTraffic = computed(() => canManage.value && controller.value !== nu
 const camera = computed(() => selectedRoom.value?.camera ?? null)
 const cameraStreamKey = ref(0)
 const cameraError = ref(false)
+const cameraPtzSupported = ref(false)
 const cameraFrame = ref<HTMLElement | null>(null)
 const isCameraFullscreen = ref(false)
+const activePtzDirection = ref<CameraPtzDirection | null>(null)
+let activePtzRoomId = ''
+let ptzStartTask: Promise<void> | null = null
+let ptzStopTask: Promise<void> | null = null
+let ptzRefreshTask: Promise<void> | null = null
+let ptzRefreshTimer: number | null = null
+let ptzProbeVersion = 0
 const cameraStreamSrc = computed(() => {
   const current = camera.value
   if (!current) return ''
@@ -96,9 +104,35 @@ const cameraStreamSrc = computed(() => {
 watch(
   () => props.selectedRoomId,
   () => {
+    stopCameraMove()
     cameraError.value = false
+    cameraPtzSupported.value = false
     cameraStreamKey.value = 0
   },
+)
+
+watch(
+  [() => props.selectedRoomId, () => camera.value, canOperate],
+  async ([roomId, selectedCamera, operable]) => {
+    const probeVersion = ++ptzProbeVersion
+    stopCameraMove()
+    cameraPtzSupported.value = false
+    if (!selectedCamera || !operable) return
+
+    try {
+      const result = await readJson<{ supportsPtz: boolean }>(
+        `/api/rooms/${roomId}/camera/ptz-capability`,
+      )
+      if (probeVersion === ptzProbeVersion) {
+        cameraPtzSupported.value = result.supportsPtz
+      }
+    } catch {
+      if (probeVersion === ptzProbeVersion) {
+        cameraPtzSupported.value = false
+      }
+    }
+  },
+  { immediate: true },
 )
 
 watch(() => props.mediaMtxState, (state) => {
@@ -108,6 +142,88 @@ watch(() => props.mediaMtxState, (state) => {
 function reloadCamera() {
   cameraError.value = false
   cameraStreamKey.value += 1
+}
+
+type CameraPtzDirection = 'Up' | 'Down' | 'Left' | 'Right' | 'ZoomIn' | 'ZoomOut'
+
+function startCameraMove(direction: CameraPtzDirection) {
+  const room = selectedRoom.value
+  if (!room || !cameraPtzSupported.value || !canOperate.value ||
+    activePtzDirection.value !== null || ptzStopTask !== null) return
+
+  activePtzDirection.value = direction
+  activePtzRoomId = room.id
+  ptzStartTask = request(`/api/rooms/${room.id}/camera/ptz`, {
+    method: 'POST',
+    body: JSON.stringify({ direction, moving: true }),
+  }).then(() => {
+    if (activePtzDirection.value === direction) {
+      ptzRefreshTimer = window.setInterval(() => refreshCameraMove(direction, room.id), 3000)
+    }
+  }).catch((error: unknown) => {
+    showToast(`PTZ 控制失败：${toErrorMessage(error)}`, true)
+  })
+}
+
+function refreshCameraMove(direction: CameraPtzDirection, roomId: string) {
+  if (ptzRefreshTask !== null || activePtzDirection.value !== direction) return
+  let failed = false
+  ptzRefreshTask = request(`/api/rooms/${roomId}/camera/ptz`, {
+    method: 'POST',
+    body: JSON.stringify({ direction, moving: true }),
+  }).then(() => undefined).catch((error: unknown) => {
+    failed = true
+    showToast(`PTZ 控制失败：${toErrorMessage(error)}`, true)
+  }).finally(() => {
+    ptzRefreshTask = null
+    if (failed) stopCameraMove()
+  })
+}
+
+function stopCameraMove(force = false) {
+  if (ptzStopTask !== null) return
+  const direction = activePtzDirection.value
+  const roomId = direction === null
+    ? (force && cameraPtzSupported.value ? selectedRoom.value?.id ?? '' : '')
+    : activePtzRoomId
+  if (!roomId) return
+
+  activePtzDirection.value = null
+  const startTask = ptzStartTask
+  const refreshTask = ptzRefreshTask
+  if (ptzRefreshTimer !== null) {
+    window.clearInterval(ptzRefreshTimer)
+    ptzRefreshTimer = null
+  }
+  ptzStopTask = (async () => {
+    await startTask
+    await refreshTask
+    await request(`/api/rooms/${roomId}/camera/ptz`, {
+      method: 'POST',
+      body: JSON.stringify({ direction, moving: false }),
+    })
+  })().catch((error: unknown) => {
+    showToast(`停止 PTZ 控制失败：${toErrorMessage(error)}`, true)
+  }).finally(() => {
+    ptzStartTask = null
+    ptzStopTask = null
+    ptzRefreshTask = null
+    activePtzRoomId = ''
+  })
+}
+
+function handlePtzKeyDown(event: KeyboardEvent, direction: CameraPtzDirection) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    startCameraMove(direction)
+  }
+}
+
+function handlePtzKeyUp(event: KeyboardEvent) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    stopCameraMove()
+  }
 }
 
 function updateCameraFullscreen() {
@@ -131,7 +247,19 @@ async function toggleCameraFullscreen() {
   }
 }
 
-onMounted(() => document.addEventListener('fullscreenchange', updateCameraFullscreen))
+function stopCameraMoveWhenHidden() {
+  if (document.visibilityState === 'hidden') stopCameraMove()
+}
+
+function stopCameraMoveOnBlur() {
+  stopCameraMove()
+}
+
+onMounted(() => {
+  document.addEventListener('fullscreenchange', updateCameraFullscreen)
+  document.addEventListener('visibilitychange', stopCameraMoveWhenHidden)
+  window.addEventListener('blur', stopCameraMoveOnBlur)
+})
 
 // 面板只表达要监视哪台中控，真正的 SignalR 订阅由根组件的连接统一管理。
 function openTrafficPanel() {
@@ -184,6 +312,9 @@ watch(canManage, (canView) => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', updateCameraFullscreen)
+  document.removeEventListener('visibilitychange', stopCameraMoveWhenHidden)
+  window.removeEventListener('blur', stopCameraMoveOnBlur)
+  stopCameraMove()
   if (trafficPanelOpen.value) emit('watchTraffic', '')
 })
 
@@ -535,6 +666,40 @@ function roomMenuLabel(room: Room) {
                         @click="toggleCameraFullscreen">
                         <UiIcon :name="isCameraFullscreen ? 'minimize' : 'maximize'" :size="14" />
                       </button>
+                    </div>
+                    <div v-if="cameraPtzSupported && canOperate" class="camera-ptz-control"
+                      role="group" aria-label="摄像头 PTZ 控制">
+                      <span class="camera-ptz-label">PTZ</span>
+                      <div class="camera-ptz-pad">
+                        <button type="button" aria-label="摄像头上移"
+                          @pointerdown.prevent="startCameraMove('Up')" @pointerup="stopCameraMove()"
+                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                          @keydown="handlePtzKeyDown($event, 'Up')" @keyup="handlePtzKeyUp">↑</button>
+                        <button type="button" aria-label="摄像头左移"
+                          @pointerdown.prevent="startCameraMove('Left')" @pointerup="stopCameraMove()"
+                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                          @keydown="handlePtzKeyDown($event, 'Left')" @keyup="handlePtzKeyUp">←</button>
+                        <button type="button" aria-label="停止摄像头移动"
+                          @pointerdown.prevent="stopCameraMove(true)" @click="stopCameraMove(true)">■</button>
+                        <button type="button" aria-label="摄像头右移"
+                          @pointerdown.prevent="startCameraMove('Right')" @pointerup="stopCameraMove()"
+                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                          @keydown="handlePtzKeyDown($event, 'Right')" @keyup="handlePtzKeyUp">→</button>
+                        <button type="button" aria-label="摄像头下移"
+                          @pointerdown.prevent="startCameraMove('Down')" @pointerup="stopCameraMove()"
+                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                          @keydown="handlePtzKeyDown($event, 'Down')" @keyup="handlePtzKeyUp">↓</button>
+                      </div>
+                      <div class="camera-ptz-zoom">
+                        <button type="button" aria-label="摄像头放大"
+                          @pointerdown.prevent="startCameraMove('ZoomIn')" @pointerup="stopCameraMove()"
+                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                          @keydown="handlePtzKeyDown($event, 'ZoomIn')" @keyup="handlePtzKeyUp">+</button>
+                        <button type="button" aria-label="摄像头缩小"
+                          @pointerdown.prevent="startCameraMove('ZoomOut')" @pointerup="stopCameraMove()"
+                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                          @keydown="handlePtzKeyDown($event, 'ZoomOut')" @keyup="handlePtzKeyUp">−</button>
+                      </div>
                     </div>
                   </div>
                 </figure>

@@ -378,6 +378,7 @@ public sealed class ConfigTransferService(
                         secretProtector,
                         subject: $"教室「{roomName}」");
                 }
+
             }
             rooms.Add(room);
 

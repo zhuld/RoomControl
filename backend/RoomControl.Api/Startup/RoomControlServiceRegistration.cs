@@ -291,6 +291,7 @@ public static class RoomControlServiceRegistration
             services.GetRequiredService<InProcessControllerGateway>());
         builder.Services.AddSingleton<ControllerConfigNotifier>();
         builder.Services.AddSingleton<ICameraSecretProtector, CameraSecretProtector>();
+        builder.Services.AddSingleton<OnvifPtzClient>();
         builder.Services.AddSingleton<RoomControlDiagnostics>();
         builder.Services.AddSingleton<BackupService>();
         builder.Services.AddSingleton<ControllerStateStore>();

@@ -1309,6 +1309,64 @@
         }
       }
     },
+    "/api/rooms/{roomId}/camera/ptz-capability": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "检查摄像头是否公开了带 PTZ 配置的 ONVIF 媒体配置文件。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/ptz": {
+      "post": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "通过 ONVIF 连续移动摄像头或停止移动；仅支持 ONVIF PTZ 的摄像头可移动。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CameraPtzRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/rooms/{roomId}/camera/webrtc": {
       "get": {
         "tags": [
@@ -1933,6 +1991,31 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "CameraPtzDirection": {
+        "enum": [
+          "Up",
+          "Down",
+          "Left",
+          "Right",
+          "ZoomIn",
+          "ZoomOut"
+        ]
+      },
+      "CameraPtzRequest": {
+        "required": [
+          "direction",
+          "moving"
+        ],
+        "type": "object",
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/CameraPtzDirection"
+          },
+          "moving": {
+            "type": "boolean"
           }
         }
       },
