@@ -13,16 +13,7 @@ public static class RoomControlBootstrapper
     {
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
-        if (await DatabaseInitializer.NeedsMigrationBackupAsync(db, CancellationToken.None))
-        {
-            var backup = await scope.ServiceProvider.GetRequiredService<BackupService>()
-                .CreateAsync(CancellationToken.None);
-            app.Logger.LogInformation(
-                "Created database backup {FileName} before applying schema migrations.",
-                backup.FileName);
-        }
-
-        // 采用旧版未版本化数据库，应用待执行迁移，然后恢复调度任务和初始管理员。
+        // 首次启动按当前模型创建数据库；已有数据库只校验结构，不自动升级。
         await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
         await EndpointHelpers.SeedLocationsAsync(db, CancellationToken.None);
 

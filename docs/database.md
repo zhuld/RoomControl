@@ -22,8 +22,8 @@
 
 ## 1. 维护方式
 
-- 数据库结构由 [Migrations/](../backend/RoomControl.Api/Data/Migrations/) 中的 EF Core migrations 管理；应用启动时自动备份有数据且待升级的数据库，再应用待处理迁移。
-- 首次发现无迁移历史但结构完整的旧版数据库时，初始化程序会补齐旧版摄像头字段并写入当前基线版本；结构不完整的数据库会显式拒绝自动采用，不会尝试重建或删除数据。
+- 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated`，依据 [ControlDbContext.cs](../backend/RoomControl.Api/Data/ControlDbContext.cs) 的当前模型创建完整结构，包括录像表与存储位置字段。
+- 已有数据库不会自动升级；初始化程序会校验其表和列，结构不匹配时明确报错，不会尝试重建或删除数据。需要变更现有数据库时，应先备份并通过受支持的部署步骤处理。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
 - 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
@@ -47,8 +47,10 @@
 | `Users` | `User` | 登录账号 |
 | `LoginAttempts` | `LoginAttempt` | 登录失败计数与锁定（按用户名） |
 | `AuditLogs` | `AuditLog` | 操作日志（追加写） |
+| `CameraRecordings` | `CameraRecording` | 手动录像记录与录像目录元数据 |
+| `CameraRecordingSegments` | `CameraRecordingSegment` | 单次录像包含的媒体分段 |
 
-共 14 张表。
+共 17 张表。
 
 ## 3. 位置与教室
 
@@ -227,6 +229,7 @@
 | `Subtitle` | string(80) | 副标题，默认「教室中控平台」 |
 | `LogoDataUrl` | string(300000) \| null | Logo 的 Data URL |
 | `LogRetentionDays` | int | 操作日志保留天数，默认 `60`，`0` 表示永久保留 |
+| `RecordingRoot` | string(2048) \| null | Tray 设置的录像目录；为空时使用部署配置或默认目录 |
 
 ### `Users` 账号
 
@@ -309,11 +312,9 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ## 10. 变更须知
 
-数据库结构通过 EF Core migrations 版本化维护。新增或修改实体时：
+数据库结构由 EF Core 模型维护，首次启动时创建。新增或修改实体时：
 
 1. 修改 `Models/` 中的实体属性（含中文注释）。
 2. 修改 `ControlDbContext.OnModelCreating`：键、关系、索引、长度与列名映射。
-3. 确保已安装与 EF Core 版本匹配的 `dotnet-ef` 工具（当前为 `10.0.16`）。
-4. 使用 `dotnet ef migrations add <MigrationName> --project backend\RoomControl.Api\RoomControl.Api.csproj` 生成迁移，并检查生成的 Up/Down 操作。
-5. 更新 `RoomControl.Api.Tests/DatabaseInitializerTests.cs`，验证新库建表、旧版数据库升级和迁移重复执行。
-6. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）；不要通过删除生产数据库来升级结构。
+3. 更新 `RoomControl.Api.Tests/DatabaseInitializerTests.cs`，验证新库建表以及已有库结构不匹配时被拒绝。
+4. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）。`EnsureCreated` 不会变更已有数据库；现有部署的结构变更必须先备份并制定明确的处理步骤。

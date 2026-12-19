@@ -1,0 +1,210 @@
+.recordings-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px;
+}
+
+.recordings-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin-bottom: var(--space-3);
+}
+
+.recordings-heading h1 {
+  margin: 3px 0 6px;
+  font-size: 20px;
+  letter-spacing: -.03em;
+}
+
+.recordings-heading p,
+.recordings-filter p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.recordings-heading .recordings-eyebrow {
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+
+.recordings-content {
+  overflow: visible;
+}
+
+.recordings-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: 10px var(--space-4);
+}
+
+.recordings-filter p {
+  margin-top: 5px;
+  font-size: var(--text-md);
+}
+
+.recordings-date-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 0 var(--space-6);
+  font-size: var(--text-md);
+}
+
+.recordings-date-filter :deep(.date-trigger) {
+  width: 168px;
+}
+
+.recordings-date-filter span {
+  color: var(--text-muted);
+}
+
+.recordings-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px var(--space-4);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.recordings-list-heading>div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.recordings-list-heading strong {
+  color: var(--text);
+}
+
+.recordings-label {
+  font-weight: 600;
+}
+
+.recordings-message {
+  padding: 42px var(--space-6);
+  margin: 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.recordings-message p {
+  margin: 0 0 var(--space-3);
+}
+
+.recording-entry {
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+
+.recording-entry:last-child {
+  border-bottom: 0;
+}
+
+.recording-entry-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.recording-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-lg);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.recording-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.recording-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.recording-details p,
+.recording-details span {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.recording-status {
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.recording-status.is-live {
+  color: #c33b3b;
+  background: color-mix(in srgb, #e34f4f 13%, transparent);
+}
+
+.recording-segments {
+  list-style: none;
+  padding: 2px 2px 2px 44px;
+}
+
+.recording-segments li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.recording-segments li+li {
+  margin-top: var(--space-1);
+}
+
+.recording-segments li span:first-child {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recording-segments li span:nth-child(2) {
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.recording-download {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.recording-download:hover {
+  text-decoration: underline;
+}
+
+.recording-no-segments {
+  margin: var(--space-3) 0 0 56px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}

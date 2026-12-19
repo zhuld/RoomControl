@@ -58,4 +58,4 @@
 
 1. 新增中控协议时，在 `docs/controller-protocols/` 下新增 Markdown 文件，并在 [中控协议索引](./controller-protocols/README.md) 中登记。
 2. 变更 API 端点或字段时，同步更新 `docs/api.md` 与前端类型定义；CI 会通过 `git diff --exit-code` 检查 OpenAPI 契约是否最新。
-3. 变更数据库实体时，新增 EF Core migration、同步更新 `docs/database.md`，并验证现有数据库升级路径。
+3. 变更数据库实体时，同步更新数据库模型、`DatabaseInitializerTests.cs` 与 `docs/database.md`；已有数据库不会自动升级。

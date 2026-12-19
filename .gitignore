@@ -19,7 +19,7 @@ backend/**/*.db-shm
 backend/**/*.db-wal
 backend/**/*.db.lock
 backend/**/*.log
-backend/RoomControl.Api/Data/recordings/
+backend/RoomControl.Api/recordings/
 
 web/node_modules/
 web/dist/
