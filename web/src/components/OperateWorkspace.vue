@@ -101,7 +101,7 @@ let ptzProbeVersion = 0
 const cameraStreamSrc = computed(() => {
   const current = camera.value
   if (!current) return ''
-  return `${current.cameraWebRtcUrl}?controls=false&t=${cameraStreamKey.value}`
+  return `${current.cameraWebRtcUrl}?controls=true&t=${cameraStreamKey.value}`
 })
 
 watch(
