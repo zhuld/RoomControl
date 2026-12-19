@@ -597,7 +597,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           </label>
           <div class="controller-form-actions">
             <button class="btn btn-primary" :disabled="busy">
-              {{ configuredRoom.controller ? '保存' : '连接' }}
+              {{ configuredRoom.controller ? '保存中控' : '连接中控' }}
             </button>
           </div>
           <div class="controller-form-actions">
@@ -614,6 +614,72 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           </div>
         </form>
         <p class="form-note">保存后后台会自动重连；状态以中控实际回报为准，尚未回报时按低电平（关闭）显示。</p>
+
+        <div class="join-config">
+          <div class="join-config-heading">
+            <div>
+              <h3>控制点</h3>
+              <p class="panel-sub">拖动左侧手柄可调整操作台中的按钮顺序。</p>
+            </div>
+            <div class="row">
+              <span class="text-xs muted">{{ configuredRoom.controller?.joins.length ?? 0 }} 个</span>
+              <button v-if="configuredRoom.controller && joinRows.length" type="button" class="btn btn-quiet btn-sm"
+                @click="openCopyAll">
+                全部复制到教室
+              </button>
+              <button v-if="configuredRoom.controller" type="button" class="btn btn-primary btn-sm"
+                @click="openCreateJoin">
+                <UiIcon name="plus" :size="14" />添加控制点
+              </button>
+            </div>
+          </div>
+
+          <template v-if="configuredRoom.controller">
+            <div class="automation-layout">
+              <div v-if="joinRows.length" class="main-table-head join-config-row">
+                <div></div>
+                <div>控制点</div>
+                <div>发送</div>
+                <div>状态</div>
+                <div>使能</div>
+                <div>确认</div>
+                <div class="table-actions">操作</div>
+              </div>
+              <div v-if="joinRows.length" class="table-wrap room-table-wrap">
+                <ContextMenu v-for="join in joinRows" :key="join.id" :items="joinContextMenuItems(join)"
+                  :label="`控制点 ${join.name} 快捷操作`">
+                  <div class="main-table-body join-config-row" :class="{
+                    'is-dragging': draggingJoinId === join.id,
+                    'is-drag-over': dragOverJoinId === join.id,
+                  }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
+                    @drop="dropJoin($event, join)">
+                    <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序"
+                      aria-label="拖动调整顺序" @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
+                      <UiIcon name="drag" :size="14" />
+                    </span>
+                    <strong>{{ join.name }}</strong>
+                    <span class="join-kind">{{ join.sendJoinNumber }}</span>
+                    <span class="join-kind">{{ join.stateJoinNumber }}</span>
+                    <span class="join-kind">{{ join.enableJoinNumber }}</span>
+                    <span class="join-kind">{{ join.showConfirmationPopup ? '需确认' : '直接发送' }} </span>
+                    <div class="join-config-actions">
+                      <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
+                      <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
+                      <button class="btn btn-quiet btn-sm" :disabled="!configuredRoom.controller?.isOnline"
+                        @click="testJoin(join)">测试</button>
+                      <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
+                    </div>
+                  </div>
+                </ContextMenu>
+              </div>
+              <p v-else class="empty-history text-sm muted">
+                该中控还没有控制点，点击「添加控制点」创建 Join 映射后即可在操作台操作。
+              </p>
+            </div>
+          </template>
+
+          <EmptyState v-else icon="connection" title="尚未配置中控" description="先保存中控连接信息，之后即可添加 CIP 控制点。" />
+        </div>
 
         <!-- 摄像头通过 RTSP 接入 MediaMTX，并以 WebRTC 播放。 -->
         <div class="camera-config">
@@ -686,72 +752,6 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </div>
           </form>
           <p class="form-note">品牌预设适用于常见型号；如无法播放，请选择自定义并参考设备说明书。账号密码请单独填写，不要放进 URL。自定义地址留空表示移除摄像头。</p>
-        </div>
-
-        <div class="join-config">
-          <div class="join-config-heading">
-            <div>
-              <h3>控制点</h3>
-              <p class="panel-sub">拖动左侧手柄可调整操作台中的按钮顺序。</p>
-            </div>
-            <div class="row">
-              <span class="text-xs muted">{{ configuredRoom.controller?.joins.length ?? 0 }} 个</span>
-              <button v-if="configuredRoom.controller && joinRows.length" type="button" class="btn btn-quiet btn-sm"
-                @click="openCopyAll">
-                全部复制到教室
-              </button>
-              <button v-if="configuredRoom.controller" type="button" class="btn btn-primary btn-sm"
-                @click="openCreateJoin">
-                <UiIcon name="plus" :size="14" />添加控制点
-              </button>
-            </div>
-          </div>
-
-          <template v-if="configuredRoom.controller">
-            <div class="automation-layout">
-              <div v-if="joinRows.length" class="main-table-head join-config-row">
-                <div></div>
-                <div>控制点</div>
-                <div>发送</div>
-                <div>状态</div>
-                <div>使能</div>
-                <div>确认</div>
-                <div class="table-actions">操作</div>
-              </div>
-              <div v-if="joinRows.length" class="table-wrap room-table-wrap">
-                <ContextMenu v-for="join in joinRows" :key="join.id" :items="joinContextMenuItems(join)"
-                  :label="`控制点 ${join.name} 快捷操作`">
-                  <div class="main-table-body join-config-row" :class="{
-                    'is-dragging': draggingJoinId === join.id,
-                    'is-drag-over': dragOverJoinId === join.id,
-                  }" @dragover="dragJoinOver($event, join)" @dragleave="clearJoinDragOver(join)"
-                    @drop="dropJoin($event, join)">
-                    <span class="join-type-icon join-drag-handle" draggable="true" title="拖动调整控制台按钮顺序"
-                      aria-label="拖动调整顺序" @dragstart="startJoinDrag($event, join)" @dragend="endJoinDrag">
-                      <UiIcon name="drag" :size="14" />
-                    </span>
-                    <strong>{{ join.name }}</strong>
-                    <span class="join-kind">{{ join.sendJoinNumber }}</span>
-                    <span class="join-kind">{{ join.stateJoinNumber }}</span>
-                    <span class="join-kind">{{ join.enableJoinNumber }}</span>
-                    <span class="join-kind">{{ join.showConfirmationPopup ? '需确认' : '直接发送' }} </span>
-                    <div class="join-config-actions">
-                      <button class="btn btn-quiet btn-sm" @click="openCopyJoin(join)">复制到教室</button>
-                      <button class="btn btn-quiet btn-sm" @click="openEditJoin(join)">编辑</button>
-                      <button class="btn btn-quiet btn-sm" :disabled="!configuredRoom.controller?.isOnline"
-                        @click="testJoin(join)">测试</button>
-                      <button class="btn btn-danger-quiet btn-sm" @click="deleteJoin(join)">删除</button>
-                    </div>
-                  </div>
-                </ContextMenu>
-              </div>
-              <p v-else class="empty-history text-sm muted">
-                该中控还没有控制点，点击「添加控制点」创建 Join 映射后即可在操作台操作。
-              </p>
-            </div>
-          </template>
-
-          <EmptyState v-else icon="connection" title="尚未配置中控" description="先保存中控连接信息，之后即可添加 CIP 控制点。" />
         </div>
       </div>
 
