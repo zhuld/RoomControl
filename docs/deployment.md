@@ -43,6 +43,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 - 默认安装到 `C:\Program Files\RoomControl`。
 - SQLite 数据库、日志、备份、密钥环位于 `C:\ProgramData\RoomControl`。
+- 安装时从 `backend\RoomControl.Api\mediamtx` 复制 MediaMTX 文件到安装目录的 `mediamtx` 子目录，不会联网下载；源目录必须包含版本为 1.22.1 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。
 - 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 - 生成 `C:\Program Files\RoomControl\appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）。
@@ -59,7 +60,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 摄像头配置使用完整 RTSP URL。RoomControl 不再调用海康 ISAPI，而是通过随发布包提供的 MediaMTX Control API 为每间教室动态注册按需 RTSP 源；网页播放 MediaMTX 提供的 WebRTC 页面。API 启动时启动 MediaMTX，API 正常停止、托盘停止或 Windows 服务停止时也会停止 MediaMTX。
 
-源码安装和发布包会使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含其 MIT 许可证。源码升级时若安装目录已有相同版本，会复用已有文件而不重新下载；版本不符或文件不完整时会重新下载并校验。首次部署会把默认配置复制到 `C:\ProgramData\RoomControl\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
+Windows 使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含其 MIT 许可证。源码安装从 `backend\RoomControl.Api\mediamtx` 复制本地文件，不会联网下载；离线发布包在打包时包含 MediaMTX。首次部署会把默认配置复制到 `C:\ProgramData\RoomControl\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
 
 ```yaml
 api: yes

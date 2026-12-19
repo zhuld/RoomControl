@@ -41,7 +41,7 @@
         <!-- 录像目录 -->
         <Label Grid.Row="2" Grid.Column="0" Content="录像目录" VerticalAlignment="Center" Margin="3,8,3,4"/>
         <TextBox x:Name="RecordingRootTextBox" Grid.Row="2" Grid.Column="1" Margin="3,4,3,4"
-                 VerticalContentAlignment="Center" ToolTip="留空使用部署配置或默认目录；路径不能包含 %"/>
+                 VerticalContentAlignment="Center" ToolTip="默认与数据目录相同；路径不能包含 %"/>
         <Button Grid.Row="2" Grid.Column="2" Content="浏览..." Click="OnBrowseRecordingRoot" Margin="3,4,3,4" MinWidth="80" MinHeight="26"/>
 
         <!-- 监听端口 -->
