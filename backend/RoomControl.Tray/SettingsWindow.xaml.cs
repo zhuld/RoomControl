@@ -23,7 +23,7 @@ namespace RoomControl.Tray
             InstallDirTextBox.Text = settings.InstallDir;
             DataDirTextBox.Text = settings.DataDir;
             RecordingRootTextBox.Text = string.IsNullOrWhiteSpace(settings.RecordingRoot)
-                ? settings.DataDir
+                ? settings.DataDir+"\\recordings"
                 : settings.RecordingRoot;
             PortTextBox.Text = settings.Port.ToString();
             ListenHostComboBox.Items.Add("0.0.0.0");
