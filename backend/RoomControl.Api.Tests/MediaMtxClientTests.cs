@@ -105,7 +105,8 @@ public sealed class MediaMtxClientTests
     [Fact]
     public async Task SetPath_UpdatesExistingPath()
     {
-        using var http = new HttpClient(new RecordingHandler([], HttpStatusCode.OK));
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var http = new HttpClient(new RecordingHandler(requests, HttpStatusCode.OK));
         var client = CreateClient(http);
 
         await client.SetPathAsync(
@@ -114,6 +115,8 @@ public sealed class MediaMtxClientTests
             string.Empty,
             string.Empty,
             CancellationToken.None);
+        using var body = JsonDocument.Parse(requests[1].Body!);
+        Assert.False(body.RootElement.TryGetProperty("sourceOnDemand", out _));
     }
 
     [Fact]
@@ -158,6 +161,7 @@ public sealed class MediaMtxClientTests
 
         using var body = JsonDocument.Parse(requests[1].Body!);
         Assert.True(body.RootElement.GetProperty("record").GetBoolean());
+        Assert.False(body.RootElement.GetProperty("sourceOnDemand").GetBoolean());
         var template = body.RootElement.GetProperty("recordPath").GetString()!;
         Assert.Contains("/%path/", template);
         Assert.EndsWith("/教学楼_三层_301_%Y-%m-%d_%H-%M-%S-%f", template);
@@ -191,16 +195,46 @@ public sealed class MediaMtxClientTests
     }
 
     [Fact]
-    public async Task StopRecording_PatchesOnlyRecordingFlag()
+    public async Task StopRecording_RestoresOnDemandSource()
     {
         var requests = new List<(HttpMethod Method, string Path, string? Body)>();
         using var http = new HttpClient(new RecordingHandler(requests, HttpStatusCode.OK));
-        await CreateClient(http).StopRecordingAsync(Guid.NewGuid(), CancellationToken.None);
+        Assert.True(await CreateClient(http).StopRecordingAsync(Guid.NewGuid(), CancellationToken.None));
         var request = Assert.Single(requests);
         Assert.Equal(HttpMethod.Patch, request.Method);
         using var body = JsonDocument.Parse(request.Body!);
         Assert.False(body.RootElement.GetProperty("record").GetBoolean());
-        Assert.Single(body.RootElement.EnumerateObject());
+        Assert.True(body.RootElement.GetProperty("sourceOnDemand").GetBoolean());
+    }
+
+    [Fact]
+    public async Task StopRecording_MissingPathReturnsFalse_ButOtherFailuresThrow()
+    {
+        using var missing = new HttpClient(new RecordingHandler([], HttpStatusCode.NotFound));
+        Assert.False(await CreateClient(missing).StopRecordingAsync(Guid.NewGuid(), CancellationToken.None));
+        using var unavailable = new HttpClient(new RecordingHandler([], HttpStatusCode.ServiceUnavailable));
+        await Assert.ThrowsAsync<CameraUnavailableException>(
+            () => CreateClient(unavailable).StopRecordingAsync(Guid.NewGuid(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task IsRecording_RequiresMatchingSessionPathAndEnabledRecording()
+    {
+        var directory = Path.GetFullPath(Path.Combine("recordings", "session"));
+        var template = directory.Replace('\\', '/') + "/%path/segment";
+        async Task<bool> Check(bool record, string path)
+        {
+            using var http = new HttpClient(new PathConfigHandler(JsonSerializer.Serialize(new { record, recordPath = path })));
+            return await CreateClient(http).IsRecordingAsync(Guid.NewGuid(), directory, CancellationToken.None);
+        }
+
+        Assert.True(await Check(true, template));
+        Assert.False(await Check(false, template));
+        Assert.False(await Check(true, directory.Replace('\\', '/') + "-other/%path/segment"));
+
+        using var invalid = new HttpClient(new PathConfigHandler("{}"));
+        await Assert.ThrowsAsync<CameraUnavailableException>(
+            () => CreateClient(invalid).IsRecordingAsync(Guid.NewGuid(), directory, CancellationToken.None));
     }
 
     [Fact]
@@ -257,6 +291,16 @@ public sealed class MediaMtxClientTests
             cancellationToken.ThrowIfCancellationRequested();
             throw new HttpRequestException("Connection failed");
         }
+    }
+
+    private sealed class PathConfigHandler(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
     }
 
     private sealed class VersionHandler(HttpStatusCode status, string body) : HttpMessageHandler

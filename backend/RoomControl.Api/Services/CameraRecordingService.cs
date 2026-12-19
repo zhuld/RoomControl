@@ -224,40 +224,74 @@ public sealed class CameraRecordingService(
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        if (!await db.Rooms.AnyAsync(item => item.Id == roomId, cancellationToken))
-            throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (!await db.Rooms.AnyAsync(item => item.Id == roomId, cancellationToken))
+                throw new KeyNotFoundException("教室不存在，可能已被删除。");
             var recording = await db.CameraRecordings
                 .AsNoTracking()
                 .Where(item => item.RoomId == roomId && item.Status == CameraRecordingStatus.Recording)
                 .OrderByDescending(item => item.StartedAtUtc)
                 .FirstOrDefaultAsync(cancellationToken)
                 ?? throw new KeyNotFoundException("该教室当前没有正在进行的录像。");
-            await mediaMtx.StopRecordingAsync(roomId, cancellationToken);
-
-            await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
             var sessionDirectory = GetSessionDirectory(recording);
-            var segments = await ScanSegmentsAsync(
-                db,
-                recording,
-                sessionDirectory,
-                cancellationToken);
-            var endedAtUtc = DateTimeOffset.UtcNow;
-            var updated = await db.CameraRecordings
-                .Where(item => item.Id == recording.Id &&
-                               item.Status == CameraRecordingStatus.Recording)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(item => item.Status, CameraRecordingStatus.Completed)
-                    .SetProperty(item => item.EndedAtUtc, endedAtUtc)
-                    .SetProperty(item => item.SizeBytes, segments),
-                    cancellationToken);
-            if (updated != 1)
-                throw new ConflictException("录像状态已被其他操作修改，请刷新后重试。");
+            var active = await mediaMtx.IsRecordingAsync(roomId, sessionDirectory, cancellationToken);
+            if (active)
+                active = await mediaMtx.StopRecordingAsync(roomId, cancellationToken);
+            if (active)
+                await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
+            await FinishAsync(db, recording, sessionDirectory,
+                active ? CameraRecordingStatus.Completed : CameraRecordingStatus.Failed, cancellationToken);
             return await GetStatusAsync(roomId, cancellationToken);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    public async Task<int> ReconcileAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var recordings = await db.CameraRecordings.AsNoTracking()
+                .Where(item => item.Status == CameraRecordingStatus.Recording)
+                .ToListAsync(cancellationToken);
+            var interrupted = 0;
+            foreach (var recording in recordings)
+            {
+                var sessionDirectory = GetSessionDirectory(recording);
+                if (await mediaMtx.IsRecordingAsync(recording.RoomId, sessionDirectory, cancellationToken))
+                    continue;
+                await FinishAsync(db, recording, sessionDirectory, CameraRecordingStatus.Failed, cancellationToken);
+                interrupted++;
+            }
+            return interrupted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static async Task FinishAsync(
+        ControlDbContext db,
+        CameraRecording recording,
+        string sessionDirectory,
+        CameraRecordingStatus status,
+        CancellationToken cancellationToken)
+    {
+        var size = await ScanSegmentsAsync(db, recording, sessionDirectory, cancellationToken);
+        var endedAtUtc = DateTimeOffset.UtcNow;
+        var updated = await db.CameraRecordings
+            .Where(item => item.Id == recording.Id && item.Status == CameraRecordingStatus.Recording)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.Status, status)
+                .SetProperty(item => item.EndedAtUtc, endedAtUtc)
+                .SetProperty(item => item.SizeBytes, size),
+                cancellationToken);
+        if (updated != 1)
+            throw new ConflictException("录像状态已被其他操作修改，请刷新后重试。");
     }
 
     public async Task DeleteAsync(

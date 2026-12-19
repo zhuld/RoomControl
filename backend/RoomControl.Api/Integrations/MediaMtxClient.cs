@@ -88,10 +88,13 @@ public sealed class MediaMtxClient(
         var operation = method == HttpMethod.Post ? "add" : "patch";
         var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
         var source = AddCredentials(rtspUrl, username, password);
+        object body = method == HttpMethod.Post
+            ? new { source, sourceOnDemand = true, rtspTransport = "tcp" }
+            : new { source, rtspTransport = "tcp" };
         using var response = await SendAsync(
             method,
             configUrl,
-            new { source, sourceOnDemand = true, rtspTransport = "tcp" },
+            body,
             cancellationToken);
         EnsureSuccess(response, "更新");
     }
@@ -134,7 +137,7 @@ public sealed class MediaMtxClient(
             new
             {
                 source,
-                sourceOnDemand = true,
+                sourceOnDemand = !recording,
                 rtspTransport = "tcp",
                 record = recording,
                 recordPath = normalizedPath,
@@ -146,15 +149,45 @@ public sealed class MediaMtxClient(
         EnsureSuccess(response, "配置录像");
     }
 
-    public async Task StopRecordingAsync(Guid roomId, CancellationToken cancellationToken)
+    public async Task<bool> IsRecordingAsync(Guid roomId, string sessionDirectory, CancellationToken cancellationToken)
+    {
+        var path = Uri.EscapeDataString(PathName(roomId));
+        using var response = await SendAsync(
+            HttpMethod.Get, $"{_apiUrl}/v3/config/paths/get/{path}", null, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+        EnsureSuccess(response, "读取");
+
+        try
+        {
+            var config = await response.Content.ReadFromJsonAsync<RecordingPathConfig>(cancellationToken);
+            if (config?.Record is null || config.RecordPath is null)
+                throw new CameraUnavailableException("MediaMTX 返回的录像配置无效。");
+            var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionDirectory))
+                .Replace('\\', '/') + "/%path/";
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return config.Record.Value && config.RecordPath.Replace('\\', '/').StartsWith(directory, comparison);
+        }
+        catch (JsonException error)
+        {
+            throw new CameraUnavailableException("MediaMTX 返回的录像配置无效。", error);
+        }
+    }
+
+    private sealed record RecordingPathConfig(bool? Record, string? RecordPath);
+
+    public async Task<bool> StopRecordingAsync(Guid roomId, CancellationToken cancellationToken)
     {
         var path = Uri.EscapeDataString(PathName(roomId));
         using var response = await SendAsync(
             HttpMethod.Patch,
             $"{_apiUrl}/v3/config/paths/patch/{path}",
-            new { record = false },
+            new { record = false, sourceOnDemand = true },
             cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
         EnsureSuccess(response, "停止录像");
+        return true;
     }
 
     public string GetWebRtcUrl(Guid roomId, HttpRequest request)

@@ -13,6 +13,7 @@ import {
 } from '../../lib/rooms'
 import { receiptStatuses } from '../../types'
 import { copyTextNotice } from '../../lib/clipboard'
+import { isRecordingInterrupted } from '../../lib/camera'
 import { menuSeparator, type MenuItem } from '../../lib/menu'
 import { showToast } from '../../lib/toast'
 import type {
@@ -181,6 +182,9 @@ async function refreshCameraRecordings(roomId = selectedRoom.value?.id ?? '') {
       `/api/rooms/${roomId}/camera/recordings`,
     )
     if (version === cameraRecordingRequestVersion && selectedRoom.value?.id === roomId) {
+      if (isRecordingInterrupted(cameraRecordingStatus.value?.activeRecordingId, status.items)) {
+        showToast(`${selectedRoom.value.name}：录像已中断，请检查视频服务；已保存的片段可在录像列表中查看。`, true)
+      }
       cameraRecordingStatus.value = status
     }
   } catch (error) {
@@ -212,13 +216,18 @@ async function startCameraRecording() {
 async function stopCameraRecording() {
   const room = selectedRoom.value
   if (!room || cameraRecordingBusy.value || !cameraRecordingStatus.value?.isRecording) return
+  const activeRecordingId = cameraRecordingStatus.value.activeRecordingId
   cameraRecordingRequestVersion += 1
   cameraRecordingBusy.value = true
   try {
     const response = await request(`/api/rooms/${room.id}/camera/recordings/stop`, { method: 'POST' })
     const status = await response.json() as CameraRecordingStatus
     if (selectedRoom.value?.id === room.id) cameraRecordingStatus.value = status
-    showToast(`${room.name}：录像已停止并保存。`, false)
+    if (isRecordingInterrupted(activeRecordingId, status.items)) {
+      showToast(`${room.name}：录像已中断；已保存的片段可在录像列表中查看。`, true)
+    } else {
+      showToast(`${room.name}：录像已停止并保存。`, false)
+    }
   } catch (error) {
     showToast(`停止录像失败：${toErrorMessage(error)}`, true)
   } finally {

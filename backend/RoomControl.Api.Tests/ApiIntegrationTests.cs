@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
@@ -56,15 +57,20 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     public string LogDirectory => Path.Combine(_root, "logs");
     public string RecordingDirectory => Path.Combine(_root, "recordings");
     public HttpStatusCode MediaMtxHealthStatus { get; set; } = HttpStatusCode.OK;
+    public HttpStatusCode? MediaMtxPathGetStatus { get; set; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.ConfigureTestServices(services =>
         {
+            var reconciliation = services.Single(item =>
+                item.ServiceType == typeof(IHostedService) &&
+                item.ImplementationType == typeof(CameraRecordingReconciliationService));
+            services.Remove(reconciliation);
             services.RemoveAll<MediaMtxClient>();
             services.AddSingleton(provider => new MediaMtxClient(
-                new HttpClient(new MediaMtxStubHandler(() => MediaMtxHealthStatus)),
+                new HttpClient(new MediaMtxStubHandler(() => MediaMtxHealthStatus, () => MediaMtxPathGetStatus)),
                 provider.GetRequiredService<IConfiguration>()));
         });
     }
@@ -99,26 +105,60 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable(name, value);
     }
 
-    private sealed class MediaMtxStubHandler(Func<HttpStatusCode> healthStatus) : HttpMessageHandler
+    private sealed class MediaMtxStubHandler(
+        Func<HttpStatusCode> healthStatus,
+        Func<HttpStatusCode?> pathGetStatus) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(
+        private readonly Dictionary<string, (bool Record, string RecordPath)> _paths = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             if (request.RequestUri?.AbsolutePath == "/v3/info")
             {
-                return Task.FromResult(new HttpResponseMessage(healthStatus())
+                return new HttpResponseMessage(healthStatus())
                 {
                     Content = JsonContent.Create(new { version = "v1.22.1" })
-                });
+                };
             }
 
-            return Task.FromResult(new HttpResponseMessage(
-                request.RequestUri?.AbsolutePath == "/v3/paths/list"
-                    ? healthStatus()
-                    : request.Method == HttpMethod.Get || request.Method == HttpMethod.Delete
-                    ? HttpStatusCode.NotFound
-                    : HttpStatusCode.OK));
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/v3/paths/list")
+                return new HttpResponseMessage(healthStatus());
+            if (!path.StartsWith("/v3/config/paths/", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+            var name = path[(path.LastIndexOf('/') + 1)..];
+            var body = request.Content is null
+                ? null
+                : JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken));
+            using (body)
+            lock (_paths)
+            {
+                if (request.Method == HttpMethod.Get)
+                {
+                    if (pathGetStatus() is { } forcedStatus)
+                        return new HttpResponseMessage(forcedStatus);
+                    return _paths.TryGetValue(name, out var current)
+                        ? new HttpResponseMessage(HttpStatusCode.OK)
+                        {
+                            Content = JsonContent.Create(new { record = current.Record, recordPath = current.RecordPath })
+                        }
+                        : new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+                if (request.Method == HttpMethod.Delete)
+                    return new HttpResponseMessage(_paths.Remove(name) ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+                if (request.Method == HttpMethod.Patch && !_paths.ContainsKey(name))
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                var existing = _paths.GetValueOrDefault(name);
+                var record = body!.RootElement.TryGetProperty("record", out var recordValue)
+                    ? recordValue.GetBoolean() : existing.Record;
+                var recordPath = body.RootElement.TryGetProperty("recordPath", out var pathValue)
+                    ? pathValue.GetString()! : existing.RecordPath ?? "";
+                _paths[name] = (record, recordPath);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
         }
     }
 }
@@ -1112,6 +1152,66 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.Equal("video/mp4", download.Content.Headers.ContentType?.MediaType);
             if (segment.GetProperty("id").GetGuid() == newSegment.GetProperty("id").GetGuid())
                 Assert.Equal(newFileName, download.Content.Headers.ContentDisposition?.FileNameStar);
+        }
+    }
+
+    [Fact]
+    public async Task CameraRecordings_ReconcilesMissingPathWithoutDiscardingSegments()
+    {
+        using var client = await LoginAsync();
+        var room = new Room
+        {
+            Name = "录像对账",
+            Building = "测试楼",
+            Floor = "一楼",
+            CameraRtspUrl = "rtsp://192.168.1.64:554/stream"
+        };
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        db.Rooms.Add(room);
+        await db.SaveChangesAsync();
+        var url = $"/api/rooms/{room.Id}/camera/recordings";
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
+        var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
+        var directory = Path.Combine(recording.StorageRoot!, recording.DirectoryName);
+        await File.WriteAllBytesAsync(Path.Combine(directory, "interrupted.mp4"), [1, 2, 3]);
+        var service = factory.Services.GetRequiredService<CameraRecordingService>();
+        try
+        {
+            Assert.Equal(0, await service.ReconcileAsync(CancellationToken.None));
+            factory.MediaMtxPathGetStatus = HttpStatusCode.ServiceUnavailable;
+            await Assert.ThrowsAsync<CameraUnavailableException>(() => service.ReconcileAsync(CancellationToken.None));
+            Assert.Equal(CameraRecordingStatus.Recording,
+                (await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.Id == recording.Id)).Status);
+
+            factory.MediaMtxPathGetStatus = HttpStatusCode.NotFound;
+            Assert.Equal(1, await service.ReconcileAsync(CancellationToken.None));
+            var finished = await db.CameraRecordings.AsNoTracking()
+                .Include(item => item.Segments).SingleAsync(item => item.Id == recording.Id);
+            Assert.Equal(CameraRecordingStatus.Failed, finished.Status);
+            Assert.NotNull(finished.EndedAtUtc);
+            Assert.Equal(3, finished.SizeBytes);
+            var segment = Assert.Single(finished.Segments);
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.GetAsync($"{url}/{recording.Id}/{segment.Id}")).StatusCode);
+
+            factory.MediaMtxPathGetStatus = null;
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
+            factory.MediaMtxPathGetStatus = HttpStatusCode.ServiceUnavailable;
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync($"{url}/stop", null)).StatusCode);
+            factory.MediaMtxPathGetStatus = HttpStatusCode.NotFound;
+            using var interruptedResponse = await client.PostAsync($"{url}/stop", null);
+            Assert.Equal(HttpStatusCode.OK, interruptedResponse.StatusCode);
+            using var interruptedJson = JsonDocument.Parse(await interruptedResponse.Content.ReadAsStringAsync());
+            Assert.False(interruptedJson.RootElement.GetProperty("isRecording").GetBoolean());
+            Assert.Equal("Failed", interruptedJson.RootElement.GetProperty("items")[0].GetProperty("status").GetString());
+            factory.MediaMtxPathGetStatus = null;
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/stop", null)).StatusCode);
+        }
+        finally
+        {
+            factory.MediaMtxPathGetStatus = null;
         }
     }
 

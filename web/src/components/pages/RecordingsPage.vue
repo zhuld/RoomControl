@@ -124,7 +124,6 @@ function statusLabel(value: string) {
   <section v-if="allowed" class="recordings-page" aria-label="视频录像">
     <header class="recordings-heading">
       <div>
-        <p class="recordings-eyebrow">VIDEO ARCHIVE</p>
         <h1>视频录像</h1>
         <p>按位置和日期查看、下载已保存的录像片段。</p>
       </div>
@@ -219,12 +218,12 @@ function statusLabel(value: string) {
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 24px;
+  margin-bottom: 12px;
 }
 
 .recordings-heading h1 {
   margin: 3px 0 6px;
-  font-size: 28px;
+  font-size: 20px;
   letter-spacing: -.03em;
 }
 

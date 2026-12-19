@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { cameraAddressFromUrl, cameraRtspUrl, type CameraBrand, type CameraStream } from './camera'
+import { cameraAddressFromUrl, cameraRtspUrl, isRecordingInterrupted, type CameraBrand, type CameraStream } from './camera'
+
+describe('recording interruption', () => {
+  it('only reports failure for the previously active recording', () => {
+    const items = [{ id: 'old', status: 'Failed' }, { id: 'active', status: 'Completed' }]
+    expect(isRecordingInterrupted('old', items)).toBe(true)
+    expect(isRecordingInterrupted('active', items)).toBe(false)
+    expect(isRecordingInterrupted(null, items)).toBe(false)
+    expect(isRecordingInterrupted('missing', items)).toBe(false)
+  })
+})
 
 describe('camera RTSP presets', () => {
   it.each([

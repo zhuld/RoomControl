@@ -1,5 +1,14 @@
+import type { CameraRecording } from '../types'
+
 export type CameraBrand = 'custom' | 'hikvision' | 'dahua' | 'uniview' | 'kedacom'
 export type CameraStream = 'main' | 'sub'
+
+export function isRecordingInterrupted(
+  recordingId: string | null | undefined,
+  recordings: ReadonlyArray<Pick<CameraRecording, 'id' | 'status'>>,
+): boolean {
+  return !!recordingId && recordings.some((recording) => recording.id === recordingId && recording.status === 'Failed')
+}
 
 export interface CameraAddress {
   brand: CameraBrand
