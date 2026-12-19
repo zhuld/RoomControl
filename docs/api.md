@@ -135,7 +135,6 @@
 | GET | `/api/mediamtx/version` | 已登录 | 当前 MediaMTX 实例的版本号 |
 | GET | `/api/branding` | 匿名 | 读取站点名称、副标题与 Logo |
 | PUT | `/api/branding` | admin | 保存站点品牌 |
-| GET / PUT | `/api/recording-storage` | admin | 读取或设置新录像的服务端存储目录 |
 | POST | `/api/auth/login` | 匿名（限流 20/分钟/IP） | 登录并建立会话 |
 | POST | `/api/auth/logout` | 已登录 | 退出登录 |
 | GET | `/api/auth/me` | 已登录 | 当前账号与角色 |
@@ -659,10 +658,6 @@
 ### `GET /api/camera/recording-rooms`
 
 任意登录用户可读取正在录像的教室 ID 数组，不包含录像文件或会话详情；系统总览用于显示录像状态。
-
-### `GET /api/recording-storage`、`PUT /api/recording-storage`
-
-仅 `admin`。GET 返回 `recordingRoot`（站点自定义路径，可为 `null`）、`effectiveRoot`（当前生效路径）及 `defaultRoot`（数据库所在目录下的 `recordings`）。PUT 接收 `{ "recordingRoot": "服务端绝对路径" }`，保存时检查目录可创建且可写、且不含 `%`；设为 `null` 或空字符串则恢复部署配置或默认目录。设置仅影响新录像，现有录像及正在录制的会话继续使用原目录。
 
 ### `GET /api/camera/recordings`
 

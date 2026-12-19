@@ -110,7 +110,7 @@ export const settingsSections = [
     eyebrow: '站点设置',
     title: '站点设置',
     icon: 'globe',
-    description: '维护站点信息、日志、录像存储及配置导入导出。',
+    description: '维护站点信息、日志设置及配置导入导出。',
   },
   {
     value: 'locations',

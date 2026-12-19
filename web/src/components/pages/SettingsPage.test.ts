@@ -35,6 +35,7 @@ describe('站点设置中的配置迁移', () => {
     const navigation = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'))
     expect(navigation).toContain('站点设置')
     expect(navigation).not.toContain('导入与导出')
+    expect(html).not.toContain('录像存储')
     expect(html).toContain('导出配置文件')
     expect(html).toContain('选择配置文件')
   })

@@ -1,6 +1,6 @@
 # RoomControl 管理器
 
-`RoomControl.Tray.exe` 是随安装包部署的 Windows 通知区域程序，用于在无人值守的教室现场启动、停止、重启 RoomControl 平台，以及调整监听端口、安装目录和开机自启动。程序常驻通知区域，不显示主窗口。
+`RoomControl.Tray.exe` 是随安装包部署的 Windows 通知区域程序，用于在无人值守的教室现场启动、停止、重启 RoomControl 平台，以及调整安装目录、录像目录和开机自启动。程序常驻通知区域，不显示主窗口。
 
 程序声明 PerMonitorV2 DPI 感知，设置窗口按 96 DPI 设计并由 WinForms 随显示器缩放，通知区域图标也按系统小图标尺寸生成，适配 100%–200% 缩放和不同 DPI 的多显示器环境。
 
@@ -49,7 +49,7 @@ C:\Program Files\RoomControl\
 | 停止平台 | 终止当前安装目录对应的 API 进程树 |
 | 重启平台 | 先停止再启动 |
 | 开机自动启动 | 切换当前用户登录时是否自动运行托盘程序 |
-| 设置... | 修改安装目录、数据目录、端口、监听地址和管理员用户名 |
+| 设置... | 修改安装目录、数据目录、录像目录、端口、监听地址和管理员用户名 |
 | 打开日志目录 | 打开 `<数据目录>\logs` |
 | 退出（停止平台） | 确认后停止平台并退出托盘程序 |
 
@@ -65,13 +65,16 @@ API 启动时等待 MediaMTX Control API 就绪；MediaMTX 启动失败会使 AP
 | --- | --- | --- |
 | 安装目录 | 安装目录本身 | 必须包含 `RoomControl.Api.dll` |
 | 数据目录 | `C:\ProgramData\RoomControl` | SQLite 数据库、`keys` 密钥环、`backups` 备份与 API 日志所在目录 |
+| 录像目录 | 空 | 可浏览选择服务器上的绝对路径；留空使用部署配置或数据库同目录的 `recordings`。路径不能包含 `%`，且 API 运行账户必须有写入权限 |
 | 监听端口 | `5000` | 1–65535；保存后需要重启平台 |
 | 监听地址 | `0.0.0.0` | `0.0.0.0` 允许局域网访问，`127.0.0.1` 仅本机访问 |
 | 管理员用户名 | 安装时设置的用户名 | 启动 API 时作为 `Authentication__AdminUser`，不会写入密码 |
 | 开机时自动启动托盘程序 | 关闭 | 写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
 | 托盘启动时自动启动平台 | 开启 | 托盘启动后若平台未运行则自动启动 |
 
-修改安装目录、数据目录或监听设置时，如果平台正在运行，托盘会提示是否立即重启：选择“是”会先用旧配置停止平台，再应用新配置并启动；选择“否”会停止平台，让新配置在下次启动时生效。
+修改安装目录、数据目录、录像目录或监听设置时，如果平台正在运行，托盘会提示是否立即重启：选择“是”会先用旧配置停止平台，再应用新配置并启动；选择“否”会停止平台，让新配置在下次启动时生效。录像目录只影响新录像，已有和正在录制的录像仍保存在原位置。
+
+Windows 服务部署时，托盘仅提供状态监控，不会用托盘配置启动服务；此时应通过部署配置设置录像目录。
 
 如果数据库不存在，启动会失败并提示先运行安装脚本完成首次启动。托盘不保存管理员密码，也不会在启动时重置已有账号密码。
 
@@ -100,7 +103,8 @@ API 启动时等待 MediaMTX Control API 就绪；MediaMTX 启动失败会使 AP
   "listenHost": "0.0.0.0",
   "adminUser": "admin",
   "autoStartWithWindows": false,
-  "startPlatformOnTrayLaunch": true
+  "startPlatformOnTrayLaunch": true,
+  "recordingRoot": ""
 }
 ```
 
@@ -109,7 +113,7 @@ API 启动时等待 MediaMTX Control API 就绪；MediaMTX 启动失败会使 AP
 ## 进程与日志
 
 - 托盘只管理命令行中引用了当前安装目录 `RoomControl.Api.dll` 或 `RoomControl.Api.exe` 的进程，避免误停机器上的其他 `dotnet` 进程。
-- 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`ConnectionStrings__RoomControl`、`Authentication__AdminUser`、`DataProtection__KeysPath` 和 `ASPNETCORE_URLS`。
+- 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`ConnectionStrings__RoomControl`、`Authentication__AdminUser`、`DataProtection__KeysPath` 和 `ASPNETCORE_URLS`；录像目录非空时另设置 `RecordingStorage__Root`。
 - API 结构化日志写入 `<数据目录>\logs\api-YYYYMMDD.log`（按天或 20 MB 滚动，保留 14 天）；控制台输出仍由托盘追加到 `api-out.log` 与 `api-error.log`。
 - 托盘自身日志位于 `%LocalAppData%\RoomControl\logs\tray.log`，超过 1 MB 时轮转为 `tray.log.1`。
 

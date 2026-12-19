@@ -22,6 +22,7 @@ namespace RoomControl.Tray
         {
             InstallDirTextBox.Text = settings.InstallDir;
             DataDirTextBox.Text = settings.DataDir;
+            RecordingRootTextBox.Text = settings.RecordingRoot ?? string.Empty;
             PortTextBox.Text = settings.Port.ToString();
             ListenHostComboBox.Items.Add("0.0.0.0");
             ListenHostComboBox.Items.Add("127.0.0.1");
@@ -40,6 +41,11 @@ namespace RoomControl.Tray
         private void OnBrowseDataDir(object sender, RoutedEventArgs e)
         {
             BrowseFolder("选择 RoomControl 数据目录", DataDirTextBox);
+        }
+
+        private void OnBrowseRecordingRoot(object sender, RoutedEventArgs e)
+        {
+            BrowseFolder("选择录像保存目录", RecordingRootTextBox);
         }
 
         private void BrowseFolder(string description, TextBox target)
@@ -65,6 +71,7 @@ namespace RoomControl.Tray
                 {
                     InstallDir = InstallDirTextBox.Text,
                     DataDir = DataDirTextBox.Text,
+                    RecordingRoot = RecordingRootTextBox.Text,
                     Port = int.TryParse(PortTextBox.Text, out var port) ? port : TrayConstants.DefaultPort,
                     ListenHost = ListenHostComboBox.Text,
                     AdminUser = AdminUserTextBox.Text,
@@ -81,6 +88,15 @@ namespace RoomControl.Tray
 
                 if (string.IsNullOrWhiteSpace(candidate.DataDir))
                     throw new InvalidOperationException("数据目录不能为空。");
+
+                if (!string.IsNullOrWhiteSpace(candidate.RecordingRoot))
+                {
+                    candidate.RecordingRoot = Path.GetFullPath(candidate.RecordingRoot);
+                    if (candidate.RecordingRoot.Length > 2048 || !Path.IsPathFullyQualified(candidate.RecordingRoot))
+                        throw new InvalidOperationException("录像目录必须是长度不超过 2048 个字符的绝对路径。");
+                    if (candidate.RecordingRoot.Contains('%'))
+                        throw new InvalidOperationException("录像目录不能包含 %，请使用其他路径。");
+                }
 
                 Directory.CreateDirectory(candidate.DataDir);
                 if (string.IsNullOrWhiteSpace(candidate.ListenHost))

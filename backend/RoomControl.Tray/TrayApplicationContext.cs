@@ -276,6 +276,7 @@ namespace RoomControl.Tray
                     var changedForRunningProcess = _lastStatus.IsRunning
                         && (!string.Equals(before.InstallDir, window.Settings.InstallDir, StringComparison.OrdinalIgnoreCase)
                             || !string.Equals(before.DataDir, window.Settings.DataDir, StringComparison.OrdinalIgnoreCase)
+                            || !string.Equals(before.RecordingRoot, window.Settings.RecordingRoot, StringComparison.OrdinalIgnoreCase)
                             || before.Port != window.Settings.Port
                             || !string.Equals(before.ListenHost, window.Settings.ListenHost, StringComparison.OrdinalIgnoreCase));
 
@@ -283,7 +284,7 @@ namespace RoomControl.Tray
                     if (changedForRunningProcess)
                     {
                         restart = ConfirmQuestion(
-                            "安装目录、数据目录或监听设置已更改，需要重启平台才能生效。\n\n是否立即重启平台？选择“否”将停止平台，新配置在下次启动时生效。");
+                            "安装目录、数据目录、录像目录或监听设置已更改，需要重启平台才能生效。\n\n是否立即重启平台？选择“否”将停止平台，新配置在下次启动时生效。");
                     }
 
                     if (changedForRunningProcess && _lastStatus.IsRunning)

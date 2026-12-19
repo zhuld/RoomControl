@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
-import type { components } from '../../api-types'
+import { confirmAction } from '../../lib/confirm'
+import { formatDateTime } from '../../lib/format'
 import { useAsyncAction } from '../../lib/action'
 import {
   DEFAULT_LOG_RETENTION_DAYS,
@@ -12,7 +13,24 @@ import {
   type Branding,
 } from '../../types'
 import BrandLogo from '../ui/BrandLogo.vue'
-import ConfigTransferSection from './ConfigTransferSection.vue'
+
+interface ConfigPreview {
+  version?: number
+  exportedAtUtc?: string
+  buildings?: unknown
+  rooms?: unknown
+  schedules?: unknown
+  manualTasks?: unknown
+}
+
+interface ImportSummary {
+  buildingCount: number
+  roomCount: number
+  controllerCount: number
+  joinCount: number
+  scheduleCount: number
+  manualTaskCount: number
+}
 
 const props = defineProps<{
   branding: Branding
@@ -35,10 +53,36 @@ const brandingForm = reactive({
 const logRetentionDays = ref<number | null>(null)
 const logRetentionInput = ref<number>(DEFAULT_LOG_RETENTION_DAYS)
 const logRetentionError = ref('')
-type RecordingStorageSettings = components['schemas']['RecordingStorageSettingsResponse']
-const recordingStorage = ref<RecordingStorageSettings | null>(null)
-const recordingRootInput = ref('')
-const recordingStorageError = ref('')
+const exporting = ref(false)
+const includeSecrets = ref(false)
+const importing = ref(false)
+const configTransferError = ref('')
+const pendingFile = ref<{ name: string; text: string; preview: ConfigPreview } | null>(null)
+
+const previewCounts = computed(() => {
+  const preview = pendingFile.value?.preview
+  if (!preview) return []
+  const rooms = Array.isArray(preview.rooms)
+    ? (preview.rooms as Array<{ controller?: { joins?: unknown[] } | null }>)
+    : []
+  const controllers = rooms.filter((room) => Boolean(room?.controller))
+  const joins = controllers.reduce((sum, room) => sum + (room.controller?.joins?.length ?? 0), 0)
+  return [
+    { label: '楼栋', value: Array.isArray(preview.buildings) ? preview.buildings.length : 0 },
+    { label: '教室', value: rooms.length },
+    { label: '中控', value: controllers.length },
+    { label: '控制点', value: joins },
+    { label: '定时任务', value: Array.isArray(preview.schedules) ? preview.schedules.length : 0 },
+    { label: '手动任务', value: Array.isArray(preview.manualTasks) ? preview.manualTasks.length : 0 },
+  ]
+})
+
+const exportedAtLabel = computed(() => {
+  const value = pendingFile.value?.preview.exportedAtUtc
+  return value ? formatDateTime(value) : ''
+})
+
+const TransferTimeoutMs = 60_000
 
 watch(
   () => props.branding,
@@ -52,7 +96,6 @@ watch(
 
 onMounted(() => {
   void loadLogRetention()
-  void loadRecordingStorage()
 })
 
 function onLogoSelected(event: Event) {
@@ -116,28 +159,110 @@ async function saveLogRetention() {
   }, days === 0 ? '已保存：永久保留日志' : `已保存：仅保留最近 ${days} 天的记录`)
 }
 
-async function loadRecordingStorage() {
+function exportFileName() {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `roomcontrol-config-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`
+}
+
+async function exportConfig() {
+  if (exporting.value) return
+  exporting.value = true
+  configTransferError.value = ''
   try {
-    const settings = await readJson<RecordingStorageSettings>('/api/recording-storage')
-    recordingStorage.value = settings
-    recordingRootInput.value = settings.recordingRoot ?? ''
-    recordingStorageError.value = ''
+    const query = includeSecrets.value ? '?includeSecrets=true' : ''
+    const response = await request(`/api/config/export${query}`, { signal: AbortSignal.timeout(TransferTimeoutMs) })
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = exportFileName()
+    document.body.append(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    emit('notify', {
+      message: includeSecrets.value
+        ? '配置已导出（含摄像头密码明文），请妥善保管备份文件。'
+        : '配置已导出，请妥善保管备份文件。',
+      isError: false,
+    })
   } catch (error) {
-    recordingStorageError.value = toErrorMessage(error)
+    configTransferError.value = toErrorMessage(error)
+  } finally {
+    exporting.value = false
   }
 }
 
-async function saveRecordingStorage() {
-  await run(async () => {
-    const settings = await request('/api/recording-storage', {
-      method: 'PUT',
-      body: JSON.stringify({ recordingRoot: recordingRootInput.value.trim() || null }),
-    }).then((response) => response.json() as Promise<RecordingStorageSettings>)
-    recordingStorage.value = settings
-    recordingRootInput.value = settings.recordingRoot ?? ''
-    recordingStorageError.value = ''
-  }, '录像存储目录已保存')
+async function onFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+
+  configTransferError.value = ''
+  pendingFile.value = null
+  let text: string
+  let preview: ConfigPreview
+  try {
+    text = await file.text()
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error('文件内容不是有效的配置对象。')
+    }
+    preview = parsed as ConfigPreview
+  } catch (error) {
+    configTransferError.value = error instanceof SyntaxError ? '所选文件不是有效的 JSON。' : toErrorMessage(error)
+    return
+  }
+
+  if (preview.version !== 1) {
+    configTransferError.value = `不支持的配置文件版本（${preview.version ?? '未知'}），请使用当前版本导出的文件。`
+    return
+  }
+
+  pendingFile.value = { name: file.name, text, preview }
+  const confirmed = await confirmAction(
+    `导入「${file.name}」将清空并替换当前全部配置，且无法撤销。账号与操作日志不会被修改。`,
+    { title: '导入配置', actionLabel: '清空并导入', tone: 'danger' },
+  )
+  if (!confirmed) {
+    cancelImport()
+    return
+  }
+  await confirmImport()
 }
+
+function cancelImport() {
+  pendingFile.value = null
+  configTransferError.value = ''
+}
+
+async function confirmImport() {
+  const pending = pendingFile.value
+  if (!pending || importing.value) return
+  pendingFile.value = null
+  importing.value = true
+  configTransferError.value = ''
+  try {
+    const response = await request('/api/config/import', {
+      method: 'POST',
+      body: pending.text,
+      signal: AbortSignal.timeout(TransferTimeoutMs),
+    })
+    const summary = (await response.json()) as ImportSummary
+    emit('configImported')
+    emit('notify', {
+      message: `已导入 ${summary.buildingCount} 个楼栋、${summary.roomCount} 间教室、${summary.controllerCount} 个中控与 ${summary.joinCount} 个控制点。`,
+      isError: false,
+    })
+  } catch (error) {
+    configTransferError.value = toErrorMessage(error)
+  } finally {
+    importing.value = false
+  }
+}
+
 </script>
 
 <template>
@@ -205,31 +330,58 @@ async function saveRecordingStorage() {
     <div class="stack">
       <div class="settings-section-head is-flush">
         <div>
-          <h3>录像存储</h3>
-          <p class="panel-sub">填写不含 % 的服务端绝对路径；留空使用部署配置或数据库同目录下的 recordings 文件夹。修改仅影响新录像，已有录像仍保存在原位置。</p>
+          <h3>配置导入与导出</h3>
+          <p class="panel-sub">备份或恢复站点配置；账号与操作日志不参与导入导出。</p>
         </div>
       </div>
-      <form class="stack" @submit.prevent="saveRecordingStorage">
-        <label class="field">
-          录像目录
-          <input name="recordingRoot" v-model="recordingRootInput" class="input" type="text"
-            maxlength="2048" placeholder="留空使用默认目录" :disabled="!recordingStorage" />
-        </label>
-        <p v-if="recordingStorage" class="form-note">当前使用：{{ recordingStorage.effectiveRoot }}</p>
-        <div class="form-actions is-start">
-          <button class="btn btn-primary" :disabled="busy || !recordingStorage || recordingRootInput.trim() === (recordingStorage.recordingRoot ?? '')">
-            保存录像目录
-          </button>
+      <div class="panel-split-body">
+        <div class="stack">
+          <div class="settings-section-head is-flush">
+            <div>
+              <h3>导出配置</h3>
+              <p class="panel-sub">生成 JSON 备份文件，可用于恢复或迁移到其他实例。</p>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="form-actions is-start">
+              <button type="button" class="btn btn-primary" :disabled="exporting" @click="exportConfig">
+                {{ exporting ? '正在导出…' : '导出配置文件' }}
+              </button>
+            </div>
+            <label class="checkbox">
+              <input v-model="includeSecrets" type="checkbox" :disabled="exporting" />
+              <span>同时导出摄像头密码（文件将包含明文凭据）</span>
+            </label>
+          </div>
         </div>
-      </form>
-      <p v-if="recordingStorageError" class="form-note is-warning" role="alert">
-        无法读取录像目录：{{ recordingStorageError }}
-        <button type="button" class="btn btn-quiet btn-sm" @click="loadRecordingStorage">重试</button>
-      </p>
+
+        <div class="stack">
+          <div class="settings-section-head is-flush">
+            <div>
+              <h3>导入配置</h3>
+              <p class="panel-sub">
+                导入会清空并替换当前全部配置，账号与操作日志不受影响；请先导出备份。
+              </p>
+            </div>
+          </div>
+          <div class="form-actions is-start">
+            <label class="btn btn-primary">
+              选择配置文件
+              <input type="file" name="configFile" accept="application/json,.json" hidden
+                :disabled="importing || exporting" @change="onFileSelected" />
+            </label>
+          </div>
+        </div>
+        <div v-if="pendingFile" class="config-summary">
+          <strong>{{ pendingFile.name }}</strong>
+          <span v-if="exportedAtLabel" class="form-note">导出于 {{ exportedAtLabel }}</span>
+          <ul>
+            <li v-for="item in previewCounts" :key="item.label">{{ item.label }}：{{ item.value }}</li>
+          </ul>
+        </div>
+        <p v-if="importing" class="form-note">正在导入配置，请稍候…</p>
+        <p v-if="configTransferError" class="form-note is-error">{{ configTransferError }}</p>
+      </div>
     </div>
-
-    <hr class="divider" />
-
-    <ConfigTransferSection @imported="emit('configImported')" @notify="emit('notify', $event)" />
   </div>
 </template>

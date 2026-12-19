@@ -486,62 +486,6 @@
         }
       }
     },
-    "/api/recording-storage": {
-      "get": {
-        "tags": [
-          "RoomControl.Api"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecordingStorageSettingsResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "RoomControl.Api"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateRecordingStorageSettingsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecordingStorageSettingsResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/buildings": {
       "get": {
         "tags": [
@@ -3352,28 +3296,6 @@
           }
         }
       },
-      "RecordingStorageSettingsResponse": {
-        "required": [
-          "recordingRoot",
-          "effectiveRoot",
-          "defaultRoot"
-        ],
-        "type": "object",
-        "properties": {
-          "recordingRoot": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "effectiveRoot": {
-            "type": "string"
-          },
-          "defaultRoot": {
-            "type": "string"
-          }
-        }
-      },
       "ReorderBuildingsRequest": {
         "required": [
           "buildingIds"
@@ -3595,20 +3517,6 @@
               "string"
             ],
             "format": "int32"
-          }
-        }
-      },
-      "UpdateRecordingStorageSettingsRequest": {
-        "required": [
-          "recordingRoot"
-        ],
-        "type": "object",
-        "properties": {
-          "recordingRoot": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },

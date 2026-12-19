@@ -46,10 +46,6 @@ public sealed record CameraRecordingListItemResponse(
     string Floor,
     CameraRecordingResponse Recording);
 
-public sealed record RecordingStorageSettingsResponse(string? RecordingRoot, string EffectiveRoot, string DefaultRoot);
-
-public sealed record UpdateRecordingStorageSettingsRequest(string? RecordingRoot);
-
 /// <summary>摄像头 PTZ 移动方向；停止时方向保留为当前按下方向。</summary>
 public enum CameraPtzDirection
 {

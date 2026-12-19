@@ -17,77 +17,6 @@ public sealed class CameraRecordingService(
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public async Task<RecordingStorageSettingsResponse> GetStorageSettingsAsync(CancellationToken cancellationToken)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var root = await db.SiteSettings.AsNoTracking()
-            .Where(item => item.Id == SiteSettings.SingletonId)
-            .Select(item => item.RecordingRoot)
-            .SingleOrDefaultAsync(cancellationToken);
-        return StorageSettings(root);
-    }
-
-    public async Task<RecordingStorageSettingsResponse> UpdateStorageSettingsAsync(
-        string? recordingRoot, CancellationToken cancellationToken)
-    {
-        var root = recordingRoot?.Trim();
-        if (string.IsNullOrEmpty(root))
-            root = null;
-        else
-        {
-            if (root.Length > 2048 || !Path.IsPathFullyQualified(root))
-                throw new ArgumentException("录像目录必须是长度不超过 2048 个字符的服务端绝对路径。");
-            root = Path.GetFullPath(root);
-            if (root.Length > 2048)
-                throw new ArgumentException("录像目录路径过长。");
-        }
-        var storage = StorageSettings(root);
-        ValidateRecordingPath(storage.EffectiveRoot);
-        try
-        {
-            Directory.CreateDirectory(storage.EffectiveRoot);
-            using var probe = new FileStream(
-                Path.Combine(storage.EffectiveRoot, $".roomcontrol-write-test-{Guid.NewGuid():N}"),
-                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            throw new ArgumentException("录像目录不可创建或不可写，请检查路径及服务账号权限。", ex);
-        }
-
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var settings = await db.SiteSettings.SingleOrDefaultAsync(
-            item => item.Id == SiteSettings.SingletonId, cancellationToken);
-        if (settings is null)
-        {
-            settings = new SiteSettings { Id = SiteSettings.SingletonId };
-            db.SiteSettings.Add(settings);
-        }
-        settings.RecordingRoot = root;
-        await db.SaveChangesAsync(cancellationToken);
-        return storage;
-    }
-
-    private RecordingStorageSettingsResponse StorageSettings(string? root)
-    {
-        var defaultRoot = DefaultRootDirectory();
-        var configured = configuration["Camera:RecordingRoot"];
-        var effective = root ?? (string.IsNullOrWhiteSpace(configured) ? defaultRoot : Path.GetFullPath(configured.Trim()));
-        return new RecordingStorageSettingsResponse(root, effective, defaultRoot);
-    }
-
-    private string DefaultRootDirectory()
-    {
-        var connectionString = configuration.GetConnectionString("RoomControl");
-        var dataSource = string.IsNullOrWhiteSpace(connectionString)
-            ? null
-            : new SqliteConnectionStringBuilder(connectionString).DataSource;
-        var directory = string.IsNullOrWhiteSpace(dataSource) || dataSource == ":memory:"
-            ? AppContext.BaseDirectory
-            : Path.GetDirectoryName(Path.GetFullPath(dataSource))!;
-        return Path.Combine(directory, "recordings");
-    }
-
     public async Task<IReadOnlyList<CameraRecordingListItemResponse>> ListAsync(
         string? building,
         string? floor,
@@ -173,7 +102,7 @@ public sealed class CameraRecordingService(
 
             var sessionId = Guid.NewGuid();
             var directoryName = $"{roomId:N}/{sessionId:N}";
-            var root = (await GetStorageSettingsAsync(cancellationToken)).EffectiveRoot;
+            var root = RecordingRootDirectory();
             var sessionDirectory = GetSessionDirectory(root, directoryName);
             var recordPath = BuildRecordPath(sessionDirectory, room);
             Directory.CreateDirectory(sessionDirectory);
@@ -367,6 +296,24 @@ public sealed class CameraRecordingService(
         return string.IsNullOrWhiteSpace(configured)
             ? Path.Combine(environment.ContentRootPath, "data", "recordings")
             : Path.GetFullPath(configured);
+    }
+
+    private string RecordingRootDirectory()
+    {
+        var configured = configuration["RecordingStorage:Root"];
+        if (string.IsNullOrWhiteSpace(configured))
+            configured = configuration["Camera:RecordingRoot"];
+        if (!string.IsNullOrWhiteSpace(configured))
+            return Path.GetFullPath(configured.Trim());
+
+        var connectionString = configuration.GetConnectionString("RoomControl");
+        var dataSource = string.IsNullOrWhiteSpace(connectionString)
+            ? null
+            : new SqliteConnectionStringBuilder(connectionString).DataSource;
+        var directory = string.IsNullOrWhiteSpace(dataSource) || dataSource == ":memory:"
+            ? AppContext.BaseDirectory
+            : Path.GetDirectoryName(Path.GetFullPath(dataSource))!;
+        return Path.Combine(directory, "recordings");
     }
 
     private string GetSessionDirectory(CameraRecording recording) =>

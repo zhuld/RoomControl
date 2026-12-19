@@ -192,6 +192,8 @@ namespace RoomControl.Tray
                 startInfo.EnvironmentVariables["ASPNETCORE_URLS"] = settings.ListenUrl;
                 startInfo.EnvironmentVariables["Camera__MediaMtx__ConfigPath"] =
                     Path.Combine(settings.DataDir, "mediamtx.yml");
+                if (!string.IsNullOrWhiteSpace(settings.RecordingRoot))
+                    startInfo.EnvironmentVariables["RecordingStorage__Root"] = settings.RecordingRoot;
 
                 process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
                 process.OutputDataReceived += OnOutputDataReceived;

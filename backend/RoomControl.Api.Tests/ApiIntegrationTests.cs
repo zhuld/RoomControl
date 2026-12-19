@@ -1011,44 +1011,16 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     }
 
     [Fact]
-    public async Task CameraRecordings_StorageSettingsPreserveExistingAndActiveRecordings()
+    public async Task CameraRecordings_ConfiguredRootPreservesExistingAndActiveRecordings()
     {
         using var client = await LoginAsync();
-        using var anonymous = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/recording-storage")).StatusCode);
-        var viewerName = $"storage-viewer-{Guid.NewGuid():N}";
-        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/users",
-            new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
-        using var viewer = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.NoContent, (await viewer.PostAsJsonAsync("/api/auth/login",
-            new { username = viewerName, password = "viewer-pass" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/recording-storage")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await viewer.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = "relative" })).StatusCode);
-
-        using var initial = JsonDocument.Parse(await client.GetStringAsync("/api/recording-storage"));
-        Assert.Equal(factory.RecordingDirectory, initial.RootElement.GetProperty("defaultRoot").GetString());
-        Assert.Equal(factory.RecordingDirectory, initial.RootElement.GetProperty("effectiveRoot").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/recording-storage")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = "relative" })).StatusCode);
         var configuration = factory.Services.GetRequiredService<IConfiguration>();
         var configuredRoot = configuration["Camera:RecordingRoot"];
-        try
-        {
-            configuration["Camera:RecordingRoot"] = "";
-            using var defaults = JsonDocument.Parse(await client.GetStringAsync("/api/recording-storage"));
-            Assert.Equal(factory.RecordingDirectory, defaults.RootElement.GetProperty("effectiveRoot").GetString());
-        }
-        finally
-        {
-            configuration["Camera:RecordingRoot"] = configuredRoot;
-        }
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = "relative" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PutAsJsonAsync("/api/recording-storage",
-                new { recordingRoot = Path.Combine(factory.RecordingDirectory, "invalid%Y") })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PutAsJsonAsync("/api/recording-storage",
-                new { recordingRoot = Path.Combine(factory.LogDirectory, "api-.log") + "\0" })).StatusCode);
+        var recordingStorageRoot = configuration["RecordingStorage:Root"];
+        Assert.Equal(factory.RecordingDirectory, configuredRoot);
 
         var building = $"录像目录-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created,
@@ -1071,12 +1043,6 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             var oldDirectory = Path.Combine(oldRecording.StorageRoot!, oldRecording.DirectoryName);
             await File.WriteAllBytesAsync(Path.Combine(oldDirectory, "old.mp4"), [1, 2, 3]);
 
-            using var save = await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = newRoot });
-            Assert.Equal(HttpStatusCode.OK, save.StatusCode);
-            using var settings = JsonDocument.Parse(await save.Content.ReadAsStringAsync());
-            Assert.Equal(newRoot, settings.RootElement.GetProperty("effectiveRoot").GetString());
-            using var persisted = JsonDocument.Parse(await client.GetStringAsync("/api/recording-storage"));
-            Assert.Equal(newRoot, persisted.RootElement.GetProperty("recordingRoot").GetString());
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/stop", null)).StatusCode);
             var oldSegment = await db.CameraRecordingSegments.AsNoTracking()
                 .SingleAsync(item => item.RecordingId == oldRecording.Id);
@@ -1087,6 +1053,16 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.StorageRoot, (string?)null));
             Assert.Equal(HttpStatusCode.OK,
                 (await client.GetAsync($"{recordingUrl}/{oldRecording.Id}/{oldSegment.Id}")).StatusCode);
+            await db.CameraRecordings.Where(item => item.Id == oldRecording.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.StorageRoot, oldRecording.StorageRoot));
+
+            configuration["RecordingStorage:Root"] = newRoot;
+            await db.CameraRecordings.Where(item => item.Id == oldRecording.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.StorageRoot, (string?)null));
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.GetAsync($"{recordingUrl}/{oldRecording.Id}/{oldSegment.Id}")).StatusCode);
+            await db.CameraRecordings.Where(item => item.Id == oldRecording.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.StorageRoot, oldRecording.StorageRoot));
 
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/start", null)).StatusCode);
             var nextRecording = await db.CameraRecordings.AsNoTracking()
@@ -1100,8 +1076,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
         finally
         {
-            using var reset = await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = (string?)null });
-            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+            configuration["RecordingStorage:Root"] = recordingStorageRoot;
         }
     }
 

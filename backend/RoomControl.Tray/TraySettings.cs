@@ -28,6 +28,9 @@ namespace RoomControl.Tray
         [DataMember(Name = "startPlatformOnTrayLaunch", Order = 6)]
         public bool StartPlatformOnTrayLaunch { get; set; } = true;
 
+        [DataMember(Name = "recordingRoot", Order = 7)]
+        public string? RecordingRoot { get; set; }
+
         public string ApiDllPath
         {
             get { return Path.Combine(InstallDir, TrayConstants.ApiDllFileName); }
@@ -82,6 +85,9 @@ namespace RoomControl.Tray
         {
             InstallDir = NormalizeDirectory(InstallDir);
             DataDir = NormalizeDirectory(DataDir);
+            RecordingRoot = string.IsNullOrWhiteSpace(RecordingRoot)
+                ? string.Empty
+                : NormalizeDirectory(RecordingRoot);
             ListenHost = string.IsNullOrWhiteSpace(ListenHost)
                 ? TrayConstants.DefaultListenHost
                 : ListenHost.Trim();
