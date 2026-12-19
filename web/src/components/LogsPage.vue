@@ -18,6 +18,7 @@ const categories = [
   { value: '', label: '全部' },
   { value: 'authentication', label: '认证' },
   { value: 'configuration', label: '配置' },
+  { value: 'camera', label: '摄像头' },
   { value: 'connection', label: '连接' },
   { value: 'control', label: '控制' },
   { value: 'state', label: '状态' },

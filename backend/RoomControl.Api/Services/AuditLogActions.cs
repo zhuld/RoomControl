@@ -26,6 +26,9 @@ public static partial class AuditLogActions
         ["PUT /api/rooms/{roomId}"] = "更新教室",
         ["DELETE /api/rooms/{roomId}"] = "删除教室",
         ["PUT /api/rooms/{roomId}/camera"] = "配置网络摄像头",
+        ["POST /api/rooms/{roomId}/camera/ptz"] = "操作摄像头云台",
+        ["PUT /api/rooms/{roomId}/camera/ptz/presets/{presetId}"] = "保存摄像头预置位",
+        ["POST /api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall"] = "调用摄像头预置位",
         ["POST /api/rooms/{roomId}/controller"] = "配置中控",
         ["PUT /api/controllers/{controllerId}"] = "更新中控",
         ["DELETE /api/controllers/{controllerId}"] = "移除中控",
@@ -66,6 +69,55 @@ public static partial class AuditLogActions
         var key = $"{method} {NormalizeRoute(route)}";
         var label = Labels.TryGetValue(key, out var found) ? found : key;
         return string.IsNullOrWhiteSpace(detail) ? label : $"{label} {detail}";
+    }
+
+    /// <summary>把摄像头云台连续移动和预置位操作解析为具体、可读的审计动作。</summary>
+    public static string ResolvePtz(string route, string? direction, bool? moving, int? presetId)
+    {
+        if (route.EndsWith("/recall", StringComparison.OrdinalIgnoreCase) && presetId.HasValue)
+        {
+            return $"调用摄像头预置位 {presetId.Value}";
+        }
+        if (route.Contains("/presets/", StringComparison.OrdinalIgnoreCase) && presetId.HasValue)
+        {
+            return $"保存摄像头预置位 {presetId.Value}";
+        }
+
+        var directionName = NormalizePtzDirection(direction);
+        if (!moving.HasValue || directionName.Length == 0)
+        {
+            return "操作摄像头云台";
+        }
+        return moving.Value
+            ? $"开始摄像头{directionName}"
+            : $"停止摄像头{directionName}";
+    }
+
+    private static string NormalizePtzDirection(string? direction)
+    {
+        if (int.TryParse(direction, out var numericDirection))
+        {
+            direction = numericDirection switch
+            {
+                0 => "Up",
+                1 => "Down",
+                2 => "Left",
+                3 => "Right",
+                4 => "ZoomIn",
+                5 => "ZoomOut",
+                _ => string.Empty,
+            };
+        }
+        return direction?.Trim() switch
+        {
+            "Up" => "向上移动",
+            "Down" => "向下移动",
+            "Left" => "向左移动",
+            "Right" => "向右移动",
+            "ZoomIn" => "放大",
+            "ZoomOut" => "缩小",
+            _ => string.Empty,
+        };
     }
 
     /// <summary>旧记录保存的是「方法 + 路由」模板；读取时翻译为可读动作，新记录已直接保存为可读文案。</summary>

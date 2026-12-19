@@ -13,6 +13,9 @@ public sealed class AuditLogCategoryTests
     [InlineData("/api/schedules", AuditLogCategories.Schedule)]
     [InlineData("/api/schedules/groups/abc/pause", AuditLogCategories.Schedule)]
     [InlineData("/api/joins/abc/pulse", AuditLogCategories.Control)]
+    [InlineData("/api/rooms/abc/camera/ptz", AuditLogCategories.Camera)]
+    [InlineData("/api/rooms/abc/camera/ptz/presets/1", AuditLogCategories.Camera)]
+    [InlineData("/api/rooms/abc/camera/ptz/presets/1/recall", AuditLogCategories.Camera)]
     [InlineData("/api/auth/login", AuditLogCategories.Authentication)]
     [InlineData("/api/rooms/abc", AuditLogCategories.Configuration)]
     public void ResolvesCategoryFromPath(string path, string expected)

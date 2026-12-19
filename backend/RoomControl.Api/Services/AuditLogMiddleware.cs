@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Routing;
 using RoomControl.Api.Models;
+using System.Text.Json;
 
 namespace RoomControl.Api.Services;
 
@@ -27,6 +28,7 @@ public sealed class AuditLogMiddleware(
 
         var category = GetCategory(path);
         var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? path;
+        var ptzAction = await ResolvePtzActionAsync(context, route);
         // 在操作执行前解析对象，删除请求也能记录被删除的控制点/教室名称。
         var routeTarget = await ResolveTargetAsync(context, targetResolver);
 
@@ -47,7 +49,7 @@ public sealed class AuditLogMiddleware(
                     : context.User.Identity?.Name ?? "anonymous";
                 await auditLogWriter.WriteAsync(
                     category,
-                    AuditLogActions.Resolve(method, route, target?.Detail),
+                    ptzAction ?? AuditLogActions.Resolve(method, route, target?.Detail),
                     targetLabel,
                     actor,
                     context.Response.StatusCode);
@@ -93,6 +95,54 @@ public sealed class AuditLogMiddleware(
         }
     }
 
+    private static async Task<string?> ResolvePtzActionAsync(HttpContext context, string route)
+    {
+        var path = context.Request.Path.Value;
+        if (string.IsNullOrEmpty(path) ||
+            !path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string? direction = null;
+        bool? moving = null;
+        if (HttpMethods.IsPost(context.Request.Method) &&
+            context.Request.ContentLength is not 0)
+        {
+            try
+            {
+                context.Request.EnableBuffering();
+                context.Request.Body.Position = 0;
+                using var document = await JsonDocument.ParseAsync(context.Request.Body);
+                var root = document.RootElement;
+                if (root.TryGetProperty("direction", out var directionElement))
+                {
+                    direction = directionElement.ValueKind == JsonValueKind.String
+                        ? directionElement.GetString()
+                        : directionElement.GetRawText();
+                }
+                if (root.TryGetProperty("moving", out var movingElement) &&
+                    movingElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    moving = movingElement.GetBoolean();
+                }
+                context.Request.Body.Position = 0;
+            }
+            catch (JsonException)
+            {
+                context.Request.Body.Position = 0;
+            }
+        }
+
+        int? presetId = null;
+        if (context.Request.RouteValues.TryGetValue("presetId", out var rawPresetId) &&
+            int.TryParse(rawPresetId?.ToString(), out var parsedPresetId))
+        {
+            presetId = parsedPresetId;
+        }
+        return AuditLogActions.ResolvePtz(route, direction, moving, presetId);
+    }
+
     private static bool IsAuditedRequest(string method, string path) =>
         !path.Equals("/api/auth/ui-preferences", StringComparison.OrdinalIgnoreCase) &&
         path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
@@ -106,6 +156,10 @@ public sealed class AuditLogMiddleware(
         if (path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase))
         {
             return AuditLogCategories.Authentication;
+        }
+        if (path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase))
+        {
+            return AuditLogCategories.Camera;
         }
         // 定时任务与手动任务的改动都归入「任务」分类，界面按同一栏筛选。
         if (path.StartsWith("/api/schedules", StringComparison.OrdinalIgnoreCase))

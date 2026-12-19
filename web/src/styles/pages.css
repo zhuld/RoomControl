@@ -1181,9 +1181,13 @@
 
 .camera-ptz-pad button:active,
 .camera-ptz-zoom button:active,
-.camera-ptz-presets button:active {
+.camera-ptz-presets button:active,
+.camera-ptz-pad button.is-pressed,
+.camera-ptz-zoom button.is-pressed,
+.camera-ptz-presets button.is-pressed {
   transform: scale(0.94);
   background: color-mix(in srgb, var(--accent) 20%, var(--surface-raised));
+  border-color: var(--accent);
 }
 
 .camera-ptz-pad button:nth-child(1) {
@@ -2754,6 +2758,10 @@
 
 .category-configuration::before {
   background: var(--accent);
+}
+
+.category-camera::before {
+  background: var(--warning);
 }
 
 .category-connection::before {

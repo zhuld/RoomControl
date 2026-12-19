@@ -36,6 +36,8 @@ public static class AuditLogCategories
     public const string Authentication = "authentication";
     /// <summary>配置变更相关的审计类别。</summary>
     public const string Configuration = "configuration";
+    /// <summary>摄像头云台控制相关的审计类别。</summary>
+    public const string Camera = "camera";
     /// <summary>控制指令相关的审计类别。</summary>
     public const string Control = "control";
     // 「任务」分类：定时任务与手动任务的改动，以及定时任务的每次下发指令。
@@ -53,5 +55,5 @@ public static class AuditLogCategories
     /// <param name="category">待判断的类别字符串。</param>
     /// <returns>若为已知类别返回 <c>true</c>。</returns>
     public static bool Contains(string category) =>
-        category is Authentication or Configuration or Control or Schedule or State or Connection;
+        category is Authentication or Configuration or Camera or Control or Schedule or State or Connection;
 }

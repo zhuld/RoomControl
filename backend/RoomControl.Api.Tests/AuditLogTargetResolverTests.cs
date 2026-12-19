@@ -137,6 +137,20 @@ public sealed class AuditLogTargetResolverTests
         Assert.Equal(expected, AuditLogActions.Resolve(method, route, detail));
 
     [Theory]
+    [InlineData("/api/rooms/{roomId}/camera/ptz", "Up", true, null, "开始摄像头向上移动")]
+    [InlineData("/api/rooms/{roomId}/camera/ptz", "Left", false, null, "停止摄像头向左移动")]
+    [InlineData("/api/rooms/{roomId}/camera/ptz", "ZoomIn", true, null, "开始摄像头放大")]
+    [InlineData("/api/rooms/{roomId}/camera/ptz/presets/{presetId}", null, null, 3, "保存摄像头预置位 3")]
+    [InlineData("/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall", null, null, 5, "调用摄像头预置位 5")]
+    public void ResolvePtzAction_UsesSpecificOperation(
+        string route,
+        string? direction,
+        bool? moving,
+        int? presetId,
+        string expected) =>
+        Assert.Equal(expected, AuditLogActions.ResolvePtz(route, direction, moving, presetId));
+
+    [Theory]
     [InlineData("POST /api/auth/login", "登录")]
     [InlineData("POST /api/joins/{mappingId:guid}/pulse", "发送")]
     [InlineData("POST /api/unknown/{id:guid}", "POST /api/unknown/{id}")]

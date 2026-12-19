@@ -89,6 +89,7 @@ const cameraPtzSupported = ref(false)
 const cameraPtzPanelOpen = ref(false)
 const cameraPtzPresetSaveMode = ref(false)
 const cameraPtzPresetBusy = ref(false)
+const activePtzPreset = ref<number | null>(null)
 const cameraFrame = ref<HTMLElement | null>(null)
 const isCameraFullscreen = ref(false)
 const activePtzDirection = ref<CameraPtzDirection | null>(null)
@@ -165,7 +166,7 @@ function toggleCameraPtzPanel() {
   cameraPtzPanelOpen.value = !cameraPtzPanelOpen.value
 }
 
-async function useCameraPreset(preset: number) {
+async function useCameraPreset(preset: number, saveOverride?: boolean) {
   const room = selectedRoom.value
   if (!room || !cameraPtzSupported.value || !cameraPtzPanelOpen.value || !canOperate.value ||
     cameraPtzPresetBusy.value) return
@@ -174,7 +175,7 @@ async function useCameraPreset(preset: number) {
     return
   }
 
-  const save = cameraPtzPresetSaveMode.value
+  const save = saveOverride ?? cameraPtzPresetSaveMode.value
   cameraPtzPresetBusy.value = true
   try {
     await request(`/api/rooms/${room.id}/camera/ptz/presets/${preset}${save ? '' : '/recall'}`, {
@@ -271,6 +272,66 @@ function handlePtzKeyUp(event: KeyboardEvent) {
   }
 }
 
+function ptzDirectionForKey(key: string): CameraPtzDirection | null {
+  switch (key) {
+    case 'ArrowUp': return 'Up'
+    case 'ArrowDown': return 'Down'
+    case 'ArrowLeft': return 'Left'
+    case 'ArrowRight': return 'Right'
+    case '+':
+    case '=':
+    case 'Add': return 'ZoomIn'
+    case '-':
+    case '_':
+    case 'Subtract': return 'ZoomOut'
+    default: return null
+  }
+}
+
+function handleGlobalPtzKeyDown(event: KeyboardEvent) {
+  if (!cameraPtzPanelOpen.value) return
+  if (event.target instanceof HTMLElement &&
+    (event.target.isContentEditable ||
+      event.target.closest('input, textarea, select'))) return
+
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    stopCameraMove()
+    activePtzPreset.value = null
+    cameraPtzPresetSaveMode.value = false
+    cameraPtzPanelOpen.value = false
+    return
+  }
+
+  if (/^[1-6]$/.test(event.key)) {
+    event.preventDefault()
+    if (!event.repeat) {
+      const preset = Number(event.key)
+      activePtzPreset.value = preset
+      void useCameraPreset(preset, false)
+    }
+    return
+  }
+
+  const direction = ptzDirectionForKey(event.key)
+  if (!direction) return
+  event.preventDefault()
+  if (!event.repeat) startCameraMove(direction)
+}
+
+function handleGlobalPtzKeyUp(event: KeyboardEvent) {
+  if (!cameraPtzPanelOpen.value) return
+  if (/^[1-6]$/.test(event.key)) {
+    event.preventDefault()
+    activePtzPreset.value = null
+    return
+  }
+  const direction = ptzDirectionForKey(event.key)
+  if (!direction) return
+  event.preventDefault()
+  if (activePtzDirection.value === direction) stopCameraMove()
+}
+
 function updateCameraFullscreen() {
   isCameraFullscreen.value = cameraFrame.value !== null && document.fullscreenElement === cameraFrame.value
 }
@@ -297,12 +358,15 @@ function stopCameraMoveWhenHidden() {
 }
 
 function stopCameraMoveOnBlur() {
+  activePtzPreset.value = null
   stopCameraMove()
 }
 
 onMounted(() => {
   document.addEventListener('fullscreenchange', updateCameraFullscreen)
   document.addEventListener('visibilitychange', stopCameraMoveWhenHidden)
+  window.addEventListener('keydown', handleGlobalPtzKeyDown)
+  window.addEventListener('keyup', handleGlobalPtzKeyUp)
   window.addEventListener('blur', stopCameraMoveOnBlur)
 })
 
@@ -358,6 +422,8 @@ watch(canManage, (canView) => {
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', updateCameraFullscreen)
   document.removeEventListener('visibilitychange', stopCameraMoveWhenHidden)
+  window.removeEventListener('keydown', handleGlobalPtzKeyDown)
+  window.removeEventListener('keyup', handleGlobalPtzKeyUp)
   window.removeEventListener('blur', stopCameraMoveOnBlur)
   stopCameraMove()
   if (trafficPanelOpen.value) emit('watchTraffic', '')
@@ -702,7 +768,8 @@ function roomMenuLabel(room: Room) {
                       <span class="control-video-caption">{{ selectedRoom.name }}</span>
                       <button v-if="cameraPtzSupported && canOperate" type="button"
                         class="control-video-retry camera-ptz-toggle" :class="{ 'is-active': cameraPtzPanelOpen }"
-                        title="云台控制" aria-label="云台控制" aria-controls="camera-ptz-panel"
+                        title="云台控制（方向键移动，+/- 缩放，Esc 关闭）" aria-label="云台控制"
+                        aria-controls="camera-ptz-panel"
                         :aria-expanded="cameraPtzPanelOpen" @click="toggleCameraPtzPanel">
                         <UiIcon name="ptz" :size="16" />
                       </button>
@@ -720,12 +787,14 @@ function roomMenuLabel(room: Room) {
                           class="camera-ptz-control" role="group" aria-label="摄像头 PTZ 控制">
                           <div class="camera-ptz-pad">
                             <button type="button" aria-label="摄像头上移" @pointerdown.prevent="startCameraMove('Up')"
+                              :class="{ 'is-pressed': activePtzDirection === 'Up' }"
                               @pointerup="stopCameraMove()" @pointerleave="stopCameraMove()"
                               @pointercancel="stopCameraMove()" @keydown="handlePtzKeyDown($event, 'Up')"
                               @keyup="handlePtzKeyUp">
                               <UiIcon name="chevron-up" :size="18" />
                             </button>
                             <button type="button" aria-label="摄像头左移" @pointerdown.prevent="startCameraMove('Left')"
+                              :class="{ 'is-pressed': activePtzDirection === 'Left' }"
                               @pointerup="stopCameraMove()" @pointerleave="stopCameraMove()"
                               @pointercancel="stopCameraMove()" @keydown="handlePtzKeyDown($event, 'Left')"
                               @keyup="handlePtzKeyUp">
@@ -736,12 +805,14 @@ function roomMenuLabel(room: Room) {
                               <UiIcon name="stop" :size="13" />
                             </button>
                             <button type="button" aria-label="摄像头右移" @pointerdown.prevent="startCameraMove('Right')"
+                              :class="{ 'is-pressed': activePtzDirection === 'Right' }"
                               @pointerup="stopCameraMove()" @pointerleave="stopCameraMove()"
                               @pointercancel="stopCameraMove()" @keydown="handlePtzKeyDown($event, 'Right')"
                               @keyup="handlePtzKeyUp">
                               <UiIcon name="chevron-right" :size="18" />
                             </button>
                             <button type="button" aria-label="摄像头下移" @pointerdown.prevent="startCameraMove('Down')"
+                              :class="{ 'is-pressed': activePtzDirection === 'Down' }"
                               @pointerup="stopCameraMove()" @pointerleave="stopCameraMove()"
                               @pointercancel="stopCameraMove()" @keydown="handlePtzKeyDown($event, 'Down')"
                               @keyup="handlePtzKeyUp">
@@ -750,12 +821,14 @@ function roomMenuLabel(room: Room) {
                           </div>
                           <div class="camera-ptz-zoom">
                             <button type="button" aria-label="摄像头放大" @pointerdown.prevent="startCameraMove('ZoomIn')"
+                              :class="{ 'is-pressed': activePtzDirection === 'ZoomIn' }"
                               @pointerup="stopCameraMove()" @pointerleave="stopCameraMove()"
                               @pointercancel="stopCameraMove()" @keydown="handlePtzKeyDown($event, 'ZoomIn')"
                               @keyup="handlePtzKeyUp">
                               <UiIcon name="zoom-in" :size="16" />
                             </button>
                             <button type="button" aria-label="摄像头缩小" @pointerdown.prevent="startCameraMove('ZoomOut')"
+                              :class="{ 'is-pressed': activePtzDirection === 'ZoomOut' }"
                               @pointerup="stopCameraMove()" @pointerleave="stopCameraMove()"
                               @pointercancel="stopCameraMove()" @keydown="handlePtzKeyDown($event, 'ZoomOut')"
                               @keyup="handlePtzKeyUp">
@@ -764,7 +837,7 @@ function roomMenuLabel(room: Room) {
                           </div>
                           <div class="camera-ptz-presets" role="group" aria-label="摄像头预置位">
                             <button v-for="preset in 6" :key="preset" type="button" :disabled="cameraPtzPresetBusy"
-                              :class="{ 'is-saving': cameraPtzPresetSaveMode }"
+                              :class="{ 'is-saving': cameraPtzPresetSaveMode, 'is-pressed': activePtzPreset === preset }"
                               :aria-label="`${cameraPtzPresetSaveMode ? '保存' : '调用'}预置位 ${preset}`"
                               :title="cameraPtzPresetSaveMode ? `保存当前位置到预置位 ${preset}（覆盖原有位置）` : `调用预置位 ${preset}`"
                               @click="useCameraPreset(preset)">{{ preset }}</button>
