@@ -32,7 +32,7 @@ public sealed class CameraPtzClient(OnvifPtzClient onvif, IsapiPtzClient isapi, 
     public async Task PresetAsync(string host, string rtspUrl, int legacyChannel, string username, string password,
         int presetId, bool save, CancellationToken cancellationToken)
     {
-        if (presetId is < 1 or > 4) throw new ArgumentException("预置位编号必须为 1–4。");
+        if (presetId is < 1 or > 6) throw new ArgumentException("预置位编号必须为 1–6。");
         var protocol = await ResolveAsync(host, rtspUrl, legacyChannel, username, password, cancellationToken);
         if (protocol == Protocol.Onvif)
             await onvif.PresetAsync(host, username, password, presetId, save, cancellationToken);

@@ -160,8 +160,8 @@
 | PUT | `/api/rooms/{roomId}/camera` | admin | 配置或清除教室网络摄像头 |
 | GET | `/api/rooms/{roomId}/camera/ptz-capability` | operator / admin | 自动检查 ONVIF 或海康 ISAPI PTZ 能力 |
 | POST | `/api/rooms/{roomId}/camera/ptz` | operator / admin | 通过 ONVIF 或海康 ISAPI 移动或停止摄像头 |
-| PUT | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}` | operator / admin | 保存摄像头预置位 1–4 |
-| POST | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall` | operator / admin | 调用摄像头预置位 1–4 |
+| PUT | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}` | operator / admin | 保存摄像头预置位 1–6 |
+| POST | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall` | operator / admin | 调用摄像头预置位 1–6 |
 | GET | `/api/rooms/{roomId}/camera/webrtc` | 已登录 | 配置 MediaMTX 流并重定向到 WebRTC 播放页 |
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
@@ -648,7 +648,7 @@
 
 ### 摄像头 PTZ 预置位
 
-仅 `operator` 或 `admin`。`PUT /api/rooms/{roomId}/camera/ptz/presets/{presetId}` 保存当前位置，`POST /api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall` 调用，编号为 1–4，无需请求体。保存会覆盖对应的已有预置位。ONVIF 优先匹配名称 `RoomControl N`，其次匹配数字 token `N`；海康 ISAPI 使用设备对应编号。设备还需支持预置位操作。
+仅 `operator` 或 `admin`。`PUT /api/rooms/{roomId}/camera/ptz/presets/{presetId}` 保存当前位置，`POST /api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall` 调用，编号为 1–6，无需请求体。保存会覆盖对应的已有预置位。ONVIF 优先匹配名称 `RoomControl N`，其次匹配数字 token `N`；海康 ISAPI 使用设备对应编号。设备还需支持预置位操作。
 
 成功返回 `204`；编号无效、不支持 PTZ 或 ONVIF 预置位不存在返回 `400`；教室/摄像头不存在返回 `404`；设备不可达、拒绝操作或响应无效返回 `503`。
 

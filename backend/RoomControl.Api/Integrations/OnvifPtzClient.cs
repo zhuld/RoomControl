@@ -103,7 +103,7 @@ public sealed class OnvifPtzClient : IDisposable
     public async Task PresetAsync(string host, string username, string password, int presetId, bool save,
         CancellationToken cancellationToken)
     {
-        if (presetId is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(presetId));
+        if (presetId is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(presetId));
         var credentials = new CameraCredentials(username, password);
         var profile = await GetServiceProfileAsync(host, credentials, cancellationToken)
             ?? throw new CameraUnavailableException("该摄像头未检测到 ONVIF PTZ 能力。");

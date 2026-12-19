@@ -389,7 +389,7 @@ internal static class RoomEndpoints
             Guid roomId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
             CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
             await ExecuteCameraPresetAsync(roomId, presetId, true, db, protector, ptzClient, cancellationToken))
-            .WithDescription("将摄像头当前位置保存到 1–4 号预置位。")
+            .WithDescription("将摄像头当前位置保存到 1–6 号预置位。")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -400,7 +400,7 @@ internal static class RoomEndpoints
             Guid roomId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
             CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
             await ExecuteCameraPresetAsync(roomId, presetId, false, db, protector, ptzClient, cancellationToken))
-            .WithDescription("调用摄像头的 1–4 号预置位。")
+            .WithDescription("调用摄像头的 1–6 号预置位。")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -448,7 +448,7 @@ internal static class RoomEndpoints
         ControlDbContext db, ICameraSecretProtector protector, CameraPtzClient ptzClient,
         CancellationToken cancellationToken)
     {
-        if (presetId is < 1 or > 4) throw new ArgumentException("预置位编号必须为 1–4。");
+        if (presetId is < 1 or > 6) throw new ArgumentException("预置位编号必须为 1–6。");
         var room = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
             ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
         if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)

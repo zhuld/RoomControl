@@ -647,6 +647,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             $"/api/rooms/{roomId}/camera/ptz-capability");
         Assert.Equal(HttpStatusCode.NotFound, noCameraCapability.StatusCode);
 
+        foreach (var presetId in new[] { 5, 6 })
+        {
+            var savePreset = await client.PutAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}", null);
+            var recallPreset = await client.PostAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall", null);
+            Assert.Equal(HttpStatusCode.NotFound, savePreset.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, recallPreset.StatusCode);
+        }
+
         var saveCamera = await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}/camera",
             new
@@ -661,8 +669,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             $"/api/rooms/{roomId}/camera/ptz",
             new { direction = 99, moving = true });
         Assert.Equal(HttpStatusCode.BadRequest, invalidPtzDirection.StatusCode);
-        var invalidPreset = await client.PutAsync($"/api/rooms/{roomId}/camera/ptz/presets/5", null);
-        Assert.Equal(HttpStatusCode.BadRequest, invalidPreset.StatusCode);
+        foreach (var presetId in new[] { 0, 7 })
+        {
+            var invalidSave = await client.PutAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}", null);
+            var invalidRecall = await client.PostAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall", null);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidSave.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidRecall.StatusCode);
+        }
 
         using (var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms")))
         {

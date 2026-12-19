@@ -87,7 +87,7 @@ public sealed class IsapiPtzClient : IDisposable
     public async Task PresetAsync(string host, int channel, string username, string password, int presetId,
         bool save, CancellationToken cancellationToken)
     {
-        if (presetId is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(presetId));
+        if (presetId is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(presetId));
         var state = _motions.GetOrAdd($"{host}\n{channel}", _ => new MotionState());
         await state.Gate.WaitAsync(cancellationToken);
         try

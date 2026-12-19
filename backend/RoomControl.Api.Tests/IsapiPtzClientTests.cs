@@ -135,8 +135,11 @@ public sealed class IsapiPtzClientTests
         Assert.True(await client.SupportsPtzAsync("192.168.1.64", "", 1, "", "", CancellationToken.None));
     }
 
-    [Fact]
-    public async Task PresetAsync_UsesIsapiChannelAndSavesThenRecalls()
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public async Task PresetAsync_UsesIsapiChannelAndSavesThenRecalls(int presetId)
     {
         var commands = new List<(string Path, string Body)>();
         using var onvif = new OnvifPtzClient(new StubHandler((_, _) =>
@@ -150,12 +153,12 @@ public sealed class IsapiPtzClientTests
         }), NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromSeconds(1));
         var client = new CameraPtzClient(onvif, isapi, NullLogger<CameraPtzClient>.Instance);
         await client.PresetAsync("192.168.1.64", "rtsp://192.168.1.64/Streaming/Channels/202",
-            1, "admin", "secret", 3, true, CancellationToken.None);
+            1, "admin", "secret", presetId, true, CancellationToken.None);
         await client.PresetAsync("192.168.1.64", "rtsp://192.168.1.64/Streaming/Channels/202",
-            1, "admin", "secret", 3, false, CancellationToken.None);
-        Assert.Equal("/ISAPI/PTZCtrl/channels/2/presets/3", commands[0].Path);
-        Assert.Equal("3", XDocument.Parse(commands[0].Body).Root!.Element("id")!.Value);
-        Assert.Equal("/ISAPI/PTZCtrl/channels/2/presets/3/goto", commands[1].Path);
+            1, "admin", "secret", presetId, false, CancellationToken.None);
+        Assert.Equal($"/ISAPI/PTZCtrl/channels/2/presets/{presetId}", commands[0].Path);
+        Assert.Equal(presetId.ToString(), XDocument.Parse(commands[0].Body).Root!.Element("id")!.Value);
+        Assert.Equal($"/ISAPI/PTZCtrl/channels/2/presets/{presetId}/goto", commands[1].Path);
         Assert.Empty(commands[1].Body);
     }
 

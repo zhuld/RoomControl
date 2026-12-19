@@ -9,4 +9,4 @@ PUT {{baseUrl}}/api/rooms/{{roomId}}/camera/ptz/presets/1
 POST {{baseUrl}}/api/rooms/{{roomId}}/camera/ptz/presets/1/recall
 
 ### Invalid preset number returns 400
-PUT {{baseUrl}}/api/rooms/{{roomId}}/camera/ptz/presets/5
+PUT {{baseUrl}}/api/rooms/{{roomId}}/camera/ptz/presets/7

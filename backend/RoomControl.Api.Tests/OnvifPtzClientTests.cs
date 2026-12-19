@@ -121,8 +121,11 @@ public sealed class OnvifPtzClientTests
         Assert.Equal(1, callCount);
     }
 
-    [Fact]
-    public async Task PresetAsync_UsesStoredOpaqueTokenForRecallAndOverwrite()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public async Task PresetAsync_UsesStoredOpaqueTokenForRecallAndOverwrite(int presetId)
     {
         var commands = new List<XDocument>();
         using var client = new OnvifPtzClient(new StubHandler(async (request, cancellationToken) =>
@@ -134,7 +137,7 @@ public sealed class OnvifPtzClientTests
                 "/onvif/device_service" => "<Envelope><Media><XAddr>http://192.168.1.64/media</XAddr></Media><PTZ><XAddr>http://192.168.1.64/ptz</XAddr></PTZ></Envelope>",
                 "/media" => "<Envelope><Profiles token=\"profile\"><PTZConfiguration /></Profiles></Envelope>",
                 _ when document.Descendants().Any(element => element.Name.LocalName == "GetPresets") =>
-                    "<Envelope><GetPresetsResponse><Preset token=\"opaque-token\"><Name>RoomControl 1</Name></Preset></GetPresetsResponse></Envelope>",
+                    $"<Envelope><GetPresetsResponse><Preset token=\"opaque-token\"><Name>RoomControl {presetId}</Name></Preset></GetPresetsResponse></Envelope>",
                 _ when document.Descendants().Any(element => element.Name.LocalName == "SetPreset") =>
                     "<Envelope><SetPresetResponse><PresetToken>opaque-token</PresetToken></SetPresetResponse></Envelope>",
                 _ => "<Envelope><GotoPresetResponse /></Envelope>"
@@ -142,14 +145,14 @@ public sealed class OnvifPtzClientTests
             return SoapResponse(response);
         }));
 
-        await client.PresetAsync("192.168.1.64", "", "", 1, false, CancellationToken.None);
-        await client.PresetAsync("192.168.1.64", "", "", 1, true, CancellationToken.None);
+        await client.PresetAsync("192.168.1.64", "", "", presetId, false, CancellationToken.None);
+        await client.PresetAsync("192.168.1.64", "", "", presetId, true, CancellationToken.None);
 
         var recall = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "GotoPreset"));
         var save = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "SetPreset"));
         Assert.Contains(recall.Descendants(), e => e.Name.LocalName == "PresetToken" && e.Value == "opaque-token");
         Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetToken" && e.Value == "opaque-token");
-        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == "RoomControl 1");
+        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == $"RoomControl {presetId}");
     }
 
     [Fact]
