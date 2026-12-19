@@ -385,6 +385,28 @@ internal static class RoomEndpoints
             .WithDescription("通过已检测到的 ONVIF 或海康 ISAPI PTZ 连续移动摄像头或停止移动。")
             .RequireAuthorization("OperatorOrAdmin");
 
+        api.MapPut("/rooms/{roomId:guid}/camera/ptz/presets/{presetId:int}", async (
+            Guid roomId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
+            CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
+            await ExecuteCameraPresetAsync(roomId, presetId, true, db, protector, ptzClient, cancellationToken))
+            .WithDescription("将摄像头当前位置保存到 1–4 号预置位。")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapPost("/rooms/{roomId:guid}/camera/ptz/presets/{presetId:int}/recall", async (
+            Guid roomId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
+            CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
+            await ExecuteCameraPresetAsync(roomId, presetId, false, db, protector, ptzClient, cancellationToken))
+            .WithDescription("调用摄像头的 1–4 号预置位。")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("OperatorOrAdmin");
+
         api.MapGet("/rooms/{roomId:guid}/camera/webrtc", async (
             Guid roomId,
             bool? controls,
@@ -420,6 +442,20 @@ internal static class RoomEndpoints
         }).Produces(StatusCodes.Status302Found);
 
         return api;
+    }
+
+    private static async Task<IResult> ExecuteCameraPresetAsync(Guid roomId, int presetId, bool save,
+        ControlDbContext db, ICameraSecretProtector protector, CameraPtzClient ptzClient,
+        CancellationToken cancellationToken)
+    {
+        if (presetId is < 1 or > 4) throw new ArgumentException("预置位编号必须为 1–4。");
+        var room = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+            ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+        if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+            throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
+        await ptzClient.PresetAsync(room.CameraHost, room.CameraRtspUrl, room.CameraChannel, room.CameraUsername,
+            protector.Unprotect(room.CameraPassword), presetId, save, cancellationToken);
+        return Results.NoContent();
     }
 }
 

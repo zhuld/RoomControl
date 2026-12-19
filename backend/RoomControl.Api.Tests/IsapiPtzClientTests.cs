@@ -52,6 +52,24 @@ public sealed class IsapiPtzClientTests
     }
 
     [Fact]
+    public async Task MoveAsync_StopsWithoutPreviousMovement()
+    {
+        string? path = null;
+        string? body = null;
+        using var client = new IsapiPtzClient(new StubHandler(async (request, token) =>
+        {
+            path = request.RequestUri!.AbsolutePath;
+            body = await request.Content!.ReadAsStringAsync(token);
+            return Xml(Ok);
+        }), NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromSeconds(1));
+
+        await client.MoveAsync("192.168.1.64", 2, "", "", CameraPtzDirection.Up, false, CancellationToken.None);
+
+        Assert.Equal("/ISAPI/PTZCtrl/channels/2/continuous", path);
+        Assert.All(XDocument.Parse(body!).Root!.Elements(), element => Assert.Equal("0", element.Value));
+    }
+
+    [Fact]
     public async Task SupportsPtzAsync_RequiresAdvertisedMovementRange()
     {
         using var client = new IsapiPtzClient(new StubHandler((_, _) =>
@@ -115,6 +133,50 @@ public sealed class IsapiPtzClientTests
             NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromSeconds(1));
         var client = new CameraPtzClient(onvif, isapi, NullLogger<CameraPtzClient>.Instance);
         Assert.True(await client.SupportsPtzAsync("192.168.1.64", "", 1, "", "", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PresetAsync_UsesIsapiChannelAndSavesThenRecalls()
+    {
+        var commands = new List<(string Path, string Body)>();
+        using var onvif = new OnvifPtzClient(new StubHandler((_, _) =>
+            Task.FromResult(Xml("<Envelope><Capabilities /></Envelope>"))));
+        using var isapi = new IsapiPtzClient(new StubHandler(async (request, token) =>
+        {
+            if (request.Method == HttpMethod.Get) return Xml(Capabilities);
+            commands.Add((request.RequestUri!.AbsolutePath,
+                request.Content is null ? "" : await request.Content.ReadAsStringAsync(token)));
+            return Xml(Ok);
+        }), NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromSeconds(1));
+        var client = new CameraPtzClient(onvif, isapi, NullLogger<CameraPtzClient>.Instance);
+        await client.PresetAsync("192.168.1.64", "rtsp://192.168.1.64/Streaming/Channels/202",
+            1, "admin", "secret", 3, true, CancellationToken.None);
+        await client.PresetAsync("192.168.1.64", "rtsp://192.168.1.64/Streaming/Channels/202",
+            1, "admin", "secret", 3, false, CancellationToken.None);
+        Assert.Equal("/ISAPI/PTZCtrl/channels/2/presets/3", commands[0].Path);
+        Assert.Equal("3", XDocument.Parse(commands[0].Body).Root!.Element("id")!.Value);
+        Assert.Equal("/ISAPI/PTZCtrl/channels/2/presets/3/goto", commands[1].Path);
+        Assert.Empty(commands[1].Body);
+    }
+
+    [Fact]
+    public async Task PresetAsync_StopsMovementBeforeRecallAndCancelsDelayedStop()
+    {
+        var commands = new List<string>();
+        using var isapi = new IsapiPtzClient(new StubHandler((request, _) =>
+        {
+            commands.Add(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(Xml(Ok));
+        }), NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromMilliseconds(100));
+        await isapi.MoveAsync("192.168.1.64", 1, "", "", CameraPtzDirection.Up, true, CancellationToken.None);
+        await isapi.PresetAsync("192.168.1.64", 1, "", "", 1, false, CancellationToken.None);
+        await Task.Delay(250);
+        Assert.Equal(new[]
+        {
+            "/ISAPI/PTZCtrl/channels/1/continuous",
+            "/ISAPI/PTZCtrl/channels/1/continuous",
+            "/ISAPI/PTZCtrl/channels/1/presets/1/goto"
+        }, commands);
     }
 
     private static HttpResponseMessage Xml(string body) => new(HttpStatusCode.OK)

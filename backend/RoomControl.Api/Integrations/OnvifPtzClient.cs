@@ -26,6 +26,7 @@ public sealed class OnvifPtzClient : IDisposable
     private readonly HttpClient _http;
     private readonly ConcurrentDictionary<string, CachedServiceProfile> _serviceProfiles =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _presetLocks = new(StringComparer.OrdinalIgnoreCase);
 
     public OnvifPtzClient()
         : this(new SocketsHttpHandler
@@ -97,6 +98,67 @@ public sealed class OnvifPtzClient : IDisposable
         string password,
         CancellationToken cancellationToken) =>
         await GetServiceProfileAsync(host, new CameraCredentials(username, password), cancellationToken) is not null;
+
+    /// <summary>保存或调用指定编号的 ONVIF 预置位。</summary>
+    public async Task PresetAsync(string host, string username, string password, int presetId, bool save,
+        CancellationToken cancellationToken)
+    {
+        if (presetId is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(presetId));
+        var credentials = new CameraCredentials(username, password);
+        var profile = await GetServiceProfileAsync(host, credentials, cancellationToken)
+            ?? throw new CameraUnavailableException("该摄像头未检测到 ONVIF PTZ 能力。");
+        var gate = _presetLocks.GetOrAdd($"{host}\n{profile.ProfileToken}", _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            await ExecutePresetAsync(profile, credentials, presetId, save, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task ExecutePresetAsync(ServiceProfile profile, CameraCredentials credentials, int presetId, bool save,
+        CancellationToken cancellationToken)
+    {
+        var presets = await SendSoapAsync(profile.PtzEndpoint,
+            "http://www.onvif.org/ver20/ptz/wsdl/GetPresets",
+            new XElement(Ptz + "GetPresets", new XElement(Ptz + "ProfileToken", profile.ProfileToken)),
+            credentials, cancellationToken);
+        var result = presets.Descendants().FirstOrDefault(element => element.Name.LocalName == "GetPresetsResponse")
+            ?? throw new CameraUnavailableException("摄像头 ONVIF 预置位列表响应无效。");
+        var name = $"RoomControl {presetId}";
+        var entries = result.Elements().Where(element => element.Name.LocalName == "Preset").ToArray();
+        var named = entries.Where(element =>
+            element.Elements().Any(child => child.Name.LocalName == "Name" && child.Value == name)).ToArray();
+        if (named.Length > 1)
+            throw new CameraUnavailableException($"摄像头存在多个名称为 {name} 的预置位。");
+        var preset = named.SingleOrDefault() ?? entries.FirstOrDefault(element =>
+            element.Attribute("token")?.Value == presetId.ToString(CultureInfo.InvariantCulture));
+        var token = preset?.Attribute("token")?.Value;
+        if (preset is not null && string.IsNullOrWhiteSpace(token))
+            throw new CameraUnavailableException("摄像头 ONVIF 预置位缺少标识。");
+
+        if (!save)
+        {
+            if (token is null) throw new ArgumentException($"预置位 {presetId} 尚未保存。");
+            await SendSoapAsync(profile.PtzEndpoint, "http://www.onvif.org/ver20/ptz/wsdl/GotoPreset",
+                new XElement(Ptz + "GotoPreset", new XElement(Ptz + "ProfileToken", profile.ProfileToken),
+                    new XElement(Ptz + "PresetToken", token)), credentials, cancellationToken);
+            return;
+        }
+
+        var command = new XElement(Ptz + "SetPreset", new XElement(Ptz + "ProfileToken", profile.ProfileToken),
+            new XElement(Ptz + "PresetName", name));
+        if (token is not null) command.Add(new XElement(Ptz + "PresetToken", token));
+        var response = await SendSoapAsync(profile.PtzEndpoint, "http://www.onvif.org/ver20/ptz/wsdl/SetPreset",
+            command, credentials, cancellationToken);
+        var responseToken = response.Descendants().FirstOrDefault(element => element.Name.LocalName == "SetPresetResponse")?
+            .Elements().FirstOrDefault(element => element.Name.LocalName == "PresetToken")?.Value;
+        if (string.IsNullOrWhiteSpace(responseToken))
+            throw new CameraUnavailableException("摄像头 ONVIF 保存预置位的响应缺少标识。");
+    }
 
     public void Dispose() => _http.Dispose();
 

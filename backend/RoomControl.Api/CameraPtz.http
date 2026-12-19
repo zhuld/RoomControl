@@ -1,0 +1,12 @@
+@baseUrl = http://localhost:5000
+@roomId = 00000000-0000-0000-0000-000000000000
+
+# Authenticate as an operator or administrator and replace roomId.
+### Save the current camera position as preset 1
+PUT {{baseUrl}}/api/rooms/{{roomId}}/camera/ptz/presets/1
+
+### Recall preset 1
+POST {{baseUrl}}/api/rooms/{{roomId}}/camera/ptz/presets/1/recall
+
+### Invalid preset number returns 400
+PUT {{baseUrl}}/api/rooms/{{roomId}}/camera/ptz/presets/5

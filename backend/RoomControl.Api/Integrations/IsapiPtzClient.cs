@@ -83,6 +83,36 @@ public sealed class IsapiPtzClient : IDisposable
         }
     }
 
+    /// <summary>保存或调用指定编号的海康预置位。</summary>
+    public async Task PresetAsync(string host, int channel, string username, string password, int presetId,
+        bool save, CancellationToken cancellationToken)
+    {
+        if (presetId is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(presetId));
+        var state = _motions.GetOrAdd($"{host}\n{channel}", _ => new MotionState());
+        await state.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (state.StopTimer is not null)
+            {
+                await SendMovementAsync(host, channel, username, password, CameraPtzDirection.Up, false, cancellationToken);
+                state.StopTimer.Cancel();
+                state.StopTimer = null;
+            }
+            var body = save
+                ? new XElement("PTZPreset", new XElement("enabled", true), new XElement("id", presetId),
+                    new XElement("presetName", $"RoomControl {presetId}")).ToString(SaveOptions.DisableFormatting)
+                : null;
+            var operation = save ? $"presets/{presetId}" : $"presets/{presetId}/goto";
+            using var response = await SendAsync(Endpoint(host, channel, operation), HttpMethod.Put,
+                body, username, password, cancellationToken);
+            await ReadResponseAsync(response, cancellationToken);
+        }
+        finally
+        {
+            state.Gate.Release();
+        }
+    }
+
     private async Task StopAfterDelayAsync(MotionState state, CancellationTokenSource timer,
         string host, int channel, string username, string password)
     {

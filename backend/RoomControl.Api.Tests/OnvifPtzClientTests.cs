@@ -121,6 +121,84 @@ public sealed class OnvifPtzClientTests
         Assert.Equal(1, callCount);
     }
 
+    [Fact]
+    public async Task PresetAsync_UsesStoredOpaqueTokenForRecallAndOverwrite()
+    {
+        var commands = new List<XDocument>();
+        using var client = new OnvifPtzClient(new StubHandler(async (request, cancellationToken) =>
+        {
+            var document = XDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            commands.Add(document);
+            var response = request.RequestUri!.AbsolutePath switch
+            {
+                "/onvif/device_service" => "<Envelope><Media><XAddr>http://192.168.1.64/media</XAddr></Media><PTZ><XAddr>http://192.168.1.64/ptz</XAddr></PTZ></Envelope>",
+                "/media" => "<Envelope><Profiles token=\"profile\"><PTZConfiguration /></Profiles></Envelope>",
+                _ when document.Descendants().Any(element => element.Name.LocalName == "GetPresets") =>
+                    "<Envelope><GetPresetsResponse><Preset token=\"opaque-token\"><Name>RoomControl 1</Name></Preset></GetPresetsResponse></Envelope>",
+                _ when document.Descendants().Any(element => element.Name.LocalName == "SetPreset") =>
+                    "<Envelope><SetPresetResponse><PresetToken>opaque-token</PresetToken></SetPresetResponse></Envelope>",
+                _ => "<Envelope><GotoPresetResponse /></Envelope>"
+            };
+            return SoapResponse(response);
+        }));
+
+        await client.PresetAsync("192.168.1.64", "", "", 1, false, CancellationToken.None);
+        await client.PresetAsync("192.168.1.64", "", "", 1, true, CancellationToken.None);
+
+        var recall = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "GotoPreset"));
+        var save = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "SetPreset"));
+        Assert.Contains(recall.Descendants(), e => e.Name.LocalName == "PresetToken" && e.Value == "opaque-token");
+        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetToken" && e.Value == "opaque-token");
+        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == "RoomControl 1");
+    }
+
+    [Fact]
+    public async Task PresetAsync_CreatesMissingSlotAndRejectsMissingRecall()
+    {
+        var commands = new List<XDocument>();
+        using var client = new OnvifPtzClient(new StubHandler(async (request, cancellationToken) =>
+        {
+            var document = XDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            commands.Add(document);
+            var response = request.RequestUri!.AbsolutePath switch
+            {
+                "/onvif/device_service" => "<Envelope><Media><XAddr>http://192.168.1.64/media</XAddr></Media><PTZ><XAddr>http://192.168.1.64/ptz</XAddr></PTZ></Envelope>",
+                "/media" => "<Envelope><Profiles token=\"profile\"><PTZConfiguration /></Profiles></Envelope>",
+                _ when document.Descendants().Any(e => e.Name.LocalName == "GetPresets") =>
+                    "<Envelope><GetPresetsResponse /></Envelope>",
+                _ => "<Envelope><SetPresetResponse><PresetToken>new-token</PresetToken></SetPresetResponse></Envelope>"
+            };
+            return SoapResponse(response);
+        }));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.PresetAsync("192.168.1.64", "", "", 4, false, CancellationToken.None));
+        await client.PresetAsync("192.168.1.64", "", "", 4, true, CancellationToken.None);
+        var save = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "SetPreset"));
+        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == "RoomControl 4");
+        Assert.DoesNotContain(save.Descendants(), e => e.Name.LocalName == "PresetToken");
+    }
+
+    [Fact]
+    public async Task PresetAsync_RejectsAmbiguousNamesWithoutOverwriting()
+    {
+        var writes = 0;
+        using var client = new OnvifPtzClient(new StubHandler(async (request, cancellationToken) =>
+        {
+            var document = XDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var response = request.RequestUri!.AbsolutePath switch
+            {
+                "/onvif/device_service" => "<Envelope><Media><XAddr>http://192.168.1.64/media</XAddr></Media><PTZ><XAddr>http://192.168.1.64/ptz</XAddr></PTZ></Envelope>",
+                "/media" => "<Envelope><Profiles token=\"profile\"><PTZConfiguration /></Profiles></Envelope>",
+                _ => "<Envelope><GetPresetsResponse><Preset token=\"a\"><Name>RoomControl 1</Name></Preset><Preset token=\"b\"><Name>RoomControl 1</Name></Preset></GetPresetsResponse></Envelope>"
+            };
+            if (document.Descendants().Any(e => e.Name.LocalName == "SetPreset")) writes++;
+            return SoapResponse(response);
+        }));
+        await Assert.ThrowsAsync<CameraUnavailableException>(() =>
+            client.PresetAsync("192.168.1.64", "", "", 1, true, CancellationToken.None));
+        Assert.Equal(0, writes);
+    }
+
     private static HttpResponseMessage SoapResponse(string content) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(content, Encoding.UTF8, "application/soap+xml")

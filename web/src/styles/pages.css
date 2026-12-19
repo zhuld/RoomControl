@@ -14,7 +14,7 @@
   flex-wrap: wrap;
 }
 
-.controller-form-actions{
+.controller-form-actions {
   align-items: end;
 }
 
@@ -1095,13 +1095,13 @@
   height: 30px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
-  background: var(--bg-gradient-card);
-  color: var(--text-muted);  
-  opacity: 0.6;
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 45%, transparent),
+    0 2px 8px color-mix(in srgb, var(--text) 35%, transparent);
   pointer-events: auto;
-  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
 .control-video-retry:hover {
@@ -1110,11 +1110,15 @@
   color: var(--text);
 }
 
+.control-video-retry:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
 .camera-ptz-toggle.is-active {
-  border-color: var(--border-strong);
-  background: var(--surface-hover);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface-raised));
   color: var(--text);
-  opacity: 1;
 }
 
 .camera-ptz-control {
@@ -1127,12 +1131,12 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--border);
-  background: var(--surface-hover);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
   border-radius: var(--radius-sm);
   color: var(--text);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
-  backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 45%, transparent),
+    0 8px 24px color-mix(in srgb, var(--text) 35%, transparent);
   pointer-events: auto;
 }
 
@@ -1140,36 +1144,46 @@
   display: grid;
   grid-template-columns: repeat(3, 32px);
   grid-template-rows: repeat(3, 32px);
-  gap: 2px;
+  gap: 4px;
 }
 
 .camera-ptz-pad button,
-.camera-ptz-zoom button {
+.camera-ptz-zoom button,
+.camera-ptz-presets button,
+.camera-ptz-save button {
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
-  border: 1px solid rgb(255 255 255 / 16%);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: rgb(255 255 255 / 9%);
-  color: inherit;
+  background: var(--surface-inset);
+  color: var(--text);
   font: inherit;
   touch-action: none;
   user-select: none;
-  transition: background var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
+  transition: transform var(--motion-fast);
 }
 
 .camera-ptz-pad button:hover,
 .camera-ptz-zoom button:hover,
+.camera-ptz-presets button:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
 .camera-ptz-pad button:focus-visible,
-.camera-ptz-zoom button:focus-visible {
-  border-color: rgb(255 255 255 / 55%);
-  background: rgb(255 255 255 / 20%);
-  outline: none;
+.camera-ptz-zoom button:focus-visible,
+.camera-ptz-presets button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
 }
 
 .camera-ptz-pad button:active,
-.camera-ptz-zoom button:active {
+.camera-ptz-zoom button:active,
+.camera-ptz-presets button:active {
   transform: scale(0.94);
-  background: rgb(255 255 255 / 28%);
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface-raised));
 }
 
 .camera-ptz-pad button:nth-child(1) {
@@ -1182,7 +1196,6 @@
 
 .camera-ptz-pad button:nth-child(3) {
   grid-area: 2 / 2;
-  color: #f2bf75;
 }
 
 .camera-ptz-pad button:nth-child(4) {
@@ -1199,8 +1212,35 @@
   gap: 4px;
 }
 
-.camera-ptz-zoom button {
-  width: 32px;
+
+.camera-ptz-presets {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  grid-template-rows: repeat(1, auto);
+  gap: 4px;
+}
+
+.camera-ptz-presets button {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.camera-ptz-presets button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.camera-ptz-presets .camera-ptz-preset-save {
+  grid-column: 5 / -1;
+}
+
+.camera-ptz-presets .camera-ptz-preset-save.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface-raised));
+}
+
+.camera-ptz-presets button.is-saving {
+  border-color: var(--accent);
 }
 
 .control-video-frame:fullscreen {
@@ -1237,13 +1277,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 2px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
-  background: var(--bg-gradient-card);
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 45%, transparent),
+    0 2px 8px color-mix(in srgb, var(--text) 35%, transparent);
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--text-muted);
-  opacity: 0.6;
+  color: var(--text);
 }
 
 .command-list {

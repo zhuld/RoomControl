@@ -29,6 +29,19 @@ public sealed class CameraPtzClient(OnvifPtzClient onvif, IsapiPtzClient isapi, 
             throw new ArgumentException("该摄像头未检测到支持的 PTZ 能力。");
     }
 
+    public async Task PresetAsync(string host, string rtspUrl, int legacyChannel, string username, string password,
+        int presetId, bool save, CancellationToken cancellationToken)
+    {
+        if (presetId is < 1 or > 4) throw new ArgumentException("预置位编号必须为 1–4。");
+        var protocol = await ResolveAsync(host, rtspUrl, legacyChannel, username, password, cancellationToken);
+        if (protocol == Protocol.Onvif)
+            await onvif.PresetAsync(host, username, password, presetId, save, cancellationToken);
+        else if (protocol == Protocol.Isapi)
+            await isapi.PresetAsync(host, Channel(rtspUrl, legacyChannel), username, password, presetId, save, cancellationToken);
+        else
+            throw new ArgumentException("该摄像头未检测到支持的 PTZ 能力。");
+    }
+
     private async Task<Protocol> ResolveAsync(string host, string rtspUrl, int legacyChannel, string username,
         string password, CancellationToken cancellationToken)
     {

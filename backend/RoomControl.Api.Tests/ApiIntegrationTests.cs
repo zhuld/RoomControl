@@ -661,6 +661,8 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             $"/api/rooms/{roomId}/camera/ptz",
             new { direction = 99, moving = true });
         Assert.Equal(HttpStatusCode.BadRequest, invalidPtzDirection.StatusCode);
+        var invalidPreset = await client.PutAsync($"/api/rooms/{roomId}/camera/ptz/presets/5", null);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPreset.StatusCode);
 
         using (var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms")))
         {

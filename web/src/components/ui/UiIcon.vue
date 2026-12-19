@@ -21,6 +21,7 @@ const icons: Record<string, string[]> = {
   check: ['M20 6 9 17l-5-5'],
   x: ['M18 6 6 18', 'M6 6l12 12'],
   plus: ['M12 5v14', 'M5 12h14'],
+  save: ['M5 3h12l3 3v15H4V3z', 'M8 3v6h8V3', 'M8 21v-8h8v8'],
   ptz: ['M12 3v18', 'M3 12h18', 'M9 6l3-3 3 3', 'M9 18l3 3 3-3', 'M6 9l-3 3 3 3', 'M18 9l3 3-3 3'],
   'chevron-up': ['M6 15l6-6 6 6'],
   'chevron-down': ['M6 9l6 6 6-6'],
