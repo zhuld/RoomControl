@@ -86,6 +86,7 @@ const camera = computed(() => selectedRoom.value?.camera ?? null)
 const cameraStreamKey = ref(0)
 const cameraError = ref(false)
 const cameraPtzSupported = ref(false)
+const cameraPtzPanelOpen = ref(false)
 const cameraFrame = ref<HTMLElement | null>(null)
 const isCameraFullscreen = ref(false)
 const activePtzDirection = ref<CameraPtzDirection | null>(null)
@@ -113,9 +114,16 @@ watch(
 
 watch(
   [() => props.selectedRoomId, () => camera.value, canOperate],
-  async ([roomId, selectedCamera, operable]) => {
+  async ([roomId, selectedCamera, operable], previous) => {
     const probeVersion = ++ptzProbeVersion
     stopCameraMove()
+    const [previousRoomId, previousCamera] = previous ?? []
+    if (!operable || roomId !== previousRoomId ||
+      selectedCamera?.cameraRtspUrl !== previousCamera?.cameraRtspUrl ||
+      selectedCamera?.cameraUsername !== previousCamera?.cameraUsername ||
+      selectedCamera?.cameraWebRtcUrl !== previousCamera?.cameraWebRtcUrl) {
+      cameraPtzPanelOpen.value = false
+    }
     cameraPtzSupported.value = false
     if (!selectedCamera || !operable) return
 
@@ -125,10 +133,12 @@ watch(
       )
       if (probeVersion === ptzProbeVersion) {
         cameraPtzSupported.value = result.supportsPtz
+        if (!result.supportsPtz) cameraPtzPanelOpen.value = false
       }
     } catch {
       if (probeVersion === ptzProbeVersion) {
         cameraPtzSupported.value = false
+        cameraPtzPanelOpen.value = false
       }
     }
   },
@@ -144,11 +154,16 @@ function reloadCamera() {
   cameraStreamKey.value += 1
 }
 
+function toggleCameraPtzPanel() {
+  if (cameraPtzPanelOpen.value) stopCameraMove()
+  cameraPtzPanelOpen.value = !cameraPtzPanelOpen.value
+}
+
 type CameraPtzDirection = 'Up' | 'Down' | 'Left' | 'Right' | 'ZoomIn' | 'ZoomOut'
 
 function startCameraMove(direction: CameraPtzDirection) {
   const room = selectedRoom.value
-  if (!room || !cameraPtzSupported.value || !canOperate.value ||
+  if (!room || !cameraPtzSupported.value || !cameraPtzPanelOpen.value || !canOperate.value ||
     activePtzDirection.value !== null || ptzStopTask !== null) return
 
   activePtzDirection.value = direction
@@ -655,6 +670,12 @@ function roomMenuLabel(room: Room) {
                     </span>
                     <div class="control-video-toolbar">
                       <span class="control-video-caption">{{ selectedRoom.name }}</span>
+                      <button v-if="cameraPtzSupported && canOperate" type="button"
+                        class="control-video-retry camera-ptz-toggle" :class="{ 'is-active': cameraPtzPanelOpen }"
+                        title="云台控制" aria-label="云台控制" aria-controls="camera-ptz-panel"
+                        :aria-expanded="cameraPtzPanelOpen" @click="toggleCameraPtzPanel">
+                        <UiIcon name="ptz" :size="16" />
+                      </button>
                       <button v-if="camera && mediaMtxState === 'available' && !cameraError" type="button" class="control-video-retry"
                         title="重新连接摄像头" aria-label="重新连接摄像头" @click="reloadCamera">
                         <UiIcon name="refresh" :size="14" />
@@ -666,40 +687,55 @@ function roomMenuLabel(room: Room) {
                         @click="toggleCameraFullscreen">
                         <UiIcon :name="isCameraFullscreen ? 'minimize' : 'maximize'" :size="14" />
                       </button>
-                    </div>
-                    <div v-if="cameraPtzSupported && canOperate" class="camera-ptz-control"
-                      role="group" aria-label="摄像头 PTZ 控制">
-                      <span class="camera-ptz-label">PTZ</span>
-                      <div class="camera-ptz-pad">
-                        <button type="button" aria-label="摄像头上移"
-                          @pointerdown.prevent="startCameraMove('Up')" @pointerup="stopCameraMove()"
-                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
-                          @keydown="handlePtzKeyDown($event, 'Up')" @keyup="handlePtzKeyUp">↑</button>
-                        <button type="button" aria-label="摄像头左移"
-                          @pointerdown.prevent="startCameraMove('Left')" @pointerup="stopCameraMove()"
-                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
-                          @keydown="handlePtzKeyDown($event, 'Left')" @keyup="handlePtzKeyUp">←</button>
-                        <button type="button" aria-label="停止摄像头移动"
-                          @pointerdown.prevent="stopCameraMove(true)" @click="stopCameraMove(true)">■</button>
-                        <button type="button" aria-label="摄像头右移"
-                          @pointerdown.prevent="startCameraMove('Right')" @pointerup="stopCameraMove()"
-                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
-                          @keydown="handlePtzKeyDown($event, 'Right')" @keyup="handlePtzKeyUp">→</button>
-                        <button type="button" aria-label="摄像头下移"
-                          @pointerdown.prevent="startCameraMove('Down')" @pointerup="stopCameraMove()"
-                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
-                          @keydown="handlePtzKeyDown($event, 'Down')" @keyup="handlePtzKeyUp">↓</button>
-                      </div>
-                      <div class="camera-ptz-zoom">
-                        <button type="button" aria-label="摄像头放大"
-                          @pointerdown.prevent="startCameraMove('ZoomIn')" @pointerup="stopCameraMove()"
-                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
-                          @keydown="handlePtzKeyDown($event, 'ZoomIn')" @keyup="handlePtzKeyUp">+</button>
-                        <button type="button" aria-label="摄像头缩小"
-                          @pointerdown.prevent="startCameraMove('ZoomOut')" @pointerup="stopCameraMove()"
-                          @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
-                          @keydown="handlePtzKeyDown($event, 'ZoomOut')" @keyup="handlePtzKeyUp">−</button>
-                      </div>
+                      <Transition name="camera-ptz-panel">
+                        <div v-if="cameraPtzSupported && canOperate && cameraPtzPanelOpen" id="camera-ptz-panel"
+                          class="camera-ptz-control" role="group" aria-label="摄像头 PTZ 控制">
+                          <div class="camera-ptz-pad">
+                            <button type="button" aria-label="摄像头上移"
+                              @pointerdown.prevent="startCameraMove('Up')" @pointerup="stopCameraMove()"
+                              @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                              @keydown="handlePtzKeyDown($event, 'Up')" @keyup="handlePtzKeyUp">
+                              <UiIcon name="chevron-up" :size="18" />
+                            </button>
+                            <button type="button" aria-label="摄像头左移"
+                              @pointerdown.prevent="startCameraMove('Left')" @pointerup="stopCameraMove()"
+                              @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                              @keydown="handlePtzKeyDown($event, 'Left')" @keyup="handlePtzKeyUp">
+                              <UiIcon name="chevron-left" :size="18" />
+                            </button>
+                            <button type="button" aria-label="停止摄像头移动"
+                              @pointerdown.prevent="stopCameraMove(true)" @click="stopCameraMove(true)">
+                              <UiIcon name="stop" :size="13" />
+                            </button>
+                            <button type="button" aria-label="摄像头右移"
+                              @pointerdown.prevent="startCameraMove('Right')" @pointerup="stopCameraMove()"
+                              @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                              @keydown="handlePtzKeyDown($event, 'Right')" @keyup="handlePtzKeyUp">
+                              <UiIcon name="chevron-right" :size="18" />
+                            </button>
+                            <button type="button" aria-label="摄像头下移"
+                              @pointerdown.prevent="startCameraMove('Down')" @pointerup="stopCameraMove()"
+                              @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                              @keydown="handlePtzKeyDown($event, 'Down')" @keyup="handlePtzKeyUp">
+                              <UiIcon name="chevron-down" :size="18" />
+                            </button>
+                          </div>
+                          <div class="camera-ptz-zoom">
+                            <button type="button" aria-label="摄像头放大"
+                              @pointerdown.prevent="startCameraMove('ZoomIn')" @pointerup="stopCameraMove()"
+                              @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                              @keydown="handlePtzKeyDown($event, 'ZoomIn')" @keyup="handlePtzKeyUp">
+                              <UiIcon name="zoom-in" :size="16" />
+                            </button>
+                            <button type="button" aria-label="摄像头缩小"
+                              @pointerdown.prevent="startCameraMove('ZoomOut')" @pointerup="stopCameraMove()"
+                              @pointerleave="stopCameraMove()" @pointercancel="stopCameraMove()"
+                              @keydown="handlePtzKeyDown($event, 'ZoomOut')" @keyup="handlePtzKeyUp">
+                              <UiIcon name="zoom-out" :size="16" />
+                            </button>
+                          </div>
+                        </div>
+                      </Transition>
                     </div>
                   </div>
                 </figure>

@@ -1718,7 +1718,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 检查摄像头是否公开了带 PTZ 配置的 ONVIF 媒体配置文件。 */
+        /** @description 优先检测 ONVIF PTZ，失败或不支持时尝试海康 ISAPI PTZ。 */
         get: {
             parameters: {
                 query?: never;
@@ -1756,7 +1756,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 通过 ONVIF 连续移动摄像头或停止移动；仅支持 ONVIF PTZ 的摄像头可移动。 */
+        /** @description 通过已检测到的 ONVIF 或海康 ISAPI PTZ 连续移动摄像头或停止移动。 */
         post: {
             parameters: {
                 query?: never;

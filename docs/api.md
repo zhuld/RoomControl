@@ -158,8 +158,8 @@
 | PUT | `/api/rooms/{roomId}` | admin | 更新教室名称与位置 |
 | DELETE | `/api/rooms/{roomId}` | admin | 删除教室及其中控 |
 | PUT | `/api/rooms/{roomId}/camera` | admin | 配置或清除教室网络摄像头 |
-| GET | `/api/rooms/{roomId}/camera/ptz-capability` | operator / admin | 自动检查摄像头是否支持 ONVIF PTZ |
-| POST | `/api/rooms/{roomId}/camera/ptz` | operator / admin | 通过 ONVIF 移动或停止摄像头 |
+| GET | `/api/rooms/{roomId}/camera/ptz-capability` | operator / admin | 自动检查 ONVIF 或海康 ISAPI PTZ 能力 |
+| POST | `/api/rooms/{roomId}/camera/ptz` | operator / admin | 通过 ONVIF 或海康 ISAPI 移动或停止摄像头 |
 | GET | `/api/rooms/{roomId}/camera/webrtc` | 已登录 | 配置 MediaMTX 流并重定向到 WebRTC 播放页 |
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
@@ -626,23 +626,23 @@
 
 ### `GET /api/rooms/{roomId}/camera/ptz-capability`
 
-仅 `operator` 或 `admin`。通过 ONVIF `GetCapabilities` 与 `GetProfiles` 检查摄像头是否提供 PTZ 服务及带 PTZ 配置的媒体配置文件，使用摄像头配置中的用户名和密码。设备服务默认通过 HTTP 80 端口访问，结果不缓存于浏览器。
+仅 `operator` 或 `admin`。优先通过 ONVIF `GetCapabilities` 与 `GetProfiles` 检查 PTZ；不支持或检测失败时尝试海康 ISAPI 通道能力。两者均使用配置中的用户名和密码及 HTTP 80 端口，结果不缓存于浏览器。海康标准 RTSP 路径中的通道号用于 ISAPI，其他路径使用旧配置的通道号（默认 1）。
 
 ```json
 { "supportsPtz": true }
 ```
 
-摄像头未配置或教室不存在时返回 `404`；ONVIF 服务不可达、认证失败或返回无效地址时返回 `503`。设备没有 PTZ 服务或媒体配置文件时返回 `200` 且 `supportsPtz` 为 `false`。
+摄像头未配置或教室不存在时返回 `404`；无法完成检测时返回 `503`。两种方式均确认不支持时返回 `200` 且 `supportsPtz` 为 `false`。
 
 ### `POST /api/rooms/{roomId}/camera/ptz`
 
-仅 `operator` 或 `admin`。要求摄像头已配置且支持 ONVIF PTZ；发送 `moving: true` 开始连续移动，`moving: false` 停止当前移动。每条移动命令最多持续 5 秒，客户端需在按住期间续发；若连接中断，摄像头也会自动停止。ONVIF 设备服务默认通过摄像头 HTTP 80 端口访问，并使用摄像头配置中的用户名和密码。
+仅 `operator` 或 `admin`。要求摄像头已配置且支持 ONVIF 或海康 ISAPI PTZ；发送 `moving: true` 开始连续移动，`moving: false` 停止当前移动，客户端需在按住期间续发。ONVIF 命令设置 5 秒设备超时；ISAPI 连续移动由服务端在 5 秒无续发后尝试发送停止指令，服务端退出或与摄像头断网时无法保证自动停止。
 
 ```json
 { "direction": "Up", "moving": true }
 ```
 
-`direction` 可为 `Up`、`Down`、`Left`、`Right`、`ZoomIn` 或 `ZoomOut`。移动与停止成功返回 `204`；未启用 PTZ 或请求方向无效返回 `400`，教室/摄像头不存在返回 `404`，摄像头不支持 ONVIF、认证失败或设备不可达返回 `503`。停止请求也需带上当前方向值。
+`direction` 可为 `Up`、`Down`、`Left`、`Right`、`ZoomIn` 或 `ZoomOut`。移动与停止成功返回 `204`；不支持 PTZ 或请求方向无效返回 `400`，教室/摄像头不存在返回 `404`，认证失败或设备不可达返回 `503`。停止请求也需带上当前方向值。
 
 ### `GET /api/rooms/{roomId}/camera/webrtc`
 

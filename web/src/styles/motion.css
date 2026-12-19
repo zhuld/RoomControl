@@ -281,6 +281,23 @@
   transform: scale(0.98) translateY(-2px);
 }
 
+.camera-ptz-panel-enter-active {
+  transform-origin: top right;
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
+.camera-ptz-panel-leave-active {
+  pointer-events: none;
+  transform-origin: top right;
+  transition: opacity var(--motion-exit), transform var(--motion-exit);
+}
+
+.camera-ptz-panel-enter-from,
+.camera-ptz-panel-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+}
+
 /* 右键菜单入场沿用 action-menu-in，离场补一段短淡出。 */
 .action-menu-leave-active {
   pointer-events: none;
