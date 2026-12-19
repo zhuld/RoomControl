@@ -1,6 +1,6 @@
 # 生产部署指南
 
-本文档说明 RoomControl 在 Windows 生产环境下的部署方式，包括一键安装、离线发布包、Windows 服务模式、HTTPS 反向代理、升级与回滚。
+本文档说明 RoomControl 在 Windows 与 Linux 内网环境下的部署方式。Windows 提供自动安装器和托盘管理器；Linux 以无头 ASP.NET Core API 运行，由 systemd 管理。
 
 ---
 
@@ -10,6 +10,7 @@
 |---|---|---|
 | 源码一键安装（`install.ps1`） | 有开发工具的部署机，直接构建 | .NET 10 SDK、Node.js 20.19+ |
 | 离线发布包（`publish.ps1` + `Install-RoomControl.ps1`） | 无法安装开发工具的目标机 | .NET 10 ASP.NET Core 运行时 + 桌面运行时 |
+| Linux 无头部署 | Linux 内网服务器，不使用托盘 UI | .NET 10 ASP.NET Core 运行时 |
 
 ---
 
@@ -120,7 +121,94 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ---
 
-## 3. HTTPS 反向代理（生产推荐）
+## 3. Linux 无头部署（systemd）
+
+Linux 使用跨平台 API，不包含 WPF 托盘管理器。Windows PowerShell 安装器和 Windows x64 离线发布包不适用于 Linux。
+
+### 构建发布文件
+
+在 Linux 构建机或交叉发布环境准备 .NET 10 SDK、Node.js 20.19+，先构建网页并将产物放入 API 静态文件目录，再发布 API：
+
+```bash
+cd web
+npm ci
+npm run build
+mkdir -p ../backend/RoomControl.Api/wwwroot
+cp -a dist/. ../backend/RoomControl.Api/wwwroot/
+cd ..
+dotnet publish backend/RoomControl.Api/RoomControl.Api.csproj \
+  -c Release -r linux-x64 --self-contained false \
+  -o artifacts/RoomControl-linux-x64
+```
+
+目标机需安装 .NET 10 ASP.NET Core 运行时。将发布目录放到 `/opt/roomcontrol`，并创建独立服务账号及可写数据目录：
+
+```bash
+sudo useradd --system --home /var/lib/roomcontrol --shell /usr/sbin/nologin roomcontrol
+sudo install -d -o roomcontrol -g roomcontrol -m 0750 \
+  /var/lib/roomcontrol /var/lib/roomcontrol/keys \
+  /var/lib/roomcontrol/backups /var/log/roomcontrol
+sudo chown -R root:root /opt/roomcontrol
+```
+
+将以下内容保存到 `/etc/roomcontrol/roomcontrol.env`，限制文件权限为 `0600`，并替换示例密码和网络配置：
+
+```ini
+ASPNETCORE_URLS=http://127.0.0.1:5000
+ConnectionStrings__RoomControl=Data Source=/var/lib/roomcontrol/roomcontrol.db
+DataProtection__KeysPath=/var/lib/roomcontrol/keys
+Diagnostics__LogDirectory=/var/log/roomcontrol
+Backup__Directory=/var/lib/roomcontrol/backups
+Authentication__AdminUser=admin
+Authentication__AdminPassword=replace-with-a-strong-password
+Authentication__RequireHttps=true
+Site__TimeZoneId=Asia/Shanghai
+```
+
+创建 `/etc/systemd/system/roomcontrol.service`：
+
+```ini
+[Unit]
+Description=RoomControl API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=roomcontrol
+Group=roomcontrol
+WorkingDirectory=/opt/roomcontrol
+EnvironmentFile=/etc/roomcontrol/roomcontrol.env
+ExecStart=/usr/bin/dotnet /opt/roomcontrol/RoomControl.Api.dll
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/roomcontrol /var/log/roomcontrol
+
+[Install]
+WantedBy=multi-user.target
+```
+
+启动并查看服务：
+
+```bash
+sudo chmod 0600 /etc/roomcontrol/roomcontrol.env
+sudo systemctl daemon-reload
+sudo systemctl enable --now roomcontrol
+sudo systemctl status roomcontrol
+journalctl -u roomcontrol -f
+```
+
+若启用摄像头中转，将与目标机架构匹配的 MediaMTX 可执行文件放在 `/opt/roomcontrol/mediamtx/mediamtx`，并提供对应配置；也可设置 `Camera__MediaMtx__Enabled=false`，不使用摄像头功能。MediaMTX Control API 应仅绑定回环地址。持久化数据库、Data Protection 密钥及备份目录必须位于服务账号可写的位置。
+
+Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并按下文配置可信代理、`X-Forwarded-*` 头和 SignalR WebSocket 转发。不要把明文 HTTP 或 MediaMTX Control API 暴露到非可信网络。
+
+---
+
+## 4. HTTPS 反向代理（生产推荐）
 
 生产环境默认拒绝非 HTTPS 请求（回环访问除外）。如需从其他电脑访问，请配置 HTTPS 反向代理（如 Nginx、IIS、Apache），并转发以下头：
 
@@ -145,7 +233,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ---
 
-## 4. 备份与恢复
+## 5. 备份与恢复
 
 ### 自动备份
 
@@ -173,13 +261,13 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ---
 
-## 5. 单实例限制
+## 6. 单实例限制
 
 同一 SQLite 数据库只允许一个 API 进程（数据库旁的 `.lock` 文件提供跨进程保护），避免定时任务和设备连接重复执行。若确需多实例，请为每个实例配置独立数据库并评估 SignalR/定时任务的分工；当前版本不提供多节点横向扩展。
 
 ---
 
-## 6. 故障排查
+## 7. 故障排查
 
 | 问题 | 可能原因 | 解决办法 |
 |---|---|---|

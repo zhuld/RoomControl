@@ -31,7 +31,7 @@ public sealed class MediaMtxProcessService(
             "mediamtx");
         var executablePath = ResolvePath(
             configuration["Camera:MediaMtx:ExecutablePath"],
-            Path.Combine(mediaMtxDirectory, "mediamtx.exe"));
+            Path.Combine(mediaMtxDirectory, OperatingSystem.IsWindows() ? "mediamtx.exe" : "mediamtx"));
         var configPath = ResolvePath(
             configuration["Camera:MediaMtx:ConfigPath"],
             Path.Combine(mediaMtxDirectory, "mediamtx.yml"));

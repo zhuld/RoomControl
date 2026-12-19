@@ -22,7 +22,8 @@
 
 ## 1. 维护方式
 
-- 数据库结构由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 在首次启动时通过 EF Core `EnsureCreated` 一次性创建，不使用 EF Core 迁移。
+- 数据库结构由 [Migrations/](../backend/RoomControl.Api/Data/Migrations/) 中的 EF Core migrations 管理；应用启动时自动备份有数据且待升级的数据库，再应用待处理迁移。
+- 首次发现无迁移历史但结构完整的旧版数据库时，初始化程序会补齐旧版摄像头字段并写入当前基线版本；结构不完整的数据库会显式拒绝自动采用，不会尝试重建或删除数据。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
 - 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
@@ -308,10 +309,11 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ## 10. 变更须知
 
-数据库结构在首次启动时由 `EnsureCreated` 一次性创建。新增或修改实体时：
+数据库结构通过 EF Core migrations 版本化维护。新增或修改实体时：
 
 1. 修改 `Models/` 中的实体属性（含中文注释）。
 2. 修改 `ControlDbContext.OnModelCreating`：键、关系、索引、长度与列名映射。
-3. 更新 `RoomControl.Api.Tests/DatabaseInitializerTests.cs`，验证新库可正常建表与读写。
-4. 删除旧数据库文件，让应用重新初始化。
-5. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）。
+3. 确保已安装与 EF Core 版本匹配的 `dotnet-ef` 工具（当前为 `10.0.16`）。
+4. 使用 `dotnet ef migrations add <MigrationName> --project backend\RoomControl.Api\RoomControl.Api.csproj` 生成迁移，并检查生成的 Up/Down 操作。
+5. 更新 `RoomControl.Api.Tests/DatabaseInitializerTests.cs`，验证新库建表、旧版数据库升级和迁移重复执行。
+6. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）；不要通过删除生产数据库来升级结构。

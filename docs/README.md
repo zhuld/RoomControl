@@ -11,7 +11,7 @@
 | 文档 | 说明 | 适用对象 |
 |---|---|---|
 | [快速开始（开发环境）](./getting-started.md) | 本地开发环境搭建、首次运行、调试技巧 | 开发者 |
-| [生产部署指南](./deployment.md) | Windows 一键部署、离线发布包、Windows 服务模式、HTTPS 反向代理、升级与回滚 | 运维人员 |
+| [生产部署指南](./deployment.md) | Windows 安装器与离线包、Linux systemd 无头部署、HTTPS 反向代理、升级与回滚 | 运维人员 |
 
 ### 系统设计
 
@@ -25,7 +25,7 @@
 | 文档 | 说明 | 适用对象 |
 |---|---|---|
 | [API 参考](./api.md) | REST 端点、SignalR 事件、数据模型、错误码、权限矩阵 | 开发者 / 集成方 |
-| [数据库参考](./database.md) | 表结构、索引、删除行为、数据库初始化 | 数据库管理员 / 开发者 |
+| [数据库参考](./database.md) | 表结构、索引、删除行为、EF Core 迁移与升级 | 数据库管理员 / 开发者 |
 
 ### 运维与用户
 
@@ -58,4 +58,4 @@
 
 1. 新增中控协议时，在 `docs/controller-protocols/` 下新增 Markdown 文件，并在 [中控协议索引](./controller-protocols/README.md) 中登记。
 2. 变更 API 端点或字段时，同步更新 `docs/api.md` 与前端类型定义；CI 会通过 `git diff --exit-code` 检查 OpenAPI 契约是否最新。
-3. 变更数据库实体时，同步更新 `docs/database.md`，并删除旧数据库文件重新初始化。
+3. 变更数据库实体时，新增 EF Core migration、同步更新 `docs/database.md`，并验证现有数据库升级路径。

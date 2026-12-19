@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Quartz;
+using Quartz.Impl.Matchers;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Services;
 
-/// <summary>保存任务定义并将一次性或每周任务同步到 Quartz 调度器。</summary>
+/// <summary>以数据库任务定义为准，恢复并对账 Quartz 运行时任务。</summary>
 public sealed class ScheduleService(
     /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
@@ -16,6 +17,8 @@ public sealed class ScheduleService(
     /// <summary>日志记录器。</summary>
     ILogger<ScheduleService> logger)
 {
+    private readonly SemaphoreSlim _reconciliationLock = new(1, 1);
+
     /// <summary>启动时删除已不支持的映射任务，并为仍启用的任务重建 Quartz Job。</summary>
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task RestoreAsync(CancellationToken cancellationToken)
@@ -46,11 +49,91 @@ public sealed class ScheduleService(
                 schedule.NextRunAtUtc = WeeklyScheduleCalculator.GetNextOccurrence(
                     now, schedule.WeekdayMask, schedule.LocalTime, siteTimeZone.TimeZone);
             }
-
-            await ScheduleAsync(schedule, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        var repaired = await ReconcileAsync(cancellationToken);
+        if (repaired > 0)
+        {
+            logger.LogWarning("Reconciled {Count} scheduled Quartz job(s) during startup.", repaired);
+        }
+    }
+
+    /// <summary>以数据库任务定义为准，修复运行期间未成功同步到 Quartz 的任务。</summary>
+    public async Task<int> ReconcileAsync(CancellationToken cancellationToken)
+    {
+        await _reconciliationLock.WaitAsync(cancellationToken);
+        try
+        {
+            return await ReconcileCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            _reconciliationLock.Release();
+        }
+    }
+
+    private async Task<int> ReconcileCoreAsync(CancellationToken cancellationToken)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var schedules = await db.Schedules.ToListAsync(cancellationToken);
+        var schedulesById = schedules.ToDictionary(schedule => schedule.Id);
+        var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+        var repaired = 0;
+
+        foreach (var jobKey in await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), cancellationToken))
+        {
+            if (!Guid.TryParse(jobKey.Name, out var scheduleId) ||
+                (schedulesById.TryGetValue(scheduleId, out var schedule) &&
+                 schedule.Enabled && schedule.JoinMappingId is not null))
+            {
+                continue;
+            }
+
+            if (await scheduler.DeleteJob(jobKey, cancellationToken))
+            {
+                repaired++;
+            }
+        }
+
+        var executingJobs = await scheduler.GetCurrentlyExecutingJobs(cancellationToken);
+        foreach (var schedule in schedules.Where(item => item.Enabled && item.JoinMappingId is not null))
+        {
+            var jobKey = new JobKey(schedule.Id.ToString());
+            var job = await scheduler.GetJobDetail(jobKey, cancellationToken);
+            if (job is not null &&
+                string.Equals(
+                    job.JobDataMap.GetString("definitionSignature"),
+                    GetDefinitionSignature(schedule),
+                    StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (executingJobs.Any(item => item.JobDetail.Key == jobKey))
+            {
+                continue;
+            }
+
+            if (schedule.Kind == ScheduleKind.Once &&
+                schedule.RunAtUtc is { } runAt &&
+                runAt <= DateTimeOffset.UtcNow)
+            {
+                await RecordMissedOneTimeScheduleAsync(db, schedule, DateTimeOffset.UtcNow, cancellationToken);
+                repaired++;
+                continue;
+            }
+
+            await ScheduleAsync(schedule, cancellationToken);
+            repaired++;
+        }
+
+        if (repaired > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return repaired;
     }
 
     /// <summary>为一组控制点创建共享 GroupId 的任务目标，每个目标拥有独立 Job 与执行记录。</summary>
@@ -81,11 +164,7 @@ public sealed class ScheduleService(
             .ToList();
         db.Schedules.AddRange(schedules);
         await db.SaveChangesAsync(cancellationToken);
-
-        foreach (var schedule in schedules)
-        {
-            await ScheduleAsync(schedule, cancellationToken);
-        }
+        await ReconcileAsync(cancellationToken);
 
         return schedules;
     }
@@ -165,22 +244,7 @@ public sealed class ScheduleService(
 
         await db.SaveChangesAsync(cancellationToken);
 
-        var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
-        foreach (var schedule in removed)
-        {
-            await scheduler.DeleteJob(new JobKey(schedule.Id.ToString()), cancellationToken);
-        }
-        foreach (var schedule in kept.Concat(created))
-        {
-            if (schedule.Enabled)
-            {
-                await ScheduleAsync(schedule, cancellationToken);
-            }
-            else
-            {
-                await scheduler.DeleteJob(new JobKey(schedule.Id.ToString()), cancellationToken);
-            }
-        }
+        await ReconcileAsync(cancellationToken);
 
         return kept.Concat(created).ToList();
     }
@@ -206,23 +270,21 @@ public sealed class ScheduleService(
             throw new KeyNotFoundException("任务不存在，可能已被删除。");
         }
 
-        var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
         foreach (var schedule in schedules)
         {
             if (enabled)
             {
                 Resume(schedule, siteTimeZone.TimeZone);
-                await ScheduleAsync(schedule, cancellationToken);
             }
             else
             {
                 schedule.Enabled = false;
                 schedule.NextRunAtUtc = null;
-                await scheduler.DeleteJob(new JobKey(schedule.Id.ToString()), cancellationToken);
             }
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await ReconcileAsync(cancellationToken);
     }
 
     /// <summary>立即触发整组任务一次，不改变任务定义、启停状态或下次计划时间。</summary>
@@ -373,6 +435,7 @@ public sealed class ScheduleService(
         var job = JobBuilder.Create<ScheduledControlJob>()
             .WithIdentity(jobKey)
             .UsingJobData("scheduleId", schedule.Id.ToString())
+            .UsingJobData("definitionSignature", GetDefinitionSignature(schedule))
             .Build();
 
         // 每次更新先删除同 ID 旧 Job，避免重复触发器残留。
@@ -393,6 +456,9 @@ public sealed class ScheduleService(
 
         await scheduler.ScheduleJob(job, triggerBuilder.Build(), cancellationToken);
     }
+
+    private static string GetDefinitionSignature(ControlSchedule schedule) =>
+        $"{(int)schedule.Kind}:{schedule.RunAtUtc?.UtcDateTime.Ticks}:{schedule.WeekdayMask}:{schedule.LocalTime.Ticks}";
 
     private static string BuildWeeklyCron(int weekdayMask, TimeSpan localTime)
     {
@@ -422,11 +488,7 @@ public sealed class ScheduleService(
         db.Schedules.RemoveRange(schedules);
         await db.SaveChangesAsync(cancellationToken);
 
-        var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
-        foreach (var schedule in schedules)
-        {
-            await scheduler.DeleteJob(new JobKey(schedule.Id.ToString()), cancellationToken);
-        }
+        await ReconcileAsync(cancellationToken);
     }
 
     // 恢复任务时重算下一次执行时间；一次性任务的时间已过则拒绝恢复。

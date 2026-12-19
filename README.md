@@ -4,7 +4,7 @@
 
 RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指令、实时状态推送、定时任务与手动任务，并可接入任意兼容 RTSP 的网络摄像头，通过 MediaMTX 转为 WebRTC 在操作台预览画面。
 
-平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + SignalR** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端，**SQLite (WAL)** 作为单文件数据库，并提供 **.NET 10 WPF 托盘管理器**用于本机启停与配置。适合在教学楼、会议中心等单站点内网环境下快速部署、无需单独安装数据库服务。
+平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + SignalR** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端，**SQLite (WAL)** 作为单文件数据库，并提供仅适用于 Windows 的 **.NET 10 WPF 托盘管理器**。API 可在 Windows 或 Linux 的单站点内网环境运行，无需单独安装数据库服务。
 
 ---
 
@@ -118,7 +118,7 @@ RoomControl/
 ├── backend/                       # 后端 (.NET 10)
 │   ├── RoomControl.Api/           # ASP.NET Core API 项目
 │   │   ├── Contracts/             # API 请求/响应契约
-│   │   ├── Data/                  # EF Core 上下文与数据库初始化
+│   │   ├── Data/                  # EF Core 上下文、版本迁移与数据库初始化
 │   │   ├── Endpoints/             # Minimal API 端点定义
 │   │   ├── Hubs/                  # SignalR 集线器 (ControlHub)
 │   │   ├── Integrations/          # 中控适配器 (Crestron CIP 等)

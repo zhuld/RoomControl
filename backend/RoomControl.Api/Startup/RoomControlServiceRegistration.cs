@@ -309,6 +309,7 @@ public static class RoomControlServiceRegistration
         builder.Services.AddHostedService(services => services.GetRequiredService<ControllerConnectionService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ControllerTrafficMonitor>());
         builder.Services.AddSingleton<ScheduleService>();
+        builder.Services.AddHostedService<ScheduleReconciliationService>();
         builder.Services.AddSingleton<ManualTaskService>();
         builder.Services.AddSingleton<ConfigTransferService>();
     }

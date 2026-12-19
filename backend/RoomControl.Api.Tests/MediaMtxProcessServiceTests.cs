@@ -53,7 +53,8 @@ public sealed class MediaMtxProcessServiceTests
         var error = await Assert.ThrowsAsync<FileNotFoundException>(
             () => service.StartAsync(CancellationToken.None));
 
-        Assert.Equal(Path.Combine(root, "mediamtx", "mediamtx.exe"), error.FileName);
+        var executableName = OperatingSystem.IsWindows() ? "mediamtx.exe" : "mediamtx";
+        Assert.Equal(Path.Combine(root, "mediamtx", executableName), error.FileName);
     }
 
     private static IConfiguration CreateConfiguration(params (string Key, string Value)[] values) =>

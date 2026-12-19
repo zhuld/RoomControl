@@ -34,6 +34,8 @@ public sealed class QuartzSchedulerFixture : IDisposable
             services.GetRequiredService<SiteTimeZone>(),
             services.GetRequiredService<ILogger<ScheduleService>>());
 
+    public ISchedulerFactory SchedulerFactory => services.GetRequiredService<ISchedulerFactory>();
+
     public ConfigTransferService CreateConfigTransferService(
         IDbContextFactory<ControlDbContext> contextFactory,
         ScheduleService scheduleService) =>

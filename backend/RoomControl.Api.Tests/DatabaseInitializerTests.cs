@@ -17,8 +17,12 @@ public sealed class DatabaseInitializerTests
             var options = CreateOptions(path);
             await using var db = new ControlDbContext(options);
 
+            Assert.False(await DatabaseInitializer.NeedsMigrationBackupAsync(db, CancellationToken.None));
             await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
 
+            Assert.Equal(
+                db.Database.GetMigrations().ToArray(),
+                (await db.Database.GetAppliedMigrationsAsync()).ToArray());
             db.Rooms.Add(new Room { Name = "A101", Building = "A 栋", Floor = "1F" });
             await db.SaveChangesAsync();
             Assert.Equal(1, await db.Rooms.CountAsync());
@@ -61,10 +65,123 @@ public sealed class DatabaseInitializerTests
 
             await using (var db = new ControlDbContext(options))
             {
+                Assert.True(await DatabaseInitializer.NeedsMigrationBackupAsync(db, CancellationToken.None));
                 await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
                 var room = await db.Rooms.SingleAsync();
                 Assert.Equal("rtsp://192.168.1.64:554/Streaming/Channels/201", room.CameraRtspUrl);
             }
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public async Task Initialize_AdoptsLegacyDatabaseWithPreviousMigrationHistory()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            var options = CreateOptions(path);
+            await using (var db = new ControlDbContext(options))
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.Rooms.Add(new Room { Name = "A101", Building = "A 栋", Floor = "1F" });
+                await db.SaveChangesAsync();
+            }
+
+            const string previousMigration = "20261210235452_InitialCreate";
+            await using (var connection = new SqliteConnection($"Data Source={path}"))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    ALTER TABLE "Rooms" ADD COLUMN "CameraSupportsPtz" INTEGER NOT NULL DEFAULT 0;
+                    CREATE TABLE "__EFMigrationsHistory" (
+                        "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
+                        "ProductVersion" TEXT NOT NULL
+                    );
+                    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                    VALUES ($migration, '10.0.15');
+                    """;
+                command.Parameters.AddWithValue("$migration", previousMigration);
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await using (var db = new ControlDbContext(options))
+            {
+                await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
+
+                var appliedMigrations = await db.Database.GetAppliedMigrationsAsync();
+                Assert.Contains(previousMigration, appliedMigrations);
+                Assert.All(
+                    db.Database.GetMigrations(),
+                    migration => Assert.Contains(migration, appliedMigrations));
+                var room = await db.Rooms.SingleAsync();
+                Assert.Equal("A101", room.Name);
+            }
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public async Task Initialize_RejectsIncompleteUnversionedDatabase()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            var options = CreateOptions(path);
+            await using (var connection = new SqliteConnection($"Data Source={path}"))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """CREATE TABLE "Rooms" ("Id" TEXT PRIMARY KEY);""";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await using var db = new ControlDbContext(options);
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => DatabaseInitializer.InitializeAsync(db, CancellationToken.None));
+
+            Assert.Contains("结构不完整", exception.Message);
+            Assert.Empty(await db.Database.GetAppliedMigrationsAsync());
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public async Task Initialize_RejectsUnrecognizedMissingColumn()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            var options = CreateOptions(path);
+            await using (var setupDb = new ControlDbContext(options))
+            {
+                await setupDb.Database.EnsureCreatedAsync();
+            }
+
+            await using (var connection = new SqliteConnection($"Data Source={path}"))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """ALTER TABLE "Users" DROP COLUMN "UiPreferencesJson";""";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await using var db = new ControlDbContext(options);
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => DatabaseInitializer.InitializeAsync(db, CancellationToken.None));
+
+            Assert.Contains("Users.UiPreferencesJson", exception.Message);
+            Assert.Empty(await db.Database.GetAppliedMigrationsAsync());
         }
         finally
         {
