@@ -561,7 +561,12 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
               <template v-else>尚未接入中控</template>
             </p>
           </div>
-          <StatusPill :tone="roomStatusTone(configuredRoom)" :label="roomStatusLabel(configuredRoom)" dot />
+          <div class="row">
+            <StatusPill :tone="roomStatusTone(configuredRoom)" :label="roomStatusLabel(configuredRoom)" dot />
+            <button type="button" class="btn btn-quiet btn-sm" @click="emit('selectRoom', configuredRoom.id)">
+              转到教室操作
+            </button>
+          </div>
         </div>
 
         <div v-if="configuredRoom.controller?.lastError" class="banner is-warning" role="status">
@@ -604,12 +609,6 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <button v-if="configuredRoom.controller" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
               @click="deleteController">
               移除
-            </button>
-          </div>
-          <div class="controller-form-actions">
-            <button v-if="configuredRoom.controller?.isOnline" type="button" class="btn btn-quiet btn-sm"
-              @click="emit('selectRoom', configuredRoom.id)">
-              转到操作
             </button>
           </div>
         </form>

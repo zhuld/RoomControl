@@ -43,7 +43,7 @@ src/
 - `src/components/settings/BrandingSection.vue`：站点名称、副标题、Logo 上传/清除，以及操作日志保留天数（`0` 表示永久保留，保存后立即清理一次）。
 - `src/components/settings/LocationsSection.vue`：楼栋与楼层增删改；添加楼栋时可指定自动创建的楼层数（沿用站点命名，默认 `1楼`…`N楼`）。楼栋或楼层下仍有教室时，删除确认框只提示原因并把确认按钮置为不可用。
 - `src/components/settings/RoomsSection.vue`：教室创建、编辑、删除与同楼层重名预检；行右键菜单提供编辑、接入中控/配置设备、复制完整位置与删除。
-- `src/components/settings/ControllersSection.vue`：中控接入（类型、主机、端口、IPID、启用）、可选的网络摄像头（常见品牌 RTSP 预设或自定义地址；密码留空表示不修改）、数字控制点增删改、拖拽排序与单点/整组复制。
+- `src/components/settings/ControllersSection.vue`：中控接入（类型、主机、端口、IPID、启用）、可选的网络摄像头（常见品牌 RTSP 预设或自定义地址；密码留空表示不修改）、数字控制点增删改、拖拽排序与单点/整组复制；可跳转至当前教室的操作页面。
 - `src/components/settings/AutomationSection.vue`：任务列表、执行记录与新建/修改表单；一个任务可勾选多间教室，按同名控制点批量排程，并可暂停、恢复或删除。作为配置与接入「定时任务」步骤的分区组件渲染，不自带页头。
 - `src/components/settings/ManualTasksSection.vue`：手动任务列表、执行记录与新建/修改表单；一个任务聚合同名控制点覆盖的多间教室，显示为系统总览上的一个执行按钮；拖动任务名称可调整总览按钮顺序。
 - `src/components/settings/UsersSection.vue`：账号列表、创建/编辑与删除；编辑当前账号时锁定角色与启用开关，删除自己或最后一名启用管理员会被服务端拒绝。
