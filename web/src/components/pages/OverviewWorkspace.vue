@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { request, toErrorMessage } from '../api'
-import { useConfirm } from '../lib/confirm'
-import { formatClock, formatRelative, isOverdue } from '../lib/format'
+import { request, toErrorMessage } from '../../api'
+import { useConfirm } from '../../lib/confirm'
+import { formatClock, formatRelative, isOverdue } from '../../lib/format'
 import {
   buildingOf,
   countRooms,
@@ -13,12 +13,12 @@ import {
   roomStatusTone,
   sortRoomsByLocation,
   type StatusFilter,
-} from '../lib/rooms'
-import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
-import { useChangeFlash, useTweenedNumber } from '../lib/motion'
-import { copyTextNotice } from '../lib/clipboard'
-import { menuSeparator, type MenuItem } from '../lib/menu'
-import { useUiPreferences } from '../composables/useUiPreferences'
+} from '../../lib/rooms'
+import { groupSchedules, type ScheduleGroup } from '../../lib/schedules'
+import { useChangeFlash, useTweenedNumber } from '../../lib/motion'
+import { copyTextNotice } from '../../lib/clipboard'
+import { menuSeparator, type MenuItem } from '../../lib/menu'
+import { useUiPreferences } from '../../composables/useUiPreferences'
 import {
   overviewRoomViews,
   type CurrentUser,
@@ -27,12 +27,12 @@ import {
   type Room,
   type Schedule,
   type SettingsSection,
-} from '../types'
-import ContextMenu from './ui/ContextMenu.vue'
-import EmptyState from './ui/EmptyState.vue'
-import RoomCascader from './ui/RoomCascader.vue'
-import StatusPill from './ui/StatusPill.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import ContextMenu from '../ui/ContextMenu.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import RoomCascader from '../ui/RoomCascader.vue'
+import StatusPill from '../ui/StatusPill.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 系统总览回答四个问题：哪里异常、哪些任务将执行、手动任务怎么触发、每间教室当前是否在线。
 const props = defineProps<{

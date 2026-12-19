@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ApiError, readJson, request, toErrorMessage } from '../api'
+import { ApiError, readJson, request, toErrorMessage } from '../../api'
 import {
   MAX_PASSWORD_LENGTH,
   MAX_USERNAME_LENGTH,
   type Branding,
   type CurrentUser,
-} from '../types'
-import BrandLogo from './ui/BrandLogo.vue'
-import CanvasNest from './ui/CanvasNest.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import BrandLogo from '../ui/BrandLogo.vue'
+import CanvasNest from '../ui/CanvasNest.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 登录页自行管理表单与请求，成功后把会话身份交给根组件继续加载站点数据。
 defineProps<{ branding: Branding }>()

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { request, toErrorMessage } from '../api'
-import { useAsyncAction } from '../lib/action'
-import { useConfirm } from '../lib/confirm'
-import { cameraAddressFromUrl, cameraBrandOptions, cameraRtspUrl, cameraStreamOptions } from '../lib/camera'
+import { request, toErrorMessage } from '../../api'
+import { useAsyncAction } from '../../lib/action'
+import { useConfirm } from '../../lib/confirm'
+import { cameraAddressFromUrl, cameraBrandOptions, cameraRtspUrl, cameraStreamOptions } from '../../lib/camera'
 import {
   buildingOf,
   floorOf,
@@ -11,7 +11,7 @@ import {
   roomStatusLabel,
   roomStatusTone,
   sortRoomsByLocation,
-} from '../lib/rooms'
+} from '../../lib/rooms'
 import {
   MAX_CAMERA_PASSWORD_LENGTH,
   MAX_CAMERA_RTSP_URL_LENGTH,
@@ -24,16 +24,16 @@ import {
   type JoinMapping,
   type Room,
   type SettingsSection,
-} from '../types'
-import ContextMenu from './ui/ContextMenu.vue'
-import EmptyState from './ui/EmptyState.vue'
-import RoomCascader from './ui/RoomCascader.vue'
-import RoomTree from './ui/RoomTree.vue'
-import SelectField from './ui/SelectField.vue'
-import StatusPill from './ui/StatusPill.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import ContextMenu from '../ui/ContextMenu.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import RoomCascader from '../ui/RoomCascader.vue'
+import RoomTree from '../ui/RoomTree.vue'
+import SelectField from '../ui/SelectField.vue'
+import StatusPill from '../ui/StatusPill.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
-import { menuSeparator, type MenuItem } from '../lib/menu'
+import { menuSeparator, type MenuItem } from '../../lib/menu'
 const props = defineProps<{
   rooms: Room[]
   controllerTypes: ControllerTypeOption[]

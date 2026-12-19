@@ -23,10 +23,10 @@ src/
 ├─ api.ts / types.ts     # 请求封装、错误映射与共享类型（日志类型来自生成契约）
 ├─ api-types.ts          # 由 docs/openapi 生成的 OpenAPI 类型（npm run gen:api）
 ├─ components/
-│  ├─ LoginScreen.vue / TaskRail.vue / LogsPage.vue
-│  ├─ OverviewWorkspace.vue / OperateWorkspace.vue
-│  ├─ SettingsPage.vue   # 配置页外壳（步骤导航 / 接入检查 / 分区切换）
-│  ├─ *Section.vue       # 九个配置分区（见下）
+│  ├─ pages/             # 登录、总览、操作、配置和日志页面
+│  ├─ settings/          # 九个配置分区（见下）
+│  ├─ layout/            # 应用导航组件
+│  ├─ operate/           # 教室操作业务组件
 │  └─ ui/                # 交互原语、状态组件与品牌组件
 ├─ lib/                  # action / 确认框 / 剪贴板 / 菜单 / 格式化 / toast
 └─ styles/               # tokens / base / components / pages
@@ -35,21 +35,21 @@ src/
 ## 界面结构
 
 - `src/App.vue`：启动探测、会话恢复、实时连接、当前工作区、命令回执与全局状态。
-- `src/components/LoginScreen.vue`：登录页，负责账号选择、密码校验与登录错误提示；登录成功后把账号与角色交给根组件加载站点数据。
-- `src/components/TaskRail.vue`：按「运行 / 管理」分组的导航，可在桌面端常驻收起为 60px 图标栏；底部为用户信息与退出按钮。选中项由独立的滑块指示器跟随：位置取自当前激活项的实际布局，切换工作区、展开/收起或说明文字改变高度时都会重新测量并对齐。
-- `src/components/OverviewWorkspace.vue`：系统总览，异常优先排序，展示即将执行的定时任务与手动任务按钮；点击手动任务按钮可按配置先确认再批量下发。「需要处理」「即将自动执行」「手动任务」三块面板可通过对应 KPI 卡片右侧的箭头收起或展开，偏好保存在当前浏览器。面板按可见数量铺满：宽屏三块一行；窄屏（≤1100px）时前两块同行、「手动任务」独占第二行；只有两块时仍并排一行；只剩一块时占满整行。折叠只用 `is-collapsed` 类让面板退出布局，宽屏下其余面板的宽度变化由 `.overview-grid` 的 `grid-template-columns` 过渡补间（轨道固定三条，`data-collapsed` 把折叠面板的轨道收到 `0fr`），不再由脚本测量并驱动动画。KPI 行在常规桌面为三列、超宽屏一行五列，窄屏逐级降为两列或单列。
-- `src/components/OperateWorkspace.vue`：教室操作，定位教室、显示不可操作原因、下发指令与查看会话回执；设备控制区左侧通过 MediaMTX WebRTC 显示已配置摄像头画面，支持重连和全屏；未接入时保留占位说明，控制点按钮按配置顺序垂直排列在右侧。
-- `src/components/SettingsPage.vue`：配置页外壳，按「站点设置 → 楼栋与楼层 → 教室管理 → 教室设备 → 定时任务 → 手动任务 → 用户与权限 → 导入与导出 → 外观与显示」组织步骤导航与接入检查；只保留导航、检查、角色可见性与分区切换，楼栋与中控类型等跨分区数据由外壳加载。各分区独立成文件并自行维护表单、请求、提交状态与确认框，共享 `lib/action.ts` 的 `useAsyncAction` 与 `lib/confirm.ts` 的 `useConfirm`（确认框由 `components/ui/ConfirmDialog.vue` 全局渲染）。
-- `src/components/BrandingSection.vue`：站点名称、副标题、Logo 上传/清除，以及操作日志保留天数（`0` 表示永久保留，保存后立即清理一次）。
-- `src/components/LocationsSection.vue`：楼栋与楼层增删改；添加楼栋时可指定自动创建的楼层数（沿用站点命名，默认 `1楼`…`N楼`）。楼栋或楼层下仍有教室时，删除确认框只提示原因并把确认按钮置为不可用。
-- `src/components/RoomsSection.vue`：教室创建、编辑、删除与同楼层重名预检；行右键菜单提供编辑、接入中控/配置设备、复制完整位置与删除。
-- `src/components/ControllersSection.vue`：中控接入（类型、主机、端口、IPID、启用）、可选的网络摄像头（常见品牌 RTSP 预设或自定义地址；密码留空表示不修改）、数字控制点增删改、拖拽排序与单点/整组复制。
-- `src/components/AutomationSection.vue`：任务列表、执行记录与新建/修改表单；一个任务可勾选多间教室，按同名控制点批量排程，并可暂停、恢复或删除。作为配置与接入「定时任务」步骤的分区组件渲染，不自带页头。
-- `src/components/ManualTasksSection.vue`：手动任务列表、执行记录与新建/修改表单；一个任务聚合同名控制点覆盖的多间教室，显示为系统总览上的一个执行按钮；拖动任务名称可调整总览按钮顺序。
-- `src/components/UsersSection.vue`：账号列表、创建/编辑与删除；编辑当前账号时锁定角色与启用开关，删除自己或最后一名启用管理员会被服务端拒绝。
-- `src/components/ConfigTransferSection.vue`：导出全部配置为 JSON、选择文件导入并预览计数，确认后整体替换；账号、操作日志与执行记录不参与导入导出。
-- `src/components/AppearanceSection.vue`：主题、显示密度与界面动效，管理员、操作员和观看员均可修改，偏好保存在当前浏览器。
-- `src/components/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器（有记录的日期在日历中带圆点标记），分页用本地页码列表渲染页码与首尾跳转。页面使用 `workspace-scroll.is-fill` 占满可视高度：工具栏、表头与分页页脚固定，只有记录列表内部滚动。行右键菜单可复制对象/操作、按操作者或分类筛选，并打开日志详情弹窗。
+- `src/components/pages/LoginScreen.vue`：登录页，负责账号选择、密码校验与登录错误提示；登录成功后把账号与角色交给根组件加载站点数据。
+- `src/components/layout/TaskRail.vue`：按「运行 / 管理」分组的导航，可在桌面端常驻收起为 60px 图标栏；底部为用户信息与退出按钮。选中项由独立的滑块指示器跟随：位置取自当前激活项的实际布局，切换工作区、展开/收起或说明文字改变高度时都会重新测量并对齐。
+- `src/components/pages/OverviewWorkspace.vue`：系统总览，异常优先排序，展示即将执行的定时任务与手动任务按钮；点击手动任务按钮可按配置先确认再批量下发。「需要处理」「即将自动执行」「手动任务」三块面板可通过对应 KPI 卡片右侧的箭头收起或展开，偏好保存在当前浏览器。面板按可见数量铺满：宽屏三块一行；窄屏（≤1100px）时前两块同行、「手动任务」独占第二行；只有两块时仍并排一行；只剩一块时占满整行。折叠只用 `is-collapsed` 类让面板退出布局，宽屏下其余面板的宽度变化由 `.overview-grid` 的 `grid-template-columns` 过渡补间（轨道固定三条，`data-collapsed` 把折叠面板的轨道收到 `0fr`），不再由脚本测量并驱动动画。KPI 行在常规桌面为三列、超宽屏一行五列，窄屏逐级降为两列或单列。
+- `src/components/pages/OperateWorkspace.vue`：教室操作，定位教室、显示不可操作原因、下发指令与查看会话回执；设备控制区左侧通过 MediaMTX WebRTC 显示已配置摄像头画面，支持重连和全屏；未接入时保留占位说明，控制点按钮按配置顺序垂直排列在右侧。
+- `src/components/pages/SettingsPage.vue`：配置页外壳，按「站点设置 → 楼栋与楼层 → 教室管理 → 教室设备 → 定时任务 → 手动任务 → 用户与权限 → 导入与导出 → 外观与显示」组织步骤导航与接入检查；只保留导航、检查、角色可见性与分区切换，楼栋与中控类型等跨分区数据由外壳加载。各分区独立成文件并自行维护表单、请求、提交状态与确认框，共享 `lib/action.ts` 的 `useAsyncAction` 与 `lib/confirm.ts` 的 `useConfirm`（确认框由 `components/ui/ConfirmDialog.vue` 全局渲染）。
+- `src/components/settings/BrandingSection.vue`：站点名称、副标题、Logo 上传/清除，以及操作日志保留天数（`0` 表示永久保留，保存后立即清理一次）。
+- `src/components/settings/LocationsSection.vue`：楼栋与楼层增删改；添加楼栋时可指定自动创建的楼层数（沿用站点命名，默认 `1楼`…`N楼`）。楼栋或楼层下仍有教室时，删除确认框只提示原因并把确认按钮置为不可用。
+- `src/components/settings/RoomsSection.vue`：教室创建、编辑、删除与同楼层重名预检；行右键菜单提供编辑、接入中控/配置设备、复制完整位置与删除。
+- `src/components/settings/ControllersSection.vue`：中控接入（类型、主机、端口、IPID、启用）、可选的网络摄像头（常见品牌 RTSP 预设或自定义地址；密码留空表示不修改）、数字控制点增删改、拖拽排序与单点/整组复制。
+- `src/components/settings/AutomationSection.vue`：任务列表、执行记录与新建/修改表单；一个任务可勾选多间教室，按同名控制点批量排程，并可暂停、恢复或删除。作为配置与接入「定时任务」步骤的分区组件渲染，不自带页头。
+- `src/components/settings/ManualTasksSection.vue`：手动任务列表、执行记录与新建/修改表单；一个任务聚合同名控制点覆盖的多间教室，显示为系统总览上的一个执行按钮；拖动任务名称可调整总览按钮顺序。
+- `src/components/settings/UsersSection.vue`：账号列表、创建/编辑与删除；编辑当前账号时锁定角色与启用开关，删除自己或最后一名启用管理员会被服务端拒绝。
+- `src/components/settings/ConfigTransferSection.vue`：导出全部配置为 JSON、选择文件导入并预览计数，确认后整体替换；账号、操作日志与执行记录不参与导入导出。
+- `src/components/settings/AppearanceSection.vue`：主题、显示密度与界面动效，管理员、操作员和观看员均可修改，偏好保存在当前浏览器。
+- `src/components/pages/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器（有记录的日期在日历中带圆点标记），分页用本地页码列表渲染页码与首尾跳转。页面使用 `workspace-scroll.is-fill` 占满可视高度：工具栏、表头与分页页脚固定，只有记录列表内部滚动。行右键菜单可复制对象/操作、按操作者或分类筛选，并打开日志详情弹窗。
 - `src/components/ui/`：`ConfirmDialog`、`ContextMenu`、`RoomTree`、`RoomCascader`、`SelectField`、`DateField`、`ToastHost`、`StatusPill`、`EmptyState`、`UiIcon`、`BrandLogo`、`CanvasNest` 等共享原语；对话框、树、选择器、日期与提示的键盘行为和 ARIA 都由本项目实现，不依赖第三方 UI 库。
 - `src/components/ui/ContextMenu.vue`：统一的右键菜单，条目定义来自 `lib/menu.ts`；页面同时保留可见的行操作按钮，右键只作为加速入口。
 - `src/lib/`：`action.ts`（分区统一 busy 与提示）、`confirm.ts`（确认框状态）、`menu.ts`（菜单条目）、`rooms.ts`（位置分组/排序）、`clipboard.ts`、`toast.ts`（模块级提示队列）、`motion.ts`（读数补间与减少动态效果判断）、`format.ts`、`layout.ts`、`settings.ts`、`schedules.ts`。

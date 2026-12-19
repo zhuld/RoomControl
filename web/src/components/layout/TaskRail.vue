@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { CurrentUser, Workspace } from '../types'
-import { userRoles, workspaces } from '../types'
-import { canAccessWorkspace } from '../lib/settings'
-import { useSlidingIndicator } from '../lib/sliding-indicator'
-import UiIcon from './ui/UiIcon.vue'
+import type { CurrentUser, Workspace } from '../../types'
+import { userRoles, workspaces } from '../../types'
+import { canAccessWorkspace } from '../../lib/settings'
+import { useSlidingIndicator } from '../../lib/sliding-indicator'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 任务导航按「值守 → 操作 → 自动化 → 管理」排列，不暴露实现页面。
 const props = defineProps<{

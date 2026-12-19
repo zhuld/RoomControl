@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import { readJson, toErrorMessage } from '../api'
-import { actionSlotKey } from '../lib/layout'
-import { canAccessSettingsSection } from '../lib/settings'
-import { useSlidingIndicator } from '../lib/sliding-indicator'
+import { readJson, toErrorMessage } from '../../api'
+import { actionSlotKey } from '../../lib/layout'
+import { canAccessSettingsSection } from '../../lib/settings'
+import { useSlidingIndicator } from '../../lib/sliding-indicator'
 import {
   settingsSectionMeta,
   settingsSections,
@@ -21,18 +21,18 @@ import {
   type Schedule,
   type SettingsSection,
   type ThemeName,
-} from '../types'
-import AppearanceSection from './AppearanceSection.vue'
-import AutomationSection from './AutomationSection.vue'
-import BrandingSection from './BrandingSection.vue'
-import ConfigTransferSection from './ConfigTransferSection.vue'
-import ControllersSection from './ControllersSection.vue'
-import LocationsSection from './LocationsSection.vue'
-import ManualTasksSection from './ManualTasksSection.vue'
-import RoomsSection from './RoomsSection.vue'
-import UsersSection from './UsersSection.vue'
-import StatusPill from './ui/StatusPill.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import AppearanceSection from '../settings/AppearanceSection.vue'
+import AutomationSection from '../settings/AutomationSection.vue'
+import BrandingSection from '../settings/BrandingSection.vue'
+import ConfigTransferSection from '../settings/ConfigTransferSection.vue'
+import ControllersSection from '../settings/ControllersSection.vue'
+import LocationsSection from '../settings/LocationsSection.vue'
+import ManualTasksSection from '../settings/ManualTasksSection.vue'
+import RoomsSection from '../settings/RoomsSection.vue'
+import UsersSection from '../settings/UsersSection.vue'
+import StatusPill from '../ui/StatusPill.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 配置页外壳：步骤导航、接入检查与分区渲染；各分区的表单与请求逻辑位于独立的 Section 组件。
 const props = defineProps<{

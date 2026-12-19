@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { formatClock, formatRelative } from '../lib/format'
-import { readJson, request, toErrorMessage } from '../api'
+import { formatClock, formatRelative } from '../../lib/format'
+import { readJson, request, toErrorMessage } from '../../api'
 import {
   buildingOf,
   collator,
@@ -10,11 +10,11 @@ import {
   roomLocationLabel,
   roomStatus,
   type StatusFilter,
-} from '../lib/rooms'
-import { receiptStatuses } from '../types'
-import { copyTextNotice } from '../lib/clipboard'
-import { menuSeparator, type MenuItem } from '../lib/menu'
-import { showToast } from '../lib/toast'
+} from '../../lib/rooms'
+import { receiptStatuses } from '../../types'
+import { copyTextNotice } from '../../lib/clipboard'
+import { menuSeparator, type MenuItem } from '../../lib/menu'
+import { showToast } from '../../lib/toast'
 import type {
   CommandReceipt,
   ControllerTrafficEntry,
@@ -26,14 +26,14 @@ import type {
   Room,
   Schedule,
   SettingsSection,
-} from '../types'
-import ContextMenu from './ui/ContextMenu.vue'
-import ControllerTrafficPanel from './ControllerTrafficPanel.vue'
-import EmptyState from './ui/EmptyState.vue'
-import RoomCascader from './ui/RoomCascader.vue'
-import RoomTree from './ui/RoomTree.vue'
-import StatusPill from './ui/StatusPill.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import ContextMenu from '../ui/ContextMenu.vue'
+import ControllerTrafficPanel from '../operate/ControllerTrafficPanel.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import RoomCascader from '../ui/RoomCascader.vue'
+import RoomTree from '../ui/RoomTree.vue'
+import StatusPill from '../ui/StatusPill.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 教室操作按「定位 → 确认状态 → 下发 → 查看回执」组织，不隐藏任何失效原因。
 const props = defineProps<{

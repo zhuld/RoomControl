@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { request } from '../api'
-import { useAsyncAction } from '../lib/action'
-import { copyTextNotice } from '../lib/clipboard'
-import { useConfirm } from '../lib/confirm'
-import { menuSeparator, type MenuItem } from '../lib/menu'
+import { request } from '../../api'
+import { useAsyncAction } from '../../lib/action'
+import { copyTextNotice } from '../../lib/clipboard'
+import { useConfirm } from '../../lib/confirm'
+import { menuSeparator, type MenuItem } from '../../lib/menu'
 import {
   buildingOf,
   floorOf,
@@ -12,18 +12,18 @@ import {
   roomStatusLabel,
   roomStatusTone,
   sortRoomsByLocation,
-} from '../lib/rooms'
+} from '../../lib/rooms'
 import {
   MAX_NAME_LENGTH,
   type BuildingOption,
   type FloorOption,
   type Room,
   type SettingsSection,
-} from '../types'
-import ContextMenu from './ui/ContextMenu.vue'
-import EmptyState from './ui/EmptyState.vue'
-import SelectField from './ui/SelectField.vue'
-import StatusPill from './ui/StatusPill.vue'
+} from '../../types'
+import ContextMenu from '../ui/ContextMenu.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import SelectField from '../ui/SelectField.vue'
+import StatusPill from '../ui/StatusPill.vue'
 
 const props = defineProps<{
   buildings: BuildingOption[]

@@ -7,8 +7,8 @@ import {
   type Density,
   type MotionPreference,
   type ThemeName,
-} from '../types'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import UiIcon from '../ui/UiIcon.vue'
 
 defineProps<{
   theme: ThemeName

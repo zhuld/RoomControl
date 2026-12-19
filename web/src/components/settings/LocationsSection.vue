@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { request } from '../api'
-import { useAsyncAction } from '../lib/action'
-import { useConfirm } from '../lib/confirm'
+import { request } from '../../api'
+import { useAsyncAction } from '../../lib/action'
+import { useConfirm } from '../../lib/confirm'
 import {
   MAX_AUTO_FLOORS,
   MAX_LOCATION_NAME_LENGTH,
   type BuildingOption,
   type FloorOption,
   type Room,
-} from '../types'
-import EmptyState from './ui/EmptyState.vue'
-import UiIcon from './ui/UiIcon.vue'
-import ContextMenu from './ui/ContextMenu.vue'
-import { menuSeparator, type MenuItem } from '../lib/menu.ts'
-import { copyTextNotice } from '../lib/clipboard.ts'
+} from '../../types'
+import EmptyState from '../ui/EmptyState.vue'
+import UiIcon from '../ui/UiIcon.vue'
+import ContextMenu from '../ui/ContextMenu.vue'
+import { menuSeparator, type MenuItem } from '../../lib/menu.ts'
+import { copyTextNotice } from '../../lib/clipboard.ts'
 
 const props = defineProps<{
   buildings: BuildingOption[]

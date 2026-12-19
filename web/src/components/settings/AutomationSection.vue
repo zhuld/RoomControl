@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { readJson, request, toErrorMessage } from '../api'
-import { copyTextNotice } from '../lib/clipboard'
-import { useConfirm } from '../lib/confirm'
-import { formatClock, formatDateTime, formatRelative, isOverdue } from '../lib/format'
-import { menuSeparator, type MenuItem } from '../lib/menu'
-import { buildingOf, collator, floorOf, roomNameListLabel } from '../lib/rooms'
-import { useRoomSelection } from '../lib/roomSelection'
-import { groupSchedules, type ScheduleGroup } from '../lib/schedules'
-import { MAX_NAME_LENGTH, scheduleKinds } from '../types'
+import { readJson, request, toErrorMessage } from '../../api'
+import { copyTextNotice } from '../../lib/clipboard'
+import { useConfirm } from '../../lib/confirm'
+import { formatClock, formatDateTime, formatRelative, isOverdue } from '../../lib/format'
+import { menuSeparator, type MenuItem } from '../../lib/menu'
+import { buildingOf, collator, floorOf, roomNameListLabel } from '../../lib/rooms'
+import { useRoomSelection } from '../../lib/roomSelection'
+import { groupSchedules, type ScheduleGroup } from '../../lib/schedules'
+import { MAX_NAME_LENGTH, scheduleKinds } from '../../types'
 import type {
   AutomationTarget,
   CurrentUser,
@@ -16,13 +16,13 @@ import type {
   Schedule,
   ScheduleExecution,
   ScheduleKind,
-} from '../types'
-import ContextMenu from './ui/ContextMenu.vue'
-import DateField from './ui/DateField.vue'
-import EmptyState from './ui/EmptyState.vue'
-import SelectField from './ui/SelectField.vue'
-import StatusPill from './ui/StatusPill.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import ContextMenu from '../ui/ContextMenu.vue'
+import DateField from '../ui/DateField.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import SelectField from '../ui/SelectField.vue'
+import StatusPill from '../ui/StatusPill.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 定时任务面板：先看计划与执行结果，再创建、修改、暂停、恢复或删除任务。
 const props = defineProps<{

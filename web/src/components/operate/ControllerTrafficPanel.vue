@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import type { ControllerInfo, ControllerTrafficEntry } from '../types'
-import UiIcon from './ui/UiIcon.vue'
+import type { ControllerInfo, ControllerTrafficEntry } from '../../types'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 管理员通讯监视：只读展示中控链路的原始收发，不参与控制逻辑。
 const props = defineProps<{

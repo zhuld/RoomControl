@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { request, toErrorMessage } from '../api'
-import { confirmAction } from '../lib/confirm'
-import { formatDateTime } from '../lib/format'
+import { request, toErrorMessage } from '../../api'
+import { confirmAction } from '../../lib/confirm'
+import { formatDateTime } from '../../lib/format'
 
 // 配置文件只包含业务配置；导入会整体替换现有配置，因此统一走二次确认。
 interface ConfigPreview {

@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { readJson, request, toErrorMessage } from '../api'
-import { copyTextNotice } from '../lib/clipboard'
-import { useConfirm } from '../lib/confirm'
-import { formatDateTime } from '../lib/format'
-import { menuSeparator, type MenuItem } from '../lib/menu'
-import { buildingOf, floorOf, roomNameListLabel } from '../lib/rooms'
-import { useRoomSelection } from '../lib/roomSelection'
+import { readJson, request, toErrorMessage } from '../../api'
+import { copyTextNotice } from '../../lib/clipboard'
+import { useConfirm } from '../../lib/confirm'
+import { formatDateTime } from '../../lib/format'
+import { menuSeparator, type MenuItem } from '../../lib/menu'
+import { buildingOf, floorOf, roomNameListLabel } from '../../lib/rooms'
+import { useRoomSelection } from '../../lib/roomSelection'
 import {
   MAX_NAME_LENGTH,
   type CurrentUser,
   type ManualTask,
   type ManualTaskExecution,
   type Room,
-} from '../types'
-import ContextMenu from './ui/ContextMenu.vue'
-import EmptyState from './ui/EmptyState.vue'
-import SelectField from './ui/SelectField.vue'
-import StatusPill from './ui/StatusPill.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import ContextMenu from '../ui/ContextMenu.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import SelectField from '../ui/SelectField.vue'
+import StatusPill from '../ui/StatusPill.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 手动任务面板：配置总览按钮覆盖的教室与控制点，并查看每次批量下发的结果。
 const props = defineProps<{

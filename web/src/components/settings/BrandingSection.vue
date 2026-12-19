@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
-import { readJson, request, toErrorMessage } from '../api'
-import { useAsyncAction } from '../lib/action'
+import { readJson, request, toErrorMessage } from '../../api'
+import { useAsyncAction } from '../../lib/action'
 import {
   DEFAULT_LOG_RETENTION_DAYS,
   MAX_DISPLAY_NAME_LENGTH,
@@ -9,8 +9,8 @@ import {
   MAX_LOGO_BYTES,
   MAX_SUBTITLE_LENGTH,
   type Branding,
-} from '../types'
-import BrandLogo from './ui/BrandLogo.vue'
+} from '../../types'
+import BrandLogo from '../ui/BrandLogo.vue'
 
 const props = defineProps<{
   branding: Branding

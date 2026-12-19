@@ -1,6 +1,5 @@
 import { reactive, watch } from 'vue'
-import { readJson, request, toErrorMessage } from '../api'
-import { showToast } from '../lib/toast'
+import { readJson, request } from '../api'
 import {
   resolveMotionPreference,
   resolveThemeName,
@@ -142,14 +141,17 @@ async function writePreferences() {
 async function flushPreferences() {
   if (!initialized || saving || !dirty) return
   saving = true
+  dirty = false
+  let saved = false
   try {
     await writePreferences()
-    dirty = false
+    saved = true
   } catch (error) {
-    showToast(`界面偏好保存失败：${toErrorMessage(error)}`, true)
+    dirty = true
+    console.error('界面偏好保存失败', error)
   } finally {
     saving = false
-    if (dirty) scheduleSave()
+    if (saved && dirty) scheduleSave()
   }
 }
 

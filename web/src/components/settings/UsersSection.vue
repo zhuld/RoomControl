@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { readJson, request, toErrorMessage } from '../api'
-import { copyTextNotice } from '../lib/clipboard'
-import { confirmAction } from '../lib/confirm'
-import { formatDateTime } from '../lib/format'
-import { menuSeparator, type MenuItem } from '../lib/menu'
+import { readJson, request, toErrorMessage } from '../../api'
+import { copyTextNotice } from '../../lib/clipboard'
+import { confirmAction } from '../../lib/confirm'
+import { formatDateTime } from '../../lib/format'
+import { menuSeparator, type MenuItem } from '../../lib/menu'
 import {
   MAX_PASSWORD_LENGTH,
   MAX_USERNAME_LENGTH,
@@ -14,12 +14,12 @@ import {
   type User,
   type UserRole,
   userRoles,
-} from '../types'
-import ContextMenu from './ui/ContextMenu.vue'
-import EmptyState from './ui/EmptyState.vue'
-import SelectField from './ui/SelectField.vue'
-import StatusPill from './ui/StatusPill.vue'
-import UiIcon from './ui/UiIcon.vue'
+} from '../../types'
+import ContextMenu from '../ui/ContextMenu.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import SelectField from '../ui/SelectField.vue'
+import StatusPill from '../ui/StatusPill.vue'
+import UiIcon from '../ui/UiIcon.vue'
 
 // 用户列表与表单；删除操作统一走确认框。
 const props = defineProps<{
