@@ -135,6 +135,7 @@
 | GET | `/api/mediamtx/version` | 已登录 | 当前 MediaMTX 实例的版本号 |
 | GET | `/api/branding` | 匿名 | 读取站点名称、副标题与 Logo |
 | PUT | `/api/branding` | admin | 保存站点品牌 |
+| GET / PUT | `/api/recording-storage` | admin | 读取或设置新录像的服务端存储目录 |
 | POST | `/api/auth/login` | 匿名（限流 20/分钟/IP） | 登录并建立会话 |
 | POST | `/api/auth/logout` | 已登录 | 退出登录 |
 | GET | `/api/auth/me` | 已登录 | 当前账号与角色 |
@@ -155,6 +156,8 @@
 | GET | `/api/controller-types` | 已登录 | 支持的中控类型 |
 | GET | `/api/rooms` | 已登录 | 教室、中控与控制点状态快照（含 `stateEpoch`/`stateVersion`） |
 | GET | `/api/rooms/{roomId}/state` | 已登录 | 单房间状态快照；用于实时事件跳号或重连后补齐 |
+| GET | `/api/camera/recordings` | admin / operator | 按楼栋、楼层、教室及开始时间筛选录像；不传筛选条件时返回全部录像 |
+| GET | `/api/camera/recording-rooms` | 已登录 | 返回当前正在录像的教室 ID 数组 |
 | POST | `/api/rooms` | admin | 创建教室 |
 | PUT | `/api/rooms/{roomId}` | admin | 更新教室名称与位置 |
 | DELETE | `/api/rooms/{roomId}` | admin | 删除教室及其中控 |
@@ -652,6 +655,18 @@
 仅 `operator` 或 `admin`。`PUT /api/rooms/{roomId}/camera/ptz/presets/{presetId}` 保存当前位置，`POST /api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall` 调用，编号为 1–6，无需请求体。保存会覆盖对应的已有预置位。ONVIF 优先匹配名称 `RoomControl N`，其次匹配数字 token `N`；海康 ISAPI 使用设备对应编号。设备还需支持预置位操作。
 
 成功返回 `204`；编号无效、不支持 PTZ 或 ONVIF 预置位不存在返回 `400`；教室/摄像头不存在返回 `404`；设备不可达、拒绝操作或响应无效返回 `503`。
+
+### `GET /api/camera/recording-rooms`
+
+任意登录用户可读取正在录像的教室 ID 数组，不包含录像文件或会话详情；系统总览用于显示录像状态。
+
+### `GET /api/recording-storage`、`PUT /api/recording-storage`
+
+仅 `admin`。GET 返回 `recordingRoot`（站点自定义路径，可为 `null`）、`effectiveRoot`（当前生效路径）及 `defaultRoot`（数据库所在目录下的 `recordings`）。PUT 接收 `{ "recordingRoot": "服务端绝对路径" }`，保存时检查目录可创建且可写、且不含 `%`；设为 `null` 或空字符串则恢复部署配置或默认目录。设置仅影响新录像，现有录像及正在录制的会话继续使用原目录。
+
+### `GET /api/camera/recordings`
+
+仅 `admin` / `operator`。可选查询参数 `building`、`floor`、`roomId`、`startUtc`、`endUtc` 同时生效；`startUtc` 和 `endUtc` 为带时区的时间，按录像开始时间筛选，分别包含开始边界和不包含结束边界。两者同时指定时开始必须早于结束。不传参数时返回全部录像，按开始时间倒序。每条返回 `roomId`、`roomName`、`building`、`floor` 及 `recording`（包括录像状态、时间和片段列表）。删除和下载仍使用对应的教室 ID。
 
 ### `GET /api/rooms/{roomId}/camera/webrtc`
 

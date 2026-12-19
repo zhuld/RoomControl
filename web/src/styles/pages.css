@@ -540,7 +540,7 @@
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  padding: 10px 60px 10px 0px;
+  padding: 10px 100px 10px 0px;
 }
 
 .room-grid[data-view='list'] .room-card-head {
@@ -647,12 +647,35 @@
   padding-left: 8px;
 }
 
+.room-camera-indicator {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.room-camera-indicator.is-recording {
+  color: #e43e45;
+  animation: recording-breathe 2s ease-in-out infinite;
+}
+
+@keyframes recording-breathe {
+  0%, 100% { opacity: .5; }
+  50% { opacity: 1; }
+}
+
+.recording-status-error {
+  padding: 8px 16px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 .room-card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding-right: 88px;
+  padding-right: 100px;
 }
 
 .room-card-title {
@@ -1113,6 +1136,12 @@
 .control-video-retry:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+.control-video-retry.is-recording {
+  border-color: #ef4444;
+  background: #ef4444;
+  color: #fff;
 }
 
 .camera-ptz-toggle.is-active {

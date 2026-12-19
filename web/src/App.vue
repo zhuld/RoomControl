@@ -6,6 +6,7 @@ import LoginScreen from './components/pages/LoginScreen.vue'
 import CanvasNest from './components/ui/CanvasNest.vue'
 import LogsPage from './components/pages/LogsPage.vue'
 import OperateWorkspace from './components/pages/OperateWorkspace.vue'
+import RecordingsPage from './components/pages/RecordingsPage.vue'
 import OverviewWorkspace from './components/pages/OverviewWorkspace.vue'
 import SettingsPage from './components/pages/SettingsPage.vue'
 import TaskRail from './components/layout/TaskRail.vue'
@@ -1148,6 +1149,10 @@ onBeforeUnmount(() => {
               :traffic-loading="trafficLoading" :traffic-error="trafficError" @select-room="selectedRoomId = $event"
               @send-command="sendDigitalPulse" @schedule-command="scheduleCommand" @open-settings="openSettings"
               @clear-receipts="clearReceipts" @watch-traffic="setTrafficTarget" />
+
+            <RecordingsPage v-else-if="workspace === 'recordings' && canAccessWorkspace('recordings', currentUser?.role)"
+              :rooms="rooms" :selected-room-id="selectedRoomId" :current-user="currentUser"
+              @select-room="selectedRoomId = $event" />
 
             <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
               :density="density" :motion="motion" :section="settingsSection" :current-user="currentUser"

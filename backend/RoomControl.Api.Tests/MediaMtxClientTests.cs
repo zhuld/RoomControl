@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using RoomControl.Api.Integrations;
+using RoomControl.Api.Models;
+using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
@@ -132,6 +134,73 @@ public sealed class MediaMtxClientTests
         var source = body.RootElement.GetProperty("source").GetString()!;
         Assert.Contains("admin:p%40ss%3Aword@", source);
         Assert.EndsWith("/cam/realmonitor?channel=2&subtype=1", source);
+    }
+
+    [Fact]
+    public async Task SetRecording_EnablesAndConfiguresMp4Recording()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var http = new HttpClient(new RecordingHandler(requests));
+        var client = CreateClient(http);
+        var roomId = Guid.NewGuid();
+        var recordPath = CameraRecordingService.BuildRecordPath(
+            @"C:\RoomControl\data\recordings\room",
+            new Room { Building = "教学楼", Floor = "三层", Name = "301" });
+
+        await client.SetRecordingAsync(
+            roomId,
+            "rtsp://192.168.1.64:554/stream",
+            "admin",
+            "secret",
+            recordPath,
+            true,
+            CancellationToken.None);
+
+        using var body = JsonDocument.Parse(requests[1].Body!);
+        Assert.True(body.RootElement.GetProperty("record").GetBoolean());
+        var template = body.RootElement.GetProperty("recordPath").GetString()!;
+        Assert.Contains("/%path/", template);
+        Assert.EndsWith("/教学楼_三层_301_%Y-%m-%d_%H-%M-%S-%f", template);
+        Assert.DoesNotContain(".mp4", template);
+        Assert.Equal("fmp4", body.RootElement.GetProperty("recordFormat").GetString());
+    }
+
+    [Fact]
+    public void RecordingPath_SanitizesUnsafeNamesAndBoundsFilenameLength()
+    {
+        var room = new Room
+        {
+            Building = "../教学%Y楼",
+            Floor = "三/四层",
+            Name = "长教室名称长教室名称长教室名称长教室名称"
+        };
+        var path = CameraRecordingService.BuildRecordPath(@"C:\recordings\session", room);
+        var name = Path.GetFileName(path);
+        Assert.StartsWith("___教学_Y楼_三_四层_", name);
+        Assert.EndsWith("_%Y-%m-%d_%H-%M-%S-%f", name);
+        Assert.DoesNotContain(".mp4", name);
+        Assert.Contains(room.Name, name);
+        Assert.True(Encoding.UTF8.GetByteCount(name + ".mp4") <= 255);
+    }
+
+    [Fact]
+    public void RecordingPath_RejectsNamesThatExceedFilesystemLimit()
+    {
+        var room = new Room { Building = new string('楼', 60), Floor = "三层", Name = new string('室', 60) };
+        Assert.Throws<ArgumentException>(() => CameraRecordingService.BuildRecordPath("recordings", room));
+    }
+
+    [Fact]
+    public async Task StopRecording_PatchesOnlyRecordingFlag()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var http = new HttpClient(new RecordingHandler(requests, HttpStatusCode.OK));
+        await CreateClient(http).StopRecordingAsync(Guid.NewGuid(), CancellationToken.None);
+        var request = Assert.Single(requests);
+        Assert.Equal(HttpMethod.Patch, request.Method);
+        using var body = JsonDocument.Parse(request.Body!);
+        Assert.False(body.RootElement.GetProperty("record").GetBoolean());
+        Assert.Single(body.RootElement.EnumerateObject());
     }
 
     [Fact]

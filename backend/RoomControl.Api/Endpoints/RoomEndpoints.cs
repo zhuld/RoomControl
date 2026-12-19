@@ -241,6 +241,7 @@ internal static class RoomEndpoints
             ScheduleService scheduleService,
             ManualTaskService manualTaskService,
             MediaMtxClient mediaMtx,
+            CameraRecordingService recordingService,
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
@@ -252,6 +253,7 @@ internal static class RoomEndpoints
             {
                 await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
             }
+            await recordingService.DeleteByRoomAsync(room.Id, cancellationToken);
             if (room.Controller is { } controller)
             {
                 await EndpointHelpers.DeleteControllerDependentsAsync(
@@ -406,6 +408,97 @@ internal static class RoomEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapGet("/camera/recording-rooms", async (
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await db.CameraRecordings.AsNoTracking()
+                .Where(recording => recording.Status == CameraRecordingStatus.Recording)
+                .Select(recording => recording.RoomId)
+                .Distinct()
+                .ToArrayAsync(cancellationToken)))
+            .WithDescription("查询当前正在录像的教室 ID。")
+            .Produces<Guid[]>();
+
+        api.MapGet("/camera/recordings", async (
+            string? building,
+            string? floor,
+            Guid? roomId,
+            DateTimeOffset? startUtc,
+            DateTimeOffset? endUtc,
+            CameraRecordingService recordings,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await recordings.ListAsync(building, floor, roomId, startUtc, endUtc, cancellationToken)))
+            .WithDescription("按楼栋、楼层、教室或录像开始时间查询；startUtc 包含、endUtc 不包含。")
+            .Produces<IReadOnlyList<CameraRecordingListItemResponse>>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapGet("/rooms/{roomId:guid}/camera/recordings", async (
+            Guid roomId,
+            CameraRecordingService recordings,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await recordings.GetStatusAsync(roomId, cancellationToken)))
+            .WithDescription("查询教室摄像头的录制状态和录像片段。")
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapPost("/rooms/{roomId:guid}/camera/recordings/start", async (
+            Guid roomId,
+            HttpContext httpContext,
+            CameraRecordingService recordings,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = httpContext.User.Identity?.Name ?? "unknown";
+            return Results.Ok(await recordings.StartAsync(roomId, actor, cancellationToken));
+        })
+            .WithDescription("开始手动录像。")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapPost("/rooms/{roomId:guid}/camera/recordings/stop", async (
+            Guid roomId,
+            CameraRecordingService recordings,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await recordings.StopAsync(roomId, cancellationToken)))
+            .WithDescription("停止手动录像并落盘已录制片段。")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapGet("/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}/{segmentId:guid}", async (
+            Guid roomId,
+            Guid recordingId,
+            Guid segmentId,
+            CameraRecordingService recordings,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            var resolved = await recordings.ResolveDownloadAsync(
+                roomId,
+                recordingId,
+                segmentId,
+                cancellationToken);
+            httpContext.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(
+                resolved.Path,
+                "video/mp4",
+                resolved.FileName,
+                enableRangeProcessing: true);
+        })
+            .WithDescription("下载指定录像片段，支持 HTTP Range。")
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapDelete("/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}", async (
+            Guid roomId,
+            Guid recordingId,
+            CameraRecordingService recordings,
+            CancellationToken cancellationToken) =>
+        {
+            await recordings.DeleteAsync(roomId, recordingId, cancellationToken);
+            return Results.NoContent();
+        })
+            .WithDescription("删除录像会话及其服务器端文件。")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization("AdminOnly");
 
         api.MapGet("/rooms/{roomId:guid}/camera/webrtc", async (
             Guid roomId,

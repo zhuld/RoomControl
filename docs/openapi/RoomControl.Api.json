@@ -486,6 +486,62 @@
         }
       }
     },
+    "/api/recording-storage": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingStorageSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecordingStorageSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingStorageSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buildings": {
       "get": {
         "tags": [
@@ -1495,6 +1551,271 @@
         }
       }
     },
+    "/api/camera/recording-rooms": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "查询当前正在录像的教室 ID。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/camera/recordings": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "按楼栋、楼层、教室或录像开始时间查询；startUtc 包含、endUtc 不包含。",
+        "parameters": [
+          {
+            "name": "building",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "floor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "roomId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "startUtc",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "endUtc",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraRecordingListItemResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/recordings": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "查询教室摄像头的录制状态和录像片段。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/recordings/start": {
+      "post": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "开始手动录像。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/recordings/stop": {
+      "post": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "停止手动录像并落盘已录制片段。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "下载指定录像片段，支持 HTTP Range。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/recordings/{recordingId}": {
+      "delete": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "删除录像会话及其服务器端文件。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rooms/{roomId}/camera/webrtc": {
       "get": {
         "tags": [
@@ -2144,6 +2465,121 @@
           },
           "moving": {
             "type": "boolean"
+          }
+        }
+      },
+      "CameraRecordingListItemResponse": {
+        "required": [
+          "roomId",
+          "roomName",
+          "building",
+          "floor",
+          "recording"
+        ],
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roomName": {
+            "type": "string"
+          },
+          "building": {
+            "type": "string"
+          },
+          "floor": {
+            "type": "string"
+          },
+          "recording": {
+            "$ref": "#/components/schemas/CameraRecordingResponse"
+          }
+        }
+      },
+      "CameraRecordingResponse": {
+        "required": [
+          "id",
+          "status",
+          "actor",
+          "startedAtUtc",
+          "endedAtUtc",
+          "sizeBytes",
+          "segments"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "startedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameraRecordingSegmentResponse"
+            }
+          }
+        }
+      },
+      "CameraRecordingSegmentResponse": {
+        "required": [
+          "id",
+          "fileName",
+          "sizeBytes",
+          "startedAtUtc",
+          "endedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "startedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2916,6 +3352,28 @@
           }
         }
       },
+      "RecordingStorageSettingsResponse": {
+        "required": [
+          "recordingRoot",
+          "effectiveRoot",
+          "defaultRoot"
+        ],
+        "type": "object",
+        "properties": {
+          "recordingRoot": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effectiveRoot": {
+            "type": "string"
+          },
+          "defaultRoot": {
+            "type": "string"
+          }
+        }
+      },
       "ReorderBuildingsRequest": {
         "required": [
           "buildingIds"
@@ -3137,6 +3595,20 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "UpdateRecordingStorageSettingsRequest": {
+        "required": [
+          "recordingRoot"
+        ],
+        "type": "object",
+        "properties": {
+          "recordingRoot": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -102,11 +102,14 @@ function normalizePreferences(value: Partial<UiPreferences> | null): UiPreferenc
   result.density = value.density === 'compact' ? 'compact' : 'comfortable'
   result.motion = resolveMotionPreference(typeof value.motion === 'string' ? value.motion : null)
   result.railCollapsed = value.railCollapsed === true
-  if (value.workspace === 'overview' || value.workspace === 'operate' ||
+  if (value.workspace === 'overview' || value.workspace === 'operate' || value.workspace === 'recordings' ||
       value.workspace === 'settings' || value.workspace === 'audit') {
     result.workspace = value.workspace
   }
-  const settingsSection = settingsSections.find((section) => section.value === value.settingsSection)
+  const savedSection = String(value.settingsSection ?? '')
+  const settingsSection = settingsSections.find(
+    (section) => section.value === (savedSection === 'transfer' ? 'branding' : savedSection),
+  )
   if (settingsSection) result.settingsSection = settingsSection.value
   result.room = typeof value.room === 'string' ? value.room : ''
   result.auditAutoRefresh = value.auditAutoRefresh !== false

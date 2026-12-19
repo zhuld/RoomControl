@@ -45,6 +45,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         SetEnvironment("Security__AllowedOrigins__0", "http://allowed.example");
         SetEnvironment("Diagnostics__LogDirectory", Path.Combine(_root, "logs"));
         SetEnvironment("Camera__MediaMtxWebRtcUrl", "http://mediamtx.test:8889");
+        SetEnvironment("Camera__RecordingRoot", Path.Combine(_root, "recordings"));
         SetEnvironment("Camera__MediaMtx__Enabled", "false");
         // 集成测试共用一个客户端 IP；放宽登录限流，避免用例数量增长后互相误伤。
         SetEnvironment("RateLimiting__LoginPermitLimit", "500");
@@ -53,6 +54,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     }
 
     public string LogDirectory => Path.Combine(_root, "logs");
+    public string RecordingDirectory => Path.Combine(_root, "recordings");
     public HttpStatusCode MediaMtxHealthStatus { get; set; } = HttpStatusCode.OK;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -836,6 +838,281 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             HttpStatusCode.NoContent,
             (await operatorClient.PostAsJsonAsync("/api/auth/login", new { username = operatorName, password = "operator-pass" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync("/api/logs?limit=10")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraRecordings_RequireOperatorOrAdmin()
+    {
+        using var admin = await LoginAsync();
+        var viewerName = $"record-viewer-{Guid.NewGuid():N}";
+        var operatorName = $"record-operator-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/users",
+            new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/users",
+            new { username = operatorName, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
+        using var viewer = factory.CreateClient();
+        using var operatorClient = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NoContent, (await viewer.PostAsJsonAsync("/api/auth/login",
+            new { username = viewerName, password = "viewer-pass" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await operatorClient.PostAsJsonAsync("/api/auth/login",
+            new { username = operatorName, password = "operator-pass" })).StatusCode);
+
+        var roomId = Guid.NewGuid();
+        var recordingId = Guid.NewGuid();
+        var segmentId = Guid.NewGuid();
+        var url = $"/api/rooms/{roomId}/camera/recordings";
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recordings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recording-rooms")).StatusCode);
+        var activeRoom = new Room { Name = $"录像中-{Guid.NewGuid():N}" };
+        var finishedRoom = new Room { Name = $"录像结束-{Guid.NewGuid():N}" };
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            db.Rooms.AddRange(activeRoom, finishedRoom);
+            db.CameraRecordings.AddRange(
+                new CameraRecording
+                {
+                    RoomId = activeRoom.Id, Actor = "admin", DirectoryName = $"test-{activeRoom.Id:N}",
+                    Status = CameraRecordingStatus.Recording, StartedAtUtc = DateTimeOffset.UtcNow
+                },
+                new CameraRecording
+                {
+                    RoomId = finishedRoom.Id, Actor = "admin", DirectoryName = $"test-{finishedRoom.Id:N}",
+                    Status = CameraRecordingStatus.Completed, StartedAtUtc = DateTimeOffset.UtcNow
+                });
+            await db.SaveChangesAsync();
+        }
+        var activeRooms = await viewer.GetFromJsonAsync<Guid[]>("/api/camera/recording-rooms");
+        Assert.NotNull(activeRooms);
+        Assert.Contains(activeRoom.Id, activeRooms);
+        Assert.DoesNotContain(finishedRoom.Id, activeRooms);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/camera/recordings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync("/api/camera/recordings")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await operatorClient.DeleteAsync($"{url}/{recordingId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraRecordings_ListFiltersByBuildingFloorAndRoom()
+    {
+        using var client = await LoginAsync();
+        var building = $"录像筛选-{Guid.NewGuid():N}";
+        var otherBuilding = $"其他楼-{Guid.NewGuid():N}";
+        Room[] rooms =
+        [
+            new() { Name = "101", Building = building, Floor = "一楼" },
+            new() { Name = "102", Building = building, Floor = "一楼" },
+            new() { Name = "201", Building = building, Floor = "二楼" },
+            new() { Name = "101", Building = otherBuilding, Floor = "一楼" }
+        ];
+        var recordings = rooms.Select((room, index) => new CameraRecording
+        {
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = $"test-{room.Id:N}",
+            Status = CameraRecordingStatus.Completed,
+            StartedAtUtc = new DateTimeOffset(2020, 1, index + 1, 0, 0, 0, TimeSpan.Zero)
+        }).ToArray();
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            db.Rooms.AddRange(rooms);
+            db.CameraRecordings.AddRange(recordings);
+            db.CameraRecordingSegments.Add(new CameraRecordingSegment
+            {
+                RecordingId = recordings[0].Id,
+                FileName = "片段.mp4",
+                SizeBytes = 123
+            });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<JsonElement[]> ReadItems(string query)
+        {
+            using var response = await client.GetAsync($"/api/camera/recordings{query}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return json.RootElement.EnumerateArray().Select(item => item.Clone()).ToArray();
+        }
+
+        var ids = rooms.Select(room => room.Id).ToHashSet();
+        var all = await ReadItems("");
+        var ours = all.Where(item => ids.Contains(item.GetProperty("roomId").GetGuid())).ToArray();
+        Assert.Equal(rooms.Reverse().Select(room => room.Id),
+            ours.Select(item => item.GetProperty("roomId").GetGuid()));
+        var first = ours.Single(item => item.GetProperty("roomId").GetGuid() == rooms[0].Id);
+        Assert.Equal(building, first.GetProperty("building").GetString());
+        Assert.Equal("一楼", first.GetProperty("floor").GetString());
+        Assert.Equal("101", first.GetProperty("roomName").GetString());
+        Assert.Equal("片段.mp4", first.GetProperty("recording").GetProperty("segments")[0].GetProperty("fileName").GetString());
+
+        var buildingQuery = $"?building={Uri.EscapeDataString(building)}";
+        Assert.Equal(3, (await ReadItems(buildingQuery)).Length);
+        var floorQuery = $"{buildingQuery}&floor={Uri.EscapeDataString("一楼")}";
+        Assert.Equal(2, (await ReadItems(floorQuery)).Length);
+        var roomItems = await ReadItems($"{floorQuery}&roomId={rooms[0].Id}");
+        Assert.Equal(rooms[0].Id, Assert.Single(roomItems).GetProperty("roomId").GetGuid());
+        Assert.Empty(await ReadItems($"{floorQuery}&roomId={rooms[2].Id}"));
+
+        var start = Uri.EscapeDataString("2020-01-01T08:00:00+08:00");
+        var end = Uri.EscapeDataString("2020-01-02T08:00:00+08:00");
+        var dateItems = await ReadItems($"{floorQuery}&startUtc={start}&endUtc={end}");
+        Assert.Equal(rooms[0].Id, Assert.Single(dateItems).GetProperty("roomId").GetGuid());
+        Assert.Empty(await ReadItems($"{floorQuery}&roomId={rooms[1].Id}&startUtc={start}&endUtc={end}"));
+        Assert.Equal(2, (await ReadItems($"{buildingQuery}&startUtc={end}")).Length);
+        Assert.Single(await ReadItems($"{buildingQuery}&endUtc={end}"));
+        using var invalidDate = await client.GetAsync($"/api/camera/recordings{buildingQuery}&startUtc={end}&endUtc={end}");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDate.StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraRecordings_StorageSettingsPreserveExistingAndActiveRecordings()
+    {
+        using var client = await LoginAsync();
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/recording-storage")).StatusCode);
+        var viewerName = $"storage-viewer-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/users",
+            new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        using var viewer = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NoContent, (await viewer.PostAsJsonAsync("/api/auth/login",
+            new { username = viewerName, password = "viewer-pass" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/recording-storage")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = "relative" })).StatusCode);
+
+        using var initial = JsonDocument.Parse(await client.GetStringAsync("/api/recording-storage"));
+        Assert.Equal(factory.RecordingDirectory, initial.RootElement.GetProperty("defaultRoot").GetString());
+        Assert.Equal(factory.RecordingDirectory, initial.RootElement.GetProperty("effectiveRoot").GetString());
+        var configuration = factory.Services.GetRequiredService<IConfiguration>();
+        var configuredRoot = configuration["Camera:RecordingRoot"];
+        try
+        {
+            configuration["Camera:RecordingRoot"] = "";
+            using var defaults = JsonDocument.Parse(await client.GetStringAsync("/api/recording-storage"));
+            Assert.Equal(factory.RecordingDirectory, defaults.RootElement.GetProperty("effectiveRoot").GetString());
+        }
+        finally
+        {
+            configuration["Camera:RecordingRoot"] = configuredRoot;
+        }
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = "relative" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PutAsJsonAsync("/api/recording-storage",
+                new { recordingRoot = Path.Combine(factory.RecordingDirectory, "invalid%Y") })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PutAsJsonAsync("/api/recording-storage",
+                new { recordingRoot = Path.Combine(factory.LogDirectory, "api-.log") + "\0" })).StatusCode);
+
+        var building = $"录像目录-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        var floor = await ReadSingleFloorAsync(client, building);
+        using var roomResponse = await client.PostAsJsonAsync("/api/rooms", new { name = "301", building, floor });
+        using var roomJson = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        var roomId = roomJson.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
+            $"/api/rooms/{roomId}/camera", new { rtspUrl = "rtsp://192.168.1.64:554/stream" })).StatusCode);
+        var recordingUrl = $"/api/rooms/{roomId}/camera/recordings";
+        var newRoot = Path.Combine(Path.GetDirectoryName(factory.RecordingDirectory)!, $"recordings-{Guid.NewGuid():N}");
+        try
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/start", null)).StatusCode);
+            await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                .CreateDbContextAsync();
+            var oldRecording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == roomId);
+            Assert.Equal(factory.RecordingDirectory, oldRecording.StorageRoot);
+            var oldDirectory = Path.Combine(oldRecording.StorageRoot!, oldRecording.DirectoryName);
+            await File.WriteAllBytesAsync(Path.Combine(oldDirectory, "old.mp4"), [1, 2, 3]);
+
+            using var save = await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = newRoot });
+            Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+            using var settings = JsonDocument.Parse(await save.Content.ReadAsStringAsync());
+            Assert.Equal(newRoot, settings.RootElement.GetProperty("effectiveRoot").GetString());
+            using var persisted = JsonDocument.Parse(await client.GetStringAsync("/api/recording-storage"));
+            Assert.Equal(newRoot, persisted.RootElement.GetProperty("recordingRoot").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/stop", null)).StatusCode);
+            var oldSegment = await db.CameraRecordingSegments.AsNoTracking()
+                .SingleAsync(item => item.RecordingId == oldRecording.Id);
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.GetAsync($"{recordingUrl}/{oldRecording.Id}/{oldSegment.Id}")).StatusCode);
+
+            await db.CameraRecordings.Where(item => item.Id == oldRecording.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.StorageRoot, (string?)null));
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.GetAsync($"{recordingUrl}/{oldRecording.Id}/{oldSegment.Id}")).StatusCode);
+
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/start", null)).StatusCode);
+            var nextRecording = await db.CameraRecordings.AsNoTracking()
+                .SingleAsync(item => item.RoomId == roomId && item.Status == CameraRecordingStatus.Recording);
+            Assert.Equal(newRoot, nextRecording.StorageRoot);
+            Assert.True(Directory.Exists(Path.Combine(newRoot, nextRecording.DirectoryName)));
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/stop", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{recordingUrl}/{oldRecording.Id}")).StatusCode);
+            Assert.False(Directory.Exists(oldDirectory));
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{recordingUrl}/{nextRecording.Id}")).StatusCode);
+        }
+        finally
+        {
+            using var reset = await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = (string?)null });
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task CameraRecordings_StopListsAndDownloadsNewAndLegacyFiles()
+    {
+        using var client = await LoginAsync();
+        var building = $"录像楼-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        var floor = await ReadSingleFloorAsync(client, building);
+        using var roomResponse = await client.PostAsJsonAsync("/api/rooms", new { name = "301", building, floor });
+        Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
+        using var roomJson = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        var roomId = roomJson.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
+            $"/api/rooms/{roomId}/camera", new { rtspUrl = "rtsp://192.168.1.64:554/stream" })).StatusCode);
+        var url = $"/api/rooms/{roomId}/camera/recordings";
+        async Task<Guid[]> RecordingRooms() =>
+            (await client.GetFromJsonAsync<Guid[]>("/api/camera/recording-rooms"))!;
+        Assert.DoesNotContain(roomId, await RecordingRooms());
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
+        Assert.Contains(roomId, await RecordingRooms());
+
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == roomId);
+        var directory = Path.Combine(factory.RecordingDirectory, recording.DirectoryName);
+        var newFileName = $"{building}_{floor}_301_2026-12-19_21-00-00-000000.mp4";
+        var legacyDirectory = Path.Combine(directory, $"room-{roomId:N}");
+        Directory.CreateDirectory(legacyDirectory);
+        await File.WriteAllBytesAsync(Path.Combine(legacyDirectory, newFileName), [1, 2, 3]);
+        await File.WriteAllBytesAsync(Path.Combine(legacyDirectory, "2026-12-19_20-00-00-000000.mp4.mp4"), [4, 5]);
+
+        using var stopResponse = await client.PostAsync($"{url}/stop", null);
+        Assert.Equal(HttpStatusCode.OK, stopResponse.StatusCode);
+        Assert.DoesNotContain(roomId, await RecordingRooms());
+        using var result = JsonDocument.Parse(await stopResponse.Content.ReadAsStringAsync());
+        Assert.False(result.RootElement.GetProperty("isRecording").GetBoolean());
+        var segments = result.RootElement.GetProperty("items")[0].GetProperty("segments").EnumerateArray().ToArray();
+        Assert.Equal(2, segments.Length);
+        var newSegment = segments.Single(segment => segment.GetProperty("fileName").GetString()!.EndsWith(newFileName));
+        var oldSegment = segments.Single(segment => segment.GetProperty("fileName").GetString()!.EndsWith(".mp4.mp4"));
+        foreach (var segment in new[] { newSegment, oldSegment })
+        {
+            using var download = await client.GetAsync($"{url}/{recording.Id}/{segment.GetProperty("id").GetGuid()}");
+            Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+            Assert.Equal("video/mp4", download.Content.Headers.ContentType?.MediaType);
+            if (segment.GetProperty("id").GetGuid() == newSegment.GetProperty("id").GetGuid())
+                Assert.Equal(newFileName, download.Content.Headers.ContentDisposition?.FileNameStar);
+        }
     }
 
     [Fact]

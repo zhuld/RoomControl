@@ -17,6 +17,7 @@ import { menuSeparator, type MenuItem } from '../../lib/menu'
 import { showToast } from '../../lib/toast'
 import type {
   CommandReceipt,
+  CameraRecordingStatus,
   ControllerTrafficEntry,
   CurrentUser,
   FeedbackTone,
@@ -92,6 +93,10 @@ const cameraPtzPresetBusy = ref(false)
 const activePtzPreset = ref<number | null>(null)
 const cameraFrame = ref<HTMLElement | null>(null)
 const isCameraFullscreen = ref(false)
+const cameraRecordingStatus = ref<CameraRecordingStatus | null>(null)
+const cameraRecordingBusy = ref(false)
+let cameraRecordingPollTimer: number | null = null
+let cameraRecordingRequestVersion = 0
 const activePtzDirection = ref<CameraPtzDirection | null>(null)
 let activePtzRoomId = ''
 let ptzStartTask: Promise<void> | null = null
@@ -112,6 +117,8 @@ watch(
     cameraError.value = false
     cameraPtzSupported.value = false
     cameraStreamKey.value = 0
+    cameraRecordingRequestVersion += 1
+    cameraRecordingStatus.value = null
   },
 )
 
@@ -129,7 +136,11 @@ watch(
       cameraPtzPresetSaveMode.value = false
     }
     cameraPtzSupported.value = false
-    if (!selectedCamera || !operable) return
+    if (!selectedCamera || !operable) {
+      cameraRecordingStatus.value = null
+      return
+    }
+    void refreshCameraRecordings(roomId)
 
     try {
       const result = await readJson<{ supportsPtz: boolean }>(
@@ -157,6 +168,79 @@ function reloadCamera() {
   cameraError.value = false
   cameraStreamKey.value += 1
 }
+
+async function refreshCameraRecordings(roomId = selectedRoom.value?.id ?? '') {
+  if (cameraRecordingBusy.value) return
+  const version = ++cameraRecordingRequestVersion
+  if (!roomId) {
+    cameraRecordingStatus.value = null
+    return
+  }
+  try {
+    const status = await readJson<CameraRecordingStatus>(
+      `/api/rooms/${roomId}/camera/recordings`,
+    )
+    if (version === cameraRecordingRequestVersion && selectedRoom.value?.id === roomId) {
+      cameraRecordingStatus.value = status
+    }
+  } catch (error) {
+    if (version === cameraRecordingRequestVersion && selectedRoom.value?.id === roomId) {
+      cameraRecordingStatus.value = null
+      showToast(`获取录像状态失败：${toErrorMessage(error)}`, true)
+    }
+  }
+}
+
+async function startCameraRecording() {
+  const room = selectedRoom.value
+  if (!room || cameraRecordingBusy.value || cameraRecordingStatus.value?.isRecording) return
+  cameraRecordingRequestVersion += 1
+  cameraRecordingBusy.value = true
+  try {
+    const response = await request(`/api/rooms/${room.id}/camera/recordings/start`, { method: 'POST' })
+    const status = await response.json() as CameraRecordingStatus
+    if (selectedRoom.value?.id === room.id) cameraRecordingStatus.value = status
+    showToast(`${room.name}：录像已开始。`, false)
+  } catch (error) {
+    showToast(`开始录像失败：${toErrorMessage(error)}`, true)
+  } finally {
+    cameraRecordingBusy.value = false
+    if (selectedRoom.value?.id !== room.id) void refreshCameraRecordings()
+  }
+}
+
+async function stopCameraRecording() {
+  const room = selectedRoom.value
+  if (!room || cameraRecordingBusy.value || !cameraRecordingStatus.value?.isRecording) return
+  cameraRecordingRequestVersion += 1
+  cameraRecordingBusy.value = true
+  try {
+    const response = await request(`/api/rooms/${room.id}/camera/recordings/stop`, { method: 'POST' })
+    const status = await response.json() as CameraRecordingStatus
+    if (selectedRoom.value?.id === room.id) cameraRecordingStatus.value = status
+    showToast(`${room.name}：录像已停止并保存。`, false)
+  } catch (error) {
+    showToast(`停止录像失败：${toErrorMessage(error)}`, true)
+  } finally {
+    cameraRecordingBusy.value = false
+    if (selectedRoom.value?.id !== room.id) void refreshCameraRecordings()
+  }
+}
+
+watch(
+  () => cameraRecordingStatus.value?.isRecording ?? false,
+  (recording) => {
+    if (cameraRecordingPollTimer !== null) {
+      window.clearInterval(cameraRecordingPollTimer)
+      cameraRecordingPollTimer = null
+    }
+    if (recording) {
+      cameraRecordingPollTimer = window.setInterval(() => {
+        void refreshCameraRecordings()
+      }, 3000)
+    }
+  },
+)
 
 function toggleCameraPtzPanel() {
   if (cameraPtzPanelOpen.value) {
@@ -420,11 +504,16 @@ watch(canManage, (canView) => {
 })
 
 onBeforeUnmount(() => {
+  cameraRecordingRequestVersion += 1
   document.removeEventListener('fullscreenchange', updateCameraFullscreen)
   document.removeEventListener('visibilitychange', stopCameraMoveWhenHidden)
   window.removeEventListener('keydown', handleGlobalPtzKeyDown)
   window.removeEventListener('keyup', handleGlobalPtzKeyUp)
   window.removeEventListener('blur', stopCameraMoveOnBlur)
+  if (cameraRecordingPollTimer !== null) {
+    window.clearInterval(cameraRecordingPollTimer)
+    cameraRecordingPollTimer = null
+  }
   stopCameraMove()
   if (trafficPanelOpen.value) emit('watchTraffic', '')
 })
@@ -767,6 +856,14 @@ function roomMenuLabel(room: Room) {
                     </span>
                     <div class="control-video-toolbar">
                       <span class="control-video-caption">{{ selectedRoom.name }}</span>
+                      <button v-if="camera && canOperate && mediaMtxState === 'available' && !cameraError" type="button"
+                        class="control-video-retry" :class="{ 'is-recording': cameraRecordingStatus?.isRecording }"
+                        :title="cameraRecordingStatus?.isRecording ? '停止录像' : '开始录像'"
+                        :aria-label="cameraRecordingStatus?.isRecording ? '停止录像' : '开始录像'"
+                        :disabled="cameraRecordingBusy || !cameraRecordingStatus"
+                        @click="cameraRecordingStatus?.isRecording ? stopCameraRecording() : startCameraRecording()">
+                        <UiIcon :name="cameraRecordingStatus?.isRecording ? 'stop' : 'video'" :size="14" />
+                      </button>
                       <button v-if="cameraPtzSupported && canOperate" type="button"
                         class="control-video-retry camera-ptz-toggle" :class="{ 'is-active': cameraPtzPanelOpen }"
                         title="云台控制（方向键移动，+/- 缩放，Esc 关闭）" aria-label="云台控制" aria-controls="camera-ptz-panel"

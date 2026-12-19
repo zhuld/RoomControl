@@ -25,7 +25,6 @@ import {
 import AppearanceSection from '../settings/AppearanceSection.vue'
 import AutomationSection from '../settings/AutomationSection.vue'
 import BrandingSection from '../settings/BrandingSection.vue'
-import ConfigTransferSection from '../settings/ConfigTransferSection.vue'
 import ControllersSection from '../settings/ControllersSection.vue'
 import LocationsSection from '../settings/LocationsSection.vue'
 import ManualTasksSection from '../settings/ManualTasksSection.vue'
@@ -146,10 +145,6 @@ const setupSteps = computed<SetupStep[]>(() => {
     },
     users: {
       summary: '管理员 / 操作员 / 观看员',
-      done: true,
-    },
-    transfer: {
-      summary: 'JSON 备份与迁移',
       done: true,
     },
     appearance: {
@@ -298,6 +293,11 @@ async function loadControllerTypes() {
   controllerTypes.value = await readJson<ControllerTypeOption[]>('/api/controller-types')
 }
 
+function handleConfigImported() {
+  emit('configImported')
+  void loadSetupData()
+}
+
 function jumpTo(section: SettingsSection, roomId?: string) {
   if (roomId && props.rooms.some((room) => room.id === roomId)) {
     controllersRoomId.value = roomId
@@ -387,9 +387,6 @@ function jumpTo(section: SettingsSection, roomId?: string) {
               <UsersSection v-if="activeSection === 'users' && currentUser" :current-user="currentUser"
                 @notify="emit('notify', $event)" />
 
-              <ConfigTransferSection v-if="activeSection === 'transfer'" @imported="emit('configImported')"
-                @notify="emit('notify', $event)" />
-
               <AutomationSection v-if="activeSection === 'automation'" :rooms="rooms" :schedules="schedules"
                 :current-user="currentUser" :selected-room-id="selectedRoomId" :target="automationTarget" :now="now"
                 :time-zone-id="branding.timeZoneId ?? ''" @changed="emit('automationChanged')"
@@ -404,7 +401,8 @@ function jumpTo(section: SettingsSection, roomId?: string) {
                 @density-changed="emit('densityChanged', $event)" @motion-changed="emit('motionChanged', $event)" />
 
               <BrandingSection v-if="activeSection === 'branding'" :branding="branding"
-                @branding-saved="emit('brandingSaved', $event)" @notify="emit('notify', $event)" />
+                @branding-saved="emit('brandingSaved', $event)" @config-imported="handleConfigImported"
+                @notify="emit('notify', $event)" />
 
               <LocationsSection v-if="activeSection === 'locations'" :buildings="buildings" :rooms="rooms"
                 :reload-buildings="refreshBuildings" @rooms-changed="emit('roomsChanged')"

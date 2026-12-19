@@ -33,6 +33,20 @@ internal static class SiteEndpoints
             return Results.Ok(new { settings.DisplayName, settings.Subtitle, settings.LogoDataUrl });
         }).RequireAuthorization("AdminOnly");
 
+        api.MapGet("/recording-storage", async (
+            CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Results.Ok(await recordings.GetStorageSettingsAsync(cancellationToken)))
+            .Produces<RecordingStorageSettingsResponse>()
+            .RequireAuthorization("AdminOnly");
+
+        api.MapPut("/recording-storage", async (
+            UpdateRecordingStorageSettingsRequest request,
+            CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Results.Ok(await recordings.UpdateStorageSettingsAsync(request.RecordingRoot, cancellationToken)))
+            .Produces<RecordingStorageSettingsResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .RequireAuthorization("AdminOnly");
+
         return api;
     }
 }

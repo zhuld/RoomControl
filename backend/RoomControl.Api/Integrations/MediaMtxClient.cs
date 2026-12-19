@@ -107,6 +107,56 @@ public sealed class MediaMtxClient(
         }
     }
 
+    public async Task SetRecordingAsync(
+        Guid roomId,
+        string rtspUrl,
+        string username,
+        string password,
+        string recordPath,
+        bool recording,
+        CancellationToken cancellationToken)
+    {
+        var path = Uri.EscapeDataString(PathName(roomId));
+        var pathUrl = $"{_apiUrl}/v3/config/paths/get/{path}";
+        using var current = await SendAsync(HttpMethod.Get, pathUrl, null, cancellationToken);
+        if (current.StatusCode != HttpStatusCode.NotFound)
+        {
+            EnsureSuccess(current, "读取");
+        }
+        var method = current.StatusCode == HttpStatusCode.NotFound ? HttpMethod.Post : HttpMethod.Patch;
+        var operation = method == HttpMethod.Post ? "add" : "patch";
+        var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
+        var source = AddCredentials(rtspUrl, username, password);
+        var normalizedPath = recordPath.Replace('\\', '/');
+        using var response = await SendAsync(
+            method,
+            configUrl,
+            new
+            {
+                source,
+                sourceOnDemand = true,
+                rtspTransport = "tcp",
+                record = recording,
+                recordPath = normalizedPath,
+                recordFormat = "fmp4",
+                recordSegmentDuration = "1h",
+                recordPartDuration = "1s"
+            },
+            cancellationToken);
+        EnsureSuccess(response, "配置录像");
+    }
+
+    public async Task StopRecordingAsync(Guid roomId, CancellationToken cancellationToken)
+    {
+        var path = Uri.EscapeDataString(PathName(roomId));
+        using var response = await SendAsync(
+            HttpMethod.Patch,
+            $"{_apiUrl}/v3/config/paths/patch/{path}",
+            new { record = false },
+            cancellationToken);
+        EnsureSuccess(response, "停止录像");
+    }
+
     public string GetWebRtcUrl(Guid roomId, HttpRequest request)
     {
         var baseUrl = _webRtcUrl;

@@ -71,6 +71,8 @@ moq: no
 paths: {}
 ```
 
+手动录像默认保存在数据库文件所在目录的 `recordings` 子目录；管理员可在「站点设置 → 录像存储」填写服务端可写的绝对路径。录像目录不能含 `%`，以免被 MediaMTX 解释为路径模板。留空时优先使用已有 `Camera__RecordingRoot` 部署配置，否则使用默认目录。修改仅影响新录像，已有和正在录制的录像仍保存在原位置，不自动迁移；升级前产生的录像仍使用原先的应用内容目录 `data\recordings`（或原 `Camera__RecordingRoot` 配置），升级后请保留该部署配置与目录。新片段文件名为「楼栋_楼层_教室_时间.mp4」；文件系统不允许的字符会替换为下划线，名称组合超过文件系统长度限制时无法开始录制。旧录像不会自动改名。录像文件不属于数据库备份，需单独备份所有使用过的录像目录并控制访问权限。
+
 若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
 
 防火墙应只向需要预览的客户端开放 MediaMTX 的 TCP 8889 和 UDP 8189；TCP 9997 的 Control API 保持在本机回环地址，不要暴露到局域网或公网。MediaMTX 所在主机还需能访问摄像头的 RTSP 端口（通常为 TCP 554）。MediaMTX 负责协议转发，不会转码；为保证浏览器兼容性，摄像头应输出 WebRTC 浏览器支持的编码（通常为 H.264）。

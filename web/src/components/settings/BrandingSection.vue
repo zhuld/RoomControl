@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
+import type { components } from '../../api-types'
 import { useAsyncAction } from '../../lib/action'
 import {
   DEFAULT_LOG_RETENTION_DAYS,
@@ -11,6 +12,7 @@ import {
   type Branding,
 } from '../../types'
 import BrandLogo from '../ui/BrandLogo.vue'
+import ConfigTransferSection from './ConfigTransferSection.vue'
 
 const props = defineProps<{
   branding: Branding
@@ -18,6 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   brandingSaved: [branding: Branding]
+  configImported: []
   notify: [payload: { message: string; isError: boolean }]
 }>()
 
@@ -32,6 +35,10 @@ const brandingForm = reactive({
 const logRetentionDays = ref<number | null>(null)
 const logRetentionInput = ref<number>(DEFAULT_LOG_RETENTION_DAYS)
 const logRetentionError = ref('')
+type RecordingStorageSettings = components['schemas']['RecordingStorageSettingsResponse']
+const recordingStorage = ref<RecordingStorageSettings | null>(null)
+const recordingRootInput = ref('')
+const recordingStorageError = ref('')
 
 watch(
   () => props.branding,
@@ -45,6 +52,7 @@ watch(
 
 onMounted(() => {
   void loadLogRetention()
+  void loadRecordingStorage()
 })
 
 function onLogoSelected(event: Event) {
@@ -107,6 +115,29 @@ async function saveLogRetention() {
     logRetentionInput.value = saved.retentionDays
   }, days === 0 ? '已保存：永久保留日志' : `已保存：仅保留最近 ${days} 天的记录`)
 }
+
+async function loadRecordingStorage() {
+  try {
+    const settings = await readJson<RecordingStorageSettings>('/api/recording-storage')
+    recordingStorage.value = settings
+    recordingRootInput.value = settings.recordingRoot ?? ''
+    recordingStorageError.value = ''
+  } catch (error) {
+    recordingStorageError.value = toErrorMessage(error)
+  }
+}
+
+async function saveRecordingStorage() {
+  await run(async () => {
+    const settings = await request('/api/recording-storage', {
+      method: 'PUT',
+      body: JSON.stringify({ recordingRoot: recordingRootInput.value.trim() || null }),
+    }).then((response) => response.json() as Promise<RecordingStorageSettings>)
+    recordingStorage.value = settings
+    recordingRootInput.value = settings.recordingRoot ?? ''
+    recordingStorageError.value = ''
+  }, '录像存储目录已保存')
+}
 </script>
 
 <template>
@@ -168,5 +199,37 @@ async function saveLogRetention() {
       </form>
       <p v-if="logRetentionError" class="form-note is-warning">{{ logRetentionError }}</p>
     </div>
+
+    <hr class="divider" />
+
+    <div class="stack">
+      <div class="settings-section-head is-flush">
+        <div>
+          <h3>录像存储</h3>
+          <p class="panel-sub">填写不含 % 的服务端绝对路径；留空使用部署配置或数据库同目录下的 recordings 文件夹。修改仅影响新录像，已有录像仍保存在原位置。</p>
+        </div>
+      </div>
+      <form class="stack" @submit.prevent="saveRecordingStorage">
+        <label class="field">
+          录像目录
+          <input name="recordingRoot" v-model="recordingRootInput" class="input" type="text"
+            maxlength="2048" placeholder="留空使用默认目录" :disabled="!recordingStorage" />
+        </label>
+        <p v-if="recordingStorage" class="form-note">当前使用：{{ recordingStorage.effectiveRoot }}</p>
+        <div class="form-actions is-start">
+          <button class="btn btn-primary" :disabled="busy || !recordingStorage || recordingRootInput.trim() === (recordingStorage.recordingRoot ?? '')">
+            保存录像目录
+          </button>
+        </div>
+      </form>
+      <p v-if="recordingStorageError" class="form-note is-warning" role="alert">
+        无法读取录像目录：{{ recordingStorageError }}
+        <button type="button" class="btn btn-quiet btn-sm" @click="loadRecordingStorage">重试</button>
+      </p>
+    </div>
+
+    <hr class="divider" />
+
+    <ConfigTransferSection @imported="emit('configImported')" @notify="emit('notify', $event)" />
   </div>
 </template>

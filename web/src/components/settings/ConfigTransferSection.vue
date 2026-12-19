@@ -167,7 +167,13 @@ async function confirmImport() {
 </script>
 
 <template>
-  <div class="panel-body stack">
+  <div class="stack">
+    <div class="settings-section-head is-flush">
+      <div>
+        <h3>配置导入与导出</h3>
+        <p class="panel-sub">备份或恢复站点配置；账号与操作日志不参与导入导出。</p>
+      </div>
+    </div>
     <div class="panel-split-body">
       <div class="stack">
         <div class="settings-section-head is-flush">

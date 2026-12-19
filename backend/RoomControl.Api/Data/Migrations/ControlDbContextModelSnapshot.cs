@@ -55,7 +55,7 @@ namespace RoomControl.Api.Data.Migrations
 
                     b.HasIndex("Category", "OccurredAtUtc");
 
-                    b.ToTable("AuditLogs", (string)null);
+                    b.ToTable("AuditLogs");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.Building", b =>
@@ -77,7 +77,79 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("Buildings", (string)null);
+                    b.ToTable("Buildings");
+                });
+
+            modelBuilder.Entity("RoomControl.Api.Models.CameraRecording", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DirectoryName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("EndedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StorageRoot")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoomId", "Status");
+
+                    b.ToTable("CameraRecordings");
+                });
+
+            modelBuilder.Entity("RoomControl.Api.Models.CameraRecordingSegment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("EndedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RecordingId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordingId");
+
+                    b.ToTable("CameraRecordingSegments");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.ControlSchedule", b =>
@@ -129,7 +201,7 @@ namespace RoomControl.Api.Data.Migrations
 
                     b.HasIndex("Enabled", "NextRunAtUtc");
 
-                    b.ToTable("Schedules", (string)null);
+                    b.ToTable("Schedules");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.Controller", b =>
@@ -181,7 +253,7 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("RoomId")
                         .IsUnique();
 
-                    b.ToTable("Controllers", (string)null);
+                    b.ToTable("Controllers");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.Floor", b =>
@@ -203,7 +275,7 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("BuildingId", "Name")
                         .IsUnique();
 
-                    b.ToTable("Floors", (string)null);
+                    b.ToTable("Floors");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.JoinMapping", b =>
@@ -250,7 +322,7 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("ControllerId", "Kind", "SendJoinNumber")
                         .IsUnique();
 
-                    b.ToTable("JoinMappings", (string)null);
+                    b.ToTable("JoinMappings");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.JoinSnapshot", b =>
@@ -278,7 +350,7 @@ namespace RoomControl.Api.Data.Migrations
 
                     b.HasKey("ControllerId", "Kind", "JoinNumber");
 
-                    b.ToTable("JoinSnapshots", (string)null);
+                    b.ToTable("JoinSnapshots");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.LoginAttempt", b =>
@@ -301,7 +373,7 @@ namespace RoomControl.Api.Data.Migrations
 
                     b.HasKey("Username");
 
-                    b.ToTable("LoginAttempts", (string)null);
+                    b.ToTable("LoginAttempts");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.ManualTask", b =>
@@ -335,7 +407,7 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("ManualTasks", (string)null);
+                    b.ToTable("ManualTasks");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.ManualTaskExecution", b =>
@@ -372,7 +444,7 @@ namespace RoomControl.Api.Data.Migrations
 
                     b.HasIndex("ManualTaskId", "StartedAtUtc");
 
-                    b.ToTable("ManualTaskExecutions", (string)null);
+                    b.ToTable("ManualTaskExecutions");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.ManualTaskTarget", b =>
@@ -403,7 +475,7 @@ namespace RoomControl.Api.Data.Migrations
 
                     b.HasIndex("ManualTaskId");
 
-                    b.ToTable("ManualTaskTargets", (string)null);
+                    b.ToTable("ManualTaskTargets");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.Room", b =>
@@ -465,7 +537,7 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("Building", "Floor", "Name")
                         .IsUnique();
 
-                    b.ToTable("Rooms", (string)null);
+                    b.ToTable("Rooms");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.ScheduleExecution", b =>
@@ -496,7 +568,7 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("ScheduleId", "ScheduledAtUtc")
                         .IsUnique();
 
-                    b.ToTable("ScheduleExecutions", (string)null);
+                    b.ToTable("ScheduleExecutions");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.SiteSettings", b =>
@@ -517,6 +589,10 @@ namespace RoomControl.Api.Data.Migrations
                         .HasMaxLength(300000)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RecordingRoot")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Subtitle")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -524,7 +600,7 @@ namespace RoomControl.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("SiteSettings", (string)null);
+                    b.ToTable("SiteSettings");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.User", b =>
@@ -570,7 +646,29 @@ namespace RoomControl.Api.Data.Migrations
                     b.HasIndex("Username")
                         .IsUnique();
 
-                    b.ToTable("Users", (string)null);
+                    b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("RoomControl.Api.Models.CameraRecording", b =>
+                {
+                    b.HasOne("RoomControl.Api.Models.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("RoomControl.Api.Models.CameraRecordingSegment", b =>
+                {
+                    b.HasOne("RoomControl.Api.Models.CameraRecording", "Recording")
+                        .WithMany("Segments")
+                        .HasForeignKey("RecordingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recording");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.ControlSchedule", b =>
@@ -659,6 +757,11 @@ namespace RoomControl.Api.Data.Migrations
             modelBuilder.Entity("RoomControl.Api.Models.Building", b =>
                 {
                     b.Navigation("Floors");
+                });
+
+            modelBuilder.Entity("RoomControl.Api.Models.CameraRecording", b =>
+                {
+                    b.Navigation("Segments");
                 });
 
             modelBuilder.Entity("RoomControl.Api.Models.Controller", b =>

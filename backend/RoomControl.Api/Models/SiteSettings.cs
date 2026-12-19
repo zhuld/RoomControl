@@ -22,4 +22,6 @@ public sealed class SiteSettings
     public string? LogoDataUrl { get; set; }
     /// <summary>自动清理超过该天数的操作日志；0 表示永久保留。</summary>
     public int LogRetentionDays { get; set; } = DefaultLogRetentionDays;
+    /// <summary>新录像的自定义根目录；为空时使用部署配置或默认目录。</summary>
+    public string? RecordingRoot { get; set; }
 }

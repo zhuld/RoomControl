@@ -24,6 +24,8 @@ public sealed class ControlDbContext(
     public DbSet<User> Users => Set<User>();
     public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<CameraRecording> CameraRecordings => Set<CameraRecording>();
+    public DbSet<CameraRecordingSegment> CameraRecordingSegments => Set<CameraRecordingSegment>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -107,6 +109,22 @@ public sealed class ControlDbContext(
         modelBuilder.Entity<AuditLog>().HasIndex(log => new { log.Category, log.OccurredAtUtc });
         // 保留策略与日期区间查询按时间过滤，单独索引避免扫全表。
         modelBuilder.Entity<AuditLog>().HasIndex(log => log.OccurredAtUtc);
+        modelBuilder.Entity<CameraRecording>()
+            .HasOne(recording => recording.Room)
+            .WithMany()
+            .HasForeignKey(recording => recording.RoomId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<CameraRecording>()
+            .HasIndex(recording => new { recording.RoomId, recording.Status });
+        modelBuilder.Entity<CameraRecordingSegment>()
+            .HasOne(segment => segment.Recording)
+            .WithMany(recording => recording.Segments)
+            .HasForeignKey(segment => segment.RecordingId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<CameraRecording>().Property(recording => recording.Actor).HasMaxLength(Limits.MaxUsernameLength);
+        modelBuilder.Entity<CameraRecording>().Property(recording => recording.DirectoryName).HasMaxLength(128);
+        modelBuilder.Entity<CameraRecording>().Property(recording => recording.StorageRoot).HasMaxLength(2048);
+        modelBuilder.Entity<CameraRecordingSegment>().Property(segment => segment.FileName).HasMaxLength(255);
 
         modelBuilder.Entity<JoinMapping>()
             .HasIndex(join => new { join.ControllerId, join.Kind, join.SendJoinNumber })
@@ -173,6 +191,7 @@ public sealed class ControlDbContext(
         modelBuilder.Entity<SiteSettings>().Property(settings => settings.DisplayName).HasMaxLength(Limits.MaxDisplayNameLength);
         modelBuilder.Entity<SiteSettings>().Property(settings => settings.Subtitle).HasMaxLength(Limits.MaxSubtitleLength);
         modelBuilder.Entity<SiteSettings>().Property(settings => settings.LogoDataUrl).HasMaxLength(Limits.MaxLogoLength);
+        modelBuilder.Entity<SiteSettings>().Property(settings => settings.RecordingRoot).HasMaxLength(2048);
         modelBuilder.Entity<Controller>().Property(controller => controller.Name).HasMaxLength(Limits.MaxNameLength);
         modelBuilder.Entity<Controller>().Property(controller => controller.Host).HasMaxLength(Limits.MaxHostLength);
         modelBuilder.Entity<JoinMapping>().Property(join => join.Name).HasMaxLength(Limits.MaxNameLength);

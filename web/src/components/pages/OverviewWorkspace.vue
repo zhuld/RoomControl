@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { request, toErrorMessage } from '../../api'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { readJson, request, toErrorMessage } from '../../api'
 import { useConfirm } from '../../lib/confirm'
 import { formatClock, formatRelative, isOverdue } from '../../lib/format'
 import {
@@ -63,6 +63,49 @@ const statusFilter = ref<StatusFilter>('all')
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 const canManage = computed(() => props.currentUser?.role === 'admin')
+
+const recordingRoomIds = ref(new Set<string>())
+const recordingStatusError = ref('')
+const recordingStatusKnown = ref(false)
+let recordingRefreshTimer: ReturnType<typeof setInterval> | undefined
+let recordingRefreshInFlight = false
+let overviewActive = false
+
+async function refreshRecordingRooms() {
+  if (!overviewActive || document.hidden || recordingRefreshInFlight) return
+  recordingRefreshInFlight = true
+  try {
+    const ids = await readJson<string[]>('/api/camera/recording-rooms')
+    if (!overviewActive) return
+    recordingRoomIds.value = new Set(ids)
+    recordingStatusError.value = ''
+    recordingStatusKnown.value = true
+  } catch (error) {
+    if (!overviewActive) return
+    recordingRoomIds.value = new Set()
+    recordingStatusKnown.value = false
+    recordingStatusError.value = toErrorMessage(error)
+  } finally {
+    recordingRefreshInFlight = false
+  }
+}
+
+function refreshRecordingOnVisibility() {
+  if (!document.hidden) void refreshRecordingRooms()
+}
+
+onMounted(() => {
+  overviewActive = true
+  void refreshRecordingRooms()
+  recordingRefreshTimer = setInterval(refreshRecordingRooms, 5_000)
+  document.addEventListener('visibilitychange', refreshRecordingOnVisibility)
+})
+
+onBeforeUnmount(() => {
+  overviewActive = false
+  if (recordingRefreshTimer !== undefined) clearInterval(recordingRefreshTimer)
+  document.removeEventListener('visibilitychange', refreshRecordingOnVisibility)
+})
 
 // 概览面板的折叠状态保存在当前用户的服务端偏好中。
 const { preferences } = useUiPreferences()
@@ -699,6 +742,10 @@ async function toggleTaskState(task: ScheduleGroup) {
         </div>
       </header>
 
+      <div v-if="recordingStatusError" class="recording-status-error" role="alert">
+        无法获取录像状态：{{ recordingStatusError }}
+        <button type="button" class="btn btn-quiet btn-sm" @click="refreshRecordingRooms">重试</button>
+      </div>
       <div v-if="filteredRooms.length">
         <div class="room-grid" :data-view="preferences.overviewRoomView">
           <ContextMenu v-for="room in filteredRooms" :key="room.id" :items="roomMenuItems(room)"
@@ -727,6 +774,13 @@ async function toggleTaskState(task: ScheduleGroup) {
                 </div>
               </button>
               <div class="room-card-tools">
+                <span v-if="room.camera" class="room-camera-indicator"
+                  :class="{ 'is-recording': recordingRoomIds.has(room.id) }"
+                  role="img"
+                  :aria-label="`${room.name}：${recordingRoomIds.has(room.id) ? '正在录像' : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'}`"
+                  :title="recordingRoomIds.has(room.id) ? '正在录像' : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'">
+                  <UiIcon name="video" :size="17" />
+                </span>
                 <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />
               </div>
             </article>

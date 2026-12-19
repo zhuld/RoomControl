@@ -1,7 +1,25 @@
-import { describe, expect, it } from 'vitest'
-import { formatRelative, isOverdue } from './format'
+import { describe, expect, it, vi } from 'vitest'
+import { formatRelative, isOverdue, localDayBounds } from './format'
 
 const now = new Date('2026-12-11T08:00:00Z').getTime()
+
+describe('localDayBounds', () => {
+  it('uses local calendar midnights across daylight saving transitions', () => {
+    vi.stubEnv('TZ', 'America/New_York')
+    try {
+      expect(localDayBounds('2026-03-08')).toEqual({
+        startUtc: '2026-03-08T05:00:00.000Z',
+        endUtc: '2026-03-09T04:00:00.000Z',
+      })
+      expect(localDayBounds('2026-11-01')).toEqual({
+        startUtc: '2026-11-01T04:00:00.000Z',
+        endUtc: '2026-11-02T05:00:00.000Z',
+      })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+})
 
 describe('formatRelative', () => {
   it('formats future and past durations', () => {

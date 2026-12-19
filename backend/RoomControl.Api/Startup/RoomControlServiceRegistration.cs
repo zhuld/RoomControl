@@ -296,6 +296,7 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<CameraPtzClient>();
         builder.Services.AddSingleton<RoomControlDiagnostics>();
         builder.Services.AddSingleton<BackupService>();
+        builder.Services.AddSingleton<CameraRecordingService>();
         builder.Services.AddSingleton<ControllerStateStore>();
         builder.Services.AddSingleton<JoinStatePipeline>();
         builder.Services.AddSingleton<ControllerTrafficMonitor>();

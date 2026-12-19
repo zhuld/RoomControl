@@ -55,6 +55,11 @@ const floorOptions = computed(() => [
   ...floorNames.value.map((name) => ({ value: name, label: name })),
 ])
 
+const roomSelectOptions = computed(() => [
+  ...(props.allowAll ? [{ value: '', label: '全部教室' }] : []),
+  ...roomOptions.value.map((room) => ({ value: room.id, label: room.name })),
+])
+
 function syncFromValue() {
   if (!props.modelValue) {
     // 允许「全部」时保留用户已经选择的楼栋/楼层，便于继续筛选。
@@ -130,7 +135,7 @@ function onFloorSelect(value: string) {
       :placeholder="allowAll ? '全部楼层' : '选择楼层'" :disabled="!selectedBuilding"
       @update:model-value="onFloorSelect" />
     <SelectField v-if="selectRoom" class="room-cascader-room" :model-value="modelValue"
-      :options="roomOptions.map((room) => ({ value: room.id, label: room.name }))" label="教室"
-      placeholder="选择教室" :disabled="!selectedFloor" @update:model-value="emitRoom" />
+      :options="roomSelectOptions" label="教室"
+      :placeholder="allowAll ? '全部教室' : '选择教室'" :disabled="!selectedFloor" @update:model-value="emitRoom" />
   </div>
 </template>

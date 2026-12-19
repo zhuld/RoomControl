@@ -73,6 +73,7 @@ describe('视频服务状态', () => {
     const html = await renderWorkspace('available')
     expect(html).toContain('<iframe')
     expect(html).toContain('/api/rooms/room-1/camera/webrtc?controls=true&amp;t=0')
+    expect(html).not.toContain('aria-label="录像列表"')
   })
 
   it('PTZ 能力未检测到时不显示云台控件', async () => {

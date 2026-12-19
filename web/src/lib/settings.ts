@@ -65,7 +65,8 @@ export function parseWorkspaceHash(
   // 只有配置页允许子路径，其他工作区带任何后缀都属于非法地址。
   if (workspace !== 'settings') return sectionPart ? null : { workspace, section: null }
   if (!sectionPart) return { workspace, section: null }
-  return canAccessSettingsSection(sectionPart as SettingsSection, role)
-    ? { workspace, section: sectionPart as SettingsSection }
+  const section = sectionPart === 'transfer' ? 'branding' : sectionPart
+  return canAccessSettingsSection(section as SettingsSection, role)
+    ? { workspace, section: section as SettingsSection }
     : null
 }

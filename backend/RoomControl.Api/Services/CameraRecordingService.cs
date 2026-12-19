@@ -1,0 +1,450 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
+using System.Text;
+using RoomControl.Api.Contracts;
+using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
+using RoomControl.Api.Models;
+
+namespace RoomControl.Api.Services;
+
+public sealed class CameraRecordingService(
+    IDbContextFactory<ControlDbContext> dbFactory,
+    MediaMtxClient mediaMtx,
+    ICameraSecretProtector secretProtector,
+    IConfiguration configuration,
+    IHostEnvironment environment)
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public async Task<RecordingStorageSettingsResponse> GetStorageSettingsAsync(CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var root = await db.SiteSettings.AsNoTracking()
+            .Where(item => item.Id == SiteSettings.SingletonId)
+            .Select(item => item.RecordingRoot)
+            .SingleOrDefaultAsync(cancellationToken);
+        return StorageSettings(root);
+    }
+
+    public async Task<RecordingStorageSettingsResponse> UpdateStorageSettingsAsync(
+        string? recordingRoot, CancellationToken cancellationToken)
+    {
+        var root = recordingRoot?.Trim();
+        if (string.IsNullOrEmpty(root))
+            root = null;
+        else
+        {
+            if (root.Length > 2048 || !Path.IsPathFullyQualified(root))
+                throw new ArgumentException("录像目录必须是长度不超过 2048 个字符的服务端绝对路径。");
+            root = Path.GetFullPath(root);
+            if (root.Length > 2048)
+                throw new ArgumentException("录像目录路径过长。");
+        }
+        var storage = StorageSettings(root);
+        ValidateRecordingPath(storage.EffectiveRoot);
+        try
+        {
+            Directory.CreateDirectory(storage.EffectiveRoot);
+            using var probe = new FileStream(
+                Path.Combine(storage.EffectiveRoot, $".roomcontrol-write-test-{Guid.NewGuid():N}"),
+                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new ArgumentException("录像目录不可创建或不可写，请检查路径及服务账号权限。", ex);
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var settings = await db.SiteSettings.SingleOrDefaultAsync(
+            item => item.Id == SiteSettings.SingletonId, cancellationToken);
+        if (settings is null)
+        {
+            settings = new SiteSettings { Id = SiteSettings.SingletonId };
+            db.SiteSettings.Add(settings);
+        }
+        settings.RecordingRoot = root;
+        await db.SaveChangesAsync(cancellationToken);
+        return storage;
+    }
+
+    private RecordingStorageSettingsResponse StorageSettings(string? root)
+    {
+        var defaultRoot = DefaultRootDirectory();
+        var configured = configuration["Camera:RecordingRoot"];
+        var effective = root ?? (string.IsNullOrWhiteSpace(configured) ? defaultRoot : Path.GetFullPath(configured.Trim()));
+        return new RecordingStorageSettingsResponse(root, effective, defaultRoot);
+    }
+
+    private string DefaultRootDirectory()
+    {
+        var connectionString = configuration.GetConnectionString("RoomControl");
+        var dataSource = string.IsNullOrWhiteSpace(connectionString)
+            ? null
+            : new SqliteConnectionStringBuilder(connectionString).DataSource;
+        var directory = string.IsNullOrWhiteSpace(dataSource) || dataSource == ":memory:"
+            ? AppContext.BaseDirectory
+            : Path.GetDirectoryName(Path.GetFullPath(dataSource))!;
+        return Path.Combine(directory, "recordings");
+    }
+
+    public async Task<IReadOnlyList<CameraRecordingListItemResponse>> ListAsync(
+        string? building,
+        string? floor,
+        Guid? roomId,
+        DateTimeOffset? startUtc,
+        DateTimeOffset? endUtc,
+        CancellationToken cancellationToken)
+    {
+        if (startUtc.HasValue && endUtc.HasValue && startUtc >= endUtc)
+            throw new ArgumentException("录像查询的开始时间必须早于结束时间。");
+
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var query = db.CameraRecordings.AsNoTracking()
+            .Include(item => item.Room)
+            .Include(item => item.Segments)
+            .AsQueryable();
+        if (!string.IsNullOrEmpty(building))
+        {
+            query = query.Where(item => item.Room != null &&
+                (item.Room.Building.Trim() == building ||
+                 (building == "未分配楼栋" && item.Room.Building.Trim() == "")));
+        }
+        if (!string.IsNullOrEmpty(floor))
+        {
+            query = query.Where(item => item.Room != null &&
+                (item.Room.Floor.Trim() == floor ||
+                 (floor == "未分配楼层" && item.Room.Floor.Trim() == "")));
+        }
+        if (roomId.HasValue)
+            query = query.Where(item => item.RoomId == roomId.Value);
+        if (startUtc.HasValue)
+            query = query.Where(item => item.StartedAtUtc >= startUtc.Value);
+        if (endUtc.HasValue)
+            query = query.Where(item => item.StartedAtUtc < endUtc.Value);
+
+        var recordings = await query.OrderByDescending(item => item.StartedAtUtc).ToListAsync(cancellationToken);
+        return recordings.Select(item => new CameraRecordingListItemResponse(
+            item.RoomId,
+            item.Room!.Name,
+            item.Room.Building,
+            item.Room.Floor,
+            ToResponse(item))).ToArray();
+    }
+
+    public async Task<CameraRecordingStatusResponse> GetStatusAsync(
+        Guid roomId,
+        CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var active = await db.CameraRecordings.AsNoTracking()
+            .Where(item => item.RoomId == roomId && item.Status == CameraRecordingStatus.Recording)
+            .OrderByDescending(item => item.StartedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+        var items = await db.CameraRecordings.AsNoTracking()
+            .Include(item => item.Segments)
+            .Where(item => item.RoomId == roomId)
+            .OrderByDescending(item => item.StartedAtUtc)
+            .ToListAsync(cancellationToken);
+        return new CameraRecordingStatusResponse(
+            active is not null,
+            active?.Id,
+            active?.StartedAtUtc,
+            items.Select(ToResponse).ToArray());
+    }
+
+    public async Task<CameraRecordingStatusResponse> StartAsync(
+        Guid roomId,
+        string actor,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+                throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
+            if (await db.CameraRecordings.AnyAsync(
+                    item => item.RoomId == roomId && item.Status == CameraRecordingStatus.Recording,
+                    cancellationToken))
+                throw new ConflictException("该教室正在录像，请先停止录制。");
+
+            var sessionId = Guid.NewGuid();
+            var directoryName = $"{roomId:N}/{sessionId:N}";
+            var root = (await GetStorageSettingsAsync(cancellationToken)).EffectiveRoot;
+            var sessionDirectory = GetSessionDirectory(root, directoryName);
+            var recordPath = BuildRecordPath(sessionDirectory, room);
+            Directory.CreateDirectory(sessionDirectory);
+            var rtspUrl = room.CameraRtspUrl.Length > 0
+                ? room.CameraRtspUrl
+                : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
+            try
+            {
+                await mediaMtx.SetRecordingAsync(
+                    roomId,
+                    rtspUrl,
+                    room.CameraUsername,
+                    secretProtector.Unprotect(room.CameraPassword),
+                    recordPath,
+                    true,
+                    cancellationToken);
+            }
+            catch
+            {
+                Directory.Delete(sessionDirectory, true);
+                throw;
+            }
+
+            var recording = new CameraRecording
+            {
+                RoomId = roomId,
+                Actor = actor,
+                DirectoryName = directoryName,
+                StorageRoot = root,
+                Status = CameraRecordingStatus.Recording,
+                StartedAtUtc = DateTimeOffset.UtcNow
+            };
+            db.CameraRecordings.Add(recording);
+            await db.SaveChangesAsync(cancellationToken);
+            return await GetStatusAsync(roomId, cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<CameraRecordingStatusResponse> StopAsync(
+        Guid roomId,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        if (!await db.Rooms.AnyAsync(item => item.Id == roomId, cancellationToken))
+            throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            var recording = await db.CameraRecordings
+                .AsNoTracking()
+                .Where(item => item.RoomId == roomId && item.Status == CameraRecordingStatus.Recording)
+                .OrderByDescending(item => item.StartedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new KeyNotFoundException("该教室当前没有正在进行的录像。");
+            await mediaMtx.StopRecordingAsync(roomId, cancellationToken);
+
+            await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
+            var sessionDirectory = GetSessionDirectory(recording);
+            var segments = await ScanSegmentsAsync(
+                db,
+                recording,
+                sessionDirectory,
+                cancellationToken);
+            var endedAtUtc = DateTimeOffset.UtcNow;
+            var updated = await db.CameraRecordings
+                .Where(item => item.Id == recording.Id &&
+                               item.Status == CameraRecordingStatus.Recording)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.Status, CameraRecordingStatus.Completed)
+                    .SetProperty(item => item.EndedAtUtc, endedAtUtc)
+                    .SetProperty(item => item.SizeBytes, segments),
+                    cancellationToken);
+            if (updated != 1)
+                throw new ConflictException("录像状态已被其他操作修改，请刷新后重试。");
+            return await GetStatusAsync(roomId, cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task DeleteAsync(
+        Guid roomId,
+        Guid recordingId,
+        CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var recording = await db.CameraRecordings
+            .Include(item => item.Segments)
+            .SingleOrDefaultAsync(
+                item => item.Id == recordingId && item.RoomId == roomId,
+                cancellationToken)
+            ?? throw new KeyNotFoundException("录像不存在，可能已被删除。");
+        if (recording.Status == CameraRecordingStatus.Recording)
+            throw new ConflictException("正在录像的会话不能删除，请先停止录制。");
+
+        var sessionDirectory = GetSessionDirectory(recording);
+        if (Directory.Exists(sessionDirectory))
+            Directory.Delete(sessionDirectory, true);
+        db.CameraRecordings.Remove(recording);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task DeleteByRoomAsync(Guid roomId, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var recordings = await db.CameraRecordings
+            .Where(item => item.RoomId == roomId)
+            .ToListAsync(cancellationToken);
+        foreach (var recording in recordings)
+        {
+            var sessionDirectory = GetSessionDirectory(recording);
+            if (Directory.Exists(sessionDirectory))
+                Directory.Delete(sessionDirectory, true);
+        }
+        if (recordings.Count > 0)
+        {
+            db.CameraRecordings.RemoveRange(recordings);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    public async Task<(string Path, string FileName, long Size)> ResolveDownloadAsync(
+        Guid roomId,
+        Guid recordingId,
+        Guid segmentId,
+        CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var segment = await db.CameraRecordingSegments.AsNoTracking()
+            .Include(item => item.Recording)
+            .SingleOrDefaultAsync(
+                item => item.Id == segmentId &&
+                        item.RecordingId == recordingId &&
+                        item.Recording != null &&
+                        item.Recording.RoomId == roomId,
+                cancellationToken)
+            ?? throw new KeyNotFoundException("录像片段不存在，可能已被删除。");
+        var sessionDirectory = GetSessionDirectory(segment.Recording!);
+        var fullPath = Path.GetFullPath(Path.Combine(sessionDirectory, segment.FileName));
+        var fullSessionDirectory = Path.GetFullPath(sessionDirectory).TrimEnd(Path.DirectorySeparatorChar) +
+                                   Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(fullSessionDirectory, StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(fullPath))
+            throw new KeyNotFoundException("录像文件不存在，可能已被清理。");
+        return (fullPath, Path.GetFileName(fullPath), new FileInfo(fullPath).Length);
+    }
+
+    private string LegacyRootDirectory()
+    {
+        var configured = configuration["Camera:RecordingRoot"];
+        return string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(environment.ContentRootPath, "data", "recordings")
+            : Path.GetFullPath(configured);
+    }
+
+    private string GetSessionDirectory(CameraRecording recording) =>
+        GetSessionDirectory(recording.StorageRoot ?? LegacyRootDirectory(), recording.DirectoryName);
+
+    private static string GetSessionDirectory(string root, string directoryName)
+    {
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var fullSession = Path.GetFullPath(Path.Combine(fullRoot, directoryName));
+        var relative = Path.GetRelativePath(fullRoot, fullSession);
+        if (Path.IsPathRooted(relative) || relative == ".." ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || relative == ".")
+            throw new InvalidOperationException("录像目录配置无效。");
+        return fullSession;
+    }
+
+    internal static string BuildRecordPath(string sessionDirectory, Room room)
+    {
+        ValidateRecordingPath(sessionDirectory);
+        static string SafeName(string value)
+        {
+            var result = new StringBuilder();
+            foreach (var rune in value.EnumerateRunes())
+            {
+                if (Rune.IsControl(rune) || (rune.IsAscii && "<>:\"/\\|?*%.".Contains((char)rune.Value)))
+                    result.Append('_');
+                else
+                    result.Append(rune.ToString());
+            }
+            var name = result.ToString().Trim().TrimEnd('.');
+            return name.Length == 0 ? "_" : name;
+        }
+
+        var prefix = $"{SafeName(room.Building)}_{SafeName(room.Floor)}_{SafeName(room.Name)}";
+        if (Encoding.UTF8.GetByteCount(prefix + "_2000-01-01_00-00-00-000000.mp4") > 255)
+            throw new ArgumentException("楼栋、楼层和教室名称组合过长，无法创建录像文件。");
+        return Path.Combine(sessionDirectory, "%path", $"{prefix}_%Y-%m-%d_%H-%M-%S-%f");
+    }
+
+    private static void ValidateRecordingPath(string path)
+    {
+        if (path.Contains('%'))
+            throw new ArgumentException("录像目录不能包含 %，请使用其他路径。");
+    }
+
+    private static async Task<long> ScanSegmentsAsync(
+        ControlDbContext db,
+        CameraRecording recording,
+        string sessionDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(sessionDirectory))
+            return 0;
+        var existingSegments = await db.CameraRecordingSegments
+            .AsNoTracking()
+            .Where(item => item.RecordingId == recording.Id)
+            .ToListAsync(cancellationToken);
+        var changed = false;
+        var totalSize = 0L;
+        foreach (var file in Directory.EnumerateFiles(sessionDirectory, "*", SearchOption.AllDirectories)
+                     .Where(file => string.Equals(Path.GetExtension(file), ".mp4", StringComparison.OrdinalIgnoreCase)))
+        {
+            var relative = Path.GetRelativePath(sessionDirectory, file).Replace('\\', '/');
+            var info = new FileInfo(file);
+            totalSize += info.Length;
+            var existing = existingSegments.FirstOrDefault(item =>
+                string.Equals(item.FileName, relative, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                if (existing.SizeBytes != info.Length)
+                {
+                    await db.CameraRecordingSegments
+                        .Where(item => item.Id == existing.Id)
+                        .ExecuteUpdateAsync(
+                            setters => setters.SetProperty(item => item.SizeBytes, info.Length),
+                            cancellationToken);
+                    changed = true;
+                }
+            }
+            else
+            {
+                db.CameraRecordingSegments.Add(new CameraRecordingSegment
+                {
+                    RecordingId = recording.Id,
+                    FileName = relative,
+                    SizeBytes = info.Length,
+                    StartedAtUtc = recording.StartedAtUtc,
+                    EndedAtUtc = DateTimeOffset.UtcNow
+                });
+                changed = true;
+            }
+        }
+        if (changed)
+            await db.SaveChangesAsync(cancellationToken);
+        return totalSize;
+    }
+
+    private static CameraRecordingResponse ToResponse(CameraRecording item) =>
+        new(
+            item.Id,
+            item.Status.ToString(),
+            item.Actor,
+            item.StartedAtUtc,
+            item.EndedAtUtc,
+            item.SizeBytes,
+            item.Segments
+                .OrderBy(segment => segment.StartedAtUtc)
+                .Select(segment => new CameraRecordingSegmentResponse(
+                    segment.Id,
+                    segment.FileName,
+                    segment.SizeBytes,
+                    segment.StartedAtUtc,
+                    segment.EndedAtUtc))
+                .ToArray());
+}

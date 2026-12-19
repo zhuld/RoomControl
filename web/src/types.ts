@@ -94,12 +94,12 @@ export const userRoles = [
 // 用户权限定义：使用数组形式，每个角色对应可访问的工作区列表
 // operate: 教室操作权限
 // audit: 查看操作记录权限
-// settings: 站点配置权限（包含子权限：branding, locations, rooms, controllers, automation, manual-tasks, users, appearance, transfer}
+// settings: 站点配置权限（包含子权限：branding, locations, rooms, controllers, automation, manual-tasks, users, appearance）
 // overview: 系统总览权限（所有用户均可访问）
 // settings 还需该角色在 settingsSubPermissions 中至少有一个可访问步骤，否则入口不显示。
 export const userPermissions: Record<UserRole, Workspace[]> = {
-  admin: ['operate', 'audit', 'settings', 'overview'],
-  operator: ['operate', 'audit', 'settings', 'overview'],
+  admin: ['operate', 'recordings', 'audit', 'settings', 'overview'],
+  operator: ['operate', 'recordings', 'audit', 'settings', 'overview'],
   viewer: ['settings', 'overview'],
 }
 
@@ -110,7 +110,7 @@ export const settingsSections = [
     eyebrow: '站点设置',
     title: '站点设置',
     icon: 'globe',
-    description: '维护登录页与侧栏使用的名称、Logo 与操作日志保留策略。',
+    description: '维护站点信息、日志、录像存储及配置导入导出。',
   },
   {
     value: 'locations',
@@ -155,13 +155,6 @@ export const settingsSections = [
     description: '管理员可管理配置与账号，操作员可下发指令，观看员仅可查看状态。',
   },
   {
-    value: 'transfer',
-    eyebrow: '备份与迁移',
-    title: '导入与导出',
-    icon: 'transfer',
-    description: '导出全部配置为 JSON 文件，或导入文件整体恢复配置；账号与操作日志不参与导入导出。',
-  },
-  {
     value: 'appearance',
     eyebrow: '显示偏好',
     title: '外观与显示',
@@ -190,6 +183,7 @@ export interface WorkspaceDefinition {
 export const workspaces = [
   { value: 'overview', label: '系统总览', icon: 'overview' },
   { value: 'operate', label: '教室操作', icon: 'operate' },
+  { value: 'recordings', label: '视频录像', icon: 'video' },
   { value: 'settings', label: '系统配置', icon: 'settings' },
   { value: 'audit', label: '操作记录', icon: 'audit' },
 ] as const satisfies readonly WorkspaceDefinition[]
@@ -313,6 +307,25 @@ export interface RoomCamera {
   cameraUsername: string
   cameraWebRtcUrl: string
 }
+
+export type CameraRecordingSegment =
+  Omit<Schemas['CameraRecordingSegmentResponse'], 'sizeBytes'> & { sizeBytes: number }
+
+export type CameraRecording =
+  Omit<Schemas['CameraRecordingResponse'], 'sizeBytes' | 'segments'> & {
+    sizeBytes: number
+    segments: CameraRecordingSegment[]
+  }
+
+export interface CameraRecordingStatus {
+  isRecording: boolean
+  activeRecordingId: string | null
+  startedAtUtc: string | null
+  items: CameraRecording[]
+}
+
+export type CameraRecordingListItem =
+  Omit<Schemas['CameraRecordingListItemResponse'], 'recording'> & { recording: CameraRecording }
 
 export interface Room {
   id: string

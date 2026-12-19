@@ -11,6 +11,13 @@ export function formatDateTime(value: string | Date | null | undefined): string 
   return date ? date.toLocaleString('zh-CN', { hour12: false }) : '—'
 }
 
+export function localDayBounds(value: string): { startUtc: string; endUtc: string } {
+  const start = new Date(`${value}T00:00:00`)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+  return { startUtc: start.toISOString(), endUtc: end.toISOString() }
+}
+
 export function formatClock(value: string | Date | null | undefined): string {
   const date = toDate(value)
   return date ? date.toLocaleTimeString('zh-CN', { hour12: false }) : '—'

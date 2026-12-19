@@ -27,6 +27,22 @@ describe('workspace hash parsing', () => {
     expect(parseWorkspaceHash('#overview', undefined)).toEqual({ workspace: 'overview', section: null })
   })
 
+  it('redirects the old transfer link to site settings only for administrators', () => {
+    expect(parseWorkspaceHash('#settings/transfer', 'admin')).toEqual({
+      workspace: 'settings',
+      section: 'branding',
+    })
+    expect(parseWorkspaceHash('#settings/transfer', 'operator')).toBeNull()
+    expect(parseWorkspaceHash('#settings/transfer', 'viewer')).toBeNull()
+  })
+
+  it('only allows operators and administrators to open recordings', () => {
+    expect(parseWorkspaceHash('#recordings', 'admin')).toEqual({ workspace: 'recordings', section: null })
+    expect(parseWorkspaceHash('#recordings', 'operator')).toEqual({ workspace: 'recordings', section: null })
+    expect(parseWorkspaceHash('#recordings', 'viewer')).toBeNull()
+    expect(parseWorkspaceHash('#recordings', undefined)).toBeNull()
+  })
+
   it('rejects any extra path segment', () => {
     expect(parseWorkspaceHash('#overview/extra', 'admin')).toBeNull()
     expect(parseWorkspaceHash('#settings/automation/extra', 'admin')).toBeNull()

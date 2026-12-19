@@ -157,7 +157,8 @@ public sealed class AuditLogMiddleware(
         {
             return AuditLogCategories.Authentication;
         }
-        if (path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase))
+        if (path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/camera/recordings", StringComparison.OrdinalIgnoreCase))
         {
             return AuditLogCategories.Camera;
         }

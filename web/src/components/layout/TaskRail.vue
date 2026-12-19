@@ -31,8 +31,8 @@ const railItems = computed(() =>
 
 // 运行类任务与配置管理分组，降低桌面端扫视成本。
 const railGroups = computed(() => [
-  { key: 'run', label: '运行', items: railItems.value.filter((item) => item.value === 'overview' || item.value === 'operate') },
-  { key: 'manage', label: '管理', items: railItems.value.filter((item) => item.value !== 'overview' && item.value !== 'operate') },
+  { key: 'run', label: '运行', items: railItems.value.filter((item) => item.value === 'overview' || item.value === 'operate' || item.value === 'recordings') },
+  { key: 'manage', label: '管理', items: railItems.value.filter((item) => item.value !== 'overview' && item.value !== 'operate' && item.value !== 'recordings') },
 ].filter((group) => group.items.length > 0))
 
 const roleLabel = computed(
