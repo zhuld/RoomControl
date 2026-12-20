@@ -342,7 +342,8 @@
 }
 
 .log-toolbar,
-.panel-toolbar {
+.panel-toolbar,
+.recordings-toolbar {
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
@@ -354,12 +355,6 @@
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
-}
-
-@media(max-width: 1300px) {
-  .log-toolbar {
-    grid-template-columns: auto;
-  }
 }
 
 .panel-foot {

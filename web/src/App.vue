@@ -1127,7 +1127,7 @@ onBeforeUnmount(() => {
       <button v-if="railOpen" type="button" class="rail-scrim" aria-label="关闭任务导航" @click="railOpen = false"></button>
 
       <section class="workspace">
-        <div ref="workspaceScroll" class="workspace-scroll" :class="{ 'is-fill': workspace === 'audit' }">
+        <div ref="workspaceScroll" class="workspace-scroll" :class="{ 'is-fill': workspace === 'audit' || workspace === 'recordings' }">
           <div v-if="snapshotError" class="banner is-danger workspace-alert" role="alert">
             <UiIcon name="alert" :size="16" />
             <div>

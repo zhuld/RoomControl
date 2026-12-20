@@ -121,40 +121,31 @@ function statusLabel(value: string) {
 </script>
 
 <template>
-  <section v-if="allowed" class="recordings-page" aria-label="视频录像">
-    <header class="recordings-heading">
-      <div>
-        <h1>视频录像</h1>
-        <p>按位置和日期查看、下载已保存的录像片段。</p>
-      </div>
-      <button type="button" class="btn btn-outline btn-sm" :disabled="loading" @click="loadRecordings">
-        <UiIcon name="refresh" :size="15" /> 刷新
-      </button>
-    </header>
-
-    <section class="panel recordings-content" aria-label="教室录像列表">
-      <div class="recordings-filter">
-        <div>
+  <div v-if="allowed" class="workspace-inner recordings-workspace">
+    <section class="panel recordings-content" aria-label="视频录像">
+      <div class="recordings-toolbar">
+        <div class="recordings-location-filter">
           <strong>选择教室</strong>
-          <p>选择楼栋、楼层或教室，也可查看全部录像。</p>
+          <RoomCascader :rooms="rooms" :model-value="filterRoomId" allow-all select-room
+            @update:model-value="selectRoom" @levels-change="selectLevels" />
         </div>
-        <div class="recordings-date-filter">
-          <strong>录像日期</strong>
+        <div class="recordings-toolbar-right">
           <DateField v-model="filterDate" label="录像日期" placeholder="全部日期" />
           <button v-if="filterDate" type="button" class="btn btn-quiet btn-sm" @click="filterDate = ''">清除日期</button>
+          <button type="button" class="btn btn-quiet btn-sm" :disabled="loading" @click="loadRecordings">
+            <UiIcon name="refresh" :size="14" />{{ loading ? '正在读取…' : '刷新' }}
+          </button>
+          <span v-if="items">{{ items.length }} 条记录</span>
         </div>
-        <RoomCascader :rooms="rooms" :model-value="filterRoomId" allow-all select-room @update:model-value="selectRoom"
-          @levels-change="selectLevels" />
       </div>
 
-
-
-      <div class="recordings-list-heading">
-        <div>
-          <span class="recordings-label">录像记录</span>
-          <strong>{{ filterLabel }}</strong>
-        </div>
-        <span v-if="items">{{ items.length }} 条记录</span>
+      <div class="main-table-head recordings-table recordings-table-head" aria-hidden="true">
+        <div>开始时间</div>
+        <div>教室</div>
+        <div>状态</div>
+        <div>文件大小</div>
+        <div>操作者</div>
+        <div>操作</div>
       </div>
 
       <p v-if="loading" class="recordings-message" role="status">正在加载录像…</p>
@@ -163,33 +154,38 @@ function statusLabel(value: string) {
         <button type="button" class="btn btn-outline btn-sm" @click="loadRecordings">重试</button>
       </div>
       <p v-else-if="!items?.length" class="recordings-message">当前筛选范围暂无录像。</p>
-      <div v-else class="recordings-list">
+      <div v-else class="table-wrap recordings-list">
         <article v-for="item in items" :key="item.recording.id" class="recording-entry">
-          <div class="recording-entry-main">
-            <div class="recording-mark" aria-hidden="true">
-              <UiIcon name="video" :size="20" />
+          <div class="recording-entry-main recordings-table">
+            <div class="recording-cell recording-time" data-label="开始时间">
+              <span class="is-strong">{{ formatDateTime(item.recording.startedAtUtc) }}</span>
+              <span class="block text-2xs muted">
+                {{ item.recording.endedAtUtc ? `结束于 ${formatDateTime(item.recording.endedAtUtc)}` : '尚未结束' }}
+              </span>
             </div>
-            <div class="recording-details">
-              <div class="recording-title">
-                <strong>{{ formatDateTime(item.recording.startedAtUtc) }}</strong>
-                <span class="recording-status" :class="{ 'is-live': item.recording.status === 'Recording' }">
-                  {{ statusLabel(item.recording.status) }}
-                </span>
-              </div>
-              <span>{{ item.building || '未分配楼栋' }} · {{ item.floor || '未分配楼层' }} · {{ item.roomName }}</span>
-              <p>{{ item.recording.endedAtUtc ? `结束于 ${formatDateTime(item.recording.endedAtUtc)}` : '尚未结束' }}
-                <span aria-hidden="true"> · </span>{{ formatSize(item.recording.sizeBytes) }}
-                <span aria-hidden="true"> · </span>{{ item.recording.actor }}
-              </p>
+            <div class="recording-cell recording-room" data-label="教室">
+              {{ item.building || '未分配楼栋' }} · {{ item.floor || '未分配楼层' }} · {{ item.roomName }}
             </div>
-            <button v-if="currentUser?.role === 'admin' && item.recording.status !== 'Recording'" type="button"
-              class="btn btn-outline btn-sm" :disabled="!!deletingId" @click="deleteRecording(item)">
-              删除
-            </button>
+            <div class="recording-cell" data-label="状态">
+              <span class="recording-status" :class="{ 'is-live': item.recording.status === 'Recording' }">
+                {{ statusLabel(item.recording.status) }}
+              </span>
+            </div>
+            <div class="recording-cell recording-size" data-label="文件大小">{{ formatSize(item.recording.sizeBytes) }}
+            </div>
+            <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
+            <div class="recording-cell recording-actions" data-label="操作">
+              <button v-if="currentUser?.role === 'admin' && item.recording.status !== 'Recording'" type="button"
+                class="btn btn-quiet btn-sm" :disabled="!!deletingId" @click="deleteRecording(item)">
+                删除
+              </button>
+              <span v-else class="muted">—</span>
+            </div>
           </div>
           <ul v-if="item.recording.segments.length" class="recording-segments">
             <li v-for="segment in item.recording.segments" :key="segment.id">
-              <span :title="fileName(segment.fileName)">{{ fileName(segment.fileName) }}</span>
+              <span class="recording-segment-name" :title="fileName(segment.fileName)">{{ fileName(segment.fileName)
+                }}</span>
               <span>{{ formatSize(segment.sizeBytes) }}</span>
               <a class="recording-download"
                 :href="`/api/rooms/${item.roomId}/camera/recordings/${item.recording.id}/${segment.id}`">
@@ -203,7 +199,7 @@ function statusLabel(value: string) {
         </article>
       </div>
     </section>
-  </section>
+  </div>
 </template>
 
 <style scoped src="./RecordingsPage.css"></style>
