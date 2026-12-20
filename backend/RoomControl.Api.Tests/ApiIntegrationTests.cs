@@ -935,6 +935,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync("/api/camera/recordings")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await operatorClient.DeleteAsync($"{url}/{recordingId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await operatorClient.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
     }
 
     [Fact]
@@ -1199,6 +1202,126 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
         using var session = await client.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraRecordings_DeleteSegmentPreservesOtherFilesAndEmptySession()
+    {
+        using var client = await LoginAsync();
+        var room = new Room { Name = $"片段删除-{Guid.NewGuid():N}" };
+        var otherRoom = new Room { Name = $"其他教室-{Guid.NewGuid():N}" };
+        var recording = new CameraRecording
+        {
+            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed, SizeBytes = 5
+        };
+        var otherRecording = new CameraRecording
+        {
+            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+        };
+        var first = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "first.mp4", SizeBytes = 2 };
+        var second = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "second.mp4", SizeBytes = 3 };
+        var directory = Path.Combine(factory.RecordingDirectory, recording.DirectoryName);
+        Directory.CreateDirectory(directory);
+        await File.WriteAllBytesAsync(Path.Combine(directory, first.FileName), [1, 2]);
+        await File.WriteAllBytesAsync(Path.Combine(directory, second.FileName), [3, 4, 5]);
+        await using (var setup = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            setup.Rooms.AddRange(room, otherRoom);
+            setup.CameraRecordings.AddRange(recording, otherRecording);
+            setup.CameraRecordingSegments.AddRange(first, second);
+            await setup.SaveChangesAsync();
+        }
+
+        var url = $"/api/rooms/{room.Id}/camera/recordings/{recording.Id}";
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.DeleteAsync($"/api/rooms/{otherRoom.Id}/camera/recordings/{recording.Id}/{first.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.DeleteAsync($"/api/rooms/{room.Id}/camera/recordings/{otherRecording.Id}/{first.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{first.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{url}/{first.Id}")).StatusCode);
+        Assert.False(File.Exists(Path.Combine(directory, first.FileName)));
+        Assert.True(File.Exists(Path.Combine(directory, second.FileName)));
+        using (var download = await client.GetAsync($"{url}/{second.Id}"))
+        {
+            Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+            Assert.Equal(new byte[] { 3, 4, 5 }, await download.Content.ReadAsByteArrayAsync());
+        }
+        await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            var stored = await verify.CameraRecordings.AsNoTracking().Include(item => item.Segments)
+                .SingleAsync(item => item.Id == recording.Id);
+            Assert.Equal(3, stored.SizeBytes);
+            Assert.Equal(second.Id, Assert.Single(stored.Segments).Id);
+        }
+
+        File.Delete(Path.Combine(directory, second.FileName));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{second.Id}")).StatusCode);
+        await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            var stored = await verify.CameraRecordings.AsNoTracking().Include(item => item.Segments)
+                .SingleAsync(item => item.Id == recording.Id);
+            Assert.Equal(0, stored.SizeBytes);
+            Assert.Empty(stored.Segments);
+        }
+        var untracked = Path.Combine(directory, "untracked.mp4");
+        await File.WriteAllBytesAsync(untracked, [9]);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
+        Assert.True(File.Exists(untracked));
+        File.Delete(untracked);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
+        Assert.True(Directory.Exists(directory));
+        await using var final = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        Assert.False(await final.CameraRecordings.AnyAsync(item => item.Id == recording.Id));
+    }
+
+    [Fact]
+    public async Task CameraRecordings_DeleteSegmentRejectsActiveAndEscapingPaths()
+    {
+        using var client = await LoginAsync();
+        var room = new Room { Name = $"片段保护-{Guid.NewGuid():N}" };
+        var active = new CameraRecording
+        {
+            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Recording
+        };
+        var completed = new CameraRecording
+        {
+            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+        };
+        var activeSegment = new CameraRecordingSegment
+            { RecordingId = active.Id, FileName = "active.mp4", SizeBytes = 1 };
+        var externalName = $"{Guid.NewGuid():N}.mp4";
+        var invalid = new CameraRecordingSegment
+            { RecordingId = completed.Id, FileName = $"../{externalName}", SizeBytes = 1 };
+        var externalPath = Path.Combine(factory.RecordingDirectory, externalName);
+        Directory.CreateDirectory(factory.RecordingDirectory);
+        await File.WriteAllBytesAsync(externalPath, [1]);
+        await using (var setup = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            setup.Rooms.Add(room);
+            setup.CameraRecordings.AddRange(active, completed);
+            setup.CameraRecordingSegments.AddRange(activeSegment, invalid);
+            await setup.SaveChangesAsync();
+        }
+
+        var url = $"/api/rooms/{room.Id}/camera/recordings";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{url}/{active.Id}/{activeSegment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.InternalServerError,
+            (await client.DeleteAsync($"{url}/{completed.Id}/{invalid.Id}")).StatusCode);
+        Assert.True(File.Exists(externalPath));
+        await using var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == activeSegment.Id));
+        Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == invalid.Id));
     }
 
     [Fact]

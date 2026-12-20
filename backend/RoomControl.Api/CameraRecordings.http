@@ -1,0 +1,11 @@
+@baseUrl = http://localhost:5000
+@roomId = 00000000-0000-0000-0000-000000000000
+@recordingId = 00000000-0000-0000-0000-000000000000
+@segmentId = 00000000-0000-0000-0000-000000000000
+
+# Authenticate as an administrator and replace the IDs. This permanently deletes the selected file.
+### Delete one recording segment
+DELETE {{baseUrl}}/api/rooms/{{roomId}}/camera/recordings/{{recordingId}}/{{segmentId}}
+
+### A non-existent segment returns 404
+DELETE {{baseUrl}}/api/rooms/{{roomId}}/camera/recordings/{{recordingId}}/00000000-0000-0000-0000-000000000000

@@ -664,6 +664,12 @@
 
 仅 `admin` / `operator`。可选查询参数 `building`、`floor`、`roomId`、`startUtc`、`endUtc` 同时生效；`startUtc` 和 `endUtc` 为带时区的时间，按录像开始时间筛选，分别包含开始边界和不包含结束边界。两者同时指定时开始必须早于结束。不传参数时返回全部录像，按开始时间倒序。每条返回 `roomId`、`roomName`、`building`、`floor` 及 `recording`（包括录像状态、时间和片段列表）。删除和下载仍使用对应的教室 ID。
 
+### 删除录像
+
+仅 `admin` 可删除。`DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}` 仅删除指定片段及其文件，并保留会话和其他片段；正在录制的会话返回 `409`。文件已不存在时仍可删除对应片段记录。最后一个片段删除后会保留空会话。
+
+原有 `DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}` 仍删除整个会话及其目录。传入 `onlyIfEmpty=true` 时只删除空记录，不删除目录和文件；如果仍有片段记录或目录中仍有文件则返回 `409`。录像页面删除空记录时使用此保护参数。
+
 ### `GET /api/rooms/{roomId}/camera/webrtc`
 
 任意登录用户。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。可选查询参数 `controls=false` 关闭播放页控件；不指定时保持 MediaMTX 默认行为。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。

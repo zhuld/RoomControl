@@ -84,15 +84,19 @@ function selectLevels(levels: { building: string; floor: string }) {
   filterFloor.value = levels.floor
 }
 
-async function deleteRecording(item: CameraRecordingListItem) {
+async function deleteRecording(item: CameraRecordingListItem, segment: CameraRecordingSegment | null) {
   const { recording } = item
   if (props.currentUser?.role !== 'admin' || deletingId.value) return
-  if (!(await confirmDelete(`删除「${item.roomName}」于 ${formatDateTime(recording.startedAtUtc)} 开始的录像及其所有片段？此操作无法撤销。`))) return
+  const message = segment
+    ? `删除「${item.roomName}」的录像文件「${fileName(segment.fileName)}」？同次录像的其他文件不会删除。此操作无法撤销。`
+    : `删除「${item.roomName}」于 ${formatDateTime(recording.startedAtUtc)} 开始的空录像记录？此操作无法撤销。`
+  if (!(await confirmDelete(message))) return
   if (props.currentUser?.role !== 'admin') return
-  deletingId.value = recording.id
+  deletingId.value = segment?.id ?? recording.id
   try {
-    await request(`/api/rooms/${item.roomId}/camera/recordings/${recording.id}`, { method: 'DELETE' })
-    showToast(`${item.roomName}：录像已删除。`, false)
+    const url = `/api/rooms/${item.roomId}/camera/recordings/${recording.id}`
+    await request(segment ? `${url}/${segment.id}` : `${url}?onlyIfEmpty=true`, { method: 'DELETE' })
+    showToast(`${item.roomName}：${segment ? '录像文件' : '空录像记录'}已删除。`, false)
     await loadRecordings()
   } catch (error) {
     showToast(`删除录像失败：${toErrorMessage(error)}`, true)
@@ -201,8 +205,7 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
           </div>
           <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
           <div class="recording-cell recording-actions" data-label="操作">
-            <button v-if="segment" type="button" class="btn btn-quiet btn-sm"
-              @click="openPreview(item, segment)">
+            <button v-if="segment" type="button" class="btn btn-quiet btn-sm" @click="openPreview(item, segment)">
               预览
             </button>
             <a v-if="segment" class="btn btn-quiet btn-sm recording-download"
@@ -210,8 +213,8 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
               下载
             </a>
             <button v-if="currentUser?.role === 'admin' && item.recording.status !== 'Recording'" type="button"
-              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId" @click="deleteRecording(item)">
-              删除录像
+              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId" @click="deleteRecording(item, segment)">
+              {{ segment ? '删除文件' : '删除空记录' }}
             </button>
             <span v-else-if="!segment" class="muted">—</span>
           </div>
@@ -228,10 +231,8 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
         </div>
         <button type="button" class="btn btn-quiet btn-sm" aria-label="关闭预览" @click="closePreview">关闭</button>
       </header>
-      <video controls preload="metadata" playsinline
-        :src="previewUrl(preview.item, preview.segment)"
-        :aria-label="`${fileName(preview.segment.fileName)} 视频预览`"
-        @loadedmetadata="previewReady = true"
+      <video controls preload="metadata" playsinline :src="previewUrl(preview.item, preview.segment)"
+        :aria-label="`${fileName(preview.segment.fileName)} 视频预览`" @loadedmetadata="previewReady = true"
         @error="previewError = true" />
       <p v-if="previewError" class="recording-preview-error" role="alert">
         视频无法播放。你可以下载录像文件后再试。
@@ -242,5 +243,3 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
     </dialog>
   </div>
 </template>
-
-<style scoped src="./RecordingsPage.css"></style>

@@ -1725,14 +1725,13 @@
             "description": "OK"
           }
         }
-      }
-    },
-    "/api/rooms/{roomId}/camera/recordings/{recordingId}": {
+      },
       "delete": {
         "tags": [
           "RoomControl.Api"
         ],
-        "description": "删除录像会话及其服务器端文件。",
+        "summary": "删除单个录像片段",
+        "description": "只删除指定片段及其文件，保留同一会话中的其他片段和录像记录。正在录制的会话不可删除片段。",
         "parameters": [
           {
             "name": "roomId",
@@ -1750,6 +1749,75 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "segmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/recordings/{recordingId}": {
+      "delete": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "description": "删除录像会话及其服务器端文件；onlyIfEmpty=true 时仅删除没有文件的空记录。",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "onlyIfEmpty",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

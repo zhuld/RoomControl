@@ -488,16 +488,34 @@ internal static class RoomEndpoints
             .RequireRateLimiting("recording")
             .RequireAuthorization("OperatorOrAdmin");
 
-        api.MapDelete("/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}", async (
+        api.MapDelete("/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}/{segmentId:guid}", async (
             Guid roomId,
             Guid recordingId,
+            Guid segmentId,
             CameraRecordingService recordings,
             CancellationToken cancellationToken) =>
         {
-            await recordings.DeleteAsync(roomId, recordingId, cancellationToken);
+            await recordings.DeleteSegmentAsync(roomId, recordingId, segmentId, cancellationToken);
             return Results.NoContent();
         })
-            .WithDescription("删除录像会话及其服务器端文件。")
+            .WithSummary("删除单个录像片段")
+            .WithDescription("只删除指定片段及其文件，保留同一会话中的其他片段和录像记录。正在录制的会话不可删除片段。")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization("AdminOnly");
+
+        api.MapDelete("/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}", async (
+            Guid roomId,
+            Guid recordingId,
+            bool? onlyIfEmpty,
+            CameraRecordingService recordings,
+            CancellationToken cancellationToken) =>
+        {
+            await recordings.DeleteAsync(roomId, recordingId, onlyIfEmpty == true, cancellationToken);
+            return Results.NoContent();
+        })
+            .WithDescription("删除录像会话及其服务器端文件；onlyIfEmpty=true 时仅删除没有文件的空记录。")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAuthorization("AdminOnly");
 

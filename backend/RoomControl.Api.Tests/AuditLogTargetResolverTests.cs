@@ -128,6 +128,7 @@ public sealed class AuditLogTargetResolverTests
     [InlineData("POST", "/api/controllers/{controllerId:guid}/joins/copy-all", null, "复制全部控制点到教室")]
     [InlineData("PUT", "/api/joins/{mappingId}", "Join 3", "更新控制点 Join 3")]
     [InlineData("POST", "/api/users", null, "创建账号")]
+    [InlineData("DELETE", "/api/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}/{segmentId:guid}", null, "删除摄像头录像片段")]
     [InlineData("DELETE", "/api/unknown/{id:guid}", null, "DELETE /api/unknown/{id}")]
     public void ResolveAction_UsesReadableLabelAndJoinNumber(
         string method,

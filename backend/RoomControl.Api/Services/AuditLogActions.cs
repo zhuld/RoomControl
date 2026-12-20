@@ -30,6 +30,7 @@ public static partial class AuditLogActions
         ["POST /api/rooms/{roomId}/camera/recordings/start"] = "开始摄像头录像",
         ["POST /api/rooms/{roomId}/camera/recordings/stop"] = "停止摄像头录像",
         ["DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}"] = "删除摄像头录像",
+        ["DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}"] = "删除摄像头录像片段",
         ["PUT /api/rooms/{roomId}/camera/ptz/presets/{presetId}"] = "保存摄像头预置位",
         ["POST /api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall"] = "调用摄像头预置位",
         ["POST /api/rooms/{roomId}/controller"] = "配置中控",

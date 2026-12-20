@@ -227,41 +227,116 @@ public sealed class CameraRecordingService(
     public async Task DeleteAsync(
         Guid roomId,
         Guid recordingId,
+        bool onlyIfEmpty,
         CancellationToken cancellationToken)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var recording = await db.CameraRecordings
-            .Include(item => item.Segments)
-            .SingleOrDefaultAsync(
-                item => item.Id == recordingId && item.RoomId == roomId,
-                cancellationToken)
-            ?? throw new KeyNotFoundException("录像不存在，可能已被删除。");
-        if (recording.Status == CameraRecordingStatus.Recording)
-            throw new ConflictException("正在录像的会话不能删除，请先停止录制。");
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var recording = await db.CameraRecordings
+                .Include(item => item.Segments)
+                .SingleOrDefaultAsync(
+                    item => item.Id == recordingId && item.RoomId == roomId,
+                    cancellationToken)
+                ?? throw new KeyNotFoundException("录像不存在，可能已被删除。");
+            if (recording.Status == CameraRecordingStatus.Recording)
+                throw new ConflictException("正在录像的会话不能删除，请先停止录制。");
 
-        var sessionDirectory = GetSessionDirectory(recording);
-        if (Directory.Exists(sessionDirectory))
-            Directory.Delete(sessionDirectory, true);
-        db.CameraRecordings.Remove(recording);
-        await db.SaveChangesAsync(cancellationToken);
+            var sessionDirectory = GetSessionDirectory(recording);
+            if (onlyIfEmpty && (recording.Segments.Count != 0 ||
+                (Directory.Exists(sessionDirectory) &&
+                 Directory.EnumerateFiles(sessionDirectory, "*", SearchOption.AllDirectories).Any())))
+                throw new ConflictException("录像记录仍包含文件，不能作为空记录删除。");
+            if (!onlyIfEmpty && Directory.Exists(sessionDirectory))
+                Directory.Delete(sessionDirectory, true);
+            db.CameraRecordings.Remove(recording);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task DeleteSegmentAsync(
+        Guid roomId,
+        Guid recordingId,
+        Guid segmentId,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var recording = await db.CameraRecordings.Include(item => item.Segments)
+                .SingleOrDefaultAsync(item => item.Id == recordingId && item.RoomId == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("录像不存在，可能已被删除。");
+            var segment = recording.Segments.SingleOrDefault(item => item.Id == segmentId)
+                ?? throw new KeyNotFoundException("录像片段不存在，可能已被删除。");
+            if (recording.Status == CameraRecordingStatus.Recording)
+                throw new ConflictException("正在录像的会话不能删除片段，请先停止录制。");
+
+            var path = SegmentPath(GetSessionDirectory(recording), segment.FileName)
+                ?? throw new InvalidOperationException("录像片段路径无效。");
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (recording.Segments.Any(item => item.Id != segment.Id &&
+                    string.Equals(SegmentPath(GetSessionDirectory(recording), item.FileName), path, comparison)))
+                throw new ConflictException("多个录像片段引用同一文件，无法单独删除。");
+            var remainingSize = recording.Segments.Where(item => item.Id != segment.Id).Sum(item => item.SizeBytes);
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                File.Delete(path);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // A missing recording directory also means the selected file is already gone.
+            }
+
+            db.CameraRecordingSegments.Remove(segment);
+            recording.SizeBytes = remainingSize;
+            try
+            {
+                // Finish updating metadata even if the client disconnects after the file was deleted.
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "录像片段文件已删除，但更新录像记录失败：{SegmentId}", segmentId);
+                throw;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task DeleteByRoomAsync(Guid roomId, CancellationToken cancellationToken)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var recordings = await db.CameraRecordings
-            .Where(item => item.RoomId == roomId)
-            .ToListAsync(cancellationToken);
-        foreach (var recording in recordings)
+        await _gate.WaitAsync(cancellationToken);
+        try
         {
-            var sessionDirectory = GetSessionDirectory(recording);
-            if (Directory.Exists(sessionDirectory))
-                Directory.Delete(sessionDirectory, true);
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var recordings = await db.CameraRecordings
+                .Where(item => item.RoomId == roomId)
+                .ToListAsync(cancellationToken);
+            foreach (var recording in recordings)
+            {
+                var sessionDirectory = GetSessionDirectory(recording);
+                if (Directory.Exists(sessionDirectory))
+                    Directory.Delete(sessionDirectory, true);
+            }
+            if (recordings.Count > 0)
+            {
+                db.CameraRecordings.RemoveRange(recordings);
+                await db.SaveChangesAsync(cancellationToken);
+            }
         }
-        if (recordings.Count > 0)
+        finally
         {
-            db.CameraRecordings.RemoveRange(recordings);
-            await db.SaveChangesAsync(cancellationToken);
+            _gate.Release();
         }
     }
 
@@ -289,13 +364,17 @@ public sealed class CameraRecordingService(
 
     private static string? ExistingSegmentPath(string sessionDirectory, string fileName)
     {
+        var fullPath = SegmentPath(sessionDirectory, fileName);
+        return fullPath is not null && File.Exists(fullPath) ? fullPath : null;
+    }
+
+    private static string? SegmentPath(string sessionDirectory, string fileName)
+    {
         var fullPath = Path.GetFullPath(Path.Combine(sessionDirectory, fileName));
         var fullSessionDirectory = Path.GetFullPath(sessionDirectory).TrimEnd(Path.DirectorySeparatorChar) +
                                    Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(fullSessionDirectory, StringComparison.OrdinalIgnoreCase) ||
-            !File.Exists(fullPath))
-            return null;
-        return fullPath;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return fullPath.StartsWith(fullSessionDirectory, comparison) ? fullPath : null;
     }
 
     private string LegacyRootDirectory()
