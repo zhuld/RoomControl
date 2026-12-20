@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
 import { useConfirm } from '../../lib/confirm'
 import { formatDateTime, localDayBounds } from '../../lib/format'
 import { buildingOf, floorOf } from '../../lib/rooms'
 import { showToast } from '../../lib/toast'
-import type { CameraRecordingListItem, CurrentUser, Room } from '../../types'
+import type { CameraRecordingListItem, CameraRecordingSegment, CurrentUser, Room } from '../../types'
 import DateField from '../ui/DateField.vue'
 import RoomCascader from '../ui/RoomCascader.vue'
 import UiIcon from '../ui/UiIcon.vue'
@@ -35,6 +35,10 @@ const rows = computed(() => recordingRows(items.value ?? []))
 const loading = ref(false)
 const errorMessage = ref('')
 const deletingId = ref('')
+const preview = ref<{ item: CameraRecordingListItem; segment: CameraRecordingSegment } | null>(null)
+const previewDialog = ref<HTMLDialogElement | null>(null)
+const previewError = ref(false)
+const previewReady = ref(false)
 const confirmDelete = useConfirm({ title: '删除录像', actionLabel: '确认删除', tone: 'danger' })
 let requestVersion = 0
 let mounted = false
@@ -120,6 +124,22 @@ function statusLabel(value: string) {
   if (value === 'Failed') return '录制失败'
   return value
 }
+
+async function openPreview(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
+  preview.value = { item, segment }
+  previewError.value = false
+  previewReady.value = false
+  await nextTick()
+  previewDialog.value?.showModal()
+}
+
+function closePreview() {
+  previewDialog.value?.close()
+}
+
+function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
+  return `/api/rooms/${item.roomId}/camera/recordings/${item.recording.id}/${segment.id}?preview=true`
+}
 </script>
 
 <template>
@@ -186,7 +206,11 @@ function statusLabel(value: string) {
           </div>
           <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
           <div class="recording-cell recording-actions" data-label="操作">
-            <a v-if="segment" class="btn btn-quiet btn-sm" style="text-decoration: none;"
+            <button v-if="segment" type="button" class="btn btn-quiet btn-sm"
+              @click="openPreview(item, segment)">
+              预览
+            </button>
+            <a v-if="segment" class="btn btn-quiet btn-sm recording-download"
               :href="`/api/rooms/${item.roomId}/camera/recordings/${item.recording.id}/${segment.id}`">
               下载
             </a>
@@ -199,6 +223,28 @@ function statusLabel(value: string) {
         </div>
       </div>
     </section>
+    <dialog v-if="preview" ref="previewDialog" class="recording-preview" aria-labelledby="recording-preview-title"
+      @close="preview = null">
+      <header class="recording-preview-header">
+        <div>
+          <p>录像预览</p>
+          <h2 id="recording-preview-title">{{ fileName(preview.segment.fileName) }}</h2>
+          <span>{{ preview.item.roomName }} · {{ formatDateTime(preview.segment.startedAtUtc) }}</span>
+        </div>
+        <button type="button" class="btn btn-quiet btn-sm" aria-label="关闭预览" @click="closePreview">关闭</button>
+      </header>
+      <video controls preload="metadata" playsinline
+        :src="previewUrl(preview.item, preview.segment)"
+        :aria-label="`${fileName(preview.segment.fileName)} 视频预览`"
+        @loadedmetadata="previewReady = true"
+        @error="previewError = true" />
+      <p v-if="previewError" class="recording-preview-error" role="alert">
+        视频无法播放。你可以下载录像文件后再试。
+      </p>
+      <p v-else-if="!previewReady" class="recording-preview-error" role="status">
+        正在读取录像，较长的视频可能需要一些时间…
+      </p>
+    </dialog>
   </div>
 </template>
 

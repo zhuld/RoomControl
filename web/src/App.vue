@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { readJson, request, toErrorMessage } from './api'
+import { readCurrentUser, readJson, request, toErrorMessage } from './api'
 import LoginScreen from './components/pages/LoginScreen.vue'
 import CanvasNest from './components/ui/CanvasNest.vue'
 import LogsPage from './components/pages/LogsPage.vue'
@@ -46,7 +46,6 @@ import {
   type RoomStateSnapshot,
   type Schedule,
   type SettingsSection,
-  type UserRole,
   type Workspace,
 } from './types'
 
@@ -55,6 +54,7 @@ const authenticated = ref(false)
 const checkingAuth = ref(true)
 const apiReady = ref(false)
 const startupFailed = ref(false)
+const startupError = ref('')
 const busy = ref(false)
 const rooms = ref<Room[]>([])
 const schedules = ref<Schedule[]>([])
@@ -569,12 +569,7 @@ watch(authenticated, (value) => {
 })
 
 async function loadCurrentUser() {
-  try {
-    const me = await readJson<{ username: string; role: UserRole }>('/api/auth/me')
-    currentUser.value = { username: me.username, role: me.role }
-  } catch {
-    currentUser.value = null
-  }
+  currentUser.value = await readCurrentUser()
 }
 
 // 后端未完成启动（含数据库迁移与初始化）前保持启动提示，轮询健康检查。
@@ -599,6 +594,7 @@ async function waitForBackend() {
 async function bootstrap() {
   checkingAuth.value = true
   startupFailed.value = false
+  startupError.value = ''
   apiReady.value = false
   // 入口路径以外的地址在首屏立即重置，并按「非法地址回总览」处理。
   if (!isAppRootPath(window.location.pathname, APP_ROOT) || window.location.search) {
@@ -606,6 +602,7 @@ async function bootstrap() {
   }
   await waitForBackend()
   if (!apiReady.value) {
+    startupError.value = '请确认 RoomControl 服务已启动、网络可达，然后重试。启动后会自动完成数据库检查。'
     startupFailed.value = true
     checkingAuth.value = false
     return
@@ -651,8 +648,10 @@ async function bootstrap() {
     } else {
       clearAddress()
     }
-  } catch {
+  } catch (error) {
     authenticated.value = false
+    startupError.value = `无法读取登录状态：${toErrorMessage(error)}`
+    startupFailed.value = true
   } finally {
     checkingAuth.value = false
   }
@@ -1066,13 +1065,13 @@ onBeforeUnmount(() => {
 <template>
   <div @contextmenu.prevent>
     <!-- 启动状态、登录页和已登录主界面互斥显示。 -->
-    <main v-if="!apiReady || checkingAuth" class="loading-screen">
+    <main v-if="!apiReady || checkingAuth || startupFailed" class="loading-screen">
       <div v-if="startupFailed" class="loading-failure" role="alert">
         <span class="empty-icon">
           <UiIcon name="alert" :size="22" />
         </span>
-        <h2>无法连接服务器</h2>
-        <span>请确认 RoomControl 服务已启动、网络可达，然后重试。启动后会自动完成数据库检查。</span>
+        <h2>{{ apiReady ? '无法恢复登录状态' : '无法连接服务器' }}</h2>
+        <span>{{ startupError }}</span>
         <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
       </div>
       <template v-else>

@@ -66,9 +66,10 @@
 | 端点 | 维度 | 限制 | 超出时 |
 |---|---|---|---|
 | `POST /api/auth/login` | 来源 IP | 每分钟 20 次 | `429` |
+| 录像片段下载与预览 | 来源 IP | 独立令牌桶：容量 300、每秒补充 150，最多排队 16 个请求 | `429` |
 | 其余 `/api/*` | 来源 IP | 每分钟 300 次 | `429` |
 
-限流阈值可通过配置覆盖：
+登录和通用 API 的限流阈值可通过配置覆盖：
 - `RateLimiting:LoginPermitLimit`
 - `RateLimiting:ApiPermitLimit`
 

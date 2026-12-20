@@ -2121,10 +2121,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 下载指定录像片段，支持 HTTP Range。 */
+        /** @description 下载指定录像片段；preview=true 时以内联方式预览。支持 HTTP Range。 */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    preview?: boolean;
+                };
                 header?: never;
                 path: {
                     roomId: string;

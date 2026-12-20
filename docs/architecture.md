@@ -155,7 +155,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ### 防护措施
 
-- 登录按 IP 限流（20 次/分钟），其余 API 按 IP 限流（300 次/分钟）。
+- 登录按 IP 限流（20 次/分钟），录像片段使用独立令牌桶限流，其他 API 按 IP 限流（300 次/分钟）。
 - 账号连续失败 5 次锁定 5 分钟，失败记录持久化。
 - 生产环境默认拒绝非 HTTPS（回环除外）；CSP、HSTS、`X-Content-Type-Options`、`X-Frame-Options` 等响应头。
 - 对 `/api` 与 `/hubs` 请求校验 `Origin` 作为 CSRF 防护。

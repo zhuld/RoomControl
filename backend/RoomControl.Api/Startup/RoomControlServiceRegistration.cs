@@ -249,6 +249,19 @@ public static class RoomControlServiceRegistration
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     }));
+            // 分片 MP4 预览可能连续读取数百个 Range；单独限流，避免耗尽登录和控制接口的额度。
+            options.AddPolicy("recording", context =>
+                RateLimitPartition.GetTokenBucketLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new TokenBucketRateLimiterOptions
+                    {
+                        TokenLimit = 300,
+                        TokensPerPeriod = 150,
+                        ReplenishmentPeriod = TimeSpan.FromSeconds(1),
+                        AutoReplenishment = true,
+                        QueueLimit = 16,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+                    }));
         });
     }
 
@@ -297,6 +310,7 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<RoomControlDiagnostics>();
         builder.Services.AddSingleton<BackupService>();
         builder.Services.AddSingleton<CameraRecordingService>();
+        builder.Services.AddSingleton<RecordingPreviewService>();
         builder.Services.AddHostedService<CameraRecordingReconciliationService>();
         builder.Services.AddSingleton<ControllerStateStore>();
         builder.Services.AddSingleton<JoinStatePipeline>();

@@ -1,3 +1,5 @@
+import type { CurrentUser } from './types'
+
 // 局域网断开或后端无响应时，单次请求最多等待 20 秒，避免界面一直停留在“正在登录…”。
 const RequestTimeoutMs = 20_000
 
@@ -89,6 +91,15 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
 
 export async function readJson<T>(path: string): Promise<T> {
   return request(path).then((response) => response.json() as Promise<T>)
+}
+
+export async function readCurrentUser(): Promise<CurrentUser | null> {
+  try {
+    return await readJson<CurrentUser>('/api/auth/me')
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  }
 }
 
 export function toErrorMessage(error: unknown): string {

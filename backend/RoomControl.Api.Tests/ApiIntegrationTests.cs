@@ -1108,7 +1108,8 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var newFileName = $"{building}_{floor}_301_2026-12-19_21-00-00-000000.mp4";
         var legacyDirectory = Path.Combine(directory, $"room-{roomId:N}");
         Directory.CreateDirectory(legacyDirectory);
-        await File.WriteAllBytesAsync(Path.Combine(legacyDirectory, newFileName), [1, 2, 3]);
+        var (recordingBytes, indexOffset, _, _) = RecordingPreviewTests.Recording();
+        await File.WriteAllBytesAsync(Path.Combine(legacyDirectory, newFileName), recordingBytes);
         await File.WriteAllBytesAsync(Path.Combine(legacyDirectory, "2026-12-19_20-00-00-000000.mp4.mp4"), [4, 5]);
 
         using var stopResponse = await client.PostAsync($"{url}/stop", null);
@@ -1122,12 +1123,48 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var oldSegment = segments.Single(segment => segment.GetProperty("fileName").GetString()!.EndsWith(".mp4.mp4"));
         foreach (var segment in new[] { newSegment, oldSegment })
         {
-            using var download = await client.GetAsync($"{url}/{recording.Id}/{segment.GetProperty("id").GetGuid()}");
+            var segmentUrl = $"{url}/{recording.Id}/{segment.GetProperty("id").GetGuid()}";
+            using var download = await client.GetAsync(segmentUrl);
             Assert.Equal(HttpStatusCode.OK, download.StatusCode);
             Assert.Equal("video/mp4", download.Content.Headers.ContentType?.MediaType);
             if (segment.GetProperty("id").GetGuid() == newSegment.GetProperty("id").GetGuid())
+            {
                 Assert.Equal(newFileName, download.Content.Headers.ContentDisposition?.FileNameStar);
+                Assert.Equal(recordingBytes, await download.Content.ReadAsByteArrayAsync());
+            }
+
+            using var preview = await client.GetAsync($"{segmentUrl}?preview=true");
+            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+            Assert.Equal("video/mp4", preview.Content.Headers.ContentType?.MediaType);
+            Assert.Null(preview.Content.Headers.ContentDisposition);
+            if (segment.GetProperty("id").GetGuid() == newSegment.GetProperty("id").GetGuid())
+            {
+                Assert.Equal(recordingBytes.Length + 64, preview.Content.Headers.ContentLength);
+                using var indexRequest = new HttpRequestMessage(HttpMethod.Get, $"{segmentUrl}?preview=true");
+                indexRequest.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(indexOffset, indexOffset + 7);
+                using var indexResponse = await client.SendAsync(indexRequest);
+                Assert.Equal(HttpStatusCode.PartialContent, indexResponse.StatusCode);
+                Assert.Equal(new byte[] { 0, 0, 0, 64, (byte)'s', (byte)'i', (byte)'d', (byte)'x' },
+                    await indexResponse.Content.ReadAsByteArrayAsync());
+            }
+
+            using var rangeRequest = new HttpRequestMessage(HttpMethod.Get, $"{segmentUrl}?preview=true");
+            rangeRequest.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1);
+            using var rangedPreview = await client.SendAsync(rangeRequest);
+            Assert.Equal(HttpStatusCode.PartialContent, rangedPreview.StatusCode);
+            Assert.Equal(2, (await rangedPreview.Content.ReadAsByteArrayAsync()).Length);
         }
+
+        var previewUrl = $"{url}/{recording.Id}/{newSegment.GetProperty("id").GetGuid()}?preview=true";
+        for (var i = 0; i < 550; i++)
+        {
+            using var rangeRequest = new HttpRequestMessage(HttpMethod.Get, previewUrl);
+            rangeRequest.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1);
+            using var response = await client.SendAsync(rangeRequest);
+            Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
+        }
+        using var session = await client.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
     }
 
     [Fact]

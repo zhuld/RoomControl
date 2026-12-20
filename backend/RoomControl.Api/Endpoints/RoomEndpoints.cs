@@ -468,7 +468,9 @@ internal static class RoomEndpoints
             Guid roomId,
             Guid recordingId,
             Guid segmentId,
+            bool? preview,
             CameraRecordingService recordings,
+            RecordingPreviewService previews,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
@@ -478,13 +480,12 @@ internal static class RoomEndpoints
                 segmentId,
                 cancellationToken);
             httpContext.Response.Headers.CacheControl = "private, no-store";
-            return Results.File(
-                resolved.Path,
-                "video/mp4",
-                resolved.FileName,
-                enableRangeProcessing: true);
+            return preview == true
+                ? Results.File(await previews.OpenAsync(resolved.Path, cancellationToken), "video/mp4", enableRangeProcessing: true)
+                : Results.File(resolved.Path, "video/mp4", resolved.FileName, enableRangeProcessing: true);
         })
-            .WithDescription("下载指定录像片段，支持 HTTP Range。")
+            .WithDescription("下载指定录像片段；preview=true 时以内联方式预览。支持 HTTP Range。")
+            .RequireRateLimiting("recording")
             .RequireAuthorization("OperatorOrAdmin");
 
         api.MapDelete("/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}", async (
