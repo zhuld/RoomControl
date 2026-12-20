@@ -13,7 +13,8 @@ public sealed class CameraRecordingService(
     MediaMtxClient mediaMtx,
     ICameraSecretProtector secretProtector,
     IConfiguration configuration,
-    IHostEnvironment environment)
+    IHostEnvironment environment,
+    ILogger<CameraRecordingService> logger)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -203,7 +204,7 @@ public sealed class CameraRecordingService(
         }
     }
 
-    private static async Task FinishAsync(
+    private async Task FinishAsync(
         ControlDbContext db,
         CameraRecording recording,
         string sessionDirectory,
@@ -281,13 +282,20 @@ public sealed class CameraRecordingService(
                 cancellationToken)
             ?? throw new KeyNotFoundException("录像片段不存在，可能已被删除。");
         var sessionDirectory = GetSessionDirectory(segment.Recording!);
-        var fullPath = Path.GetFullPath(Path.Combine(sessionDirectory, segment.FileName));
+        var fullPath = ExistingSegmentPath(sessionDirectory, segment.FileName)
+            ?? throw new KeyNotFoundException("录像文件不存在，可能已被清理。");
+        return (fullPath, Path.GetFileName(fullPath), new FileInfo(fullPath).Length);
+    }
+
+    private static string? ExistingSegmentPath(string sessionDirectory, string fileName)
+    {
+        var fullPath = Path.GetFullPath(Path.Combine(sessionDirectory, fileName));
         var fullSessionDirectory = Path.GetFullPath(sessionDirectory).TrimEnd(Path.DirectorySeparatorChar) +
                                    Path.DirectorySeparatorChar;
         if (!fullPath.StartsWith(fullSessionDirectory, StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(fullPath))
-            throw new KeyNotFoundException("录像文件不存在，可能已被清理。");
-        return (fullPath, Path.GetFileName(fullPath), new FileInfo(fullPath).Length);
+            return null;
+        return fullPath;
     }
 
     private string LegacyRootDirectory()
@@ -359,7 +367,7 @@ public sealed class CameraRecordingService(
             throw new ArgumentException("录像目录不能包含 %，请使用其他路径。");
     }
 
-    private static async Task<long> ScanSegmentsAsync(
+    private async Task<long> ScanSegmentsAsync(
         ControlDbContext db,
         CameraRecording recording,
         string sessionDirectory,
@@ -395,13 +403,16 @@ public sealed class CameraRecordingService(
             }
             else
             {
+                var start = RecordingSegmentTiming.ReadStart(relative, TimeZoneInfo.Local);
+                if (!start.HasValue)
+                    logger.LogWarning("无法从录像文件名确定片段开始时间，使用录像会话开始时间：{FileName}", relative);
                 db.CameraRecordingSegments.Add(new CameraRecordingSegment
                 {
                     RecordingId = recording.Id,
                     FileName = relative,
                     SizeBytes = info.Length,
-                    StartedAtUtc = recording.StartedAtUtc,
-                    EndedAtUtc = DateTimeOffset.UtcNow
+                    StartedAtUtc = start ?? recording.StartedAtUtc,
+                    EndedAtUtc = start.HasValue ? RecordingSegmentTiming.ReadEnd(file, start.Value, logger) : null
                 });
                 changed = true;
             }
@@ -411,21 +422,38 @@ public sealed class CameraRecordingService(
         return totalSize;
     }
 
-    private static CameraRecordingResponse ToResponse(CameraRecording item) =>
-        new(
+    private CameraRecordingResponse ToResponse(CameraRecording item)
+    {
+        var segments = item.Segments.Select(segment =>
+        {
+            var start = segment.StartedAtUtc;
+            var end = segment.EndedAtUtc;
+            if (start == item.StartedAtUtc)
+            {
+                if (RecordingSegmentTiming.ReadStart(segment.FileName, TimeZoneInfo.Local) is { } parsedStart)
+                {
+                    start = parsedStart;
+                    end = RecordingSegmentTiming.ReadEnd(
+                        ExistingSegmentPath(GetSessionDirectory(item), segment.FileName), start, logger);
+                }
+                else
+                {
+                    logger.LogWarning("无法从录像文件名确定片段时间，使用录像会话开始时间：{FileName}", segment.FileName);
+                    end = null;
+                }
+            }
+            else if (!end.HasValue)
+                end = RecordingSegmentTiming.ReadEnd(
+                    ExistingSegmentPath(GetSessionDirectory(item), segment.FileName), start, logger);
+            return new CameraRecordingSegmentResponse(segment.Id, segment.FileName, segment.SizeBytes, start, end);
+        }).OrderByDescending(segment => segment.StartedAtUtc).ThenBy(segment => segment.Id).ToArray();
+        return new(
             item.Id,
             item.Status.ToString(),
             item.Actor,
             item.StartedAtUtc,
             item.EndedAtUtc,
             item.SizeBytes,
-            item.Segments
-                .OrderBy(segment => segment.StartedAtUtc)
-                .Select(segment => new CameraRecordingSegmentResponse(
-                    segment.Id,
-                    segment.FileName,
-                    segment.SizeBytes,
-                    segment.StartedAtUtc,
-                    segment.EndedAtUtc))
-                .ToArray());
+            segments);
+    }
 }

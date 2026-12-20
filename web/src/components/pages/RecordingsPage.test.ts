@@ -48,10 +48,32 @@ describe('视频录像页面', () => {
     const empty = { ...item, recording: { ...item.recording, id: 'recording-2', segments: [] } }
 
     expect(recordingRows([item, empty])).toEqual([
-      { item, segment: item.recording.segments[0] },
       { item, segment: item.recording.segments[1] },
+      { item, segment: item.recording.segments[0] },
       { item: empty, segment: null },
     ])
     expect(recordingRows([])).toEqual([])
+  })
+
+  it('按每个文件的开始时间跨录像会话倒序排列', () => {
+    const item: CameraRecordingListItem = {
+      roomId: 'room-1', roomName: '教室', building: 'A', floor: '1',
+      recording: {
+        id: 'first-session', status: 'Completed', actor: 'admin',
+        startedAtUtc: '2026-01-01T00:00:00Z', endedAtUtc: '2026-01-01T04:00:00Z', sizeBytes: 2,
+        segments: [
+          { id: 'early', fileName: 'early.mp4', sizeBytes: 1, startedAtUtc: '2026-01-01T00:00:00Z', endedAtUtc: null },
+          { id: 'late', fileName: 'late.mp4', sizeBytes: 1, startedAtUtc: '2026-01-01T03:00:00Z', endedAtUtc: null },
+        ],
+      },
+    }
+    const other: CameraRecordingListItem = {
+      ...item, recording: {
+        ...item.recording, id: 'second-session', startedAtUtc: '2026-01-01T02:00:00Z',
+        segments: [{ ...item.recording.segments[0]!, id: 'middle', startedAtUtc: '2026-01-01T10:00:00+08:00' }],
+      },
+    }
+
+    expect(recordingRows([other, item]).map(({ segment }) => segment?.id)).toEqual(['late', 'middle', 'early'])
   })
 })

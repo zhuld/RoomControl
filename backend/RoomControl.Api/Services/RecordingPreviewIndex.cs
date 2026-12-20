@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using static RoomControl.Api.Services.Mp4Metadata;
 
 namespace RoomControl.Api.Services;
 
@@ -7,14 +8,7 @@ namespace RoomControl.Api.Services;
 internal static class RecordingPreviewIndex
 {
     internal sealed record Index(long Offset, byte[] Bytes);
-    private readonly record struct Box(long Start, long Size, int HeaderSize, string Type)
-    {
-        public long Content => Start + HeaderSize;
-        public long End => Start + Size;
-    }
-
     private readonly record struct Fragment(long Offset, ulong Time, uint Duration, bool Keyframe);
-    private const int MaxMetadataSize = 4 * 1024 * 1024;
 
     public static Index Create(FileStream file, CancellationToken cancellationToken)
     {
@@ -149,73 +143,6 @@ internal static class RecordingPreviewIndex
             result = new Fragment(moof.Start, time, (uint)duration, (flags & 0x10000) == 0);
         }
         return result ?? throw new InvalidDataException("录像片段缺少视频轨道。");
-    }
-
-    private static Box SingleChild(FileStream file, Box parent, string type)
-    {
-        Box? found = null;
-        foreach (var box in Children(file, parent).Where(box => box.Type == type))
-        {
-            if (found.HasValue)
-                throw new InvalidDataException($"录像包含多个 {type} 结构。");
-            found = box;
-        }
-        return found ?? throw new InvalidDataException($"录像缺少 {type} 结构。");
-    }
-
-    private static IEnumerable<Box> Children(FileStream file, Box parent)
-    {
-        var offset = parent.Content;
-        while (offset < parent.End)
-        {
-            var box = ReadBox(file, offset, parent.End);
-            yield return box;
-            offset = box.End;
-        }
-    }
-
-    private static Box ReadBox(FileStream file, long offset, long end)
-    {
-        if (offset > end - 8)
-            throw new InvalidDataException("录像结构不完整。");
-        Span<byte> header = stackalloc byte[16];
-        file.Position = offset;
-        file.ReadExactly(header[..8]);
-        var size = BinaryPrimitives.ReadUInt32BigEndian(header);
-        var type = Encoding.ASCII.GetString(header.Slice(4, 4));
-        var headerSize = 8;
-        ulong actualSize = size;
-        if (size == 1)
-        {
-            if (offset > end - 16)
-                throw new InvalidDataException("录像结构不完整。");
-            file.ReadExactly(header[8..16]);
-            actualSize = BinaryPrimitives.ReadUInt64BigEndian(header[8..16]);
-            headerSize = 16;
-        }
-        else if (size == 0)
-            actualSize = (ulong)(end - offset);
-        if (actualSize < (ulong)headerSize || actualSize > (ulong)(end - offset))
-            throw new InvalidDataException("录像结构大小无效。");
-        return new Box(offset, (long)actualSize, headerSize, type);
-    }
-
-    private static byte[] ReadPayload(FileStream file, Box box, int minimum)
-    {
-        var size = box.Size - box.HeaderSize;
-        if (size < minimum || size > MaxMetadataSize)
-            throw new InvalidDataException("录像元数据大小无效。");
-        var bytes = new byte[(int)size];
-        file.Position = box.Content;
-        file.ReadExactly(bytes);
-        return bytes;
-    }
-
-    private static uint Read32(byte[] bytes, int offset)
-    {
-        if (offset < 0 || offset > bytes.Length - 4)
-            throw new InvalidDataException("录像元数据不完整。");
-        return BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(offset, 4));
     }
 
     private static void Write32(byte[] bytes, int offset, uint value) =>

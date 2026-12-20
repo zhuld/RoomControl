@@ -24,12 +24,6 @@ const filterRoomId = ref(initialRoom?.id ?? '')
 const filterBuilding = ref(initialRoom ? buildingOf(initialRoom) : '')
 const filterFloor = ref(initialRoom ? floorOf(initialRoom) : '')
 const filterDate = ref('')
-const selectedRoom = computed(() => props.rooms.find((room) => room.id === filterRoomId.value))
-const filterLabel = computed(() => [
-  filterBuilding.value || '全部楼栋',
-  filterFloor.value || '全部楼层',
-  selectedRoom.value?.name || '全部教室',
-].join(' · '))
 const items = ref<CameraRecordingListItem[] | null>(null)
 const rows = computed(() => recordingRows(items.value ?? []))
 const loading = ref(false)
@@ -185,7 +179,8 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
             <span class="is-strong">{{ formatDateTime(segment?.startedAtUtc ?? item.recording.startedAtUtc) }}</span>
             <span class="block text-2xs muted">
               {{ (segment ? segment.endedAtUtc : item.recording.endedAtUtc)
-                ? `结束于 ${formatDateTime(segment ? segment.endedAtUtc : item.recording.endedAtUtc)}` : '尚未结束' }}
+                ? `结束于 ${formatDateTime(segment ? segment.endedAtUtc : item.recording.endedAtUtc)}`
+                : segment ? '结束时间未知' : '尚未结束' }}
             </span>
           </div>
           <div class="recording-cell recording-room" data-label="教室">

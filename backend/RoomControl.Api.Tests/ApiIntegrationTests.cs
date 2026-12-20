@@ -1121,6 +1121,40 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(2, segments.Length);
         var newSegment = segments.Single(segment => segment.GetProperty("fileName").GetString()!.EndsWith(newFileName));
         var oldSegment = segments.Single(segment => segment.GetProperty("fileName").GetString()!.EndsWith(".mp4.mp4"));
+        var expectedNewStart = RecordingSegmentTiming.ReadStart(newFileName, TimeZoneInfo.Local)!.Value;
+        var expectedOldStart = RecordingSegmentTiming.ReadStart("2026-12-19_20-00-00-000000.mp4.mp4", TimeZoneInfo.Local)!.Value;
+        Assert.Equal(expectedNewStart, newSegment.GetProperty("startedAtUtc").GetDateTimeOffset());
+        Assert.Equal(expectedNewStart.AddMilliseconds(200), newSegment.GetProperty("endedAtUtc").GetDateTimeOffset());
+        Assert.Equal(expectedOldStart, oldSegment.GetProperty("startedAtUtc").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, oldSegment.GetProperty("endedAtUtc").ValueKind);
+        Assert.Equal(newSegment.GetProperty("id").GetGuid(), segments[0].GetProperty("id").GetGuid());
+
+        await db.CameraRecordingSegments.Where(segment => segment.RecordingId == recording.Id)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(segment => segment.StartedAtUtc, recording.StartedAtUtc)
+                .SetProperty(segment => segment.EndedAtUtc, DateTimeOffset.UtcNow));
+        using (var history = await client.GetAsync(url))
+        {
+            using var historicalResult = JsonDocument.Parse(await history.Content.ReadAsStringAsync());
+            var historicalSegments = historicalResult.RootElement.GetProperty("items")[0]
+                .GetProperty("segments").EnumerateArray().ToArray();
+            Assert.Equal(expectedNewStart, historicalSegments[0].GetProperty("startedAtUtc").GetDateTimeOffset());
+            Assert.Equal(expectedNewStart.AddMilliseconds(200), historicalSegments[0].GetProperty("endedAtUtc").GetDateTimeOffset());
+            Assert.Equal(expectedOldStart, historicalSegments[1].GetProperty("startedAtUtc").GetDateTimeOffset());
+            Assert.Equal(JsonValueKind.Null, historicalSegments[1].GetProperty("endedAtUtc").ValueKind);
+        }
+        var newSegmentId = newSegment.GetProperty("id").GetGuid();
+        await db.CameraRecordingSegments.Where(segment => segment.Id == newSegmentId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(segment => segment.StartedAtUtc, expectedNewStart)
+                .SetProperty(segment => segment.EndedAtUtc, (DateTimeOffset?)null));
+        using (var refreshed = await client.GetAsync(url))
+        {
+            using var refreshedResult = JsonDocument.Parse(await refreshed.Content.ReadAsStringAsync());
+            var refreshedSegment = refreshedResult.RootElement.GetProperty("items")[0]
+                .GetProperty("segments")[0];
+            Assert.Equal(expectedNewStart.AddMilliseconds(200), refreshedSegment.GetProperty("endedAtUtc").GetDateTimeOffset());
+        }
         foreach (var segment in new[] { newSegment, oldSegment })
         {
             var segmentUrl = $"{url}/{recording.Id}/{segment.GetProperty("id").GetGuid()}";
@@ -1204,6 +1238,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.NotNull(finished.EndedAtUtc);
             Assert.Equal(3, finished.SizeBytes);
             var segment = Assert.Single(finished.Segments);
+            Assert.Null(segment.EndedAtUtc);
             Assert.Equal(HttpStatusCode.OK,
                 (await client.GetAsync($"{url}/{recording.Id}/{segment.Id}")).StatusCode);
 

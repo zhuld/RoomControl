@@ -107,7 +107,10 @@ public sealed class RecordingPreviewTests
         Write32(mdhd, 12, 1000);
         var hdlr = new byte[12];
         Encoding.ASCII.GetBytes("vide", hdlr.AsSpan(8, 4));
-        var moov = Box("moov", Box("trak", Box("tkhd", tkhd),
+        var mvhd = new byte[20];
+        Write32(mvhd, 12, 1000);
+        Write32(mvhd, 16, 200);
+        var moov = Box("moov", Box("mvhd", mvhd), Box("trak", Box("tkhd", tkhd),
             Box("mdia", Box("mdhd", mdhd), Box("hdlr", hdlr),
                 Box("minf", Box("stbl", Box("stco", new byte[8]))))), Box("mvex"));
         var ftyp = Box("ftyp", new byte[8]);
