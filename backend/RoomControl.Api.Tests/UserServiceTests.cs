@@ -84,18 +84,6 @@ public sealed class UserServiceTests
     }
 
     [Fact]
-    public async Task GetActiveRole_ReturnsNullForDisabledUser()
-    {
-        await using var fixture = await UserServiceFixture.CreateAsync();
-        var user = fixture.Service.CreateUser(new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, true));
-        Assert.Equal(UserRole.Operator, fixture.Service.GetActiveRole("ops"));
-
-        fixture.Service.UpdateUser(user.Id, new UpdateUserRequest(null, null, false), "admin");
-
-        Assert.Null(fixture.Service.GetActiveRole("ops"));
-    }
-
-    [Fact]
     public async Task ChangePassword_RotatesSecurityStamp()
     {
         await using var fixture = await UserServiceFixture.CreateAsync();

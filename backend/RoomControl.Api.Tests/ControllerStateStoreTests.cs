@@ -136,7 +136,7 @@ public sealed class ControllerStateStoreTests
             Assert.False(enable.DigitalValue);
         }
 
-        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(7, true), CancellationToken.None);
+        await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(7, true)], CancellationToken.None);
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             var enable = await db.JoinSnapshots.SingleAsync(item => item.JoinNumber == 7);
@@ -350,8 +350,8 @@ public sealed class ControllerStateStoreTests
             new TestHubContext(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
-        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, true), CancellationToken.None);
-        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, true), CancellationToken.None);
+        await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, true)], CancellationToken.None);
+        await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, true)], CancellationToken.None);
 
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
@@ -399,7 +399,7 @@ public sealed class ControllerStateStoreTests
             new TestHubContext(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
-        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, false), CancellationToken.None);
+        await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, false)], CancellationToken.None);
 
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
@@ -541,12 +541,12 @@ public sealed class ControllerStateStoreTests
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
 
-        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, true), CancellationToken.None);
+        await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, true)], CancellationToken.None);
         Assert.Equal("joinStateChanged", proxy.LastMethod);
         Assert.Equal(1L, PayloadProperty(proxy.LastArgs, "version"));
         Assert.Equal(store.StateEpoch, PayloadProperty(proxy.LastArgs, "epoch"));
 
-        await store.SaveJoinUpdateAsync(controllerId, new AdapterJoinUpdate(6, false), CancellationToken.None);
+        await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, false)], CancellationToken.None);
         Assert.Equal(2L, PayloadProperty(proxy.LastArgs, "version"));
         Assert.Equal(2L, store.GetRoomVersion(roomId));
     }

@@ -3095,12 +3095,6 @@
   font-size: var(--text-xs);
 }
 
-
-.recordings-label {
-  flex: none;
-  font-weight: 650;
-}
-
 .recordings-table {
   display: grid;
   grid-template-columns: minmax(140px, 1.3fr) minmax(100px, 1fr) minmax(120px, 1.5fr) minmax(60px, .6fr) minmax(70px, .6fr) minmax(60px, .6fr) minmax(180px, auto);
@@ -3114,14 +3108,6 @@
   flex: 1 1 auto;
   min-height: 240px;
   max-height: none;
-}
-
-.recording-entry {
-  border-bottom: 1px solid var(--border);
-}
-
-.recording-entry:last-child {
-  border-bottom: 0;
 }
 
 .recording-entry-main {
@@ -3305,12 +3291,6 @@
 
   .recordings-toolbar-right :deep(.date-trigger) {
     width: 150px;
-  }
-
-  .recordings-list-heading>div {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
   }
 
   .recordings-table-head {

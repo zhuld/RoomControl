@@ -88,16 +88,6 @@ public sealed class ControllerStateStore(
     }
 
     /// <summary>
-    /// 保存设备上报的 Join 快照；仅在电平真正变化时写入状态审计，
-    /// 并向该教室推送 <c>joinStateChanged</c>。
-    /// </summary>
-    /// <param name="controllerId">中控主键。</param>
-    /// <param name="update">设备上报的 Join 更新。</param>
-    /// <param name="cancellationToken">取消令牌。</param>
-    public Task SaveJoinUpdateAsync(Guid controllerId, AdapterJoinUpdate update, CancellationToken cancellationToken) =>
-        SaveJoinUpdatesAsync(controllerId, [update], cancellationToken);
-
-    /// <summary>
     /// 批量保存同一中控的一批 Join 更新，整批只查询和提交一次数据库。
     /// 审计与推送仍按上报顺序逐条产生，保证界面与日志顺序一致。
     /// </summary>

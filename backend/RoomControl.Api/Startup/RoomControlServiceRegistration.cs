@@ -105,6 +105,9 @@ public static class RoomControlServiceRegistration
 
         AddCookieAuthentication(builder);
         builder.Services.AddSignalR();
+        // 账号被禁用、删除、降权或改密后立即断开其 SignalR 长连接，并定期复核兜底。
+        builder.Services.AddSingleton<RealtimeConnectionRegistry>();
+        builder.Services.AddHostedService<RealtimeConnectionMonitor>();
         // 从端点元数据生成机器可读契约，避免接口文档只能靠手写维护。
         builder.Services.AddOpenApi();
         builder.Services.Configure<ForwardedHeadersOptions>(options =>

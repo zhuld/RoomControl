@@ -10,12 +10,51 @@ namespace RoomControl.Api.Hubs;
 public sealed class ControlHub : Hub
 {
     private readonly UserService _userService;
+    private readonly RealtimeConnectionRegistry? _connections;
 
     public ControlHub(
         /// <summary>用户服务，用于校验当前账号。</summary>
-        UserService userService)
+        UserService userService,
+        RealtimeConnectionRegistry? connections = null)
     {
         _userService = userService;
+        _connections = connections;
+    }
+
+    /// <summary>登记连接，供账号变更时立即断开。</summary>
+    public override async Task OnConnectedAsync()
+    {
+        var username = Context.User?.Identity?.Name;
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            Context.Abort();
+            return;
+        }
+
+        if (_connections is not null)
+        {
+            _connections.Register(
+                Context.ConnectionId,
+                username,
+                Context.User?.FindFirst(UserService.SecurityStampClaimType)?.Value,
+                Context.Abort);
+            // 注册后再校验一次，避免账号在握手校验后、登记前被禁用而漏掉。
+            if (!IsCurrentSession(username))
+            {
+                _connections.Unregister(Context.ConnectionId);
+                Context.Abort();
+                return;
+            }
+        }
+
+        await base.OnConnectedAsync();
+    }
+
+    /// <summary>连接断开后移除登记。</summary>
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        _connections?.Unregister(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
     }
 
     /// <summary>加入 <c>room:{roomId}</c> 分组，之后接收该教室的控制点状态与中控连接推送。</summary>
@@ -29,7 +68,10 @@ public sealed class ControlHub : Hub
     /// <summary>订阅指定中控的原始通讯；仅管理员可订阅。</summary>
     public Task SubscribeControllerTraffic(Guid controllerId) =>
         WithAdminUserAsync(() =>
-            Groups.AddToGroupAsync(Context.ConnectionId, ControllerTrafficMonitor.GroupName(controllerId)));
+        {
+            _connections?.RequireAdmin(Context.ConnectionId);
+            return Groups.AddToGroupAsync(Context.ConnectionId, ControllerTrafficMonitor.GroupName(controllerId));
+        });
 
     /// <summary>取消订阅中控通讯；任何已登录账号都可清理自己的订阅。</summary>
     public Task UnsubscribeControllerTraffic(Guid controllerId) =>

@@ -62,14 +62,86 @@ public sealed class ControlHubTests
         Assert.Empty(fixture.Groups.Added);
     }
 
+    [Fact]
+    public async Task ConnectedSession_IsAbortedWhenAccountDisabled()
+    {
+        await using var fixture = await ControlHubFixture.CreateAsync(isActive: true);
+        var hub = fixture.CreateHub();
+        await hub.OnConnectedAsync();
+
+        fixture.Service.UpdateUser(fixture.UserId, new UpdateUserRequest(null, null, false), "other-admin");
+
+        Assert.True(fixture.Context.Aborted);
+    }
+
+    [Fact]
+    public async Task ConnectedSession_IsAbortedWhenRoleDemoted()
+    {
+        await using var fixture = await ControlHubFixture.CreateAsync(isActive: true);
+        var hub = fixture.CreateHub();
+        await hub.OnConnectedAsync();
+
+        fixture.Service.UpdateUser(
+            fixture.UserId,
+            new UpdateUserRequest(null, UserRoleExtensions.ViewerName, null),
+            "other-admin");
+
+        Assert.True(fixture.Context.Aborted);
+    }
+
+    [Fact]
+    public async Task ConnectedSession_IsAbortedWhenPasswordChanged()
+    {
+        await using var fixture = await ControlHubFixture.CreateAsync(isActive: true);
+        var hub = fixture.CreateHub();
+        await hub.OnConnectedAsync();
+
+        Assert.True(fixture.Service.ChangePassword("ops", "secret123456", "secret654321"));
+
+        Assert.True(fixture.Context.Aborted);
+    }
+
+    [Fact]
+    public async Task DisconnectedSession_IsNotAbortedOnLaterAccountChange()
+    {
+        await using var fixture = await ControlHubFixture.CreateAsync(isActive: true);
+        var hub = fixture.CreateHub();
+        await hub.OnConnectedAsync();
+        await hub.OnDisconnectedAsync(null);
+
+        fixture.Service.UpdateUser(fixture.UserId, new UpdateUserRequest(null, null, false), "other-admin");
+
+        Assert.False(fixture.Context.Aborted);
+    }
+
+    [Fact]
+    public async Task RemoveInvalid_AbortsAdminSubscriberWithoutAdminRole()
+    {
+        await using var fixture = await ControlHubFixture.CreateAsync(isActive: true);
+        var hub = fixture.CreateHub();
+        await hub.OnConnectedAsync();
+        fixture.Connections.RequireAdmin(fixture.Context.ConnectionId);
+
+        Assert.Equal(0, fixture.Connections.RemoveInvalid((_, _) => (true, true)));
+        Assert.False(fixture.Context.Aborted);
+
+        Assert.Equal(1, fixture.Connections.RemoveInvalid((_, _) => (true, false)));
+        Assert.True(fixture.Context.Aborted);
+    }
+
     private sealed class ControlHubFixture : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
 
-        private ControlHubFixture(SqliteConnection connection, UserService service, Guid userId)
+        private ControlHubFixture(
+            SqliteConnection connection,
+            UserService service,
+            RealtimeConnectionRegistry connections,
+            Guid userId)
         {
             _connection = connection;
             Service = service;
+            Connections = connections;
             UserId = userId;
             var session = service.GetActiveSession("ops");
             Context = new TestCallerContext("ops", session?.SecurityStamp);
@@ -77,6 +149,7 @@ public sealed class ControlHubTests
         }
 
         public UserService Service { get; }
+        public RealtimeConnectionRegistry Connections { get; }
         public Guid UserId { get; }
         public TestCallerContext Context { get; }
         public TestGroupManager Groups { get; }
@@ -92,14 +165,15 @@ public sealed class ControlHubTests
             var db = new ControlDbContext(options);
             await db.Database.EnsureCreatedAsync();
 
-            var service = new UserService(db);
+            var connections = new RealtimeConnectionRegistry();
+            var service = new UserService(db, connections);
             service.CreateUser(new CreateUserRequest("other-admin", "secret123456", UserRoleExtensions.AdminName, true));
             var user = service.CreateUser(
                 new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, isActive));
-            return new ControlHubFixture(connection, service, user.Id);
+            return new ControlHubFixture(connection, service, connections, user.Id);
         }
 
-        public ControlHub CreateHub() => new(Service) { Context = Context, Groups = Groups };
+        public ControlHub CreateHub() => new(Service, Connections) { Context = Context, Groups = Groups };
 
         public async ValueTask DisposeAsync() => await _connection.DisposeAsync();
     }

@@ -17,10 +17,12 @@ public sealed class UserService
     private static readonly byte[] PlaceholderSalt = RandomNumberGenerator.GetBytes(16);
     private static readonly byte[] PlaceholderHash = RandomNumberGenerator.GetBytes(32);
     private readonly ControlDbContext _db;
+    private readonly RealtimeConnectionRegistry? _connections;
 
-    public UserService(ControlDbContext db)
+    public UserService(ControlDbContext db, RealtimeConnectionRegistry? connections = null)
     {
         _db = db;
+        _connections = connections;
     }
 
     /// <summary>校验凭据；成功返回当前角色与规范化用户名，失败或账号停用返回 <c>null</c>。</summary>
@@ -29,13 +31,6 @@ public sealed class UserService
         var user = FindActiveUser(username, password);
         return user is null ? null : (user.Role, user.Username, user.SecurityStamp, user.Id);
     }
-
-    /// <summary>用于 Cookie 校验：返回账号当前生效的角色，账号被删除或禁用时返回 null。</summary>
-    public UserRole? GetActiveRole(string username) =>
-        _db.Users.AsNoTracking()
-            .Where(u => u.Username == username && u.IsActive)
-            .Select(u => (UserRole?)u.Role)
-            .SingleOrDefault();
 
     /// <summary>Cookie 校验读取角色与安全戳；账号被删除或禁用时返回 null。</summary>
     public (UserRole Role, string SecurityStamp, Guid UserId)? GetActiveSession(string username)
@@ -127,11 +122,15 @@ public sealed class UserService
             throw new ConflictException("至少需要保留一名启用的管理员账号。");
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Password))
+        var passwordChanged = !string.IsNullOrWhiteSpace(request.Password);
+        var roleChanged = newRole is { } requestedRole && requestedRole != user.Role;
+        var deactivated = request.IsActive is false;
+        if (passwordChanged)
         {
+            var password = request.Password!;
             // 按变更后的角色校验：把普通账号提升为管理员时同样要求更长的密码。
-            EnsurePasswordLength(request.Password, newRole ?? user.Role);
-            SetPassword(user, request.Password);
+            EnsurePasswordLength(password, newRole ?? user.Role);
+            SetPassword(user, password);
         }
 
         if (newRole is not null)
@@ -147,6 +146,12 @@ public sealed class UserService
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
         transaction.Commit();
+
+        if (passwordChanged || roleChanged || deactivated)
+        {
+            // 账号被禁用、降权或改密后，立即断开已有的长连接，避免继续接收推送。
+            _connections?.RevokeUser(user.Username);
+        }
 
         return ToDto(user);
     }
@@ -177,6 +182,7 @@ public sealed class UserService
         _db.Users.Remove(user);
         _db.SaveChanges();
         transaction.Commit();
+        _connections?.RevokeUser(user.Username);
         return true;
     }
 
@@ -197,6 +203,7 @@ public sealed class UserService
         SetPassword(user, password);
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
+        _connections?.RevokeUser(username);
         return true;
     }
 
