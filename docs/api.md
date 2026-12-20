@@ -666,9 +666,21 @@
 
 ### 删除录像
 
-仅 `admin` 可删除。`DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}` 仅删除指定片段及其文件，并保留会话和其他片段；正在录制的会话返回 `409`。文件已不存在时仍可删除对应片段记录。最后一个片段删除后会保留空会话。
+仅 `admin` 可删除。`DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}` 将指定片段移入回收站，并保留会话和其他片段；正在录制的会话返回 `409`。最后一个片段删除后会保留空会话。
 
-原有 `DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}` 仍删除整个会话及其目录。传入 `onlyIfEmpty=true` 时只删除空记录，不删除目录和文件；如果仍有片段记录或目录中仍有文件则返回 `409`。录像页面删除空记录时使用此保护参数。
+`DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}` 将会话中登记的片段移入回收站并删除会话。传入 `onlyIfEmpty=true` 时只删除空记录；目录包含未登记的文件时返回 `409`，避免遗失文件。文件实际保留在原录像目录。
+
+回收站接口仅管理员可用：
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/api/camera/recordings/trash` | 列出文件、删除时间、预计到期时间和可恢复状态 |
+| GET / PUT | `/api/camera/recordings/trash/settings` | 读取或设置 `retentionDays`（1–3650，默认 7） |
+| GET | `/api/camera/recordings/trash/{trashId}` | 下载回收站文件 |
+| POST | `/api/camera/recordings/trash/{trashId}/restore` | 恢复文件；原教室不存在时返回 `409` |
+| DELETE | `/api/camera/recordings/trash/{trashId}` | 永久删除文件 |
+
+保留天数对已有条目动态生效；清理在启动时及每日 03:10（站点时区）运行。删除教室或导入配置时，已完成录像进入回收站；存在正在录像的会话时返回 `409`。
 
 ### `GET /api/rooms/{roomId}/camera/webrtc`
 

@@ -864,6 +864,7 @@ function roomMenuLabel(room: Room) {
                       :src="cameraStreamSrc" :title="`${selectedRoom.name} 摄像头画面`"
                       allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"
                       @error="cameraError = true" @load="cameraError = false" />
+                    <div v-if="cameraPtzPanelOpen" class="camera-ptz-dismiss-layer" aria-hidden="true" />
                     <span v-if="mediaMtxState !== 'available'" class="control-video-empty" role="status">
                       <UiIcon name="video" :size="26" />
                       <strong>{{ mediaMtxState === 'unavailable' ? '视频服务暂不可用' : '无法确认视频服务状态' }}</strong>

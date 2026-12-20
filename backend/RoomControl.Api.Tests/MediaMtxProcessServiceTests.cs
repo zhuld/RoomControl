@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Services;
 
@@ -9,6 +10,22 @@ namespace RoomControl.Api.Tests;
 
 public sealed class MediaMtxProcessServiceTests
 {
+    [Theory]
+    [InlineData("INF", LogLevel.Information)]
+    [InlineData("WAR", LogLevel.Warning)]
+    [InlineData("ERR", LogLevel.Error)]
+    public void LogOutput_PreservesSeverityAndRedactsRtspCredentials(string severity, LogLevel expected)
+    {
+        var logger = new CaptureLogger<MediaMtxProcessService>();
+        MediaMtxProcessService.LogOutput(logger,
+            $"2026/12/20 15:58:11 {severity} [RTSP source] rtsp://user:secret@camera/live");
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(expected, entry.Level);
+        Assert.Contains("rtsp://[redacted]@camera/live", entry.Message);
+        Assert.DoesNotContain("secret", entry.Message);
+    }
+
     [Fact]
     public async Task StartAsync_WhenDisabled_DoesNotRequireMediaMtxFiles()
     {

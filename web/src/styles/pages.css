@@ -1071,12 +1071,12 @@
   border-radius: var(--radius-md);
   background: radial-gradient(120% 90% at 50% 0%, var(--surface-subtle) 0%, var(--surface) 72%);
   color: var(--text-faint);
+  box-shadow: var(--shadow-md);
 }
 
 /* 接入摄像头后改为实线边框与深色底，让画面与占位区分开。 */
 .control-video-frame.has-camera {
-  border-style: solid;
-  border-color: var(--border);
+  border: 0px;
   background: var(--video-bg);
 }
 
@@ -1089,6 +1089,12 @@
   border: 0;
   object-fit: contain;
   animation: media-in var(--motion-base);
+}
+
+.camera-ptz-dismiss-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 
 /* 重新连接会换 key 重新挂载，画面淡入而不是硬切。 */

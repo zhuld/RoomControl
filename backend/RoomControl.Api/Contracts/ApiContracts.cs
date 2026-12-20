@@ -46,6 +46,18 @@ public sealed record CameraRecordingListItemResponse(
     string Floor,
     CameraRecordingResponse Recording);
 
+/// <summary>回收站中的录像文件与预计到期时间。</summary>
+public sealed record TrashedRecordingSegmentResponse(
+    Guid Id, string RoomName, string Building, string Floor, string FileName,
+    long SizeBytes, DateTimeOffset StartedAtUtc, DateTimeOffset DeletedAtUtc,
+    DateTimeOffset ExpiresAtUtc, bool CanRestore);
+
+/// <summary>更新录像回收站保留天数。</summary>
+public sealed record UpdateRecordingTrashSettingsRequest(int RetentionDays);
+
+/// <summary>录像回收站当前保留天数。</summary>
+public sealed record RecordingTrashSettingsResponse(int RetentionDays);
+
 /// <summary>摄像头 PTZ 移动方向；停止时方向保留为当前按下方向。</summary>
 public enum CameraPtzDirection
 {

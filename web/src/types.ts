@@ -311,6 +311,9 @@ export interface RoomCamera {
 export type CameraRecordingSegment =
   Omit<Schemas['CameraRecordingSegmentResponse'], 'sizeBytes'> & { sizeBytes: number }
 
+export type TrashedRecordingSegment =
+  Omit<Schemas['TrashedRecordingSegmentResponse'], 'sizeBytes'> & { sizeBytes: number }
+
 export type CameraRecording =
   Omit<Schemas['CameraRecordingResponse'], 'sizeBytes' | 'segments'> & {
     sizeBytes: number

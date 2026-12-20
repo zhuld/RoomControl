@@ -17,6 +17,15 @@ public sealed class AuditLogTargetResolver(IDbContextFactory<ControlDbContext> d
     public async Task<AuditTarget?> ResolveAsync(HttpContext context)
     {
         var values = context.Request.RouteValues;
+        if (TryGetId(values, "trashId", out var trashId))
+        {
+            await using var db = await dbContextFactory.CreateDbContextAsync(CancellationToken.None);
+            var item = await db.TrashedRecordingSegments.AsNoTracking()
+                .SingleOrDefaultAsync(segment => segment.Id == trashId);
+            return item is null
+                ? new AuditTarget($"回收站录像 {trashId}")
+                : new AuditTarget($"教室「{item.Building} · {item.Floor} · {item.RoomName}」· 录像「{Path.GetFileName(item.FileName)}」");
+        }
         if (TryGetId(values, "mappingId", out var mappingId))
         {
             return await ResolveAsync("joins", mappingId);

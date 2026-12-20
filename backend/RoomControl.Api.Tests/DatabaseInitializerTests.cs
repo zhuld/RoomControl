@@ -9,6 +9,53 @@ namespace RoomControl.Api.Tests;
 public sealed class DatabaseInitializerTests
 {
     [Fact]
+    public async Task Initialize_UpgradesKnownSchemaOnlyAfterBackup()
+    {
+        var path = CreateTempPath();
+        var backup = path + ".backup";
+        try
+        {
+            var options = CreateOptions(path);
+            await using (var setup = new ControlDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync();
+                setup.Rooms.Add(new Room { Name = "existing" });
+                await setup.SaveChangesAsync();
+                await setup.Database.ExecuteSqlRawAsync("""
+                    DROP TABLE "TrashedRecordingSegments";
+                    ALTER TABLE "SiteSettings" DROP COLUMN "RecordingTrashRetentionDays";
+                    """);
+            }
+            await using var db = new ControlDbContext(options);
+            await Assert.ThrowsAsync<IOException>(() => DatabaseInitializer.InitializeAsync(
+                db, CancellationToken.None, _ => throw new IOException("backup failed")));
+            Assert.False(await HasTableAsync(db, "TrashedRecordingSegments"));
+
+            await DatabaseInitializer.InitializeAsync(db, CancellationToken.None, async _ =>
+            {
+                await using var source = new SqliteConnection($"Data Source={path}");
+                await using var destination = new SqliteConnection($"Data Source={backup}");
+                await source.OpenAsync();
+                await destination.OpenAsync();
+                source.BackupDatabase(destination);
+            });
+            Assert.True(await HasTableAsync(db, "TrashedRecordingSegments"));
+            Assert.Equal(1, await db.Rooms.CountAsync());
+            db.SiteSettings.Add(new SiteSettings());
+            await db.SaveChangesAsync();
+            Assert.Equal(7, (await db.SiteSettings.SingleAsync()).RecordingTrashRetentionDays);
+            await using var backupDb = new ControlDbContext(CreateOptions(backup));
+            Assert.False(await HasTableAsync(backupDb, "TrashedRecordingSegments"));
+            Assert.Equal(1, await backupDb.Rooms.CountAsync());
+        }
+        finally
+        {
+            Cleanup(path);
+            Cleanup(backup);
+        }
+    }
+
+    [Fact]
     public async Task Initialize_FreshDatabaseCreatesSchema()
     {
         var path = CreateTempPath();

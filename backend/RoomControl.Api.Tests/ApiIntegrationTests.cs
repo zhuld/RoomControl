@@ -904,6 +904,10 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         using var anonymous = factory.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recordings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recordings/trash")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await operatorClient.GetAsync("/api/camera/recordings/trash")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await operatorClient.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recording-rooms")).StatusCode);
         var activeRoom = new Room { Name = $"录像中-{Guid.NewGuid():N}" };
         var finishedRoom = new Room { Name = $"录像结束-{Guid.NewGuid():N}" };
@@ -1074,7 +1078,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.True(Directory.Exists(Path.Combine(newRoot, nextRecording.DirectoryName)));
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/stop", null)).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{recordingUrl}/{oldRecording.Id}")).StatusCode);
-            Assert.False(Directory.Exists(oldDirectory));
+            Assert.True(File.Exists(Path.Combine(oldDirectory, "old.mp4")));
             Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{recordingUrl}/{nextRecording.Id}")).StatusCode);
         }
         finally
@@ -1243,7 +1247,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{first.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{url}/{first.Id}")).StatusCode);
-        Assert.False(File.Exists(Path.Combine(directory, first.FileName)));
+        Assert.True(File.Exists(Path.Combine(directory, first.FileName)));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{url}/{first.Id}")).StatusCode);
+        using (var trashDownload = await client.GetAsync($"/api/camera/recordings/trash/{first.Id}"))
+        {
+            Assert.Equal(HttpStatusCode.OK, trashDownload.StatusCode);
+            Assert.Equal(new byte[] { 1, 2 }, await trashDownload.Content.ReadAsByteArrayAsync());
+        }
         Assert.True(File.Exists(Path.Combine(directory, second.FileName)));
         using (var download = await client.GetAsync($"{url}/{second.Id}"))
         {
@@ -1272,6 +1282,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var untracked = Path.Combine(directory, "untracked.mp4");
         await File.WriteAllBytesAsync(untracked, [9]);
         Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync(url)).StatusCode);
         Assert.True(File.Exists(untracked));
         File.Delete(untracked);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
@@ -1279,6 +1290,147 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await using var final = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         Assert.False(await final.CameraRecordings.AnyAsync(item => item.Id == recording.Id));
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsync($"/api/camera/recordings/trash/{first.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{url}/{first.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{first.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/camera/recordings/trash/{first.Id}")).StatusCode);
+        Assert.False(File.Exists(Path.Combine(directory, first.FileName)));
+    }
+
+    [Fact]
+    public async Task CameraRecordings_PermanentDeletePreservesFileReferencedByAnotherSession()
+    {
+        using var client = await LoginAsync();
+        var room = new Room { Name = $"共享文件-{Guid.NewGuid():N}" };
+        var directoryName = Guid.NewGuid().ToString("N");
+        CameraRecording Recording(string name) => new()
+        {
+            RoomId = room.Id, Actor = "admin", DirectoryName = name,
+            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+        };
+        var first = Recording(directoryName);
+        var second = Recording(OperatingSystem.IsWindows() ? directoryName.ToUpperInvariant() : directoryName);
+        var deleted = new CameraRecordingSegment { RecordingId = first.Id, FileName = "video.mp4", SizeBytes = 1 };
+        var retained = new CameraRecordingSegment { RecordingId = second.Id, FileName = "video.mp4", SizeBytes = 1 };
+        var directory = Path.Combine(factory.RecordingDirectory, directoryName);
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "video.mp4");
+        await File.WriteAllBytesAsync(path, [1]);
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        db.Rooms.Add(room);
+        db.CameraRecordings.AddRange(first, second);
+        db.CameraRecordingSegments.AddRange(deleted, retained);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.DeleteAsync($"/api/rooms/{room.Id}/camera/recordings/{first.Id}/{deleted.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.DeleteAsync($"/api/camera/recordings/trash/{deleted.Id}")).StatusCode);
+        Assert.True(File.Exists(path));
+        Assert.Equal(HttpStatusCode.OK,
+            (await client.GetAsync($"/api/rooms/{room.Id}/camera/recordings/{second.Id}/{retained.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraRecordings_TrashSettingsValidateAndPersist()
+    {
+        using var client = await LoginAsync();
+        var service = factory.Services.GetRequiredService<CameraRecordingService>();
+        var original = await service.GetTrashRetentionDaysAsync(CancellationToken.None);
+        try
+        {
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await client.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 0 })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await client.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 3651 })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 14 })).StatusCode);
+            using var response = await client.GetAsync("/api/camera/recordings/trash/settings");
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(14, json.RootElement.GetProperty("retentionDays").GetInt32());
+        }
+        finally
+        {
+            await service.SetTrashRetentionDaysAsync(original, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task CameraRecordings_ActiveRoomCannotBeDeleted()
+    {
+        using var client = await LoginAsync();
+        var room = new Room { Name = $"录像中-{Guid.NewGuid():N}" };
+        var recording = new CameraRecording
+        {
+            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
+            Status = CameraRecordingStatus.Recording
+        };
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        db.Rooms.Add(room);
+        db.CameraRecordings.Add(recording);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/rooms/{room.Id}")).StatusCode);
+        Assert.True(await db.Rooms.AnyAsync(item => item.Id == room.Id));
+        Assert.True(await db.CameraRecordings.AnyAsync(item => item.Id == recording.Id));
+        await db.CameraRecordings.Where(item => item.Id == recording.Id).ExecuteDeleteAsync();
+    }
+
+    [Fact]
+    public async Task CameraRecordings_TrashSurvivesRoomDeletionAndExpiresUsingCurrentSetting()
+    {
+        using var client = await LoginAsync();
+        var room = new Room { Name = $"回收站-{Guid.NewGuid():N}" };
+        var recording = new CameraRecording
+        {
+            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+        };
+        var segment = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "video.mp4", SizeBytes = 2 };
+        var directory = Path.Combine(factory.RecordingDirectory, recording.DirectoryName);
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, segment.FileName);
+        await File.WriteAllBytesAsync(path, [1, 2]);
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        db.Rooms.Add(room);
+        db.CameraRecordings.Add(recording);
+        db.CameraRecordingSegments.Add(segment);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/rooms/{room.Id}")).StatusCode);
+        Assert.True(File.Exists(path));
+        using (var trash = await client.GetAsync("/api/camera/recordings/trash"))
+        {
+            using var json = JsonDocument.Parse(await trash.Content.ReadAsStringAsync());
+            var entry = json.RootElement.EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == segment.Id);
+            Assert.False(entry.GetProperty("canRestore").GetBoolean());
+        }
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsync($"/api/camera/recordings/trash/{segment.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/camera/recordings/trash/{segment.Id}")).StatusCode);
+
+        var service = factory.Services.GetRequiredService<CameraRecordingService>();
+        var oldDays = await service.GetTrashRetentionDaysAsync(CancellationToken.None);
+        try
+        {
+            await db.TrashedRecordingSegments.Where(item => item.Id == segment.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.DeletedAtUtc, DateTimeOffset.UtcNow.AddDays(-3)));
+            await service.SetTrashRetentionDaysAsync(5, CancellationToken.None);
+            await service.PurgeExpiredTrashAsync(CancellationToken.None);
+            Assert.True(File.Exists(path));
+            await service.SetTrashRetentionDaysAsync(2, CancellationToken.None);
+            await service.PurgeExpiredTrashAsync(CancellationToken.None);
+            Assert.False(File.Exists(path));
+            Assert.False(await db.TrashedRecordingSegments.AnyAsync(item => item.Id == segment.Id));
+        }
+        finally
+        {
+            await service.SetTrashRetentionDaysAsync(oldDays, CancellationToken.None);
+        }
     }
 
     [Fact]
@@ -1322,6 +1474,42 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             .CreateDbContextAsync();
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == activeSegment.Id));
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == invalid.Id));
+    }
+
+    [Fact]
+    public async Task CameraRecordings_StopLogsSegmentGapAndSession()
+    {
+        using var client = await LoginAsync();
+        var room = new Room { Name = "录像日志", CameraRtspUrl = "rtsp://camera.example/live" };
+        var services = factory.Services;
+        await using var db = await services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        db.Rooms.Add(room);
+        await db.SaveChangesAsync();
+        var url = $"/api/rooms/{room.Id}/camera/recordings";
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
+        var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
+        var directory = Path.Combine(recording.StorageRoot!, recording.DirectoryName);
+        var (bytes, _, _, _) = RecordingPreviewTests.Recording();
+        await File.WriteAllBytesAsync(Path.Combine(directory, "room_2026-12-20_15-58-00-000000.mp4"), bytes);
+        await File.WriteAllBytesAsync(Path.Combine(directory, "room_2026-12-20_15-58-05-000000.mp4"), bytes);
+        var logger = new CaptureLogger<CameraRecordingService>();
+        var service = new CameraRecordingService(
+            services.GetRequiredService<IDbContextFactory<ControlDbContext>>(),
+            services.GetRequiredService<MediaMtxClient>(),
+            services.GetRequiredService<ICameraSecretProtector>(),
+            services.GetRequiredService<IConfiguration>(),
+            services.GetRequiredService<IHostEnvironment>(),
+            logger);
+
+        await service.StopAsync(room.Id, CancellationToken.None);
+
+        Assert.Equal(2, logger.Entries.Count(entry => entry.Message.Contains("Camera recording segment.")));
+        var gap = Assert.Single(logger.Entries, entry => entry.Message.Contains("Possible camera recording gap"));
+        Assert.Equal(room.Id, gap.Properties["RoomId"]);
+        Assert.Equal(recording.Id, gap.Properties["RecordingId"]);
+        Assert.Equal(4.8d, (double)gap.Properties["GapSeconds"]!, 3);
+        Assert.Contains(logger.Entries, entry => entry.Message.Contains("Camera recording finished."));
     }
 
     [Fact]

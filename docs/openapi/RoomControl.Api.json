@@ -1592,6 +1592,157 @@
         }
       }
     },
+    "/api/camera/recordings/trash": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "summary": "查询录像回收站",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashedRecordingSegmentResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/camera/recordings/trash/settings": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "summary": "查询录像回收站保留天数",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingTrashSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "summary": "更新录像回收站保留天数",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecordingTrashSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingTrashSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/camera/recordings/trash/{trashId}": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "summary": "下载回收站录像",
+        "parameters": [
+          {
+            "name": "trashId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "summary": "永久删除回收站录像",
+        "parameters": [
+          {
+            "name": "trashId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/camera/recordings/trash/{trashId}/restore": {
+      "post": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "summary": "恢复回收站录像",
+        "parameters": [
+          {
+            "name": "trashId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/rooms/{roomId}/camera/recordings": {
       "get": {
         "tags": [
@@ -1731,7 +1882,7 @@
           "RoomControl.Api"
         ],
         "summary": "删除单个录像片段",
-        "description": "只删除指定片段及其文件，保留同一会话中的其他片段和录像记录。正在录制的会话不可删除片段。",
+        "description": "将指定片段移入回收站，保留同一会话中的其他片段。正在录制的会话不可删除片段。",
         "parameters": [
           {
             "name": "roomId",
@@ -1793,7 +1944,7 @@
         "tags": [
           "RoomControl.Api"
         ],
-        "description": "删除录像会话及其服务器端文件；onlyIfEmpty=true 时仅删除没有文件的空记录。",
+        "description": "删除录像会话并将文件移入回收站；onlyIfEmpty=true 时仅删除空记录。",
         "parameters": [
           {
             "name": "roomId",
@@ -3371,6 +3522,22 @@
           }
         }
       },
+      "RecordingTrashSettingsResponse": {
+        "required": [
+          "retentionDays"
+        ],
+        "type": "object",
+        "properties": {
+          "retentionDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ReorderBuildingsRequest": {
         "required": [
           "buildingIds"
@@ -3520,6 +3687,62 @@
           }
         }
       },
+      "TrashedRecordingSegmentResponse": {
+        "required": [
+          "id",
+          "roomName",
+          "building",
+          "floor",
+          "fileName",
+          "sizeBytes",
+          "startedAtUtc",
+          "deletedAtUtc",
+          "expiresAtUtc",
+          "canRestore"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roomName": {
+            "type": "string"
+          },
+          "building": {
+            "type": "string"
+          },
+          "floor": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "startedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "canRestore": {
+            "type": "boolean"
+          }
+        }
+      },
       "UpdateBrandingRequest": {
         "required": [
           "displayName",
@@ -3580,6 +3803,22 @@
         }
       },
       "UpdateLogSettingsRequest": {
+        "required": [
+          "retentionDays"
+        ],
+        "type": "object",
+        "properties": {
+          "retentionDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateRecordingTrashSettingsRequest": {
         "required": [
           "retentionDays"
         ],

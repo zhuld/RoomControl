@@ -133,6 +133,15 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             db.Rooms.Add(new Room { Name = "临时教室", Building = "A 栋", Floor = "1F" });
+            var oldRoom = await db.Rooms.SingleAsync(room => room.Name == "A101");
+            var recording = new CameraRecording
+            {
+                RoomId = oldRoom.Id, Actor = "admin", Status = CameraRecordingStatus.Completed,
+                StorageRoot = Path.GetTempPath(), DirectoryName = Guid.NewGuid().ToString("N")
+            };
+            db.CameraRecordings.Add(recording);
+            db.CameraRecordingSegments.Add(new CameraRecordingSegment
+                { RecordingId = recording.Id, FileName = "video.mp4", SizeBytes = 2 });
             var settings = await db.SiteSettings.SingleAsync();
             settings.DisplayName = "被覆盖的名称";
             db.AuditLogs.Add(new AuditLog
@@ -144,6 +153,18 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             await db.SaveChangesAsync();
         }
 
+        await using (var db = await contextFactory.CreateDbContextAsync())
+        {
+            await db.CameraRecordings.ExecuteUpdateAsync(
+                setters => setters.SetProperty(item => item.Status, CameraRecordingStatus.Recording));
+        }
+        await Assert.ThrowsAsync<ConflictException>(() => transfer.ReplaceAsync(document, CancellationToken.None));
+        await using (var db = await contextFactory.CreateDbContextAsync())
+        {
+            Assert.True(await db.Rooms.AnyAsync(room => room.Name == "临时教室"));
+            await db.CameraRecordings.ExecuteUpdateAsync(
+                setters => setters.SetProperty(item => item.Status, CameraRecordingStatus.Completed));
+        }
         var summary = await transfer.ReplaceAsync(document, CancellationToken.None);
         Assert.Equal(2, summary.RoomCount);
         Assert.Equal(2, summary.ControllerCount);
@@ -184,6 +205,9 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             // 账号与操作日志不参与导入，导入前后的记录都保留。
             Assert.Equal("operator", (await db.Users.SingleAsync()).Username);
             Assert.Equal(2, await db.AuditLogs.CountAsync());
+            var trashed = await db.TrashedRecordingSegments.SingleAsync();
+            Assert.Equal("A101", trashed.RoomName);
+            Assert.Equal("video.mp4", trashed.FileName);
         }
     }
 

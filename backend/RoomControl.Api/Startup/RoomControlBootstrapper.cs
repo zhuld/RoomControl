@@ -13,8 +13,11 @@ public static class RoomControlBootstrapper
     {
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
-        // 首次启动按当前模型创建数据库；已有数据库只校验结构，不自动升级。
-        await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
+        // 已知旧结构升级前生成 SQLite 一致性备份；未知结构仍拒绝启动。
+        await DatabaseInitializer.InitializeAsync(db, CancellationToken.None, async cancellationToken =>
+        {
+            await scope.ServiceProvider.GetRequiredService<BackupService>().CreateAsync(cancellationToken);
+        });
         await EndpointHelpers.SeedLocationsAsync(db, CancellationToken.None);
 
         // 旧库中的摄像头密码是明文；启动时统一转为密文，避免明文长期留在磁盘上。
@@ -44,6 +47,8 @@ public static class RoomControlBootstrapper
         // 启动时先按保留策略清理一次，避免停机期间积累的过期日志继续留在库中。
         await scope.ServiceProvider.GetRequiredService<AuditLogRetentionService>()
             .PurgeExpiredAsync(CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<CameraRecordingService>()
+            .PurgeExpiredTrashAsync(CancellationToken.None);
         await scope.ServiceProvider.GetRequiredService<ScheduleService>()
             .RestoreAsync(CancellationToken.None);
 

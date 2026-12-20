@@ -22,7 +22,8 @@ public sealed class MediaMtxProcessService(
     {
         if (!configuration.GetValue("Camera:MediaMtx:Enabled", true))
         {
-            logger.LogInformation("MediaMTX process management is disabled.");
+            logger.LogInformation(
+                "MediaMTX process management is disabled; external MediaMTX output is not captured by RoomControl.");
             return;
         }
 
@@ -124,7 +125,15 @@ public sealed class MediaMtxProcessService(
                 using var response = await httpClient.GetAsync(healthUrl, cancellationToken);
                 if (response.IsSuccessStatusCode)
                 {
-                    logger.LogInformation("MediaMTX Control API is ready.");
+                    if (process.HasExited)
+                    {
+                        logger.LogError(
+                            "MediaMTX Control API responded, but the process started by RoomControl has exited. Another instance may be serving the API; its logs are not captured by RoomControl.");
+                    }
+                    else
+                    {
+                        logger.LogInformation("MediaMTX Control API is ready; managed process PID {ProcessId}.", process.Id);
+                    }
                     return;
                 }
             }
@@ -149,8 +158,18 @@ public sealed class MediaMtxProcessService(
     {
         if (eventArgs.Data is not null)
         {
-            logger.LogInformation("MediaMTX: {Message}", RedactCredentials(eventArgs.Data));
+            LogOutput(logger, eventArgs.Data);
         }
+    }
+
+    internal static void LogOutput(ILogger logger, string message)
+    {
+        var level = Regex.IsMatch(message, @"^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} ERR ")
+            ? LogLevel.Error
+            : Regex.IsMatch(message, @"^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} WAR ")
+                ? LogLevel.Warning
+                : LogLevel.Information;
+        logger.Log(level, "MediaMTX: {Message}", RedactCredentials(message));
     }
 
     private void OnErrorReceived(object sender, DataReceivedEventArgs eventArgs)
@@ -165,7 +184,9 @@ public sealed class MediaMtxProcessService(
     {
         if (!_stopping && sender is Process process)
         {
-            logger.LogError("MediaMTX exited unexpectedly with code {ExitCode}.", process.ExitCode);
+            logger.LogError(
+                "MediaMTX exited unexpectedly with code {ExitCode}. Its diagnostic output is no longer captured; if another instance serves the Control API, check that instance's logs.",
+                process.ExitCode);
         }
     }
 

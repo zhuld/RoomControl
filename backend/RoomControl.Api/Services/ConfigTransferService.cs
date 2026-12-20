@@ -24,6 +24,8 @@ public sealed class ConfigTransferService(
     ICameraSecretProtector secretProtector,
     /// <summary>MediaMTX 动态流配置客户端。</summary>
     MediaMtxClient mediaMtx,
+    /// <summary>录像回收站与并发保护。</summary>
+    CameraRecordingService recordings,
     /// <summary>中控配置变更通知。</summary>
     ControllerConfigNotifier configNotifier,
     /// <summary>日志记录器。</summary>
@@ -142,6 +144,9 @@ public sealed class ConfigTransferService(
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>导入结果汇总。</returns>
     public async Task<ConfigImportSummary> ReplaceAsync(ConfigDocument? document, CancellationToken cancellationToken)
+        => await recordings.RunExclusiveAsync(() => ReplaceCoreAsync(document, cancellationToken), cancellationToken);
+
+    private async Task<ConfigImportSummary> ReplaceCoreAsync(ConfigDocument? document, CancellationToken cancellationToken)
     {
         var plan = BuildPlan(document, secretProtector, siteTimeZone);
 
@@ -154,6 +159,8 @@ public sealed class ConfigTransferService(
             .Where(room => room.CameraRtspUrl != string.Empty || room.CameraHost != string.Empty)
             .Select(room => room.Id)
             .ToListAsync(cancellationToken);
+        var allRoomIds = await db.Rooms.AsNoTracking().Select(room => room.Id).ToArrayAsync(cancellationToken);
+        await recordings.TrashRoomsAsync(db, allRoomIds, cancellationToken);
         foreach (var roomId in previousCameraRoomIds)
         {
             await mediaMtx.RemovePathAsync(roomId, cancellationToken);
@@ -161,6 +168,7 @@ public sealed class ConfigTransferService(
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
+            await db.SaveChangesAsync(cancellationToken);
             // 从子表到父表依次清空，兼容开启外键约束的 SQLite 与 PostgreSQL。
             await db.ScheduleExecutions.ExecuteDeleteAsync(cancellationToken);
             await db.Schedules.ExecuteDeleteAsync(cancellationToken);

@@ -23,7 +23,7 @@
 ## 1. 维护方式
 
 - 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated`，依据 [ControlDbContext.cs](../backend/RoomControl.Api/Data/ControlDbContext.cs) 的当前模型创建完整结构，包括录像表与存储位置字段。
-- 已有数据库不会自动升级；初始化程序会校验其表和列，结构不匹配时明确报错，不会尝试重建或删除数据。需要变更现有数据库时，应先备份并通过受支持的部署步骤处理。
+- 已有数据库会校验表和列。仅对已知的录像回收站旧结构，启动时先创建 SQLite 一致性备份，再以事务增加新表和设置列；备份或升级失败则拒绝启动。其他未知结构仍明确报错。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
 - 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
@@ -49,8 +49,9 @@
 | `AuditLogs` | `AuditLog` | 操作日志（追加写） |
 | `CameraRecordings` | `CameraRecording` | 手动录像记录与录像目录元数据 |
 | `CameraRecordingSegments` | `CameraRecordingSegment` | 单次录像包含的媒体分段 |
+| `TrashedRecordingSegments` | `TrashedRecordingSegment` | 已删除录像的文件路径、教室与会话快照及删除时间 |
 
-共 17 张表。
+共 18 张表。
 
 ## 3. 位置与教室
 
@@ -229,6 +230,7 @@
 | `Subtitle` | string(80) | 副标题，默认「教室中控平台」 |
 | `LogoDataUrl` | string(300000) \| null | Logo 的 Data URL |
 | `LogRetentionDays` | int | 操作日志保留天数，默认 `60`，`0` 表示永久保留 |
+| `RecordingTrashRetentionDays` | int | 录像回收站保留天数，默认 `7`，范围 1–3650 |
 | `RecordingRoot` | string(2048) \| null | Tray 设置的录像目录；为空时使用部署配置或默认目录 |
 
 ### `Users` 账号
@@ -309,6 +311,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 - **单行表**：`SiteSettings` 只存在固定 ID 的一行，读写都按单例处理。
 - **追加写**：`AuditLogs` 与执行记录只插入、不修改，仅由保留策略或所属任务删除时清理。
 - **备份**：通过 SQLite `VACUUM INTO` 生成一致性快照（避免直接复制 WAL 文件），默认目录 `<数据目录>\backups`，保留 `Backup:RetentionCount` 份；每天凌晨 2 点（站点时区）自动执行，管理员也可调用 `POST /api/backups`。
+- **录像回收站**：`TrashedRecordingSegments` 不引用教室或录像会话外键，教室删除后仍保留快照和文件。文件留在原录像目录，清理时仅删除不再被其他记录引用的文件；数据库备份不包含视频文件。
 
 ## 10. 变更须知
 
@@ -317,4 +320,4 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 1. 修改 `Models/` 中的实体属性（含中文注释）。
 2. 修改 `ControlDbContext.OnModelCreating`：键、关系、索引、长度与列名映射。
 3. 更新 `RoomControl.Api.Tests/DatabaseInitializerTests.cs`，验证新库建表以及已有库结构不匹配时被拒绝。
-4. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）。`EnsureCreated` 不会变更已有数据库；现有部署的结构变更必须先备份并制定明确的处理步骤。
+4. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）。`EnsureCreated` 不会变更已有数据库；新增结构升级必须明确检查旧结构、先备份并测试失败回滚。

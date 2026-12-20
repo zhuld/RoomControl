@@ -11,6 +11,8 @@ public sealed class SiteSettings
     public const string DefaultSubtitle = "教室中控平台";
     /// <summary>默认保留最近 60 天的操作日志。</summary>
     public const int DefaultLogRetentionDays = 60;
+    /// <summary>已删除录像文件默认保留七天。</summary>
+    public const int DefaultRecordingTrashRetentionDays = 7;
 
     /// <summary>站点主键，固定为单例 ID。</summary>
     public Guid Id { get; set; } = SingletonId;
@@ -22,6 +24,8 @@ public sealed class SiteSettings
     public string? LogoDataUrl { get; set; }
     /// <summary>自动清理超过该天数的操作日志；0 表示永久保留。</summary>
     public int LogRetentionDays { get; set; } = DefaultLogRetentionDays;
+    /// <summary>录像回收站保留天数。</summary>
+    public int RecordingTrashRetentionDays { get; set; } = DefaultRecordingTrashRetentionDays;
     /// <summary>保留旧版站点设置数据库列；录像目录已不再由站点设置管理。</summary>
     public string? RecordingRoot { get; set; }
 }

@@ -3,9 +3,30 @@
 @recordingId = 00000000-0000-0000-0000-000000000000
 @segmentId = 00000000-0000-0000-0000-000000000000
 
-# Authenticate as an administrator and replace the IDs. This permanently deletes the selected file.
+# Authenticate as an administrator and replace the IDs.
 ### Delete one recording segment
 DELETE {{baseUrl}}/api/rooms/{{roomId}}/camera/recordings/{{recordingId}}/{{segmentId}}
 
 ### A non-existent segment returns 404
 DELETE {{baseUrl}}/api/rooms/{{roomId}}/camera/recordings/{{recordingId}}/00000000-0000-0000-0000-000000000000
+
+### List trash
+GET {{baseUrl}}/api/camera/recordings/trash
+
+### Read trash retention settings
+GET {{baseUrl}}/api/camera/recordings/trash/settings
+
+### Update trash retention settings
+PUT {{baseUrl}}/api/camera/recordings/trash/settings
+Content-Type: application/json
+
+{"retentionDays":7}
+
+### Download a trashed segment
+GET {{baseUrl}}/api/camera/recordings/trash/{{segmentId}}
+
+### Restore a trashed segment
+POST {{baseUrl}}/api/camera/recordings/trash/{{segmentId}}/restore
+
+### Permanently delete a trashed segment
+DELETE {{baseUrl}}/api/camera/recordings/trash/{{segmentId}}

@@ -2002,6 +2002,203 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/camera/recordings/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询录像回收站 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrashedRecordingSegmentResponse"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/camera/recordings/trash/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询录像回收站保留天数 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecordingTrashSettingsResponse"];
+                    };
+                };
+            };
+        };
+        /** 更新录像回收站保留天数 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRecordingTrashSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecordingTrashSettingsResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/camera/recordings/trash/{trashId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载回收站录像 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    trashId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** 永久删除回收站录像 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    trashId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/camera/recordings/trash/{trashId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 恢复回收站录像 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    trashId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rooms/{roomId}/camera/recordings": {
         parameters: {
             query?: never;
@@ -2148,7 +2345,50 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 删除单个录像片段
+         * @description 将指定片段移入回收站，保留同一会话中的其他片段。正在录制的会话不可删除片段。
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    roomId: string;
+                    recordingId: string;
+                    segmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2164,10 +2404,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description 删除录像会话及其服务器端文件。 */
+        /** @description 删除录像会话并将文件移入回收站；onlyIfEmpty=true 时仅删除空记录。 */
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    onlyIfEmpty?: boolean;
+                };
                 header?: never;
                 path: {
                     roomId: string;
@@ -3144,6 +3386,10 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        RecordingTrashSettingsResponse: {
+            /** Format: int32 */
+            retentionDays: number | string;
+        };
         ReorderBuildingsRequest: {
             buildingIds: string[];
         };
@@ -3177,6 +3423,23 @@ export interface components {
         SetSerialJoinRequest: {
             value: string;
         };
+        TrashedRecordingSegmentResponse: {
+            /** Format: uuid */
+            id: string;
+            roomName: string;
+            building: string;
+            floor: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number | string;
+            /** Format: date-time */
+            startedAtUtc: string;
+            /** Format: date-time */
+            deletedAtUtc: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+            canRestore: boolean;
+        };
         UpdateBrandingRequest: {
             displayName: string;
             subtitle: string;
@@ -3192,6 +3455,10 @@ export interface components {
             enabled: boolean;
         };
         UpdateLogSettingsRequest: {
+            /** Format: int32 */
+            retentionDays: number | string;
+        };
+        UpdateRecordingTrashSettingsRequest: {
             /** Format: int32 */
             retentionDays: number | string;
         };

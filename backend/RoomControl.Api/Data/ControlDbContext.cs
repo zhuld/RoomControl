@@ -26,6 +26,7 @@ public sealed class ControlDbContext(
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<CameraRecording> CameraRecordings => Set<CameraRecording>();
     public DbSet<CameraRecordingSegment> CameraRecordingSegments => Set<CameraRecordingSegment>();
+    public DbSet<TrashedRecordingSegment> TrashedRecordingSegments => Set<TrashedRecordingSegment>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -125,6 +126,7 @@ public sealed class ControlDbContext(
         modelBuilder.Entity<CameraRecording>().Property(recording => recording.DirectoryName).HasMaxLength(128);
         modelBuilder.Entity<CameraRecording>().Property(recording => recording.StorageRoot).HasMaxLength(2048);
         modelBuilder.Entity<CameraRecordingSegment>().Property(segment => segment.FileName).HasMaxLength(255);
+        modelBuilder.Entity<TrashedRecordingSegment>().HasIndex(segment => segment.DeletedAtUtc);
 
         modelBuilder.Entity<JoinMapping>()
             .HasIndex(join => new { join.ControllerId, join.Kind, join.SendJoinNumber })

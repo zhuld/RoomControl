@@ -245,26 +245,24 @@ internal static class RoomEndpoints
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
-            var room = await db.Rooms.Include(item => item.Controller)
-                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
-                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            EndpointHelpers.EnsureVersion(room.Version, version);
-            if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0)
+            return await recordingService.RunExclusiveAsync(async () =>
             {
-                await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
-            }
-            await recordingService.DeleteByRoomAsync(room.Id, cancellationToken);
-            if (room.Controller is { } controller)
-            {
-                await EndpointHelpers.DeleteControllerDependentsAsync(
-                    db, scheduleService, manualTaskService, controller.Id, cancellationToken);
-            }
+                var room = await db.Rooms.Include(item => item.Controller)
+                    .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                    ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+                EndpointHelpers.EnsureVersion(room.Version, version);
+                await recordingService.TrashRoomsAsync(db, [room.Id], cancellationToken);
+                if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0)
+                    await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
+                if (room.Controller is { } controller)
+                    await EndpointHelpers.DeleteControllerDependentsAsync(
+                        db, scheduleService, manualTaskService, controller.Id, cancellationToken);
 
-            db.Rooms.Remove(room);
-            await db.SaveChangesAsync(cancellationToken);
-            // 删除教室会级联删除中控，通知连接管理器立即停止对应连接。
-            configNotifier.Notify();
-            return Results.NoContent();
+                db.Rooms.Remove(room);
+                await db.SaveChangesAsync(cancellationToken);
+                configNotifier.Notify();
+                return Results.NoContent();
+            }, cancellationToken);
         }).RequireAuthorization("AdminOnly");
 
         // 网络摄像头：保存 RTSP 源并注册到 MediaMTX，浏览器通过 WebRTC 播放。
@@ -434,6 +432,48 @@ internal static class RoomEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .RequireAuthorization("OperatorOrAdmin");
 
+        api.MapGet("/camera/recordings/trash", async (CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Results.Ok(await recordings.ListTrashAsync(cancellationToken)))
+            .WithSummary("查询录像回收站")
+            .Produces<IReadOnlyList<TrashedRecordingSegmentResponse>>()
+            .RequireAuthorization("AdminOnly");
+
+        api.MapGet("/camera/recordings/trash/settings", async (CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Results.Ok(new RecordingTrashSettingsResponse(await recordings.GetTrashRetentionDaysAsync(cancellationToken))))
+            .WithSummary("查询录像回收站保留天数")
+            .Produces<RecordingTrashSettingsResponse>()
+            .RequireAuthorization("AdminOnly");
+
+        api.MapPut("/camera/recordings/trash/settings", async (
+            UpdateRecordingTrashSettingsRequest request, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+        {
+            await recordings.SetTrashRetentionDaysAsync(request.RetentionDays, cancellationToken);
+            return Results.Ok(new RecordingTrashSettingsResponse(request.RetentionDays));
+        }).WithSummary("更新录像回收站保留天数").Produces<RecordingTrashSettingsResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest).RequireAuthorization("AdminOnly");
+
+        api.MapGet("/camera/recordings/trash/{trashId:guid}", async (
+            Guid trashId, CameraRecordingService recordings, HttpContext context, CancellationToken cancellationToken) =>
+        {
+            var file = await recordings.ResolveTrashDownloadAsync(trashId, cancellationToken);
+            context.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(file.Path, "video/mp4", file.FileName, enableRangeProcessing: true);
+        }).WithSummary("下载回收站录像").RequireRateLimiting("recording").RequireAuthorization("AdminOnly");
+
+        api.MapPost("/camera/recordings/trash/{trashId:guid}/restore", async (
+            Guid trashId, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+        {
+            await recordings.RestoreTrashAsync(trashId, cancellationToken);
+            return Results.NoContent();
+        }).WithSummary("恢复回收站录像").RequireAuthorization("AdminOnly");
+
+        api.MapDelete("/camera/recordings/trash/{trashId:guid}", async (
+            Guid trashId, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+        {
+            await recordings.DeleteTrashAsync(trashId, cancellationToken);
+            return Results.NoContent();
+        }).WithSummary("永久删除回收站录像").RequireAuthorization("AdminOnly");
+
         api.MapGet("/rooms/{roomId:guid}/camera/recordings", async (
             Guid roomId,
             CameraRecordingService recordings,
@@ -499,7 +539,7 @@ internal static class RoomEndpoints
             return Results.NoContent();
         })
             .WithSummary("删除单个录像片段")
-            .WithDescription("只删除指定片段及其文件，保留同一会话中的其他片段和录像记录。正在录制的会话不可删除片段。")
+            .WithDescription("将指定片段移入回收站，保留同一会话中的其他片段。正在录制的会话不可删除片段。")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
@@ -515,7 +555,7 @@ internal static class RoomEndpoints
             await recordings.DeleteAsync(roomId, recordingId, onlyIfEmpty == true, cancellationToken);
             return Results.NoContent();
         })
-            .WithDescription("删除录像会话及其服务器端文件；onlyIfEmpty=true 时仅删除没有文件的空记录。")
+            .WithDescription("删除录像会话并将文件移入回收站；onlyIfEmpty=true 时仅删除空记录。")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAuthorization("AdminOnly");
 

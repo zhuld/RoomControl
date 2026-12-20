@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
@@ -62,6 +64,59 @@ public sealed class RecordingSegmentTimingTests
         }
     }
 
+    [Fact]
+    public void SegmentDiagnostics_ReportsGapsWithoutInventingMissingTimes()
+    {
+        var logger = new CaptureLogger<CameraRecordingService>();
+        var recording = new CameraRecording();
+        CameraRecordingSegment Segment(string time, double? duration)
+        {
+            var name = $"room_2026-12-20_15-58-{time}-000000.mp4";
+            var start = RecordingSegmentTiming.ReadStart(name, TimeZoneInfo.Local)!.Value;
+            return new CameraRecordingSegment
+            {
+                FileName = name,
+                StartedAtUtc = start,
+                EndedAtUtc = duration.HasValue ? start.AddSeconds(duration.Value) : null
+            };
+        }
+
+        var first = Segment("00", 10);
+        var second = Segment("15", 10);
+        var third = Segment("25", null);
+        var fourth = Segment("50", 2);
+        CameraRecordingService.LogSegmentDiagnostics(logger, recording, [fourth, second, first, third]);
+
+        var gap = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("Possible camera recording gap", gap.Message);
+        Assert.Equal(5d, gap.Properties["GapSeconds"]);
+        Assert.Equal(first.FileName, gap.Properties["PreviousFileName"]);
+        Assert.Equal(second.FileName, gap.Properties["NextFileName"]);
+        Assert.Equal(4, logger.Entries.Count(entry => entry.Level == LogLevel.Information));
+    }
+
+    [Fact]
+    public void SegmentDiagnostics_DoesNotReportGapCoveredByOverlappingSegment()
+    {
+        var logger = new CaptureLogger<CameraRecordingService>();
+        var names = new[] { "00", "05", "10" };
+        var segments = names.Select((seconds, index) =>
+        {
+            var name = $"room_2026-12-20_15-58-{seconds}-000000.mp4";
+            var start = RecordingSegmentTiming.ReadStart(name, TimeZoneInfo.Local)!.Value;
+            return new CameraRecordingSegment
+            {
+                FileName = name,
+                StartedAtUtc = start,
+                EndedAtUtc = start.AddSeconds(index == 0 ? 20 : 1)
+            };
+        }).ToArray();
+
+        CameraRecordingService.LogSegmentDiagnostics(logger, new CameraRecording(), segments);
+
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
     private static byte[] Box(string type, byte[] payload)
     {
         var bytes = new byte[8 + payload.Length];
@@ -69,5 +124,23 @@ public sealed class RecordingSegmentTimingTests
         Encoding.ASCII.GetBytes(type, bytes.AsSpan(4, 4));
         payload.CopyTo(bytes, 8);
         return bytes;
+    }
+
+}
+
+internal sealed class CaptureLogger<T> : ILogger<T>
+{
+    public List<(LogLevel Level, string Message, Dictionary<string, object?> Properties)> Entries { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void Log<TState>(
+        LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+        Func<TState, Exception?, string> formatter)
+    {
+        var properties = state is IEnumerable<KeyValuePair<string, object?>> values
+            ? values.ToDictionary(value => value.Key, value => value.Value)
+            : [];
+        Entries.Add((logLevel, formatter(state, exception), properties));
     }
 }

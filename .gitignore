@@ -20,6 +20,8 @@ backend/**/*.db-wal
 backend/**/*.db.lock
 backend/**/*.log
 backend/RoomControl.Api/recordings/
+backend/**/*.bak
+backend/RoomControl.Api/Data/recordings/
 
 web/node_modules/
 web/dist/

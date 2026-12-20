@@ -53,6 +53,9 @@ const brandingForm = reactive({
 const logRetentionDays = ref<number | null>(null)
 const logRetentionInput = ref<number>(DEFAULT_LOG_RETENTION_DAYS)
 const logRetentionError = ref('')
+const trashRetentionDays = ref<number | null>(null)
+const trashRetentionInput = ref(7)
+const trashRetentionError = ref('')
 const exporting = ref(false)
 const includeSecrets = ref(false)
 const importing = ref(false)
@@ -96,6 +99,7 @@ watch(
 
 onMounted(() => {
   void loadLogRetention()
+  void loadTrashRetention()
 })
 
 function onLogoSelected(event: Event) {
@@ -157,6 +161,36 @@ async function saveLogRetention() {
     logRetentionDays.value = saved.retentionDays
     logRetentionInput.value = saved.retentionDays
   }, days === 0 ? '已保存：永久保留日志' : `已保存：仅保留最近 ${days} 天的记录`)
+}
+
+async function loadTrashRetention() {
+  try {
+    const settings = await readJson<{ retentionDays: number }>('/api/camera/recordings/trash/settings')
+    trashRetentionDays.value = settings.retentionDays
+    trashRetentionInput.value = settings.retentionDays
+    trashRetentionError.value = ''
+  } catch (error) {
+    trashRetentionError.value = toErrorMessage(error)
+  }
+}
+
+async function saveTrashRetention() {
+  const days = trashRetentionInput.value
+  if (!Number.isInteger(days) || days < 1 || days > 3650) {
+    trashRetentionError.value = '保留天数需为 1–3650 之间的整数。'
+    return
+  }
+  if (trashRetentionDays.value !== null && days < trashRetentionDays.value &&
+      !(await confirmAction('缩短保留时间后，回收站中已有录像可能在下次清理时永久删除。确定继续？',
+        { title: '修改录像保留时间', actionLabel: '确认保存', tone: 'danger' }))) return
+  trashRetentionError.value = ''
+  await run(async () => {
+    const saved = await request('/api/camera/recordings/trash/settings', {
+      method: 'PUT', body: JSON.stringify({ retentionDays: days }),
+    }).then((response) => response.json() as Promise<{ retentionDays: number }>)
+    trashRetentionDays.value = saved.retentionDays
+    trashRetentionInput.value = saved.retentionDays
+  }, `已保存：回收站录像保留 ${days} 天`)
 }
 
 function exportFileName() {
@@ -300,6 +334,28 @@ async function confirmImport() {
         </div>
       </div>
     </form>
+
+    <hr class="divider" />
+
+    <div class="stack">
+      <div class="settings-section-head is-flush">
+        <div>
+          <h3>录像回收站</h3>
+          <p class="panel-sub">删除的录像按当前保留天数计算到期时间，到期后自动永久删除；修改天数也影响已有录像。</p>
+        </div>
+      </div>
+      <form class="retention-form" @submit.prevent="saveTrashRetention">
+        <label class="field">
+          保留天数
+          <input name="trashRetentionDays" v-model.number="trashRetentionInput" class="input" type="number"
+            min="1" max="3650" step="1" />
+        </label>
+        <button class="btn btn-primary" :disabled="busy || trashRetentionDays === null || trashRetentionInput === trashRetentionDays">
+          保存录像设置
+        </button>
+      </form>
+      <p v-if="trashRetentionError" class="form-note is-warning">{{ trashRetentionError }}</p>
+    </div>
 
     <hr class="divider" />
 

@@ -33,6 +33,11 @@ describe('视频录像页面', () => {
     expect(html).not.toContain('选择教室')
   })
 
+  it('仅向管理员显示回收站入口', async () => {
+    expect(await renderPage('admin')).toContain('回收站')
+    expect(await renderPage('operator')).not.toContain('回收站')
+  })
+
   it('每个文件单独显示一行，并保留没有文件的录像', () => {
     const item: CameraRecordingListItem = {
       roomId: 'room-1', roomName: '教室', building: 'A', floor: '1',

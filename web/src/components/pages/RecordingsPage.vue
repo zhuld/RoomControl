@@ -5,7 +5,7 @@ import { useConfirm } from '../../lib/confirm'
 import { formatDateTime, localDayBounds } from '../../lib/format'
 import { buildingOf, floorOf } from '../../lib/rooms'
 import { showToast } from '../../lib/toast'
-import type { CameraRecordingListItem, CameraRecordingSegment, CurrentUser, Room } from '../../types'
+import type { CameraRecordingListItem, CameraRecordingSegment, CurrentUser, Room, TrashedRecordingSegment } from '../../types'
 import DateField from '../ui/DateField.vue'
 import RoomCascader from '../ui/RoomCascader.vue'
 import UiIcon from '../ui/UiIcon.vue'
@@ -34,7 +34,13 @@ const previewDialog = ref<HTMLDialogElement | null>(null)
 const previewError = ref(false)
 const previewReady = ref(false)
 const confirmDelete = useConfirm({ title: '删除录像', actionLabel: '确认删除', tone: 'danger' })
+const confirmPermanentDelete = useConfirm({ title: '永久删除录像', actionLabel: '永久删除', tone: 'danger' })
+const showingTrash = ref(false)
+const trashItems = ref<TrashedRecordingSegment[] | null>(null)
+const trashLoading = ref(false)
+const trashError = ref('')
 let requestVersion = 0
+let trashRequestVersion = 0
 let mounted = false
 
 async function loadRecordings() {
@@ -69,6 +75,15 @@ async function loadRecordings() {
 watch([filterBuilding, filterFloor, filterRoomId, filterDate, allowed], () => {
   if (mounted) void loadRecordings()
 })
+watch(() => props.currentUser?.role, (role) => {
+  if (role !== 'admin') {
+    trashRequestVersion++
+    showingTrash.value = false
+    trashItems.value = null
+    trashError.value = ''
+    trashLoading.value = false
+  }
+})
 onMounted(() => {
   mounted = true
   void loadRecordings()
@@ -88,7 +103,7 @@ async function deleteRecording(item: CameraRecordingListItem, segment: CameraRec
   const { recording } = item
   if (props.currentUser?.role !== 'admin' || deletingId.value) return
   const message = segment
-    ? `删除「${item.roomName}」的录像文件「${fileName(segment.fileName)}」？同次录像的其他文件不会删除。此操作无法撤销。`
+    ? `将「${item.roomName}」的录像文件「${fileName(segment.fileName)}」移入回收站？同次录像的其他文件不会删除。`
     : `删除「${item.roomName}」于 ${formatDateTime(recording.startedAtUtc)} 开始的空录像记录？此操作无法撤销。`
   if (!(await confirmDelete(message))) return
   if (props.currentUser?.role !== 'admin') return
@@ -100,6 +115,44 @@ async function deleteRecording(item: CameraRecordingListItem, segment: CameraRec
     await loadRecordings()
   } catch (error) {
     showToast(`删除录像失败：${toErrorMessage(error)}`, true)
+  } finally {
+    deletingId.value = ''
+  }
+}
+
+async function loadTrash() {
+  if (props.currentUser?.role !== 'admin') return
+  const version = ++trashRequestVersion
+  trashLoading.value = true
+  trashError.value = ''
+  try {
+    const result = await readJson<TrashedRecordingSegment[]>('/api/camera/recordings/trash')
+    if (version === trashRequestVersion) trashItems.value = result
+  } catch (error) {
+    if (version === trashRequestVersion) trashError.value = toErrorMessage(error)
+  } finally {
+    if (version === trashRequestVersion) trashLoading.value = false
+  }
+}
+
+function openTrash() {
+  if (props.currentUser?.role !== 'admin') return
+  showingTrash.value = true
+  void loadTrash()
+}
+
+async function trashAction(item: TrashedRecordingSegment, action: 'restore' | 'delete') {
+  if (deletingId.value || props.currentUser?.role !== 'admin') return
+  if (action === 'delete' && !(await confirmPermanentDelete(`永久删除「${fileName(item.fileName)}」？此操作无法撤销。`))) return
+  deletingId.value = item.id
+  try {
+    const url = `/api/camera/recordings/trash/${item.id}`
+    await request(action === 'restore' ? `${url}/restore` : url, { method: action === 'restore' ? 'POST' : 'DELETE' })
+    showToast(action === 'restore' ? '录像已恢复。' : '录像已永久删除。', false)
+    await loadTrash()
+    if (action === 'restore') await loadRecordings()
+  } catch (error) {
+    showToast(`操作失败：${toErrorMessage(error)}`, true)
   } finally {
     deletingId.value = ''
   }
@@ -142,7 +195,7 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
 
 <template>
   <div v-if="allowed" class="workspace-inner recordings-workspace">
-    <section class="panel recordings-content" aria-label="视频录像">
+    <section v-if="!showingTrash" class="panel recordings-content" aria-label="视频录像">
       <div class="recordings-toolbar">
         <div class="recordings-location-filter">
           <strong>选择教室</strong>
@@ -150,6 +203,7 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
             @update:model-value="selectRoom" @levels-change="selectLevels" />
         </div>
         <div class="recordings-toolbar-right">
+          <button v-if="currentUser?.role === 'admin'" type="button" class="btn btn-outline btn-sm" @click="openTrash">回收站</button>
           <DateField v-model="filterDate" label="录像日期" placeholder="全部日期" />
           <button v-if="filterDate" type="button" class="btn btn-quiet btn-sm" @click="filterDate = ''">清除日期</button>
           <button type="button" class="btn btn-quiet btn-sm" :disabled="loading" @click="loadRecordings">
@@ -217,6 +271,38 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
               {{ segment ? '删除文件' : '删除空记录' }}
             </button>
             <span v-else-if="!segment" class="muted">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section v-else class="panel recordings-content" aria-label="录像回收站">
+      <div class="recordings-toolbar">
+        <div><strong>录像回收站</strong><p class="form-note">到期后自动永久删除。原教室已删除的录像只能下载或永久删除。</p></div>
+        <div class="recordings-toolbar-right">
+          <button type="button" class="btn btn-quiet btn-sm" :disabled="trashLoading" @click="loadTrash">刷新</button>
+          <button type="button" class="btn btn-outline btn-sm" @click="showingTrash = false">返回录像</button>
+        </div>
+      </div>
+      <p v-if="trashLoading" class="recordings-message" role="status">正在加载回收站…</p>
+      <div v-else-if="trashError" class="recordings-message" role="alert">
+        <p>无法加载回收站：{{ trashError }}</p>
+        <button type="button" class="btn btn-outline btn-sm" @click="loadTrash">重试</button>
+      </div>
+      <p v-else-if="!trashItems?.length" class="recordings-message">回收站为空。</p>
+      <div v-else class="table-wrap recordings-list">
+        <div v-for="item in trashItems" :key="item.id" class="recording-entry-main recordings-table">
+          <div class="recording-cell" data-label="录像时间">{{ formatDateTime(item.startedAtUtc) }}</div>
+          <div class="recording-cell" data-label="教室">{{ item.building }} · {{ item.floor }} · {{ item.roomName }}</div>
+          <div class="recording-cell recording-segment-name" data-label="录像文件">{{ fileName(item.fileName) }}</div>
+          <div class="recording-cell" data-label="到期时间">到期 {{ formatDateTime(item.expiresAtUtc) }}</div>
+          <div class="recording-cell" data-label="大小">{{ formatSize(item.sizeBytes) }}</div>
+          <div class="recording-cell" data-label="删除时间">{{ formatDateTime(item.deletedAtUtc) }}</div>
+          <div class="recording-cell recording-actions" data-label="操作">
+            <a class="btn btn-quiet btn-sm" :href="`/api/camera/recordings/trash/${item.id}`">下载</a>
+            <button v-if="item.canRestore" type="button" class="btn btn-quiet btn-sm" :disabled="!!deletingId"
+              @click="trashAction(item, 'restore')">恢复</button>
+            <button type="button" class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId"
+              @click="trashAction(item, 'delete')">永久删除</button>
           </div>
         </div>
       </div>

@@ -278,6 +278,12 @@ public static class RoomControlServiceRegistration
                 .WithIdentity("audit-log-cleanup-trigger")
                 .WithCronSchedule("0 0 3 * * ?", schedule => schedule.InTimeZone(siteTimeZone.TimeZone)));
 
+            var recordingTrashJobKey = new JobKey("recording-trash-cleanup");
+            quartz.AddJob<RecordingTrashCleanupJob>(options => options.WithIdentity(recordingTrashJobKey));
+            quartz.AddTrigger(options => options.ForJob(recordingTrashJobKey)
+                .WithIdentity("recording-trash-cleanup-trigger")
+                .WithCronSchedule("0 10 3 * * ?", schedule => schedule.InTimeZone(siteTimeZone.TimeZone)));
+
             // 每日凌晨 2 点（站点时区）生成一致性备份，按保留份数自动清理旧文件。
             var backupJobKey = new JobKey("database-backup");
             quartz.AddJob<BackupJob>(options => options.WithIdentity(backupJobKey));

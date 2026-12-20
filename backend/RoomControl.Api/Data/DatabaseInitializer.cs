@@ -4,13 +4,17 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace RoomControl.Api.Data;
 
-/// <summary>按当前 EF Core 模型创建数据库，并拒绝自动变更已有数据库结构。</summary>
+/// <summary>创建当前数据库结构，并在备份后升级已知的旧版结构。</summary>
 public static class DatabaseInitializer
 {
-    public static async Task InitializeAsync(ControlDbContext db, CancellationToken cancellationToken)
+    public static async Task InitializeAsync(
+        ControlDbContext db,
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task>? backupBeforeUpgrade = null)
     {
         if (!await db.Database.EnsureCreatedAsync(cancellationToken))
         {
+            await UpgradeRecordingTrashAsync(db, backupBeforeUpgrade, cancellationToken);
             await ValidateSchemaAsync(db, cancellationToken);
         }
 
@@ -20,6 +24,56 @@ public static class DatabaseInitializer
             WHERE "SecurityStamp" IS NULL OR trim("SecurityStamp") = '';
             """, cancellationToken);
         await EnableWalAsync(db, cancellationToken);
+    }
+
+    private static async Task UpgradeRecordingTrashAsync(
+        ControlDbContext db,
+        Func<CancellationToken, Task>? backupBeforeUpgrade,
+        CancellationToken cancellationToken)
+    {
+        var tables = await ReadTablesAsync(db, cancellationToken);
+        var expectedTables = db.Model.GetEntityTypes().Select(entity => entity.GetTableName())
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Cast<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missingTables = expectedTables.Where(name => !tables.Contains(name)).ToArray();
+        if (missingTables.Length != 1 || missingTables[0] != "TrashedRecordingSegments")
+            return;
+
+        var missingColumns = await FindMissingColumnsAsync(db, cancellationToken);
+        if (missingColumns.Any(name => !name.StartsWith("TrashedRecordingSegments.", StringComparison.OrdinalIgnoreCase) &&
+                                       name != "SiteSettings.RecordingTrashRetentionDays") ||
+            !missingColumns.Contains("SiteSettings.RecordingTrashRetentionDays"))
+            return;
+        if (backupBeforeUpgrade is null)
+            throw new InvalidOperationException("数据库升级前必须先创建备份。");
+
+        await backupBeforeUpgrade(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE "SiteSettings" ADD COLUMN "RecordingTrashRetentionDays" INTEGER NOT NULL DEFAULT 7;
+            CREATE TABLE "TrashedRecordingSegments" (
+                "Id" TEXT NOT NULL PRIMARY KEY,
+                "RoomId" TEXT NOT NULL,
+                "RoomName" TEXT NOT NULL,
+                "Building" TEXT NOT NULL,
+                "Floor" TEXT NOT NULL,
+                "RecordingId" TEXT NOT NULL,
+                "Actor" TEXT NOT NULL,
+                "DirectoryName" TEXT NOT NULL,
+                "StorageRoot" TEXT NOT NULL,
+                "RecordingStatus" INTEGER NOT NULL,
+                "RecordingStartedAtUtc" INTEGER NOT NULL,
+                "RecordingEndedAtUtc" INTEGER NULL,
+                "FileName" TEXT NOT NULL,
+                "SizeBytes" INTEGER NOT NULL,
+                "StartedAtUtc" INTEGER NOT NULL,
+                "EndedAtUtc" INTEGER NULL,
+                "DeletedAtUtc" INTEGER NOT NULL
+            );
+            CREATE INDEX "IX_TrashedRecordingSegments_DeletedAtUtc"
+                ON "TrashedRecordingSegments" ("DeletedAtUtc");
+            """, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private static async Task ValidateSchemaAsync(

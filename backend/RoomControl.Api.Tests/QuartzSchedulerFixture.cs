@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Quartz;
 using System.Net;
 using RoomControl.Api.Data;
@@ -38,18 +40,31 @@ public sealed class QuartzSchedulerFixture : IDisposable
 
     public ConfigTransferService CreateConfigTransferService(
         IDbContextFactory<ControlDbContext> contextFactory,
-        ScheduleService scheduleService) =>
-        new(
+        ScheduleService scheduleService)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var mediaMtx = new MediaMtxClient(new HttpClient(new MediaMtxStubHandler()), configuration);
+        var recordings = new CameraRecordingService(contextFactory, mediaMtx, TestSecrets.Protector,
+            configuration, new TestEnvironment(), services.GetRequiredService<ILogger<CameraRecordingService>>());
+        return new(
             contextFactory,
             scheduleService,
             services.GetRequiredService<ISchedulerFactory>(),
             services.GetRequiredService<SiteTimeZone>(),
             TestSecrets.Protector,
-            new MediaMtxClient(
-                new HttpClient(new MediaMtxStubHandler()),
-                new ConfigurationBuilder().AddInMemoryCollection().Build()),
+            mediaMtx,
+            recordings,
             new ControllerConfigNotifier(),
             services.GetRequiredService<ILogger<ConfigTransferService>>());
+    }
+
+    private sealed class TestEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "RoomControl.Api.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
 
     private sealed class MediaMtxStubHandler : HttpMessageHandler
     {
