@@ -608,7 +608,9 @@ internal static class RoomEndpoints
                 playbackUrl += controls.Value ? "?controls=true" : "?controls=false";
             }
             return Results.Redirect(playbackUrl);
-        }).Produces(StatusCodes.Status302Found);
+        })
+            .Produces(StatusCodes.Status302Found)
+            .RequireAuthorization("OperatorOrAdmin");
 
         return api;
     }

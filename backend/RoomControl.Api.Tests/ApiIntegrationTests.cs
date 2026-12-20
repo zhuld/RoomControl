@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
@@ -68,6 +69,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<IStartupFilter>(new MediaMtxAuthLoopbackTestStartupFilter());
             var reconciliation = services.Single(item =>
                 item.ServiceType == typeof(IHostedService) &&
                 item.ImplementationType == typeof(CameraRecordingReconciliationService));
@@ -85,6 +87,26 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         {
             RestoreEnvironment();
         }
+    }
+
+    internal sealed class MediaMtxAuthLoopbackTestStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, nextMiddleware) =>
+            {
+                if (context.Request.Path.Equals("/internal/mediamtx/auth", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Connection.RemoteIpAddress =
+                        context.Request.Headers.ContainsKey("X-Test-MediaMtx-Loopback")
+                            ? System.Net.IPAddress.Loopback
+                            : System.Net.IPAddress.Parse("203.0.113.50");
+                }
+
+                await nextMiddleware();
+            });
+            next(app);
+        };
     }
 
     // xUnit 可能优先调用 DisposeAsync；同样不释放宿主：Quartz 的日志提供程序是进程级静态状态，
@@ -766,6 +788,87 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 "frame-ancestors 'self'",
                 playback.Headers.GetValues("Content-Security-Policy").Single());
         }
+
+        var viewerName = $"camera-viewer-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
+            "/api/users",
+            new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        using var viewerClient = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NoContent, (await viewerClient.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username = viewerName, password = "viewer-pass" })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await viewerClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc")).StatusCode);
+
+        var operatorName = $"camera-operator-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
+            "/api/users",
+            new { username = operatorName, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
+        using var operatorClient = factory.CreateClient(
+            new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.NoContent, (await operatorClient.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username = operatorName, password = "operator-pass" })).StatusCode);
+        using var playbackPage = await operatorClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc");
+        Assert.Equal(HttpStatusCode.Redirect, playbackPage.StatusCode);
+
+        using var mediaMtxAuthClient = factory.CreateClient();
+        using var remoteMediaMtxAuthClient = factory.CreateClient();
+        remoteMediaMtxAuthClient.BaseAddress = new Uri("https://localhost");
+        var mediaMtxAuthPath = "/internal/mediamtx/auth";
+        var mediaMtxAuthBody = new
+        {
+            action = "read",
+            path = $"room-{roomId:N}",
+            protocol = "webrtc"
+        };
+        using var insecureRemoteMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new
+            {
+                user = operatorName,
+                password = "operator-pass",
+                mediaMtxAuthBody.action,
+                mediaMtxAuthBody.path,
+                mediaMtxAuthBody.protocol
+            });
+        Assert.Equal(HttpStatusCode.Unauthorized, insecureRemoteMediaMtxAuth.StatusCode);
+
+        mediaMtxAuthClient.DefaultRequestHeaders.Add("X-Test-MediaMtx-Loopback", "true");
+        using var viewerMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new
+            {
+                user = viewerName,
+                password = "viewer-pass",
+                mediaMtxAuthBody.action,
+                mediaMtxAuthBody.path,
+                mediaMtxAuthBody.protocol
+            });
+        Assert.Equal(HttpStatusCode.Unauthorized, viewerMediaMtxAuth.StatusCode);
+        using var operatorMediaMtxAuth = await remoteMediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new
+            {
+                user = operatorName,
+                password = "operator-pass",
+                mediaMtxAuthBody.action,
+                mediaMtxAuthBody.path,
+                mediaMtxAuthBody.protocol
+            });
+        Assert.Equal(HttpStatusCode.OK, operatorMediaMtxAuth.StatusCode);
+        using var invalidPathMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new
+            {
+                user = operatorName,
+                password = "operator-pass",
+                action = "read",
+                path = $"room-{Guid.NewGuid():N}",
+                protocol = "webrtc"
+            });
+        Assert.Equal(HttpStatusCode.Unauthorized, invalidPathMediaMtxAuth.StatusCode);
 
         var defaultExport = await client.GetStringAsync("/api/config/export");
         Assert.Null(ReadCameraPassword(defaultExport, roomName));

@@ -65,6 +65,12 @@ Windows 使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含�
 ```yaml
 api: yes
 apiAddress: 127.0.0.1:9997
+authMethod: http
+authHTTPAddress: http://127.0.0.1:5000/internal/mediamtx/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
 webrtc: yes
 webrtcAddress: 0.0.0.0:8889
 webrtcLocalUDPAddress: :8189
@@ -75,6 +81,8 @@ paths: {}
 非 Windows 服务部署且由 Tray 启动平台时，手动录像优先使用 Tray 程序「设置 → 录像目录」指定的路径；留空时使用 `Camera__RecordingRoot` 部署配置，仍未配置时保存在数据库文件所在目录的 `recordings` 子目录。Windows 服务部署继续使用 `Camera__RecordingRoot` 配置。修改后需重启平台，仅影响新录像。录像目录不能含 `%`，以免被 MediaMTX 解释为路径模板。已有和正在录制的录像仍保存在原位置，不自动迁移；升级前产生的录像仍使用原先的应用内容目录 `data\recordings`（或原 `Camera__RecordingRoot` 配置），升级后请保留该部署配置与目录。新片段文件名为「楼栋_楼层_教室_时间.mp4」；文件系统不允许的字符会替换为下划线，名称组合超过文件系统长度限制时无法开始录制。旧录像不会自动改名。录像文件不属于数据库备份，需单独备份所有使用过的录像目录并控制访问权限。
 
 若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
+
+WebRTC 播放使用 MediaMTX HTTP 鉴权回调验证 RoomControl 账号；播放页会提示重新输入 RoomControl 用户名和密码，viewer 账号会被拒绝。同机部署可通过本机 HTTP 回调；若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输账号凭据。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。升级时部署脚本保留现有 `mediamtx.yml`，需将上述鉴权设置合并到现有配置；不要移除 `authMethod`、`authHTTPAddress` 或 `authHTTPExclude`。
 
 防火墙应只向需要预览的客户端开放 MediaMTX 的 TCP 8889 和 UDP 8189；TCP 9997 的 Control API 保持在本机回环地址，不要暴露到局域网或公网。MediaMTX 所在主机还需能访问摄像头的 RTSP 端口（通常为 TCP 554）。MediaMTX 负责协议转发，不会转码；为保证浏览器兼容性，摄像头应输出 WebRTC 浏览器支持的编码（通常为 H.264）。
 

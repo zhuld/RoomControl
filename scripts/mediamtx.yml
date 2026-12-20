@@ -1,5 +1,11 @@
 api: yes
 apiAddress: 127.0.0.1:9997
+authMethod: http
+authHTTPAddress: http://127.0.0.1:5000/internal/mediamtx/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
 webrtc: yes
 webrtcAddress: 0.0.0.0:8889
 webrtcLocalUDPAddress: :8189

@@ -166,7 +166,7 @@
 | POST | `/api/rooms/{roomId}/camera/ptz` | operator / admin | 通过 ONVIF 或海康 ISAPI 移动或停止摄像头 |
 | PUT | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}` | operator / admin | 保存摄像头预置位 1–6 |
 | POST | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall` | operator / admin | 调用摄像头预置位 1–6 |
-| GET | `/api/rooms/{roomId}/camera/webrtc` | 已登录 | 配置 MediaMTX 流并重定向到 WebRTC 播放页 |
+| GET | `/api/rooms/{roomId}/camera/webrtc` | operator / admin | 配置 MediaMTX 流并重定向到 WebRTC 播放页 |
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
 | DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
@@ -685,7 +685,7 @@
 
 ### `GET /api/rooms/{roomId}/camera/webrtc`
 
-任意登录用户。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。可选查询参数 `controls=false` 关闭播放页控件；不指定时保持 MediaMTX 默认行为。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
+仅 `operator` 或 `admin`。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。播放页会再次要求输入 RoomControl 账号凭据，且只允许 `operator` 或 `admin` 读取视频。可选查询参数 `controls=false` 关闭播放页控件；不指定时保持 MediaMTX 默认行为。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
 
 ## 10. 中控连接
 

@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
@@ -47,11 +48,70 @@ internal static class PublicEndpoints
         }).AllowAnonymous()
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        app.MapPost("/internal/mediamtx/auth", async (
+            MediaMtxAuthRequest request,
+            HttpContext context,
+            UserService userService,
+            LoginThrottle loginThrottle,
+            ControlDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var isLocalRequest = context.Connection.RemoteIpAddress is { } remoteAddress &&
+                IPAddress.IsLoopback(remoteAddress);
+            if ((!isLocalRequest && !context.Request.IsHttps) ||
+                !string.Equals(request.Action, "read", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(request.Protocol, "webrtc", StringComparison.OrdinalIgnoreCase) ||
+                !TryGetRoomId(request.Path, out var roomId) ||
+                !await db.Rooms.AsNoTracking().AnyAsync(
+                    room => room.Id == roomId &&
+                        (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0),
+                    cancellationToken))
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await loginThrottle.IsBlockedAsync(request.User, cancellationToken))
+            {
+                return Results.Unauthorized();
+            }
+
+            var user = userService.Authenticate(request.User, request.Password);
+            if (user is null)
+            {
+                await loginThrottle.RecordFailureAsync(request.User, cancellationToken);
+                return Results.Unauthorized();
+            }
+
+            await loginThrottle.ResetAsync(request.User, cancellationToken);
+            return user.Value.Role is UserRole.Admin or UserRole.Operator
+                ? Results.Ok()
+                : Results.Unauthorized();
+        })
+            .AllowAnonymous()
+            .RequireRateLimiting("api")
+            .ExcludeFromDescription();
+
         // 保留原有 /health 语义，兼容现有安装脚本与反向代理探针。
         app.MapGet("/health", CheckReadyAsync);
 
         return app;
     }
+
+    private static bool TryGetRoomId(string? path, out Guid roomId)
+    {
+        roomId = Guid.Empty;
+        return path is not null &&
+            path.StartsWith("room-", StringComparison.Ordinal) &&
+            Guid.TryParseExact(path.AsSpan("room-".Length), "N", out roomId);
+    }
+
+    private sealed record MediaMtxAuthRequest(
+        string? User,
+        string? Password,
+        string? Action,
+        string? Path,
+        string? Protocol);
 
     private static async Task<IResult> CheckReadyAsync(
         ControlDbContext db,

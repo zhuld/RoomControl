@@ -146,6 +146,7 @@ Security__AllowedOrigins__0=https://room.example.com
 
 - 摄像头登录密码在数据库中加密保存，配置导出默认脱敏。
 - RTSP 源账号密码由 RoomControl 加密落库，但会传给 MediaMTX 以拉取视频；MediaMTX Control API 应仅绑定本机回环地址。
+- WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号，同机回调使用本机地址，远程回调必须使用 HTTPS。Control API 仅在本机监听并从回调中排除。
 - RTSP URL 不允许包含凭据或片段；仅大华常见路径 `/cam/realmonitor` 允许数字 `channel` 和 `subtype` 查询参数，避免其他查询参数中的凭据明文落库。
 - 密钥环通过 `DataProtection:KeysPath` 持久化，安装包指向 `<数据目录>\keys`。
 - **该目录必须与数据库一起备份**。密钥丢失后，既有会话失效且摄像头密码无法解密。
