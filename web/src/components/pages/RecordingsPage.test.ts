@@ -1,8 +1,9 @@
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
-import type { UserRole } from '../../types'
+import type { CameraRecordingListItem, UserRole } from '../../types'
 import RecordingsPage from './RecordingsPage.vue'
+import { recordingRows } from './recordingRows'
 
 async function renderPage(role: UserRole) {
   return renderToString(createSSRApp({
@@ -30,5 +31,27 @@ describe('视频录像页面', () => {
     const html = await renderPage('viewer')
     expect(html).not.toContain('视频录像')
     expect(html).not.toContain('选择教室')
+  })
+
+  it('每个文件单独显示一行，并保留没有文件的录像', () => {
+    const item: CameraRecordingListItem = {
+      roomId: 'room-1', roomName: '教室', building: 'A', floor: '1',
+      recording: {
+        id: 'recording-1', status: 'Completed', actor: 'admin',
+        startedAtUtc: '2026-01-01T00:00:00Z', endedAtUtc: '2026-01-01T02:00:00Z', sizeBytes: 3072,
+        segments: [
+          { id: 'first', fileName: 'first.mp4', sizeBytes: 1024, startedAtUtc: '2026-01-01T00:00:00Z', endedAtUtc: '2026-01-01T01:00:00Z' },
+          { id: 'second', fileName: 'second.mp4', sizeBytes: 2048, startedAtUtc: '2026-01-01T01:00:00Z', endedAtUtc: '2026-01-01T02:00:00Z' },
+        ],
+      },
+    }
+    const empty = { ...item, recording: { ...item.recording, id: 'recording-2', segments: [] } }
+
+    expect(recordingRows([item, empty])).toEqual([
+      { item, segment: item.recording.segments[0] },
+      { item, segment: item.recording.segments[1] },
+      { item: empty, segment: null },
+    ])
+    expect(recordingRows([])).toEqual([])
   })
 })

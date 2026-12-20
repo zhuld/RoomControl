@@ -9,6 +9,7 @@ import type { CameraRecordingListItem, CurrentUser, Room } from '../../types'
 import DateField from '../ui/DateField.vue'
 import RoomCascader from '../ui/RoomCascader.vue'
 import UiIcon from '../ui/UiIcon.vue'
+import { recordingRows } from './recordingRows'
 
 const props = defineProps<{
   rooms: Room[]
@@ -30,6 +31,7 @@ const filterLabel = computed(() => [
   selectedRoom.value?.name || '全部教室',
 ].join(' · '))
 const items = ref<CameraRecordingListItem[] | null>(null)
+const rows = computed(() => recordingRows(items.value ?? []))
 const loading = ref(false)
 const errorMessage = ref('')
 const deletingId = ref('')
@@ -142,6 +144,7 @@ function statusLabel(value: string) {
       <div class="main-table-head recordings-table recordings-table-head" aria-hidden="true">
         <div>开始时间</div>
         <div>教室</div>
+        <div>录像文件</div>
         <div>状态</div>
         <div>文件大小</div>
         <div>操作者</div>
@@ -155,48 +158,45 @@ function statusLabel(value: string) {
       </div>
       <p v-else-if="!items?.length" class="recordings-message">当前筛选范围暂无录像。</p>
       <div v-else class="table-wrap recordings-list">
-        <article v-for="item in items" :key="item.recording.id" class="recording-entry">
-          <div class="recording-entry-main recordings-table">
-            <div class="recording-cell recording-time" data-label="开始时间">
-              <span class="is-strong">{{ formatDateTime(item.recording.startedAtUtc) }}</span>
-              <span class="block text-2xs muted">
-                {{ item.recording.endedAtUtc ? `结束于 ${formatDateTime(item.recording.endedAtUtc)}` : '尚未结束' }}
-              </span>
-            </div>
-            <div class="recording-cell recording-room" data-label="教室">
-              {{ item.building || '未分配楼栋' }} · {{ item.floor || '未分配楼层' }} · {{ item.roomName }}
-            </div>
-            <div class="recording-cell" data-label="状态">
-              <span class="recording-status" :class="{ 'is-live': item.recording.status === 'Recording' }">
-                {{ statusLabel(item.recording.status) }}
-              </span>
-            </div>
-            <div class="recording-cell recording-size" data-label="文件大小">{{ formatSize(item.recording.sizeBytes) }}
-            </div>
-            <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
-            <div class="recording-cell recording-actions" data-label="操作">
-              <button v-if="currentUser?.role === 'admin' && item.recording.status !== 'Recording'" type="button"
-                class="btn btn-quiet btn-sm" :disabled="!!deletingId" @click="deleteRecording(item)">
-                删除
-              </button>
-              <span v-else class="muted">—</span>
-            </div>
+        <div class="recording-entry-main recordings-table" v-for="{ item, segment } in rows"
+          :key="`${item.recording.id}:${segment?.id ?? ''}`">
+
+          <div class="recording-cell recording-time" data-label="开始时间">
+            <span class="is-strong">{{ formatDateTime(segment?.startedAtUtc ?? item.recording.startedAtUtc) }}</span>
+            <span class="block text-2xs muted">
+              {{ (segment ? segment.endedAtUtc : item.recording.endedAtUtc)
+                ? `结束于 ${formatDateTime(segment ? segment.endedAtUtc : item.recording.endedAtUtc)}` : '尚未结束' }}
+            </span>
           </div>
-          <ul v-if="item.recording.segments.length" class="recording-segments">
-            <li v-for="segment in item.recording.segments" :key="segment.id">
-              <span class="recording-segment-name" :title="fileName(segment.fileName)">{{ fileName(segment.fileName)
-                }}</span>
-              <span>{{ formatSize(segment.sizeBytes) }}</span>
-              <a class="recording-download"
-                :href="`/api/rooms/${item.roomId}/camera/recordings/${item.recording.id}/${segment.id}`">
-                下载
-              </a>
-            </li>
-          </ul>
-          <p v-else class="recording-no-segments">
-            {{ item.recording.status === 'Recording' ? '停止录像后可下载片段。' : '此记录没有可下载的片段。' }}
-          </p>
-        </article>
+          <div class="recording-cell recording-room" data-label="教室">
+            {{ item.building || '未分配楼栋' }} · {{ item.floor || '未分配楼层' }} · {{ item.roomName }}
+          </div>
+          <div class="recording-cell recording-segment-name" data-label="录像文件"
+            :title="segment ? fileName(segment.fileName) : undefined">
+            {{ segment ? fileName(segment.fileName) : item.recording.status === 'Recording'
+              ? '停止录像后可下载片段。' : '此记录没有可下载的片段。' }}
+          </div>
+          <div class="recording-cell" data-label="状态">
+            <span class="recording-status" :class="{ 'is-live': item.recording.status === 'Recording' }">
+              {{ statusLabel(item.recording.status) }}
+            </span>
+          </div>
+          <div class="recording-cell recording-size" data-label="文件大小">{{ segment ? formatSize(segment.sizeBytes) :
+            '—' }}
+          </div>
+          <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
+          <div class="recording-cell recording-actions" data-label="操作">
+            <a v-if="segment" class="btn btn-quiet btn-sm" style="text-decoration: none;"
+              :href="`/api/rooms/${item.roomId}/camera/recordings/${item.recording.id}/${segment.id}`">
+              下载
+            </a>
+            <button v-if="currentUser?.role === 'admin' && item.recording.status !== 'Recording'" type="button"
+              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId" @click="deleteRecording(item)">
+              删除录像
+            </button>
+            <span v-else-if="!segment" class="muted">—</span>
+          </div>
+        </div>
       </div>
     </section>
   </div>
