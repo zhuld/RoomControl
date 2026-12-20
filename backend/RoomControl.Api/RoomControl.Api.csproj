@@ -25,7 +25,5 @@
     <!-- 覆盖 Serilog.Extensions.Hosting 传递引用的存在安全公告的 11.0.0。 -->
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
-    <!-- 覆盖 Quartz 传递引用的 9.0.0（含已知漏洞）。 -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
   </ItemGroup>
 </Project>
