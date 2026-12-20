@@ -92,6 +92,8 @@ const cameraPtzPanelOpen = ref(false)
 const cameraPtzPresetSaveMode = ref(false)
 const cameraPtzPresetBusy = ref(false)
 const activePtzPreset = ref<number | null>(null)
+const cameraPtzToggle = ref<HTMLElement | null>(null)
+const cameraPtzPanel = ref<HTMLElement | null>(null)
 const cameraFrame = ref<HTMLElement | null>(null)
 const isCameraFullscreen = ref(false)
 const cameraRecordingStatus = ref<CameraRecordingStatus | null>(null)
@@ -253,10 +255,25 @@ watch(
 
 function toggleCameraPtzPanel() {
   if (cameraPtzPanelOpen.value) {
-    stopCameraMove()
-    cameraPtzPresetSaveMode.value = false
+    closeCameraPtzPanel()
+    return
   }
-  cameraPtzPanelOpen.value = !cameraPtzPanelOpen.value
+  cameraPtzPanelOpen.value = true
+}
+
+function closeCameraPtzPanel() {
+  if (!cameraPtzPanelOpen.value) return
+  stopCameraMove()
+  activePtzPreset.value = null
+  cameraPtzPresetSaveMode.value = false
+  cameraPtzPanelOpen.value = false
+}
+
+function handlePtzOutsidePointerDown(event: PointerEvent) {
+  const target = event.target
+  if (!cameraPtzPanelOpen.value || !(target instanceof Node) ||
+    cameraPtzPanel.value?.contains(target) || cameraPtzToggle.value?.contains(target)) return
+  closeCameraPtzPanel()
 }
 
 async function useCameraPreset(preset: number, saveOverride?: boolean) {
@@ -389,10 +406,7 @@ function handleGlobalPtzKeyDown(event: KeyboardEvent) {
 
   if (event.key === 'Escape') {
     event.preventDefault()
-    stopCameraMove()
-    activePtzPreset.value = null
-    cameraPtzPresetSaveMode.value = false
-    cameraPtzPanelOpen.value = false
+    closeCameraPtzPanel()
     return
   }
 
@@ -458,6 +472,7 @@ function stopCameraMoveOnBlur() {
 onMounted(() => {
   document.addEventListener('fullscreenchange', updateCameraFullscreen)
   document.addEventListener('visibilitychange', stopCameraMoveWhenHidden)
+  document.addEventListener('pointerdown', handlePtzOutsidePointerDown)
   window.addEventListener('keydown', handleGlobalPtzKeyDown)
   window.addEventListener('keyup', handleGlobalPtzKeyUp)
   window.addEventListener('blur', stopCameraMoveOnBlur)
@@ -516,6 +531,7 @@ onBeforeUnmount(() => {
   cameraRecordingRequestVersion += 1
   document.removeEventListener('fullscreenchange', updateCameraFullscreen)
   document.removeEventListener('visibilitychange', stopCameraMoveWhenHidden)
+  document.removeEventListener('pointerdown', handlePtzOutsidePointerDown)
   window.removeEventListener('keydown', handleGlobalPtzKeyDown)
   window.removeEventListener('keyup', handleGlobalPtzKeyUp)
   window.removeEventListener('blur', stopCameraMoveOnBlur)
@@ -874,7 +890,8 @@ function roomMenuLabel(room: Room) {
                         <UiIcon :name="cameraRecordingStatus?.isRecording ? 'stop' : 'video'" :size="14" />
                       </button>
                       <button v-if="cameraPtzSupported && canOperate" type="button"
-                        class="control-video-retry camera-ptz-toggle" :class="{ 'is-active': cameraPtzPanelOpen }"
+                        ref="cameraPtzToggle" class="control-video-retry camera-ptz-toggle"
+                        :class="{ 'is-active': cameraPtzPanelOpen }"
                         title="云台控制（方向键移动，+/- 缩放，Esc 关闭）" aria-label="云台控制" aria-controls="camera-ptz-panel"
                         :aria-expanded="cameraPtzPanelOpen" @click="toggleCameraPtzPanel">
                         <UiIcon name="ptz" :size="16" />
@@ -890,7 +907,7 @@ function roomMenuLabel(room: Room) {
                       </button>
                       <Transition name="camera-ptz-panel">
                         <div v-if="cameraPtzSupported && canOperate && cameraPtzPanelOpen" id="camera-ptz-panel"
-                          class="camera-ptz-control" role="group" aria-label="摄像头 PTZ 控制">
+                          ref="cameraPtzPanel" class="camera-ptz-control" role="group" aria-label="摄像头 PTZ 控制">
                           <div class="camera-ptz-pad">
                             <button type="button" aria-label="摄像头上移" @pointerdown.prevent="startCameraMove('Up')"
                               :class="{ 'is-pressed': activePtzDirection === 'Up' }" @pointerup="stopCameraMove()"

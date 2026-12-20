@@ -531,9 +531,10 @@ async function toggleTaskState(task: ScheduleGroup) {
             class="text-sm muted">/{{ configuredCountDisplay }}</span></strong>
       </article>
       <article class="kpi kpi-toggle" :class="attentionCount ? 'is-danger' : 'is-success'"
-        :aria-expanded="!collapsedPanels.attention" aria-controls="overview-attention-panel"
+        role="button" tabindex="0" :aria-expanded="!collapsedPanels.attention" aria-controls="overview-attention-panel"
         :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
-        :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')">
+        :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')"
+        @keydown.enter.prevent="toggleOverviewPanel('attention')" @keydown.space.prevent="toggleOverviewPanel('attention')">
         <span class="kpi-icon">
           <UiIcon name="alert" :size="17" />
         </span>
@@ -546,9 +547,10 @@ async function toggleTaskState(task: ScheduleGroup) {
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': attentionFlash }">{{ attentionCountDisplay }}</strong>
       </article>
-      <article class="kpi is-info kpi-toggle" :aria-expanded="!collapsedPanels.upcoming"
+      <article class="kpi is-info kpi-toggle" role="button" tabindex="0" :aria-expanded="!collapsedPanels.upcoming"
         aria-controls="overview-upcoming-panel" :aria-label="collapsedPanels.upcoming ? '展开「定时任务」面板' : '收起「定时任务」面板'"
-        :title="collapsedPanels.upcoming ? '展开「定时任务」' : '收起「定时任务」'" @click="toggleOverviewPanel('upcoming')">
+        :title="collapsedPanels.upcoming ? '展开「定时任务」' : '收起「定时任务」'" @click="toggleOverviewPanel('upcoming')"
+        @keydown.enter.prevent="toggleOverviewPanel('upcoming')" @keydown.space.prevent="toggleOverviewPanel('upcoming')">
         <span class="kpi-icon">
           <UiIcon name="automation" :size="17" />
         </span>
@@ -562,9 +564,10 @@ async function toggleTaskState(task: ScheduleGroup) {
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': activeTaskFlash }">{{ activeTaskDisplay }}</strong>
       </article>
-      <article class="kpi is-info kpi-toggle" :aria-expanded="!collapsedPanels.manual"
+      <article class="kpi is-info kpi-toggle" role="button" tabindex="0" :aria-expanded="!collapsedPanels.manual"
         aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
-        :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'" @click="toggleOverviewPanel('manual')">
+        :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'" @click="toggleOverviewPanel('manual')"
+        @keydown.enter.prevent="toggleOverviewPanel('manual')" @keydown.space.prevent="toggleOverviewPanel('manual')">
         <span class="kpi-icon">
           <UiIcon name="play" :size="17" />
         </span>
@@ -588,8 +591,14 @@ async function toggleTaskState(task: ScheduleGroup) {
             <h2>需要处理</h2>
             <p class="panel-sub">离线、未接入与逾期任务按风险排序，处理完成后自动移出。</p>
           </div>
-          <StatusPill :tone="attentionCount ? 'danger' : 'success'"
-            :label="attentionCount ? `${attentionCount} 项` : '全部正常'" dot />
+          <div class="overview-panel-actions">
+            <StatusPill :tone="attentionCount ? 'danger' : 'success'"
+              :label="attentionCount ? `${attentionCount} 项` : '全部正常'" dot />
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭需要处理面板"
+              aria-label="关闭需要处理面板" @click="toggleOverviewPanel('attention')">
+              <UiIcon name="x" :size="14" />
+            </button>
+          </div>
         </header>
 
         <EmptyState v-if="!rooms.length" icon="room" title="还没有教室" description="先完成楼栋、教室与中控接入，系统总览才会显示可信的教室状态。">
@@ -632,10 +641,16 @@ async function toggleTaskState(task: ScheduleGroup) {
             <h2>定时任务</h2>
             <p class="panel-sub">按计划时间排序，仅显示已启用任务。</p>
           </div>
-          <button v-if="canOperate" type="button" class="btn btn-ghost btn-tiny" @click="emit('openAutomation')">
-            管理定时任务
-            <UiIcon name="chevron-right" :size="14" />
-          </button>
+          <div class="overview-panel-actions">
+            <button v-if="canOperate" type="button" class="btn btn-ghost btn-tiny" @click="emit('openAutomation')">
+              管理定时任务
+              <UiIcon name="chevron-right" :size="14" />
+            </button>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭定时任务面板"
+              aria-label="关闭定时任务面板" @click="toggleOverviewPanel('upcoming')">
+              <UiIcon name="x" :size="14" />
+            </button>
+          </div>
         </header>
 
         <div v-if="upcomingGroups.length" class="attention-list">
@@ -677,10 +692,16 @@ async function toggleTaskState(task: ScheduleGroup) {
             <h2>手动任务</h2>
             <p class="panel-sub">每个按钮对应多间教室的一个控制点，点击后同时下发。</p>
           </div>
-          <button type="button" class="btn btn-ghost btn-tiny" @click="emit('openSettings', 'manual-tasks')">
-            管理手动任务
-            <UiIcon name="chevron-right" :size="14" />
-          </button>
+          <div class="overview-panel-actions">
+            <button type="button" class="btn btn-ghost btn-tiny" @click="emit('openSettings', 'manual-tasks')">
+              管理手动任务
+              <UiIcon name="chevron-right" :size="14" />
+            </button>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭手动任务面板"
+              aria-label="关闭手动任务面板" @click="toggleOverviewPanel('manual')">
+              <UiIcon name="x" :size="14" />
+            </button>
+          </div>
         </header>
 
         <div v-if="manualTasks.length" class="panel-body">

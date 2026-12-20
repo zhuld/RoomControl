@@ -279,6 +279,13 @@
   margin-bottom: var(--gap);
 }
 
+.overview-panel-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 /* 宽屏固定三列：折叠的面板立即退出布局，对应轨道收到 0fr，
    由 grid-template-columns 过渡补间其余面板的宽度与横向位置。
    轨道数不变才能插值，所以间隙改用面板外边距（负外边距抵掉首尾半格）。 */
