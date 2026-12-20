@@ -18,6 +18,7 @@ public static partial class AuditLogActions
         ["PUT /api/logs/settings"] = "更新日志保留设置",
         ["PUT /api/camera/recordings/trash/settings"] = "更新录像回收站设置",
         ["POST /api/camera/recordings/trash/{trashId}/restore"] = "恢复录像",
+        ["DELETE /api/camera/recordings/trash"] = "清空录像回收站",
         ["DELETE /api/camera/recordings/trash/{trashId}"] = "永久删除录像",
         ["POST /api/buildings"] = "创建楼栋",
         ["PUT /api/buildings/{buildingId}"] = "重命名楼栋",

@@ -509,7 +509,7 @@ async function toggleTaskState(task: ScheduleGroup) {
   <div class="workspace-inner">
 
     <section v-if="canOperate" class="kpi-grid overview-summary" aria-label="站点概况">
-      <article class="kpi is-accent bg-gradient-card">
+      <article class="kpi is-accent">
         <span class="kpi-icon">
           <UiIcon name="room" :size="17" />
         </span>
@@ -530,11 +530,12 @@ async function toggleTaskState(task: ScheduleGroup) {
         <strong class="kpi-value" :class="{ 'is-bumped': onlineCountFlash }">{{ onlineCountDisplay }}<span
             class="text-sm muted">/{{ configuredCountDisplay }}</span></strong>
       </article>
-      <article class="kpi kpi-toggle" :class="attentionCount ? 'is-danger' : 'is-success'"
-        role="button" tabindex="0" :aria-expanded="!collapsedPanels.attention" aria-controls="overview-attention-panel"
+      <article class="kpi kpi-toggle" :class="attentionCount ? 'is-danger' : 'is-success'" role="button" tabindex="0"
+        :aria-expanded="!collapsedPanels.attention" aria-controls="overview-attention-panel"
         :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
         :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')"
-        @keydown.enter.prevent="toggleOverviewPanel('attention')" @keydown.space.prevent="toggleOverviewPanel('attention')">
+        @keydown.enter.prevent="toggleOverviewPanel('attention')"
+        @keydown.space.prevent="toggleOverviewPanel('attention')">
         <span class="kpi-icon">
           <UiIcon name="alert" :size="17" />
         </span>
@@ -550,7 +551,8 @@ async function toggleTaskState(task: ScheduleGroup) {
       <article class="kpi is-info kpi-toggle" role="button" tabindex="0" :aria-expanded="!collapsedPanels.upcoming"
         aria-controls="overview-upcoming-panel" :aria-label="collapsedPanels.upcoming ? '展开「定时任务」面板' : '收起「定时任务」面板'"
         :title="collapsedPanels.upcoming ? '展开「定时任务」' : '收起「定时任务」'" @click="toggleOverviewPanel('upcoming')"
-        @keydown.enter.prevent="toggleOverviewPanel('upcoming')" @keydown.space.prevent="toggleOverviewPanel('upcoming')">
+        @keydown.enter.prevent="toggleOverviewPanel('upcoming')"
+        @keydown.space.prevent="toggleOverviewPanel('upcoming')">
         <span class="kpi-icon">
           <UiIcon name="automation" :size="17" />
         </span>
@@ -584,152 +586,155 @@ async function toggleTaskState(task: ScheduleGroup) {
 
     <div v-if="canOperate" class="overview-grid" :data-panels="visiblePanelCount || 1"
       :data-collapsed="collapsedPanelKeys">
-      <Transition name="overview-panel"><section v-show="!collapsedPanels.attention" id="overview-attention-panel"
-        class="panel" aria-label="需要处理">
-        <header class="panel-head">
-          <div class="panel-head-copy">
-            <h2>需要处理</h2>
-            <p class="panel-sub">离线、未接入与逾期任务按风险排序，处理完成后自动移出。</p>
-          </div>
-          <div class="overview-panel-actions">
-            <StatusPill :tone="attentionCount ? 'danger' : 'success'"
-              :label="attentionCount ? `${attentionCount} 项` : '全部正常'" dot />
-            <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭需要处理面板"
-              aria-label="关闭需要处理面板" @click="toggleOverviewPanel('attention')">
-              <UiIcon name="x" :size="14" />
-            </button>
-          </div>
-        </header>
-
-        <EmptyState v-if="!rooms.length" icon="room" title="还没有教室" description="先完成楼栋、教室与中控接入，系统总览才会显示可信的教室状态。">
-          <button v-if="canManage" type="button" class="btn btn-primary btn-sm empty-action"
-            @click="emit('openSettings', 'locations')">
-            开始配置
-          </button>
-        </EmptyState>
-        <div v-else-if="attentionItems.length" class="attention-list">
-          <ContextMenu v-for="item in attentionItems" :key="item.id" :items="attentionMenuItems(item)"
-            :label="`${item.title} 快捷操作`">
-            <article class="attention-item is-plain" :class="`is-${item.tone}`">
-              <span class="attention-icon">
-                <UiIcon :name="item.icon" :size="15" />
-              </span>
-              <div class="attention-copy">
-                <strong>{{ item.title }}</strong>
-                <span :title="item.detail">{{ item.detail }}</span>
-              </div>
-              <button type="button" class="btn btn-quiet btn-sm" @click="handleAttention(item)">
-                {{ item.actionLabel }}
-              </button>
-            </article>
-          </ContextMenu>
-        </div>
-        <div v-else class="panel-body">
-          <div class="banner is-success">
-            <UiIcon name="check" :size="16" />
-            <div>
-              <strong>所有已接入中控的教室均在线</strong>
-              <p>实时状态同步正常，没有逾期未执行的定时任务。</p>
+      <Transition name="overview-panel">
+        <section v-show="!collapsedPanels.attention" id="overview-attention-panel" class="panel" aria-label="需要处理">
+          <header class="panel-head">
+            <div class="panel-head-copy">
+              <h2>需要处理</h2>
+              <p class="panel-sub">离线、未接入与逾期任务按风险排序，处理完成后自动移出。</p>
             </div>
-          </div>
-        </div>
-      </section></Transition>
-      <Transition name="overview-panel"><section v-show="!collapsedPanels.upcoming" id="overview-upcoming-panel"
-        class="panel" aria-label="即将自动执行">
-        <header class="panel-head">
-          <div class="panel-head-copy">
-            <h2>定时任务</h2>
-            <p class="panel-sub">按计划时间排序，仅显示已启用任务。</p>
-          </div>
-          <div class="overview-panel-actions">
-            <button v-if="canOperate" type="button" class="btn btn-ghost btn-tiny" @click="emit('openAutomation')">
-              管理定时任务
-              <UiIcon name="chevron-right" :size="14" />
-            </button>
-            <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭定时任务面板"
-              aria-label="关闭定时任务面板" @click="toggleOverviewPanel('upcoming')">
-              <UiIcon name="x" :size="14" />
-            </button>
-          </div>
-        </header>
-
-        <div v-if="upcomingGroups.length" class="attention-list">
-          <ContextMenu v-for="group in upcomingGroups" :key="group.key" :items="scheduleMenuItems(group)"
-            :label="`任务 ${group.name} 快捷操作`">
-            <article class="attention-item">
-              <span class="attention-icon">
-                <UiIcon name="clock" :size="15" />
-              </span>
-              <div class="attention-copy">
-                <strong>{{ group.name }}</strong>
-                <span>{{ groupRoomsLabel(group) }} · {{ group.joinName }}</span>
-              </div>
-              <div>
-                <StatusPill :tone="overdueGroups.some((item) => item.key === group.key) ? 'danger' : 'neutral'"
-                  :label="formatRelative(group.nextRunAtUtc, now.getTime())" />
-              </div>
-              <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm"
-                :disabled="stateBusyKey === group.key" :title="group.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
-                @click="toggleTaskState(group)">
-                {{ group.enabled ? '暂停' : '恢复' }}
+            <div class="overview-panel-actions">
+              <StatusPill :tone="attentionCount ? 'danger' : 'success'"
+                :label="attentionCount ? `${attentionCount} 项` : '全部正常'" dot />
+              <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭需要处理面板" aria-label="关闭需要处理面板"
+                @click="toggleOverviewPanel('attention')">
+                <UiIcon name="x" :size="14" />
               </button>
+            </div>
+          </header>
 
-            </article>
-          </ContextMenu>
-        </div>
-        <EmptyState v-else icon="calendar" title="没有已启用的定时任务"
-          :description="canOperate ? '进入配置与接入 · 定时任务，为教室控制点安排一次性或每周计划。' : '管理员尚未安排定时任务。'">
-          <button v-if="canOperate" type="button" class="btn btn-primary btn-sm empty-action"
-            @click="emit('openAutomation')">
-            创建任务
-          </button>
-        </EmptyState>
-      </section></Transition>
-      <Transition name="overview-panel"><section v-show="!collapsedPanels.manual" id="overview-manual-panel"
-        class="panel" aria-label="手动任务">
-        <header class="panel-head">
-          <div class="panel-head-copy">
-            <h2>手动任务</h2>
-            <p class="panel-sub">每个按钮对应多间教室的一个控制点，点击后同时下发。</p>
-          </div>
-          <div class="overview-panel-actions">
-            <button type="button" class="btn btn-ghost btn-tiny" @click="emit('openSettings', 'manual-tasks')">
-              管理手动任务
-              <UiIcon name="chevron-right" :size="14" />
+          <EmptyState v-if="!rooms.length" icon="room" title="还没有教室" description="先完成楼栋、教室与中控接入，系统总览才会显示可信的教室状态。">
+            <button v-if="canManage" type="button" class="btn btn-primary btn-sm empty-action"
+              @click="emit('openSettings', 'locations')">
+              开始配置
             </button>
-            <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭手动任务面板"
-              aria-label="关闭手动任务面板" @click="toggleOverviewPanel('manual')">
-              <UiIcon name="x" :size="14" />
-            </button>
-          </div>
-        </header>
-
-        <div v-if="manualTasks.length" class="panel-body">
-          <div class="manual-task-grid">
-            <ContextMenu v-for="task in manualTasks" :key="task.id" :items="manualTaskMenuItems(task)"
-              :label="`手动任务 ${task.name} 快捷操作`">
-              <button type="button" class="manual-task-button"
-                :disabled="runningManualTaskId !== '' || !task.targets.length"
-                :title="task.targets.length ? `${task.joinName} · ${manualTaskRoomsLabel(task)}` : '还没有可执行的控制点'"
-                @click="runManualTask(task)">
-                <span class="manual-task-name">{{ task.name }}</span>
-                <span class="manual-task-foot">
-                  <span class="text-2xs muted tabular">{{ manualTaskLabel(task) }}</span>
-                  <span v-if="manualTaskResults[task.id]" class="text-2xs muted tabular">
-                    {{ formatClock(manualTaskResults[task.id].completedAtUtc) }}
-                  </span>
+          </EmptyState>
+          <div v-else-if="attentionItems.length" class="attention-list">
+            <ContextMenu v-for="item in attentionItems" :key="item.id" :items="attentionMenuItems(item)"
+              :label="`${item.title} 快捷操作`">
+              <article class="attention-item is-plain" :class="`is-${item.tone}`">
+                <span class="attention-icon">
+                  <UiIcon :name="item.icon" :size="15" />
                 </span>
-              </button>
+                <div class="attention-copy">
+                  <strong>{{ item.title }}</strong>
+                  <span :title="item.detail">{{ item.detail }}</span>
+                </div>
+                <button type="button" class="btn btn-quiet btn-sm" @click="handleAttention(item)">
+                  {{ item.actionLabel }}
+                </button>
+              </article>
             </ContextMenu>
           </div>
-        </div>
-        <EmptyState v-else icon="bolt" title="还没有手动任务" description="进入配置与接入 · 手动任务，把多间教室的同名控制点聚合为一个总览按钮。">
-          <button type="button" class="btn btn-primary btn-sm empty-action"
-            @click="emit('openSettings', 'manual-tasks')">
-            创建手动任务
-          </button>
-        </EmptyState>
-      </section></Transition>
+          <div v-else class="panel-body">
+            <div class="banner is-success">
+              <UiIcon name="check" :size="16" />
+              <div>
+                <strong>所有已接入中控的教室均在线</strong>
+                <p>实时状态同步正常，没有逾期未执行的定时任务。</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </Transition>
+      <Transition name="overview-panel">
+        <section v-show="!collapsedPanels.upcoming" id="overview-upcoming-panel" class="panel" aria-label="即将自动执行">
+          <header class="panel-head">
+            <div class="panel-head-copy">
+              <h2>定时任务</h2>
+              <p class="panel-sub">按计划时间排序，仅显示已启用任务。</p>
+            </div>
+            <div class="overview-panel-actions">
+              <button v-if="canOperate" type="button" class="btn btn-ghost btn-tiny" @click="emit('openAutomation')">
+                管理定时任务
+                <UiIcon name="chevron-right" :size="14" />
+              </button>
+              <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭定时任务面板" aria-label="关闭定时任务面板"
+                @click="toggleOverviewPanel('upcoming')">
+                <UiIcon name="x" :size="14" />
+              </button>
+            </div>
+          </header>
+
+          <div v-if="upcomingGroups.length" class="attention-list">
+            <ContextMenu v-for="group in upcomingGroups" :key="group.key" :items="scheduleMenuItems(group)"
+              :label="`任务 ${group.name} 快捷操作`">
+              <article class="attention-item">
+                <span class="attention-icon">
+                  <UiIcon name="clock" :size="15" />
+                </span>
+                <div class="attention-copy">
+                  <strong>{{ group.name }}</strong>
+                  <span>{{ groupRoomsLabel(group) }} · {{ group.joinName }}</span>
+                </div>
+                <div>
+                  <StatusPill :tone="overdueGroups.some((item) => item.key === group.key) ? 'danger' : 'neutral'"
+                    :label="formatRelative(group.nextRunAtUtc, now.getTime())" />
+                </div>
+                <button v-if="canOperate" type="button" class="btn btn-quiet btn-sm"
+                  :disabled="stateBusyKey === group.key" :title="group.enabled ? '暂停后不再按计划执行，可随时恢复' : '按当前时间重新排定执行'"
+                  @click="toggleTaskState(group)">
+                  {{ group.enabled ? '暂停' : '恢复' }}
+                </button>
+
+              </article>
+            </ContextMenu>
+          </div>
+          <EmptyState v-else icon="calendar" title="没有已启用的定时任务"
+            :description="canOperate ? '进入配置与接入 · 定时任务，为教室控制点安排一次性或每周计划。' : '管理员尚未安排定时任务。'">
+            <button v-if="canOperate" type="button" class="btn btn-primary btn-sm empty-action"
+              @click="emit('openAutomation')">
+              创建任务
+            </button>
+          </EmptyState>
+        </section>
+      </Transition>
+      <Transition name="overview-panel">
+        <section v-show="!collapsedPanels.manual" id="overview-manual-panel" class="panel" aria-label="手动任务">
+          <header class="panel-head">
+            <div class="panel-head-copy">
+              <h2>手动任务</h2>
+              <p class="panel-sub">每个按钮对应多间教室的一个控制点，点击后同时下发。</p>
+            </div>
+            <div class="overview-panel-actions">
+              <button type="button" class="btn btn-ghost btn-tiny" @click="emit('openSettings', 'manual-tasks')">
+                管理手动任务
+                <UiIcon name="chevron-right" :size="14" />
+              </button>
+              <button type="button" class="btn btn-ghost btn-icon btn-sm" title="关闭手动任务面板" aria-label="关闭手动任务面板"
+                @click="toggleOverviewPanel('manual')">
+                <UiIcon name="x" :size="14" />
+              </button>
+            </div>
+          </header>
+
+          <div v-if="manualTasks.length" class="panel-body">
+            <div class="manual-task-grid">
+              <ContextMenu v-for="task in manualTasks" :key="task.id" :items="manualTaskMenuItems(task)"
+                :label="`手动任务 ${task.name} 快捷操作`">
+                <button type="button" class="manual-task-button"
+                  :disabled="runningManualTaskId !== '' || !task.targets.length"
+                  :title="task.targets.length ? `${task.joinName} · ${manualTaskRoomsLabel(task)}` : '还没有可执行的控制点'"
+                  @click="runManualTask(task)">
+                  <span class="manual-task-name">{{ task.name }}</span>
+                  <span class="manual-task-foot">
+                    <span class="text-2xs muted tabular">{{ manualTaskLabel(task) }}</span>
+                    <span v-if="manualTaskResults[task.id]" class="text-2xs muted tabular">
+                      {{ formatClock(manualTaskResults[task.id].completedAtUtc) }}
+                    </span>
+                  </span>
+                </button>
+              </ContextMenu>
+            </div>
+          </div>
+          <EmptyState v-else icon="bolt" title="还没有手动任务" description="进入配置与接入 · 手动任务，把多间教室的同名控制点聚合为一个总览按钮。">
+            <button type="button" class="btn btn-primary btn-sm empty-action"
+              @click="emit('openSettings', 'manual-tasks')">
+              创建手动任务
+            </button>
+          </EmptyState>
+        </section>
+      </Transition>
     </div>
 
 
@@ -783,8 +788,9 @@ async function toggleTaskState(task: ScheduleGroup) {
                       {{ room.controller ? room.controller.host + ':' + room.controller.port + ' · IPID ' +
                         room.controller.ipid : '' }}
                     </span>
-                    <span v-if="preferences.overviewRoomView === 'list'" class="text-sm muted">{{ buildingOf(room) }} · {{
-                      floorOf(room) }}</span>
+                    <span v-if="preferences.overviewRoomView === 'list'" class="text-sm muted">{{ buildingOf(room) }} ·
+                      {{
+                        floorOf(room) }}</span>
                   </div>
                 </div>
                 <div v-if="room.controller?.joins.length" class="room-join-list">
@@ -796,8 +802,7 @@ async function toggleTaskState(task: ScheduleGroup) {
               </button>
               <div class="room-card-tools">
                 <span v-if="room.camera" class="room-camera-indicator"
-                  :class="{ 'is-recording': recordingRoomIds.has(room.id) }"
-                  role="img"
+                  :class="{ 'is-recording': recordingRoomIds.has(room.id) }" role="img"
                   :aria-label="`${room.name}：${recordingRoomIds.has(room.id) ? '正在录像' : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'}`"
                   :title="recordingRoomIds.has(room.id) ? '正在录像' : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'">
                   <UiIcon name="video" :size="17" />

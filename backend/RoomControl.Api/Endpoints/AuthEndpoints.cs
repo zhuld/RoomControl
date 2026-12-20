@@ -36,12 +36,13 @@ internal static class AuthEndpoints
             }
 
             await loginThrottle.ResetAsync(request.Username, context.RequestAborted);
-            var (role, username, securityStamp) = authResult.Value;
+            var (role, username, securityStamp, userId) = authResult.Value;
             // 登录成功后当前请求尚未带上身份，把账号交给审计日志记录到对象栏。
             context.Items[AuditLogAuthTarget.UsernameItemKey] = username;
             var claims = new List<Claim>
             {
                 new(ClaimTypes.Name, username),
+                new(ClaimTypes.NameIdentifier, userId.ToString()),
                 new(ClaimTypes.Role, role.ToName()),
                 new(UserService.SecurityStampClaimType, securityStamp),
             };

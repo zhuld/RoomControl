@@ -199,7 +199,17 @@ public static class RoomControlServiceRegistration
                         return;
                     }
 
-                    if (context.Principal?.FindFirst(ClaimTypes.Role)?.Value == roleName && cookieStamp is not null)
+                    var userId = session.Value.UserId.ToString();
+                    var cookieUserId = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    if (cookieUserId is not null && cookieUserId != userId)
+                    {
+                        context.RejectPrincipal();
+                        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return;
+                    }
+
+                    if (context.Principal?.FindFirst(ClaimTypes.Role)?.Value == roleName &&
+                        cookieStamp is not null && cookieUserId == userId)
                     {
                         return;
                     }
@@ -208,6 +218,7 @@ public static class RoomControlServiceRegistration
                     var identity = new ClaimsIdentity(
                         [
                             new Claim(ClaimTypes.Name, username!),
+                            new Claim(ClaimTypes.NameIdentifier, userId),
                             new Claim(ClaimTypes.Role, roleName),
                             new Claim(UserService.SecurityStampClaimType, session.Value.SecurityStamp),
                         ],

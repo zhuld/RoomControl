@@ -24,10 +24,10 @@ public sealed class UserService
     }
 
     /// <summary>校验凭据；成功返回当前角色与规范化用户名，失败或账号停用返回 <c>null</c>。</summary>
-    public (UserRole Role, string Username, string SecurityStamp)? Authenticate(string? username, string? password)
+    public (UserRole Role, string Username, string SecurityStamp, Guid UserId)? Authenticate(string? username, string? password)
     {
         var user = FindActiveUser(username, password);
-        return user is null ? null : (user.Role, user.Username, user.SecurityStamp);
+        return user is null ? null : (user.Role, user.Username, user.SecurityStamp, user.Id);
     }
 
     /// <summary>用于 Cookie 校验：返回账号当前生效的角色，账号被删除或禁用时返回 null。</summary>
@@ -38,13 +38,13 @@ public sealed class UserService
             .SingleOrDefault();
 
     /// <summary>Cookie 校验读取角色与安全戳；账号被删除或禁用时返回 null。</summary>
-    public (UserRole Role, string SecurityStamp)? GetActiveSession(string username)
+    public (UserRole Role, string SecurityStamp, Guid UserId)? GetActiveSession(string username)
     {
         var session = _db.Users.AsNoTracking()
             .Where(u => u.Username == username && u.IsActive)
-            .Select(u => new { u.Role, u.SecurityStamp })
+            .Select(u => new { u.Role, u.SecurityStamp, u.Id })
             .SingleOrDefault();
-        return session is null ? null : (session.Role, session.SecurityStamp);
+        return session is null ? null : (session.Role, session.SecurityStamp, session.Id);
     }
 
     /// <summary>按用户名升序返回账号的安全字段，不包含密码哈希或盐。</summary>

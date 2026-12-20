@@ -2009,7 +2009,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询录像回收站 */
+        /**
+         * 查询录像回收站
+         * @description 操作员可查看全部记录，但只能恢复自己删除的录像。
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2032,7 +2035,28 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 清空录像回收站
+         * @description 永久删除回收站中的所有录像；失败或中断时部分文件可能已删除。
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2172,7 +2196,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 恢复回收站录像 */
+        /**
+         * 恢复回收站录像
+         * @description 管理员可恢复所有录像；操作员仅可恢复自己删除的录像。
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2184,8 +2211,15 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2347,7 +2381,7 @@ export interface paths {
         post?: never;
         /**
          * 删除单个录像片段
-         * @description 将指定片段移入回收站，保留同一会话中的其他片段。正在录制的会话不可删除片段。
+         * @description 将指定片段移入回收站，保留同一会话中的其他片段。操作员只能删除自己的录像，正在录制的会话不可删除片段。
          */
         delete: {
             parameters: {
@@ -2364,6 +2398,13 @@ export interface paths {
             responses: {
                 /** @description No Content */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3200,6 +3241,7 @@ export interface components {
             roomName: string;
             building: string;
             floor: string;
+            canDelete: boolean;
             recording: components["schemas"]["CameraRecordingResponse"];
         };
         CameraRecordingResponse: {

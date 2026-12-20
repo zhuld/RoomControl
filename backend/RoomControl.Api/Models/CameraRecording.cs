@@ -6,6 +6,7 @@ public sealed class CameraRecording
     public Guid RoomId { get; set; }
     public Room? Room { get; set; }
     public string Actor { get; set; } = string.Empty;
+    public Guid? OwnerUserId { get; set; }
     public string DirectoryName { get; set; } = string.Empty;
     public string? StorageRoot { get; set; }
     public CameraRecordingStatus Status { get; set; } = CameraRecordingStatus.Recording;

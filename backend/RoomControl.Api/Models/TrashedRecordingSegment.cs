@@ -10,6 +10,8 @@ public sealed class TrashedRecordingSegment
     public string Floor { get; set; } = "";
     public Guid RecordingId { get; set; }
     public string Actor { get; set; } = "";
+    public Guid? OwnerUserId { get; set; }
+    public Guid? DeletedByUserId { get; set; }
     public string DirectoryName { get; set; } = "";
     public string StorageRoot { get; set; } = "";
     public CameraRecordingStatus RecordingStatus { get; set; }

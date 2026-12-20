@@ -44,6 +44,7 @@ public sealed record CameraRecordingListItemResponse(
     string RoomName,
     string Building,
     string Floor,
+    bool CanDelete,
     CameraRecordingResponse Recording);
 
 /// <summary>回收站中的录像文件与预计到期时间。</summary>

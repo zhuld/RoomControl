@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -11,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
@@ -905,7 +909,8 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recordings")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recordings/trash")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await operatorClient.GetAsync("/api/camera/recordings/trash")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync("/api/camera/recordings/trash")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/camera/recordings/trash")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await operatorClient.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recording-rooms")).StatusCode);
@@ -939,9 +944,146 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync("/api/camera/recordings")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await operatorClient.DeleteAsync($"{url}/{recordingId}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await operatorClient.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await operatorClient.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraRecordings_LegacyCookieGetsUserIdAndMismatchedIdIsRejected()
+    {
+        using var admin = await LoginAsync();
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        var user = await db.Users.AsNoTracking().SingleAsync(item => item.Username == "admin");
+        var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+        string Ticket(Guid? userId)
+        {
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.Name, user.Username),
+                new(ClaimTypes.Role, "admin"),
+                new(UserService.SecurityStampClaimType, user.SecurityStamp)
+            };
+            if (userId.HasValue)
+                claims.Add(new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString()));
+            var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+            return options.TicketDataFormat.Protect(new AuthenticationTicket(
+                new ClaimsPrincipal(identity),
+                new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(10) },
+                CookieAuthenticationDefaults.AuthenticationScheme));
+        }
+
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        using var oldCookie = new HttpRequestMessage(HttpMethod.Get, $"/api/camera/recordings?roomId={Guid.NewGuid()}");
+        oldCookie.Headers.Add("Cookie", $"{options.Cookie.Name}={Ticket(null)}");
+        using var oldResponse = await client.SendAsync(oldCookie);
+        Assert.Equal(HttpStatusCode.OK, oldResponse.StatusCode);
+
+        using var wrongCookie = new HttpRequestMessage(HttpMethod.Get, "/api/camera/recordings/trash");
+        wrongCookie.Headers.Add("Cookie", $"{options.Cookie.Name}={Ticket(Guid.NewGuid())}");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(wrongCookie)).StatusCode);
+    }
+
+    [Fact]
+    public async Task CameraRecordings_OperatorsCanDeleteOwnAndRestoreOnlyWhatTheyDeleted()
+    {
+        using var admin = await LoginAsync();
+        var operatorName = $"rec-op-{Guid.NewGuid():N}";
+        var otherName = $"rec-other-{Guid.NewGuid():N}";
+        foreach (var name in new[] { operatorName, otherName })
+            Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/users",
+                new { username = name, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
+        using var op = factory.CreateClient();
+        using var other = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NoContent, (await op.PostAsJsonAsync("/api/auth/login",
+            new { username = operatorName, password = "operator-pass" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await other.PostAsJsonAsync("/api/auth/login",
+            new { username = otherName, password = "operator-pass" })).StatusCode);
+
+        var room = new Room { Name = $"权限-{Guid.NewGuid():N}", CameraRtspUrl = "rtsp://camera.test/stream" };
+        Guid operatorId, otherId, adminId;
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            operatorId = await db.Users.Where(user => user.Username == operatorName).Select(user => user.Id).SingleAsync();
+            otherId = await db.Users.Where(user => user.Username == otherName).Select(user => user.Id).SingleAsync();
+            adminId = await db.Users.Where(user => user.Username == "admin").Select(user => user.Id).SingleAsync();
+            db.Rooms.Add(room);
+            await db.SaveChangesAsync();
+        }
+        var url = $"/api/rooms/{room.Id}/camera/recordings";
+        Assert.Equal(HttpStatusCode.OK, (await op.PostAsync($"{url}/start", null)).StatusCode);
+        CameraRecording own;
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+            own = await db.CameraRecordings.AsNoTracking().SingleAsync(recording => recording.RoomId == room.Id);
+        Assert.Equal(operatorId, own.OwnerUserId);
+        await File.WriteAllBytesAsync(Path.Combine(factory.RecordingDirectory, own.DirectoryName, "own.mp4"), [1, 2]);
+        Assert.Equal(HttpStatusCode.OK, (await op.PostAsync($"{url}/stop", null)).StatusCode);
+
+        CameraRecordingSegment ownSegment;
+        var records = new[]
+        {
+            new CameraRecording { RoomId = room.Id, Actor = "admin", OwnerUserId = adminId, DirectoryName = Guid.NewGuid().ToString("N"), StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed },
+            new CameraRecording { RoomId = room.Id, Actor = otherName, OwnerUserId = otherId, DirectoryName = Guid.NewGuid().ToString("N"), StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed },
+            new CameraRecording { RoomId = room.Id, Actor = operatorName, DirectoryName = Guid.NewGuid().ToString("N"), StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed },
+            new CameraRecording { RoomId = room.Id, Actor = operatorName, OwnerUserId = Guid.NewGuid(), DirectoryName = Guid.NewGuid().ToString("N"), StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed }
+        };
+        var segments = records.Select(record => new CameraRecordingSegment
+        {
+            RecordingId = record.Id, FileName = "file.mp4", SizeBytes = 1
+        }).ToArray();
+        foreach (var record in records)
+        {
+            var directory = Path.Combine(factory.RecordingDirectory, record.DirectoryName);
+            Directory.CreateDirectory(directory);
+            await File.WriteAllBytesAsync(Path.Combine(directory, "file.mp4"), [3]);
+        }
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            ownSegment = await db.CameraRecordingSegments.AsNoTracking().SingleAsync(segment => segment.RecordingId == own.Id);
+            db.CameraRecordings.AddRange(records);
+            db.CameraRecordingSegments.AddRange(segments);
+            await db.SaveChangesAsync();
+        }
+
+        var list = (await op.GetFromJsonAsync<JsonElement[]>($"/api/camera/recordings?roomId={room.Id}"))!;
+        bool CanDelete(Guid id) => list.Single(item => item.GetProperty("recording").GetProperty("id").GetGuid() == id)
+            .GetProperty("canDelete").GetBoolean();
+        Assert.True(CanDelete(own.Id));
+        Assert.All(records, record => Assert.False(CanDelete(record.Id)));
+        Assert.Equal(HttpStatusCode.OK, (await op.GetAsync($"{url}/{records[0].Id}/{segments[0].Id}")).StatusCode);
+        for (var i = 0; i < records.Length; i++)
+            Assert.Equal(HttpStatusCode.Forbidden, (await op.DeleteAsync($"{url}/{records[i].Id}/{segments[i].Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await op.DeleteAsync($"{url}/{own.Id}")).StatusCode);
+
+        var adminList = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/camera/recordings?roomId={room.Id}"))!;
+        Assert.True(adminList.Single(item => item.GetProperty("recording").GetProperty("id").GetGuid() == records[2].Id)
+            .GetProperty("canDelete").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{url}/{records[2].Id}/{segments[2].Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{url}/{records[1].Id}/{segments[1].Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await op.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
+        var trash = (await op.GetFromJsonAsync<JsonElement[]>("/api/camera/recordings/trash"))!;
+        Assert.True(trash.Single(item => item.GetProperty("id").GetGuid() == ownSegment.Id).GetProperty("canRestore").GetBoolean());
+        Assert.False(trash.Single(item => item.GetProperty("id").GetGuid() == segments[1].Id).GetProperty("canRestore").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await op.PostAsync($"/api/camera/recordings/trash/{segments[1].Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync($"/api/camera/recordings/trash/{ownSegment.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await op.DeleteAsync($"/api/camera/recordings/trash/{ownSegment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await op.PostAsync($"/api/camera/recordings/trash/{ownSegment.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await op.PostAsync($"/api/camera/recordings/trash/{ownSegment.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync($"/api/camera/recordings/trash/{ownSegment.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await op.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{url}/{own.Id}?onlyIfEmpty=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await op.PostAsync($"/api/camera/recordings/trash/{ownSegment.Id}/restore", null)).StatusCode);
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+            Assert.Equal(operatorId, (await db.CameraRecordings.AsNoTracking().SingleAsync(recording => recording.Id == own.Id)).OwnerUserId);
+        Assert.Equal(HttpStatusCode.NoContent, (await op.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
     }
 
     [Fact]

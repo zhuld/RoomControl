@@ -662,19 +662,20 @@
 
 ### `GET /api/camera/recordings`
 
-仅 `admin` / `operator`。可选查询参数 `building`、`floor`、`roomId`、`startUtc`、`endUtc` 同时生效；`startUtc` 和 `endUtc` 为带时区的时间，按录像开始时间筛选，分别包含开始边界和不包含结束边界。两者同时指定时开始必须早于结束。不传参数时返回全部录像，按开始时间倒序。每条返回 `roomId`、`roomName`、`building`、`floor` 及 `recording`（包括录像状态、时间和片段列表）。删除和下载仍使用对应的教室 ID。
+仅 `admin` / `operator`。可选查询参数 `building`、`floor`、`roomId`、`startUtc`、`endUtc` 同时生效；`startUtc` 和 `endUtc` 为带时区的时间，按录像开始时间筛选，分别包含开始边界和不包含结束边界。两者同时指定时开始必须早于结束。不传参数时返回全部录像，按开始时间倒序。每条返回 `roomId`、`roomName`、`building`、`floor`、当前用户是否可删除的 `canDelete` 及 `recording`（包括录像状态、时间和片段列表）。删除和下载仍使用对应的教室 ID。
 
 ### 删除录像
 
-仅 `admin` 可删除。`DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}` 将指定片段移入回收站，并保留会话和其他片段；正在录制的会话返回 `409`。最后一个片段删除后会保留空会话。
+`DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}` 将指定片段移入回收站，并保留会话和其他片段；`admin` 可删除所有录像，`operator` 只能删除自己录制的录像，越权返回 `403`，正在录制的会话返回 `409`。升级前未记录账号 ID 的录像仅管理员可删除。最后一个片段删除后会保留空会话。
 
-`DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}` 将会话中登记的片段移入回收站并删除会话。传入 `onlyIfEmpty=true` 时只删除空记录；目录包含未登记的文件时返回 `409`，避免遗失文件。文件实际保留在原录像目录。
+仅 `admin` 可调用 `DELETE /api/rooms/{roomId}/camera/recordings/{recordingId}` 将会话中登记的片段移入回收站并删除会话。传入 `onlyIfEmpty=true` 时只删除空记录；目录包含未登记的文件时返回 `409`，避免遗失文件。文件实际保留在原录像目录。
 
-回收站接口仅管理员可用：
+回收站列表和恢复接口供 `admin` / `operator` 使用；操作员可查看全部记录，但只能恢复自己删除的录像。其他回收站接口仅管理员可用：
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | GET | `/api/camera/recordings/trash` | 列出文件、删除时间、预计到期时间和可恢复状态 |
+| DELETE | `/api/camera/recordings/trash` | 清空回收站；失败或中断时部分文件可能已删除 |
 | GET / PUT | `/api/camera/recordings/trash/settings` | 读取或设置 `retentionDays`（1–3650，默认 7） |
 | GET | `/api/camera/recordings/trash/{trashId}` | 下载回收站文件 |
 | POST | `/api/camera/recordings/trash/{trashId}/restore` | 恢复文件；原教室不存在时返回 `409` |

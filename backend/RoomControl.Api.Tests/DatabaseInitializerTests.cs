@@ -24,6 +24,7 @@ public sealed class DatabaseInitializerTests
                 await setup.Database.ExecuteSqlRawAsync("""
                     DROP TABLE "TrashedRecordingSegments";
                     ALTER TABLE "SiteSettings" DROP COLUMN "RecordingTrashRetentionDays";
+                    ALTER TABLE "CameraRecordings" DROP COLUMN "OwnerUserId";
                     """);
             }
             await using var db = new ControlDbContext(options);
@@ -47,6 +48,64 @@ public sealed class DatabaseInitializerTests
             await using var backupDb = new ControlDbContext(CreateOptions(backup));
             Assert.False(await HasTableAsync(backupDb, "TrashedRecordingSegments"));
             Assert.Equal(1, await backupDb.Rooms.CountAsync());
+        }
+        finally
+        {
+            Cleanup(path);
+            Cleanup(backup);
+        }
+    }
+
+    [Fact]
+    public async Task Initialize_UpgradesRecordingOwnershipAfterBackupWithoutInferringOldOwners()
+    {
+        var path = CreateTempPath();
+        var backup = path + ".backup";
+        try
+        {
+            var options = CreateOptions(path);
+            await using (var setup = new ControlDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync();
+                var room = new Room { Name = "existing" };
+                setup.Rooms.Add(room);
+                setup.CameraRecordings.Add(new CameraRecording
+                {
+                    RoomId = room.Id, Actor = "operator", DirectoryName = "recording",
+                    OwnerUserId = Guid.NewGuid()
+                });
+                setup.TrashedRecordingSegments.Add(new TrashedRecordingSegment
+                {
+                    RoomId = room.Id, RoomName = room.Name, Actor = "operator",
+                    OwnerUserId = Guid.NewGuid(), DeletedByUserId = Guid.NewGuid()
+                });
+                await setup.SaveChangesAsync();
+                await setup.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE "CameraRecordings" DROP COLUMN "OwnerUserId";
+                    ALTER TABLE "TrashedRecordingSegments" DROP COLUMN "OwnerUserId";
+                    ALTER TABLE "TrashedRecordingSegments" DROP COLUMN "DeletedByUserId";
+                    """);
+            }
+
+            await using var db = new ControlDbContext(options);
+            await Assert.ThrowsAsync<IOException>(() => DatabaseInitializer.InitializeAsync(
+                db, CancellationToken.None, _ => throw new IOException("backup failed")));
+            await DatabaseInitializer.InitializeAsync(db, CancellationToken.None, async _ =>
+            {
+                await using var source = new SqliteConnection($"Data Source={path}");
+                await using var destination = new SqliteConnection($"Data Source={backup}");
+                await source.OpenAsync();
+                await destination.OpenAsync();
+                source.BackupDatabase(destination);
+            });
+            Assert.Null((await db.CameraRecordings.SingleAsync()).OwnerUserId);
+            var trashed = await db.TrashedRecordingSegments.SingleAsync();
+            Assert.Null(trashed.OwnerUserId);
+            Assert.Null(trashed.DeletedByUserId);
+            await using var backupDb = new ControlDbContext(CreateOptions(backup));
+            Assert.Equal(0, await backupDb.Database.SqlQueryRaw<int>(
+                """SELECT count(*) AS Value FROM pragma_table_info('CameraRecordings') WHERE name = 'OwnerUserId'""")
+                .SingleAsync());
         }
         finally
         {

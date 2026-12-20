@@ -1598,6 +1598,7 @@
           "RoomControl.Api"
         ],
         "summary": "查询录像回收站",
+        "description": "操作员可查看全部记录，但只能恢复自己删除的录像。",
         "responses": {
           "200": {
             "description": "OK",
@@ -1611,6 +1612,18 @@
                 }
               }
             }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "summary": "清空录像回收站",
+        "description": "永久删除回收站中的所有录像；失败或中断时部分文件可能已删除。",
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -1725,6 +1738,7 @@
           "RoomControl.Api"
         ],
         "summary": "恢复回收站录像",
+        "description": "管理员可恢复所有录像；操作员仅可恢复自己删除的录像。",
         "parameters": [
           {
             "name": "trashId",
@@ -1737,8 +1751,11 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden"
           }
         }
       }
@@ -1882,7 +1899,7 @@
           "RoomControl.Api"
         ],
         "summary": "删除单个录像片段",
-        "description": "将指定片段移入回收站，保留同一会话中的其他片段。正在录制的会话不可删除片段。",
+        "description": "将指定片段移入回收站，保留同一会话中的其他片段。操作员只能删除自己的录像，正在录制的会话不可删除片段。",
         "parameters": [
           {
             "name": "roomId",
@@ -1915,6 +1932,9 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "404": {
             "description": "Not Found",
@@ -2644,6 +2664,7 @@
           "roomName",
           "building",
           "floor",
+          "canDelete",
           "recording"
         ],
         "type": "object",
@@ -2660,6 +2681,9 @@
           },
           "floor": {
             "type": "string"
+          },
+          "canDelete": {
+            "type": "boolean"
           },
           "recording": {
             "$ref": "#/components/schemas/CameraRecordingResponse"

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
@@ -424,18 +425,29 @@ internal static class RoomEndpoints
             Guid? roomId,
             DateTimeOffset? startUtc,
             DateTimeOffset? endUtc,
+            ClaimsPrincipal user,
             CameraRecordingService recordings,
             CancellationToken cancellationToken) =>
-            Results.Ok(await recordings.ListAsync(building, floor, roomId, startUtc, endUtc, cancellationToken)))
+            Results.Ok(await recordings.ListAsync(building, floor, roomId, startUtc, endUtc, RecordingAccessFor(user), cancellationToken)))
             .WithDescription("按楼栋、楼层、教室或录像开始时间查询；startUtc 包含、endUtc 不包含。")
             .Produces<IReadOnlyList<CameraRecordingListItemResponse>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .RequireAuthorization("OperatorOrAdmin");
 
-        api.MapGet("/camera/recordings/trash", async (CameraRecordingService recordings, CancellationToken cancellationToken) =>
-            Results.Ok(await recordings.ListTrashAsync(cancellationToken)))
+        api.MapGet("/camera/recordings/trash", async (ClaimsPrincipal user, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Results.Ok(await recordings.ListTrashAsync(RecordingAccessFor(user), cancellationToken)))
             .WithSummary("查询录像回收站")
+            .WithDescription("操作员可查看全部记录，但只能恢复自己删除的录像。")
             .Produces<IReadOnlyList<TrashedRecordingSegmentResponse>>()
+            .RequireAuthorization("OperatorOrAdmin");
+
+        api.MapDelete("/camera/recordings/trash", async (CameraRecordingService recordings, CancellationToken cancellationToken) =>
+        {
+            await recordings.ClearTrashAsync(cancellationToken);
+            return TypedResults.NoContent();
+        }).WithSummary("清空录像回收站")
+            .WithDescription("永久删除回收站中的所有录像；失败或中断时部分文件可能已删除。")
+            .Produces(StatusCodes.Status204NoContent)
             .RequireAuthorization("AdminOnly");
 
         api.MapGet("/camera/recordings/trash/settings", async (CameraRecordingService recordings, CancellationToken cancellationToken) =>
@@ -461,11 +473,13 @@ internal static class RoomEndpoints
         }).WithSummary("下载回收站录像").RequireRateLimiting("recording").RequireAuthorization("AdminOnly");
 
         api.MapPost("/camera/recordings/trash/{trashId:guid}/restore", async (
-            Guid trashId, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Guid trashId, ClaimsPrincipal user, CameraRecordingService recordings, CancellationToken cancellationToken) =>
         {
-            await recordings.RestoreTrashAsync(trashId, cancellationToken);
-            return Results.NoContent();
-        }).WithSummary("恢复回收站录像").RequireAuthorization("AdminOnly");
+            return await recordings.RestoreTrashAsync(trashId, RecordingAccessFor(user), cancellationToken)
+                ? Results.NoContent() : Results.Forbid();
+        }).WithSummary("恢复回收站录像").WithDescription("管理员可恢复所有录像；操作员仅可恢复自己删除的录像。")
+            .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status403Forbidden)
+            .RequireAuthorization("OperatorOrAdmin");
 
         api.MapDelete("/camera/recordings/trash/{trashId:guid}", async (
             Guid trashId, CameraRecordingService recordings, CancellationToken cancellationToken) =>
@@ -489,7 +503,7 @@ internal static class RoomEndpoints
             CancellationToken cancellationToken) =>
         {
             var actor = httpContext.User.Identity?.Name ?? "unknown";
-            return Results.Ok(await recordings.StartAsync(roomId, actor, cancellationToken));
+            return Results.Ok(await recordings.StartAsync(roomId, actor, RecordingAccessFor(httpContext.User).UserId, cancellationToken));
         })
             .WithDescription("开始手动录像。")
             .ProducesProblem(StatusCodes.Status409Conflict)
@@ -532,27 +546,30 @@ internal static class RoomEndpoints
             Guid roomId,
             Guid recordingId,
             Guid segmentId,
+            ClaimsPrincipal user,
             CameraRecordingService recordings,
             CancellationToken cancellationToken) =>
         {
-            await recordings.DeleteSegmentAsync(roomId, recordingId, segmentId, cancellationToken);
-            return Results.NoContent();
+            return await recordings.DeleteSegmentAsync(roomId, recordingId, segmentId, RecordingAccessFor(user), cancellationToken)
+                ? Results.NoContent() : Results.Forbid();
         })
             .WithSummary("删除单个录像片段")
-            .WithDescription("将指定片段移入回收站，保留同一会话中的其他片段。正在录制的会话不可删除片段。")
+            .WithDescription("将指定片段移入回收站，保留同一会话中的其他片段。操作员只能删除自己的录像，正在录制的会话不可删除片段。")
             .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequireAuthorization("AdminOnly");
+            .RequireAuthorization("OperatorOrAdmin");
 
         api.MapDelete("/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}", async (
             Guid roomId,
             Guid recordingId,
             bool? onlyIfEmpty,
+            ClaimsPrincipal user,
             CameraRecordingService recordings,
             CancellationToken cancellationToken) =>
         {
-            await recordings.DeleteAsync(roomId, recordingId, onlyIfEmpty == true, cancellationToken);
+            await recordings.DeleteAsync(roomId, recordingId, onlyIfEmpty == true, RecordingAccessFor(user).UserId, cancellationToken);
             return Results.NoContent();
         })
             .WithDescription("删除录像会话并将文件移入回收站；onlyIfEmpty=true 时仅删除空记录。")
@@ -595,6 +612,9 @@ internal static class RoomEndpoints
 
         return api;
     }
+
+    private static RecordingAccess RecordingAccessFor(ClaimsPrincipal user) =>
+        new(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.IsInRole(UserRoleExtensions.AdminName));
 
     private static async Task<IResult> ExecuteCameraPresetAsync(Guid roomId, int presetId, bool save,
         ControlDbContext db, ICameraSecretProtector protector, CameraPtzClient ptzClient,

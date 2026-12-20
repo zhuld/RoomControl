@@ -33,14 +33,15 @@ describe('视频录像页面', () => {
     expect(html).not.toContain('选择教室')
   })
 
-  it('仅向管理员显示回收站入口', async () => {
+  it('向管理员和操作员显示回收站入口', async () => {
     expect(await renderPage('admin')).toContain('回收站')
-    expect(await renderPage('operator')).not.toContain('回收站')
+    expect(await renderPage('operator')).toContain('回收站')
+    expect(await renderPage('viewer')).not.toContain('回收站')
   })
 
-  it('每个文件单独显示一行，并保留没有文件的录像', () => {
+  it('每个文件单独显示一行，隐藏已结束的空录像并保留录制中的状态', () => {
     const item: CameraRecordingListItem = {
-      roomId: 'room-1', roomName: '教室', building: 'A', floor: '1',
+      roomId: 'room-1', roomName: '教室', building: 'A', floor: '1', canDelete: true,
       recording: {
         id: 'recording-1', status: 'Completed', actor: 'admin',
         startedAtUtc: '2026-01-01T00:00:00Z', endedAtUtc: '2026-01-01T02:00:00Z', sizeBytes: 3072,
@@ -51,18 +52,21 @@ describe('视频录像页面', () => {
       },
     }
     const empty = { ...item, recording: { ...item.recording, id: 'recording-2', segments: [] } }
+    const failed = { ...empty, recording: { ...empty.recording, id: 'recording-3', status: 'Failed' } }
+    const active = { ...empty, recording: { ...empty.recording, id: 'recording-4', status: 'Recording' } }
 
-    expect(recordingRows([item, empty])).toEqual([
+    expect(recordingRows([item, empty, failed, active])).toEqual([
       { item, segment: item.recording.segments[1] },
       { item, segment: item.recording.segments[0] },
-      { item: empty, segment: null },
+      { item: active, segment: null },
     ])
+    expect(recordingRows([empty, failed])).toEqual([])
     expect(recordingRows([])).toEqual([])
   })
 
   it('按每个文件的开始时间跨录像会话倒序排列', () => {
     const item: CameraRecordingListItem = {
-      roomId: 'room-1', roomName: '教室', building: 'A', floor: '1',
+      roomId: 'room-1', roomName: '教室', building: 'A', floor: '1', canDelete: true,
       recording: {
         id: 'first-session', status: 'Completed', actor: 'admin',
         startedAtUtc: '2026-01-01T00:00:00Z', endedAtUtc: '2026-01-01T04:00:00Z', sizeBytes: 2,

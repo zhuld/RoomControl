@@ -15,6 +15,7 @@ public static class DatabaseInitializer
         if (!await db.Database.EnsureCreatedAsync(cancellationToken))
         {
             await UpgradeRecordingTrashAsync(db, backupBeforeUpgrade, cancellationToken);
+            await UpgradeRecordingOwnershipAsync(db, backupBeforeUpgrade, cancellationToken);
             await ValidateSchemaAsync(db, cancellationToken);
         }
 
@@ -41,8 +42,10 @@ public static class DatabaseInitializer
 
         var missingColumns = await FindMissingColumnsAsync(db, cancellationToken);
         if (missingColumns.Any(name => !name.StartsWith("TrashedRecordingSegments.", StringComparison.OrdinalIgnoreCase) &&
-                                       name != "SiteSettings.RecordingTrashRetentionDays") ||
-            !missingColumns.Contains("SiteSettings.RecordingTrashRetentionDays"))
+                                       name != "SiteSettings.RecordingTrashRetentionDays" &&
+                                       name != "CameraRecordings.OwnerUserId") ||
+            !missingColumns.Contains("SiteSettings.RecordingTrashRetentionDays") ||
+            !missingColumns.Contains("CameraRecordings.OwnerUserId"))
             return;
         if (backupBeforeUpgrade is null)
             throw new InvalidOperationException("数据库升级前必须先创建备份。");
@@ -51,6 +54,7 @@ public static class DatabaseInitializer
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlRawAsync("""
             ALTER TABLE "SiteSettings" ADD COLUMN "RecordingTrashRetentionDays" INTEGER NOT NULL DEFAULT 7;
+            ALTER TABLE "CameraRecordings" ADD COLUMN "OwnerUserId" TEXT NULL;
             CREATE TABLE "TrashedRecordingSegments" (
                 "Id" TEXT NOT NULL PRIMARY KEY,
                 "RoomId" TEXT NOT NULL,
@@ -59,6 +63,8 @@ public static class DatabaseInitializer
                 "Floor" TEXT NOT NULL,
                 "RecordingId" TEXT NOT NULL,
                 "Actor" TEXT NOT NULL,
+                "OwnerUserId" TEXT NULL,
+                "DeletedByUserId" TEXT NULL,
                 "DirectoryName" TEXT NOT NULL,
                 "StorageRoot" TEXT NOT NULL,
                 "RecordingStatus" INTEGER NOT NULL,
@@ -72,6 +78,33 @@ public static class DatabaseInitializer
             );
             CREATE INDEX "IX_TrashedRecordingSegments_DeletedAtUtc"
                 ON "TrashedRecordingSegments" ("DeletedAtUtc");
+            """, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task UpgradeRecordingOwnershipAsync(
+        ControlDbContext db,
+        Func<CancellationToken, Task>? backupBeforeUpgrade,
+        CancellationToken cancellationToken)
+    {
+        var missingColumns = await FindMissingColumnsAsync(db, cancellationToken);
+        string[] expected =
+        [
+            "CameraRecordings.OwnerUserId",
+            "TrashedRecordingSegments.OwnerUserId",
+            "TrashedRecordingSegments.DeletedByUserId"
+        ];
+        if (missingColumns.Count != expected.Length || expected.Any(name => !missingColumns.Contains(name)))
+            return;
+        if (backupBeforeUpgrade is null)
+            throw new InvalidOperationException("数据库升级前必须先创建备份。");
+
+        await backupBeforeUpgrade(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE "CameraRecordings" ADD COLUMN "OwnerUserId" TEXT NULL;
+            ALTER TABLE "TrashedRecordingSegments" ADD COLUMN "OwnerUserId" TEXT NULL;
+            ALTER TABLE "TrashedRecordingSegments" ADD COLUMN "DeletedByUserId" TEXT NULL;
             """, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

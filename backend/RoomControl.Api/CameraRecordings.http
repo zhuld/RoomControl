@@ -13,6 +13,9 @@ DELETE {{baseUrl}}/api/rooms/{{roomId}}/camera/recordings/{{recordingId}}/000000
 ### List trash
 GET {{baseUrl}}/api/camera/recordings/trash
 
+### Clear trash (permanently deletes all trashed recordings)
+DELETE {{baseUrl}}/api/camera/recordings/trash
+
 ### Read trash retention settings
 GET {{baseUrl}}/api/camera/recordings/trash/settings
 

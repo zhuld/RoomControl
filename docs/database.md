@@ -23,7 +23,7 @@
 ## 1. 维护方式
 
 - 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated`，依据 [ControlDbContext.cs](../backend/RoomControl.Api/Data/ControlDbContext.cs) 的当前模型创建完整结构，包括录像表与存储位置字段。
-- 已有数据库会校验表和列。仅对已知的录像回收站旧结构，启动时先创建 SQLite 一致性备份，再以事务增加新表和设置列；备份或升级失败则拒绝启动。其他未知结构仍明确报错。
+- 已有数据库会校验表和列。仅对已知的录像回收站及录像归属旧结构，启动时先创建 SQLite 一致性备份，再以事务升级；备份或升级失败则拒绝启动。旧录像和回收站记录的账号 ID 不作推断，仅管理员可处理。其他未知结构仍明确报错。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
 - 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
