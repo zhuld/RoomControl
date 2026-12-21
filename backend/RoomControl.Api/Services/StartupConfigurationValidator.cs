@@ -1,4 +1,5 @@
 using System.Net;
+using RoomControl.Api.Integrations;
 
 namespace RoomControl.Api.Services;
 
@@ -50,6 +51,8 @@ public static class StartupConfigurationValidator
             throw new InvalidOperationException(
                 "生产环境必须设置 Authentication:AdminUser，用于首次启动时创建管理员账号。");
         }
+
+        _ = MediaMtxConfiguration.GetApiUrl(configuration);
     }
 
     /// <summary>解析 Data Protection 密钥目录；未配置时落到当前用户的本地应用数据目录。</summary>

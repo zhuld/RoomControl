@@ -95,9 +95,39 @@ public sealed class StartupConfigurationValidatorTests
     {
         var configuration = BuildConfiguration(
             ("Database:Provider", "Sqlite"),
-            ("ConnectionStrings:RoomControl", "Data Source=test.db"));
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"),
+            ("Camera:MediaMtxApiUrl", "http://127.0.0.1:9997"));
 
         StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Development"));
+    }
+
+    [Fact]
+    public void Validate_RejectsMissingMediaMtxApiUrl()
+    {
+        var configuration = BuildConfiguration(
+            ("Database:Provider", "Sqlite"),
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Development")));
+
+        Assert.Contains("Camera:MediaMtxApiUrl", error.Message);
+    }
+
+    [Theory]
+    [InlineData("ftp://mediamtx.example.com")]
+    [InlineData("http://mediamtx.example.com/api?key=value")]
+    public void Validate_RejectsInvalidMediaMtxApiUrl(string apiUrl)
+    {
+        var configuration = BuildConfiguration(
+            ("Database:Provider", "Sqlite"),
+            ("ConnectionStrings:RoomControl", "Data Source=test.db"),
+            ("Camera:MediaMtxApiUrl", apiUrl));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.Validate(configuration, new FakeEnvironment("Development")));
+
+        Assert.Contains("Camera:MediaMtxApiUrl", error.Message);
     }
 
     [Fact]

@@ -38,6 +38,7 @@ Copy-Item .env.example .env
 # 本机开发环境变量：复制为 .env 后按需修改，.env 不会提交到仓库。
 Authentication__AdminUser=admin
 Authentication__AdminPassword=请替换为至少12位的本地强密码
+VITE_API_PROXY_TARGET=http://localhost:5000
 
 # 可选：反向代理改写了 Host 时，补充浏览器实际访问的来源
 # Security__AllowedOrigins__0=https://room.example.com
@@ -56,6 +57,7 @@ Authentication__AdminPassword=请替换为至少12位的本地强密码
 ```
 
 > `.env` 已加入 `.gitignore`，不会提交到仓库。API 在 Development 环境会自动读取仓库根目录的 `.env`（已存在的环境变量优先）。
+> Vite 开发服务器也从该文件读取 `VITE_API_PROXY_TARGET`，用于将 API、健康检查和 SignalR 请求代理到后端。
 
 ---
 
@@ -110,7 +112,7 @@ Vite 开发服务器默认监听 `0.0.0.0:5173`，并将 `/api` 与 `/hubs` 代�
    - **手动任务**：创建聚合多间教室同名控制点的手动触发任务。
    - **用户与权限**：创建操作员/观看员账号。
 
-> 已有模拟器项目：`D:\zld\visual studio\Projects\CIP-Server`。启动模拟器并配置 IP 表后，再在 RoomControl 中添加中控连接。默认 CIP Raw 端口为 `41794`。
+> 启动兼容 CIP Raw 的模拟器并配置 IP 表后，在 RoomControl 中填写模拟器的主机地址、端口和 IPID。默认 CIP Raw 端口为 `41794`。
 
 ---
 

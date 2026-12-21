@@ -67,7 +67,7 @@ npm run dev
 
 登录后进入**配置**页：先添加楼栋与楼层，再添加教室，随后选择中控类型并填写 CIP 模拟器地址、端口与 IPID，最后添加数字控制点。
 
-已有模拟器项目：`D:\zld\visual studio\Projects\CIP-Server`。启动模拟器并配置 IP 表后，再在 RoomControl 中添加中控连接。
+启动兼容 CIP Raw 的模拟器并配置 IP 表后，在 RoomControl 中填写模拟器的主机地址、端口和 IPID。
 
 ### Windows 一键部署（SQLite）
 

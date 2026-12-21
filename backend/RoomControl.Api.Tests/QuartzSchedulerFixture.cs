@@ -42,7 +42,12 @@ public sealed class QuartzSchedulerFixture : IDisposable
         IDbContextFactory<ControlDbContext> contextFactory,
         ScheduleService scheduleService)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Camera:MediaMtxApiUrl"] = "http://mediamtx.test"
+            })
+            .Build();
         var mediaMtx = new MediaMtxClient(new HttpClient(new MediaMtxStubHandler()), configuration);
         var recordings = new CameraRecordingService(contextFactory, mediaMtx, TestSecrets.Protector,
             configuration, new TestEnvironment(), services.GetRequiredService<ILogger<CameraRecordingService>>());

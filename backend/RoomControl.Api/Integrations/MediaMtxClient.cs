@@ -11,8 +11,7 @@ public sealed class MediaMtxClient(
     IConfiguration configuration,
     IHttpClientFactory? httpClientFactory = null)
 {
-    private readonly string _apiUrl =
-        (configuration["Camera:MediaMtxApiUrl"] ?? "http://127.0.0.1:9997").TrimEnd('/');
+    private readonly string _apiUrl = MediaMtxConfiguration.GetApiUrl(configuration);
     private readonly string? _webRtcUrl =
         configuration["Camera:MediaMtxWebRtcUrl"]?.Trim().TrimEnd('/');
 

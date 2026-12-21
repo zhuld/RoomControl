@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using RoomControl.Api.Integrations;
 
 namespace RoomControl.Api.Services;
 
@@ -105,7 +106,7 @@ public sealed class MediaMtxProcessService(
 
     private async Task WaitForControlApiAsync(Process process, CancellationToken cancellationToken)
     {
-        var apiUrl = (configuration["Camera:MediaMtxApiUrl"] ?? "http://127.0.0.1:9997").TrimEnd('/');
+        var apiUrl = MediaMtxConfiguration.GetApiUrl(configuration);
         var healthUrl = new Uri($"{apiUrl}/v3/paths/list");
         using var httpClient = httpClientFactory.CreateClient();
         httpClient.Timeout = TimeSpan.FromSeconds(1);
