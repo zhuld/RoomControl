@@ -18,6 +18,7 @@ import { useConfirm } from './lib/confirm'
 import { isOverdue } from './lib/format'
 import { actionSlotKey } from './lib/layout'
 import { roomLocationLabel } from './lib/rooms'
+import { monitorBackend, type BackendStatus } from './lib/backendConnection'
 import { dismissToasts, showToast } from './lib/toast'
 import {
   canAccessSettingsSection,
@@ -52,7 +53,12 @@ import {
 // 根组件维护会话、连接、当前工作区与命令回执；页面只负责各自任务流。
 const authenticated = ref(false)
 const checkingAuth = ref(true)
-const apiReady = ref(false)
+const backendStatus = ref<BackendStatus>('connecting')
+const platformAddress = window.location.host
+let stopBackendMonitor: (() => void) | undefined
+let bootstrapStarted = false
+let backendDisconnects = 0
+let recoveryToken = 0
 const startupFailed = ref(false)
 const startupError = ref('')
 const busy = ref(false)
@@ -572,42 +578,17 @@ async function loadCurrentUser() {
   currentUser.value = await readCurrentUser()
 }
 
-// 后端未完成启动（含数据库迁移与初始化）前保持启动提示，轮询健康检查。
-async function waitForBackend() {
-  let attempts = 0
-  while (!apiReady.value) {
-    attempts += 1
-    try {
-      const response = await fetch('/health', { cache: 'no-store', signal: AbortSignal.timeout(5_000) })
-      if (response.ok) {
-        apiReady.value = true
-        return
-      }
-    } catch {
-      // 后端尚未监听端口，稍后重试。
-    }
-    if (attempts >= 12) return
-    await new Promise((resolve) => setTimeout(resolve, 2_000))
-  }
-}
-
 async function bootstrap() {
+  if (bootstrapStarted) return
+  bootstrapStarted = true
+  const disconnectsAtStart = backendDisconnects
   checkingAuth.value = true
   startupFailed.value = false
   startupError.value = ''
-  apiReady.value = false
   // 入口路径以外的地址在首屏立即重置，并按「非法地址回总览」处理。
   if (!isAppRootPath(window.location.pathname, APP_ROOT) || window.location.search) {
     window.history.replaceState(null, '', buildAddress('#overview'))
   }
-  await waitForBackend()
-  if (!apiReady.value) {
-    startupError.value = '请确认 RoomControl 服务已启动、网络可达，然后重试。启动后会自动完成数据库检查。'
-    startupFailed.value = true
-    checkingAuth.value = false
-    return
-  }
-
   await loadBranding()
   await loadApiVersion()
   try {
@@ -654,6 +635,29 @@ async function bootstrap() {
     startupFailed.value = true
   } finally {
     checkingAuth.value = false
+    bootstrapStarted = false
+    if (backendStatus.value === 'connected' && backendDisconnects !== disconnectsAtStart) {
+      if (startupFailed.value) void bootstrap()
+      else void restoreAfterReconnect()
+    }
+  }
+}
+
+async function restoreAfterReconnect() {
+  if (!authenticated.value) return
+  const token = ++recoveryToken
+  try {
+    const user = await readCurrentUser()
+    if (token !== recoveryToken || !authenticated.value) return
+    if (!user) {
+      await clearSession()
+      return
+    }
+    currentUser.value = user
+    await loadSnapshot()
+    void refreshMediaMtxStatus()
+  } catch (error) {
+    if (token === recoveryToken) showError(error)
   }
 }
 
@@ -716,24 +720,29 @@ async function logout() {
   } catch (error) {
     showError(error)
   } finally {
-    hubConnectToken += 1
-    clearHubRetry()
-    await hub?.stop()
-    hub = null
-    hubState.value = 'disconnected'
-    lastHubEventAt.value = null
-    authenticated.value = false
-    currentUser.value = null
-    rooms.value = []
-    schedules.value = []
-    manualTasks.value = []
-    snapshotError.value = ''
-    workspace.value = 'overview'
-    clearAddress()
-    clearReceipts()
-    resetTraffic()
-    dismissToasts()
+    await clearSession()
   }
+}
+
+async function clearSession() {
+  recoveryToken += 1
+  hubConnectToken += 1
+  clearHubRetry()
+  await hub?.stop()
+  hub = null
+  hubState.value = 'disconnected'
+  lastHubEventAt.value = null
+  authenticated.value = false
+  currentUser.value = null
+  rooms.value = []
+  schedules.value = []
+  manualTasks.value = []
+  snapshotError.value = ''
+  workspace.value = 'overview'
+  clearAddress()
+  clearReceipts()
+  resetTraffic()
+  dismissToasts()
 }
 
 async function refreshData() {
@@ -1039,7 +1048,17 @@ watch(
 onMounted(() => {
   initializeAppearance()
   loadStoredReceipts()
-  void bootstrap()
+  stopBackendMonitor = monitorBackend((status) => {
+    const previous = backendStatus.value
+    backendStatus.value = status
+    if (status === 'disconnected') {
+      backendDisconnects += 1
+      recoveryToken += 1
+    }
+    if (status !== 'connected') return
+    if (checkingAuth.value || startupFailed.value) void bootstrap()
+    else if (previous === 'disconnected') void restoreAfterReconnect()
+  })
   clockInterval = setInterval(() => {
     currentDateTime.value = new Date()
   }, 1000)
@@ -1051,6 +1070,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopBackendMonitor?.()
   if (clockInterval !== undefined) clearInterval(clockInterval)
   if (scheduleRefreshTimer !== undefined) clearInterval(scheduleRefreshTimer)
   if (mediaMtxRefreshTimer !== undefined) clearInterval(mediaMtxRefreshTimer)
@@ -1064,20 +1084,35 @@ onBeforeUnmount(() => {
 
 <template>
   <div @contextmenu.prevent>
+    <main v-if="backendStatus !== 'connected'" class="loading-screen connection-screen" role="status" aria-live="polite">
+      <CanvasNest />
+      <section class="connection-card">
+        <div class="connection-mark"><span class="spinner"></span></div>
+        <span class="connection-eyebrow">ROOM CONTROL · CONNECTION</span>
+        <h1>正在连接平台</h1>
+        <span>{{ backendStatus === 'disconnected' ? '暂时无法连接平台，正在自动重试。' : '正在检查平台服务，请稍候。' }}</span>
+        <div class="connection-address">
+          <span>平台访问地址</span>
+          <strong>{{ platformAddress }}</strong>
+        </div>
+        <span class="connection-hint">连接成功后将自动返回，请保持此页面打开。</span>
+      </section>
+    </main>
+    <div v-show="backendStatus === 'connected'">
     <!-- 启动状态、登录页和已登录主界面互斥显示。 -->
-    <main v-if="!apiReady || checkingAuth || startupFailed" class="loading-screen">
+    <main v-if="checkingAuth || startupFailed" class="loading-screen">
       <div v-if="startupFailed" class="loading-failure" role="alert">
         <span class="empty-icon">
           <UiIcon name="alert" :size="22" />
         </span>
-        <h2>{{ apiReady ? '无法恢复登录状态' : '无法连接服务器' }}</h2>
+        <h2>无法恢复登录状态</h2>
         <span>{{ startupError }}</span>
         <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
       </div>
       <template v-else>
         <CanvasNest />
         <span class="spinner"></span>
-        <span>{{ apiReady ? '正在连接控制平台…' : '系统启动中…' }}</span>
+        <span>正在连接控制平台…</span>
       </template>
     </main>
 
@@ -1190,5 +1225,6 @@ onBeforeUnmount(() => {
     <ToastHost />
 
     <ConfirmDialog />
+    </div>
   </div>
 </template>

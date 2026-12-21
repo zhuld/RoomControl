@@ -15,16 +15,27 @@ $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 $webDirectory = Join-Path $repositoryRoot "web"
 $deployScript = Join-Path $repositoryRoot "scripts\Deploy-RoomControl.ps1"
-$mediaMtxScript = Join-Path $repositoryRoot "scripts\Get-MediaMtx.ps1"
+$mediaMtxDirectory = Join-Path $repositoryRoot "backend\RoomControl.Api\mediamtx"
 $buildRequirements = Join-Path $repositoryRoot "scripts\BuildRequirements.ps1"
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
 if (-not (Test-Path $apiProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
-    -not (Test-Path $deployScript) -or -not (Test-Path $mediaMtxScript) -or -not (Test-Path $buildRequirements)) {
+    -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements)) {
     throw "请从项目根目录运行 publish.ps1。"
 }
 if ($Runtime -ne "win-x64") {
     throw "随包 MediaMTX 当前仅提供 Windows x64；请使用 -Runtime win-x64。"
+}
+
+foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $mediaMtxDirectory $mediaMtxFile))) {
+        throw "本地缺少 MediaMTX 文件：$(Join-Path $mediaMtxDirectory $mediaMtxFile)。请先将 MediaMTX 文件放入该目录后重试；发布过程不会联网下载 MediaMTX。"
+    }
+}
+$mediaMtxVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo(
+    (Join-Path $mediaMtxDirectory "mediamtx.exe")).ProductVersion
+if ($mediaMtxVersion -notmatch "(?<!\d)v?1\.22\.1(?!\d)") {
+    throw "本地 MediaMTX 版本不正确，要求 1.22.1，实际版本：$mediaMtxVersion。"
 }
 
 . $buildRequirements
@@ -78,8 +89,13 @@ try {
     & dotnet publish $trayProject -c Release -o $stagingDirectory
     if ($LASTEXITCODE -ne 0) { throw "托盘管理器发布失败。" }
 
-    & $mediaMtxScript -DestinationDirectory $stagingDirectory
-    if ($LASTEXITCODE -ne 0) { throw "MediaMTX 下载或校验失败。" }
+    Write-Host "正在复制本地 MediaMTX 文件..."
+    $mediaMtxPublishDirectory = Join-Path $stagingDirectory "mediamtx"
+    New-Item -ItemType Directory -Force -Path $mediaMtxPublishDirectory | Out-Null
+    foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
+        Copy-Item -LiteralPath (Join-Path $mediaMtxDirectory $mediaMtxFile) `
+            -Destination $mediaMtxPublishDirectory -Force
+    }
 
     # 发布包只应包含程序文件，避免把本机开发数据库带进发布包。
     Get-ChildItem -LiteralPath $stagingDirectory -Filter "roomcontrol.db*" -Force -ErrorAction SilentlyContinue |

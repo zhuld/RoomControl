@@ -22,8 +22,40 @@
     # Windows 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
     [string]$ServiceAccount = "LocalSystem",
     # 由 install.ps1 传入已校验的管理员凭据；发布包内首次安装且未提供时交互输入，已有数据库时忽略。
-    [System.Management.Automation.PSCredential]$Credential
+    [System.Management.Automation.PSCredential]$Credential,
+    [switch]$Help
 )
+
+if ($Help) {
+    @'
+RoomControl 离线安装脚本
+
+用法：
+  .\Install-RoomControl.ps1 [参数]
+
+常用参数：
+  -Help                  显示此帮助并退出
+  -SourceDirectory <路径> 发布文件目录（默认：脚本所在目录）
+  -InstallDir <路径>     程序安装目录（默认：Program Files\RoomControl）
+  -DataDir <路径>        数据目录（默认：ProgramData\RoomControl）
+  -ListenUrl <URL>       API 监听地址（默认：http://0.0.0.0:5000）
+  -InstallAsService      将 API 注册为 Windows 服务
+  -RemoveService         停止并删除 Windows 服务，不改动程序和数据文件
+  -ServiceName <名称>    Windows 服务名称（默认：RoomControl）
+  -TimeZoneId <ID>       站点时区，例如 China Standard Time
+  -RequireHttps          强制会话 Cookie 使用 Secure
+  -AllowInsecureHttp     允许非回环 HTTP 明文传输凭据
+  -AllowedOrigins <URL>  允许的来源，可传入多个值
+  -KnownProxies <IP>     信任的反向代理 IP，可传入多个值
+  -ServiceAccount <账户> 服务运行账户（默认：LocalSystem）
+
+示例：
+  .\Install-RoomControl.ps1 -AllowInsecureHttp
+  .\Install-RoomControl.ps1 -InstallAsService -RequireHttps -TimeZoneId "China Standard Time"
+  .\Install-RoomControl.ps1 -RemoveService
+'@
+    return
+}
 
 # 任何非零错误都终止部署，避免失败后继续启动不完整的安装目录。
 $ErrorActionPreference = "Stop"

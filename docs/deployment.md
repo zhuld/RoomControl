@@ -60,7 +60,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 摄像头配置使用完整 RTSP URL。RoomControl 不再调用海康 ISAPI，而是通过随发布包提供的 MediaMTX Control API 为每间教室动态注册按需 RTSP 源；网页播放 MediaMTX 提供的 WebRTC 页面。API 启动时启动 MediaMTX，API 正常停止、托盘停止或 Windows 服务停止时也会停止 MediaMTX。
 
-Windows 使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含其 MIT 许可证。源码安装从 `backend\RoomControl.Api\mediamtx` 复制本地文件，不会联网下载；离线发布包在打包时包含 MediaMTX。首次部署会把默认配置复制到 `C:\ProgramData\RoomControl\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
+Windows 使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含其 MIT 许可证。源码安装和发布包构建均从 `backend\RoomControl.Api\mediamtx` 复制本地文件，不会联网下载 MediaMTX。首次部署会把默认配置复制到 `C:\ProgramData\RoomControl\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
 
 ```yaml
 api: yes
@@ -106,7 +106,7 @@ WebRTC 播放使用 MediaMTX HTTP 鉴权回调验证 RoomControl 账号；播放
 
 ### 1. 在打包机构建
 
-打包机需要 Windows、.NET 10 SDK 和 Node.js 20.19+。在项目根目录运行：
+打包机需要 Windows、.NET 10 SDK 和 Node.js 20.19+。打包前须在 `backend\RoomControl.Api\mediamtx` 准备版本为 1.22.1 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`；打包时直接复制这些文件，不会下载 MediaMTX。前端及 .NET 依赖还原仍可能需要网络。在项目根目录运行：
 
 ```powershell
 .\publish.ps1
