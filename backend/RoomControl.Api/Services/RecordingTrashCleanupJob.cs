@@ -8,11 +8,11 @@ public sealed class RecordingTrashCleanupJob(
     CameraRecordingService recordings,
     ILogger<RecordingTrashCleanupJob> logger) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         try
         {
-            await recordings.PurgeExpiredTrashAsync(context.CancellationToken);
+            await recordings.PurgeExpiredTrashAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

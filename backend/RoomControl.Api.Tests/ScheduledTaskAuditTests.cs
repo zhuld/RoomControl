@@ -38,6 +38,19 @@ public sealed class ScheduledControlJobTests
     }
 
     [Fact]
+    public async Task ExecuteHonorsSchedulerCancellationToken()
+    {
+        await using var harness = await Harness.CreateAsync(ScheduleKind.Weekly, ScheduledAtUtc, targetCount: 1);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var job = CreateJob(harness);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            job.Execute(new FakeJobExecutionContext(harness.Targets[0].ScheduleId, ScheduledAtUtc), cancellation.Token).AsTask());
+        Assert.Empty(harness.Sender.MappingIds);
+    }
+
+    [Fact]
     public async Task GroupExecutionWritesOneAuditRecordPerTarget()
     {
         await using var harness = await Harness.CreateAsync(ScheduleKind.Weekly, ScheduledAtUtc, targetCount: 2);
@@ -238,6 +251,8 @@ public sealed class ScheduledControlJobTests
         public TriggerKey RecoveringTriggerKey => throw new NotSupportedException();
 
         public int RefireCount => throw new NotSupportedException();
+
+        public int RetryAttempt => 0;
 
         public DateTimeOffset FireTimeUtc => throw new NotSupportedException();
 

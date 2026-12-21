@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Quartz;
-using Quartz.Impl.Matchers;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 
@@ -96,7 +95,9 @@ public sealed class ScheduleService(
             }
         }
 
-        var executingJobs = await scheduler.GetCurrentlyExecutingJobs(cancellationToken);
+        var executingJobs = await scheduler.QueryFireInstances(
+            new FireInstanceQuery { SchedulerInstanceId = scheduler.SchedulerInstanceId, Take = PagedQuery.All },
+            cancellationToken);
         foreach (var schedule in schedules.Where(item => item.Enabled && item.JoinMappingId is not null))
         {
             var jobKey = new JobKey(schedule.Id.ToString());
@@ -110,7 +111,7 @@ public sealed class ScheduleService(
                 continue;
             }
 
-            if (executingJobs.Any(item => item.JobDetail.Key == jobKey))
+            if (executingJobs.Items.Any(item => item.JobKey == jobKey))
             {
                 continue;
             }
@@ -301,7 +302,7 @@ public sealed class ScheduleService(
         foreach (var schedule in schedules)
         {
             var jobKey = new JobKey(schedule.Id.ToString());
-            if (schedule.Enabled && await scheduler.CheckExists(jobKey, cancellationToken))
+            if (schedule.Enabled && await scheduler.Exists(jobKey, cancellationToken))
             {
                 var overrideData = new JobDataMap { ["runOnce"] = "true" };
                 await scheduler.TriggerJob(jobKey, overrideData, cancellationToken);
@@ -319,7 +320,7 @@ public sealed class ScheduleService(
                 .ForJob(temporaryJob)
                 .StartNow()
                 .Build();
-            await scheduler.ScheduleJob(temporaryJob, trigger, cancellationToken);
+            await scheduler.ScheduleJob(temporaryJob, trigger, cancellationToken: cancellationToken);
         }
 
         return schedules.Count;
@@ -454,7 +455,7 @@ public sealed class ScheduleService(
                 .WithCronSchedule(cron, options => options.InTimeZone(siteTimeZone.TimeZone));
         }
 
-        await scheduler.ScheduleJob(job, triggerBuilder.Build(), cancellationToken);
+        await scheduler.ScheduleJob(job, triggerBuilder.Build(), cancellationToken: cancellationToken);
     }
 
     private static string GetDefinitionSignature(ControlSchedule schedule) =>

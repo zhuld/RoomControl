@@ -8,11 +8,11 @@ public sealed class BackupJob(
     BackupService backupService,
     ILogger<BackupJob> logger) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         try
         {
-            await backupService.CreateAsync(context.CancellationToken);
+            await backupService.CreateAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

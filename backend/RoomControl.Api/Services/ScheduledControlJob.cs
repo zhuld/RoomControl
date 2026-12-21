@@ -19,7 +19,7 @@ public sealed class ScheduledControlJob(
     /// <summary>日志记录器。</summary>
     ILogger<ScheduledControlJob> logger) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         // 从 Job 数据中读取稳定 ID，再以数据库当前状态为准决定是否执行。
         if (!Guid.TryParse(context.MergedJobDataMap.GetString("scheduleId"), out var scheduleId))
@@ -27,9 +27,9 @@ public sealed class ScheduledControlJob(
             throw new JobExecutionException("Quartz job has an invalid schedule ID.");
         }
 
-        await using var db = await contextFactory.CreateDbContextAsync(context.CancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var schedule = await db.Schedules.Include(item => item.JoinMapping)
-            .SingleOrDefaultAsync(item => item.Id == scheduleId, context.CancellationToken);
+            .SingleOrDefaultAsync(item => item.Id == scheduleId, cancellationToken);
         var runOnce = context.MergedJobDataMap.TryGetValue("runOnce", out var runOnceValue) &&
             runOnceValue is string runOnceFlag &&
             string.Equals(runOnceFlag, "true", StringComparison.Ordinal);
@@ -54,7 +54,7 @@ public sealed class ScheduledControlJob(
             await connectionService.SendDigitalPulseAsync(
                 mapping.Id,
                 enforceEnableJoin: false,
-                context.CancellationToken);
+                cancellationToken);
             execution.Status = "Succeeded";
             // 自动执行不经过 HTTP 审计中间件；每条下发指令单独留痕，便于按教室追溯。
             await TryWriteCommandAuditAsync(schedule, mapping.SendJoinNumber, AuditLogResults.CommandAccepted);

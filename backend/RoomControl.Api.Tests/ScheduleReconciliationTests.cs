@@ -59,6 +59,25 @@ public sealed class ScheduleReconciliationTests(QuartzSchedulerFixture quartz)
         Assert.NotNull(await scheduler.GetJobDetail(jobKey));
         Assert.Equal(0, await service.ReconcileAsync(CancellationToken.None));
 
+        await scheduler.DeleteJob(jobKey);
+        var blockingJob = JobBuilder.Create<BlockingJob>().WithIdentity(jobKey).StoreDurably().Build();
+        var trigger = TriggerBuilder.Create().ForJob(blockingJob).StartNow().Build();
+        await scheduler.ScheduleJob(blockingJob, trigger);
+        try
+        {
+            await scheduler.Start();
+            await BlockingJob.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(0, await service.ReconcileAsync(CancellationToken.None));
+            Assert.Equal(typeof(BlockingJob), (await scheduler.GetJobDetail(jobKey))?.JobType);
+        }
+        finally
+        {
+            BlockingJob.Release.TrySetResult();
+            await BlockingJob.Finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await scheduler.Standby();
+        }
+
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             var persisted = await db.Schedules.SingleAsync(item => item.Id == schedule.Id);
@@ -68,5 +87,19 @@ public sealed class ScheduleReconciliationTests(QuartzSchedulerFixture quartz)
 
         Assert.Equal(1, await service.ReconcileAsync(CancellationToken.None));
         Assert.Null(await scheduler.GetJobDetail(jobKey));
+    }
+
+    public sealed class BlockingJob : IJob
+    {
+        public static TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public static TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public static TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            Finished.TrySetResult();
+        }
     }
 }

@@ -20,7 +20,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
-    <PackageReference Include="Quartz.Extensions.Hosting" Version="3.22.14" />
+    <PackageReference Include="Quartz.Extensions.Hosting" Version="4.10.0" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
     <!-- 覆盖 Serilog.Extensions.Hosting 传递引用的存在安全公告的 11.0.0。 -->
     <PackageReference Include="System.Text.Json" Version="11.0.1" />

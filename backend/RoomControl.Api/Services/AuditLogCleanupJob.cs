@@ -12,11 +12,12 @@ public sealed class AuditLogCleanupJob(
 {
     /// <summary>执行清理作业。</summary>
     /// <param name="context">Quartz 作业上下文。</param>
-    public async Task Execute(IJobExecutionContext context)
+    /// <param name="cancellationToken">取消令牌。</param>
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         try
         {
-            var deleted = await retentionService.PurgeExpiredAsync(context.CancellationToken);
+            var deleted = await retentionService.PurgeExpiredAsync(cancellationToken);
             if (deleted > 0)
             {
                 logger.LogInformation("Purged {Count} expired audit log entries.", deleted);
