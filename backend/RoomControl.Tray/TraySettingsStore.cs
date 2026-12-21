@@ -175,19 +175,6 @@ namespace RoomControl.Tray
                         settings.Port = listenPort;
                     }
                 }
-
-                var userMatch = Regex.Match(
-                    content,
-                    @"Authentication__AdminUser\s*=\s*'(?<user>(?:[^']|'')*)'",
-                    RegexOptions.IgnoreCase);
-                if (userMatch.Success)
-                {
-                    var user = userMatch.Groups["user"].Value.Replace("''", "'");
-                    if (!string.IsNullOrWhiteSpace(user))
-                    {
-                        settings.AdminUser = user;
-                    }
-                }
             }
             catch (Exception ex)
             {

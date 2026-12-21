@@ -53,7 +53,6 @@ namespace RoomControl.Tray
             ListenHostComboBox.Items.Add("0.0.0.0");
             ListenHostComboBox.Items.Add("127.0.0.1");
             ListenHostComboBox.Text = settings.ListenHost;
-            AdminUserTextBox.Text = settings.AdminUser;
             AutoStartCheckBox.IsChecked = settings.AutoStartWithWindows;
             StartWithTrayCheckBox.IsChecked = settings.StartPlatformOnTrayLaunch;
             ConfigPathTextBlock.Text = "配置文件：" + _configPath;
@@ -100,7 +99,6 @@ namespace RoomControl.Tray
                     RecordingRoot = RecordingRootTextBox.Text,
                     Port = int.TryParse(PortTextBox.Text, out var port) ? port : TrayConstants.DefaultPort,
                     ListenHost = ListenHostComboBox.Text,
-                    AdminUser = AdminUserTextBox.Text,
                     AutoStartWithWindows = AutoStartCheckBox.IsChecked == true,
                     StartPlatformOnTrayLaunch = StartWithTrayCheckBox.IsChecked == true
                 };
@@ -127,9 +125,6 @@ namespace RoomControl.Tray
                 Directory.CreateDirectory(candidate.DataDir);
                 if (string.IsNullOrWhiteSpace(candidate.ListenHost))
                     throw new InvalidOperationException("监听地址不能为空。");
-
-                if (string.IsNullOrWhiteSpace(candidate.AdminUser))
-                    throw new InvalidOperationException("管理员用户名不能为空。");
 
                 Settings = candidate;
                 DialogResult = true;

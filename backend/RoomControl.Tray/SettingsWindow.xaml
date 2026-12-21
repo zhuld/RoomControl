@@ -18,7 +18,6 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -52,12 +51,8 @@
         <Label Grid.Row="4" Grid.Column="0" Content="监听地址" VerticalAlignment="Center" Margin="3,8,3,4"/>
         <ComboBox x:Name="ListenHostComboBox" Grid.Row="4" Grid.Column="1" Margin="3,4,3,4" VerticalContentAlignment="Center" HorizontalAlignment="Stretch"/>
 
-        <!-- 管理员用户名 -->
-        <Label Grid.Row="5" Grid.Column="0" Content="管理员用户名" VerticalAlignment="Center" Margin="3,8,3,4"/>
-        <TextBox x:Name="AdminUserTextBox" Grid.Row="5" Grid.Column="1" Margin="3,4,3,4" VerticalContentAlignment="Center"/>
-
         <!-- 提示 -->
-        <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3" Margin="3,0,3,10">
+        <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" Margin="3,0,3,10">
             <TextBlock Text="0.0.0.0 允许局域网访问；127.0.0.1 仅本机访问。修改监听设置后需要重启平台。"
                        Foreground="Gray" TextWrapping="Wrap"/>
             <TextBlock x:Name="DirectoryRestartHint"
@@ -66,23 +61,23 @@
         </StackPanel>
 
         <!-- 开机自启 -->
-        <CheckBox x:Name="AutoStartCheckBox" Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="3"
+        <CheckBox x:Name="AutoStartCheckBox" Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3"
                   Content="开机时自动启动托盘程序" Margin="3,4,3,4"/>
 
         <!-- 托盘启动平台 -->
-        <CheckBox x:Name="StartWithTrayCheckBox" Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3"
+        <CheckBox x:Name="StartWithTrayCheckBox" Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="3"
                   Content="托盘启动时自动启动平台" Margin="3,4,3,4"/>
 
         <!-- 配置路径 -->
-        <TextBlock x:Name="ConfigPathTextBlock" Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="3"
+        <TextBlock x:Name="ConfigPathTextBlock" Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3"
                    Foreground="Gray" Margin="3,8,3,4" TextTrimming="CharacterEllipsis"/>
 
         <!-- 错误 -->
-        <TextBlock x:Name="ErrorTextBlock" Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="3"
+        <TextBlock x:Name="ErrorTextBlock" Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="3"
                    Foreground="Firebrick" TextWrapping="Wrap" Margin="3,4,3,4" MaxWidth="610"/>
 
         <!-- 按钮 -->
-        <StackPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="3"
+        <StackPanel Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="3"
                     Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
             <Button x:Name="CancelButton" Content="取消" Click="OnCancelClicked"
                     MinWidth="88" MinHeight="30" Margin="0,0,10,0"/>

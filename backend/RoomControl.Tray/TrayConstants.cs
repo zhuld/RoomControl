@@ -11,7 +11,6 @@ namespace RoomControl.Tray
         public const string TrayDisplayName = "RoomControl 管理器";
         public const string AutoStartRegistryValueName = "RoomControl.Tray";
         public const string AutoStartRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        public const string DefaultAdminUser = "admin";
         public const int DefaultPort = 5000;
         public const string DefaultListenHost = "0.0.0.0";
         public const string ApiDllFileName = "RoomControl.Api.dll";

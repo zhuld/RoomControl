@@ -35,6 +35,26 @@ public sealed class TraySettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void LegacyAdminUserSettingIsIgnoredAndNotSaved()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "RoomControl.Tray.json");
+        File.WriteAllText(path, """
+            {
+              "installDir": "C:\\RoomControl\\Program",
+              "dataDir": "C:\\RoomControl\\Data",
+              "adminUser": "legacy-admin"
+            }
+            """);
+
+        var store = new TraySettingsStore(path);
+        var settings = store.Load();
+
+        Assert.True(store.Save(settings));
+        Assert.DoesNotContain("adminUser", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void SaveFailureDoesNotRedirectToAnotherDirectory()
     {
         Directory.CreateDirectory(_directory);

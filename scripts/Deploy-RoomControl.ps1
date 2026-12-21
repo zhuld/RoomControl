@@ -393,7 +393,6 @@ $launcherConfig = [ordered]@{
     dataDir                   = $dataPath
     port                      = $listenPort
     listenHost                = $listenHost
-    adminUser                 = $adminUsername
     autoStartWithWindows      = $autoStartWithWindows
     startPlatformOnTrayLaunch = $startPlatformOnTrayLaunch
 }

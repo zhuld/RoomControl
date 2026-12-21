@@ -62,6 +62,9 @@ try {
     . $writeRecordingConfig
     $configPath = Join-Path $installPath "RoomControl.Tray.json"
     $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    if ($null -ne $config.PSObject.Properties['adminUser']) {
+        throw "Administrator username must not be stored in tray settings."
+    }
     if ($config.recordingRoot -ne "" -or $config.autoStartWithWindows -or -not $config.startPlatformOnTrayLaunch) {
         throw "Legacy configuration must not be used."
     }

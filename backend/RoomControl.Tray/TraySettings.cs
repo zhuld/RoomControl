@@ -20,16 +20,13 @@ namespace RoomControl.Tray
         [DataMember(Name = "listenHost", Order = 3)]
         public string ListenHost { get; set; } = TrayConstants.DefaultListenHost;
 
-        [DataMember(Name = "adminUser", Order = 4)]
-        public string AdminUser { get; set; } = TrayConstants.DefaultAdminUser;
-
-        [DataMember(Name = "autoStartWithWindows", Order = 5)]
+        [DataMember(Name = "autoStartWithWindows", Order = 4)]
         public bool AutoStartWithWindows { get; set; }
 
-        [DataMember(Name = "startPlatformOnTrayLaunch", Order = 6)]
+        [DataMember(Name = "startPlatformOnTrayLaunch", Order = 5)]
         public bool StartPlatformOnTrayLaunch { get; set; } = true;
 
-        [DataMember(Name = "recordingRoot", Order = 7)]
+        [DataMember(Name = "recordingRoot", Order = 6)]
         public string? RecordingRoot { get; set; }
 
         public string ApiDllPath
@@ -144,7 +141,6 @@ namespace RoomControl.Tray
             ListenHost = string.IsNullOrWhiteSpace(ListenHost)
                 ? TrayConstants.DefaultListenHost
                 : ListenHost.Trim();
-            AdminUser = string.IsNullOrWhiteSpace(AdminUser) ? TrayConstants.DefaultAdminUser : AdminUser.Trim();
             if (Port < 1 || Port > 65535)
             {
                 Port = TrayConstants.DefaultPort;

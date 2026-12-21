@@ -552,23 +552,23 @@
 }
 
 .kpi.is-accent {
-  border-bottom-color: var(--accent);
+  border-color: var(--accent);
 }
 
 .kpi.is-success {
-  border-bottom-color: var(--success);
+  border-color: var(--success);
 }
 
 .kpi.is-warning {
-  border-bottom-color: var(--warning);
+  border-color: var(--warning);
 }
 
 .kpi.is-danger {
-  border-bottom-color: var(--danger);
+  border-color: var(--danger);
 }
 
 .kpi.is-info {
-  border-bottom-color: var(--info);
+  border-color: var(--info);
 }
 
 .kpi-icon {

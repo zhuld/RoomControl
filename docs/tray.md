@@ -28,7 +28,7 @@ X:\RoomControl\Program\
 部署脚本还会：
 
 - 在公共开始菜单创建 `RoomControl\RoomControl 管理器` 快捷方式；
-- 写入托盘程序目录下的 `RoomControl.Tray.json`；安装目录、数据目录、端口和管理员用户名以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
+- 写入托盘程序目录下的 `RoomControl.Tray.json`；安装目录、数据目录和端口以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
 - 启动平台时把 `DataProtection__KeysPath` 指向 `<数据目录>\keys`，用于持久化 Cookie 与摄像头密码的加密密钥；该目录需与数据库一起备份。
 - 将 MediaMTX 配置保存在 `<数据目录>\mediamtx.yml`；API 进程树负责其启动和停止，升级不会覆盖用户配置。
 
@@ -49,7 +49,7 @@ X:\RoomControl\Program\
 | 停止平台 | 终止当前安装目录对应的 API 进程树 |
 | 重启平台 | 先停止再启动 |
 | 开机自动启动 | 切换当前用户登录时是否自动运行托盘程序 |
-| 设置... | 修改安装目录、数据目录、录像目录、端口、监听地址和管理员用户名 |
+| 设置... | 修改安装目录、数据目录、录像目录、端口和监听地址 |
 | 打开日志目录 | 打开 `<数据目录>\logs` |
 | 退出（停止平台） | 确认后停止平台并退出托盘程序 |
 
@@ -68,7 +68,6 @@ API 启动时等待 MediaMTX Control API 就绪；MediaMTX 启动失败会使 AP
 | 录像目录 | 所选盘符的 `RoomControl\Recordings` | 可浏览选择服务器上的绝对路径；留空使用部署配置或数据库同目录的 `recordings`。路径不能包含 `%`，且 API 运行账户必须有写入权限 |
 | 监听端口 | `5000` | 1–65535；保存后需要重启平台 |
 | 监听地址 | `0.0.0.0` | `0.0.0.0` 允许局域网访问，`127.0.0.1` 仅本机访问 |
-| 管理员用户名 | 安装时设置的用户名 | 启动 API 时作为 `Authentication__AdminUser`，不会写入密码 |
 | 开机时自动启动托盘程序 | 关闭 | 写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
 | 托盘启动时自动启动平台 | 开启 | 托盘启动后若平台未运行则自动启动 |
 
@@ -100,21 +99,20 @@ Windows 服务部署时，托盘仅提供状态监控，不会用托盘配置启
   "dataDir": "C:\\RoomControl\\Data",
   "port": 5000,
   "listenHost": "0.0.0.0",
-  "adminUser": "admin",
   "autoStartWithWindows": false,
   "startPlatformOnTrayLaunch": true,
   "recordingRoot": "C:\\RoomControl\\Recordings"
 }
 ```
 
-配置文件不存在时，托盘会尝试从同目录的 `Start-RoomControl.ps1` 推断安装目录、数据目录、监听地址和管理员用户名。无法推断时保持默认值并提示完成设置。
+配置文件不存在时，托盘会尝试从同目录的 `Start-RoomControl.ps1` 推断安装目录、数据目录和监听地址。无法推断时保持默认值并提示完成设置。
 
 使用默认录像目录的新安装会将该目录写入 `recordingRoot`；升级时保留原设置，并为缺少该字段且仍使用默认目录的配置补全。配置中的 `recordingRoot` 为空时，设置窗口显示部署配置中的录像目录，没有部署配置时显示数据目录下的 `recordings`。保存设置后该路径用于新录像。
 
 ## 进程与日志
 
 - 托盘只管理命令行中引用了当前安装目录 `RoomControl.Api.dll` 或 `RoomControl.Api.exe` 的进程，避免误停机器上的其他 `dotnet` 进程。
-- 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`ConnectionStrings__RoomControl`、`Authentication__AdminUser`、`DataProtection__KeysPath` 和 `ASPNETCORE_URLS`；录像目录非空时另设置 `RecordingStorage__Root`。
+- 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`ConnectionStrings__RoomControl`、`DataProtection__KeysPath` 和 `ASPNETCORE_URLS`；管理员用户名由安装脚本写入的生产配置提供，录像目录非空时另设置 `RecordingStorage__Root`。
 - API 结构化日志写入 `<数据目录>\logs\api-YYYYMMDD.log`（按天或 20 MB 滚动，保留 14 天）；控制台输出仍由托盘追加到 `api-out.log` 与 `api-error.log`。
 - 托盘自身日志位于 `%LocalAppData%\RoomControl\logs\tray.log`，超过 1 MB 时轮转为 `tray.log.1`。
 
