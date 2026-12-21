@@ -1,4 +1,16 @@
-﻿$ErrorActionPreference = "Stop"
+﻿# Variables are consumed by the dynamically extracted deployment script blocks.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'InstallDir')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'hasExistingDatabase')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'listenPort')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'listenHost')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'adminUsername')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'InstallAsService')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'currentUser')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'usingDefaultRecordingDir')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'currentSettings')]
+param()
+
+$ErrorActionPreference = "Stop"
 $root = Join-Path $env:TEMP ("roomcontrol-launcher-test-" + [guid]::NewGuid().ToString("N"))
 $originalRecordingStorage = $env:RecordingStorage__Root
 $originalCameraRecording = $env:Camera__RecordingRoot
@@ -133,7 +145,7 @@ try {
     . $writeRecordingConfig
     $legacyBlank = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
     if ($legacyBlank.recordingRoot -ne "") { throw "An explicitly empty recording directory was not preserved." }
-    Write-Host "Tray launcher configuration tests passed."
+    Write-Output "Tray launcher configuration tests passed."
 }
 finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
