@@ -31,8 +31,8 @@ const railItems = computed(() =>
 
 // 运行类任务与配置管理分组，降低桌面端扫视成本。
 const railGroups = computed(() => [
-  { key: 'run', label: '运行', items: railItems.value.filter((item) => item.value === 'overview' || item.value === 'operate' || item.value === 'recordings') },
-  { key: 'manage', label: '管理', items: railItems.value.filter((item) => item.value !== 'overview' && item.value !== 'operate' && item.value !== 'recordings') },
+  { key: 'run', label: '运行', items: railItems.value.filter((item) => item.value === 'overview' || item.value === 'operate' ) },
+  { key: 'manage', label: '管理', items: railItems.value.filter((item) => item.value !== 'overview' && item.value !== 'operate' ) },
 ].filter((group) => group.items.length > 0))
 
 const roleLabel = computed(
@@ -88,7 +88,7 @@ function setTrackRef(el: unknown) {
               @click="openWorkspace(item.value, $event)">
               <UiIcon class="rail-icon" :name="item.icon" />
               <span class="rail-label">{{ item.label }}</span>
-              <span v-if="item.value === 'overview' && canOperate" :key="attentionCount" class="rail-badge"
+              <span v-if="item.value === 'overview' " :key="attentionCount" class="rail-badge"
                 :class="{ 'is-alert': attentionCount > 0 }">{{ attentionCount }}</span>
             </button>
             <template v-if="item.value === 'overview'">

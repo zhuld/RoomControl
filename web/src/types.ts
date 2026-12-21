@@ -183,8 +183,8 @@ export interface WorkspaceDefinition {
 export const workspaces = [
   { value: 'overview', label: '系统总览', icon: 'overview' },
   { value: 'operate', label: '教室操作', icon: 'operate' },
-  { value: 'recordings', label: '视频录像', icon: 'video' },
   { value: 'settings', label: '系统配置', icon: 'settings' },
+  { value: 'recordings', label: '视频录像', icon: 'video' },
   { value: 'audit', label: '操作记录', icon: 'audit' },
 ] as const satisfies readonly WorkspaceDefinition[]
 
