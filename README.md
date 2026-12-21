@@ -78,8 +78,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1 -AllowInsecureHttp
 ```
 
-- 首次安装时按提示设置管理员用户名和至少 12 位密码。
-- 默认安装到 `C:\Program Files\RoomControl`，数据库与日志位于 `C:\ProgramData\RoomControl`。
+- 按提示选择安装盘符，首次安装时设置管理员用户名和至少 12 位密码。
+- 默认程序、数据和录像分别位于所选盘符的 `RoomControl\Program`、`RoomControl\Data` 和 `RoomControl\Recordings`。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 
 如需由 Windows 服务托管 API（随系统自动启动、崩溃自动重启）：

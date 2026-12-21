@@ -246,7 +246,7 @@ namespace RoomControl.Tray
                 });
         }
 
-        private void ShowSettings()
+        private async void ShowSettings()
         {
             if (_disposed || _operationRunning || _settingsOpen) return;
 
@@ -273,57 +273,137 @@ namespace RoomControl.Tray
                 var window = new SettingsWindow(_settings.Clone(), _store.ConfigPath);
                 if (window.ShowDialog() != true) return;
 
-                    var changedForRunningProcess = _lastStatus.IsRunning
-                        && (!string.Equals(before.InstallDir, window.Settings.InstallDir, StringComparison.OrdinalIgnoreCase)
-                            || !string.Equals(before.DataDir, window.Settings.DataDir, StringComparison.OrdinalIgnoreCase)
-                            || !string.Equals(before.RecordingRoot, window.Settings.RecordingRoot, StringComparison.OrdinalIgnoreCase)
-                            || before.Port != window.Settings.Port
-                            || !string.Equals(before.ListenHost, window.Settings.ListenHost, StringComparison.OrdinalIgnoreCase));
+                var migrateStorage = !string.IsNullOrWhiteSpace(before.DataDir)
+                    && (before.IsConfigured || File.Exists(before.DatabasePath))
+                    && StorageMigration.IsRequired(before, window.Settings);
+                if (migrateStorage)
+                {
+                    await MigrateStorageAsync(before, window.Settings);
+                    return;
+                }
 
-                    var restart = false;
-                    if (changedForRunningProcess)
-                    {
-                        restart = ConfirmQuestion(
-                            "安装目录、数据目录、录像目录或监听设置已更改，需要重启平台才能生效。\n\n是否立即重启平台？选择“否”将停止平台，新配置在下次启动时生效。");
-                    }
+                var changedForRunningProcess = _lastStatus.IsRunning
+                    && (!string.Equals(before.InstallDir, window.Settings.InstallDir, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(before.DataDir, window.Settings.DataDir, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(before.RecordingRoot, window.Settings.RecordingRoot, StringComparison.OrdinalIgnoreCase)
+                        || before.Port != window.Settings.Port
+                        || !string.Equals(before.ListenHost, window.Settings.ListenHost, StringComparison.OrdinalIgnoreCase));
 
-                    if (changedForRunningProcess && _lastStatus.IsRunning)
-                    {
-                        var stopResult = _controller.Stop();
-                        if (!stopResult.Success)
-                        {
-                            ShowWarning(stopResult.Message);
-                            return;
-                        }
-                    }
+                var restart = false;
+                if (changedForRunningProcess)
+                {
+                    restart = ConfirmQuestion(
+                        "安装目录、数据目录、录像目录或监听设置已更改，需要重启平台才能生效。\n\n是否立即重启平台？选择“否”将停止平台，新配置在下次启动时生效。");
+                }
 
-                    _settings = window.Settings;
-                    _controller.UpdateSettings(_settings);
-                    if (!_store.Save(_settings))
+                if (changedForRunningProcess && _lastStatus.IsRunning)
+                {
+                    var stopResult = _controller.Stop();
+                    if (!stopResult.Success)
                     {
-                        ShowWarning("配置已应用到当前会话，但无法保存到配置文件：" + _store.ConfigPath);
+                        ShowWarning(stopResult.Message);
+                        return;
                     }
+                }
 
-                    if (_settings.AutoStartWithWindows != before.AutoStartWithWindows
-                        || (_settings.AutoStartWithWindows && !AutoStartManager.IsEnabled()))
-                    {
-                        ApplyAutoStart(_settings.AutoStartWithWindows);
-                    }
+                _settings = window.Settings;
+                _controller.UpdateSettings(_settings);
+                if (!_store.Save(_settings))
+                {
+                    ShowWarning("配置已应用到当前会话，但无法保存到配置文件：" + _store.ConfigPath);
+                }
 
-                    if (restart)
-                    {
-                        StartPlatform(false);
-                    }
-                    else
-                    {
-                        UpdateMenuItemState();
-                        RefreshStatusAsync();
-                    }
+                if (_settings.AutoStartWithWindows != before.AutoStartWithWindows
+                    || (_settings.AutoStartWithWindows && !AutoStartManager.IsEnabled()))
+                {
+                    ApplyAutoStart(_settings.AutoStartWithWindows);
+                }
+
+                if (restart)
+                {
+                    StartPlatform(false);
+                }
+                else
+                {
+                    UpdateMenuItemState();
+                    RefreshStatusAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                TrayLog.Error("处理托盘设置失败。", ex);
+                ShowError("处理设置失败：" + ex.Message);
             }
             finally
             {
                 _settingsOpen = false;
             }
+        }
+
+        private async Task MigrateStorageAsync(TraySettings before, TraySettings after)
+        {
+            _operationRunning = true;
+            UpdateMenuItemState();
+            var migration = new StorageMigration();
+            try
+            {
+                await Task.Run(() =>
+                {
+                    if (_controller.IsServiceInstalled())
+                        throw new InvalidOperationException("当前安装由 Windows 服务管理，请使用部署工具修改数据和录像目录。");
+                    var result = _controller.Stop();
+                    if (!result.Success) throw new InvalidOperationException(result.Message);
+                    _controller.VerifyStoppedForMigration();
+                    migration.Prepare(before, after);
+                    if (!_store.Save(after))
+                        throw new IOException("无法保存新配置：" + _store.ConfigPath);
+                });
+            }
+            catch (Exception ex)
+            {
+                TrayLog.Error("迁移数据失败。", ex);
+                try
+                {
+                    await Task.Run(() => migration.Rollback());
+                }
+                catch (Exception rollbackError)
+                {
+                    TrayLog.Error("迁移回滚失败。", rollbackError);
+                    ShowError("迁移失败，回滚也失败；请勿启动平台并检查原目录和目标目录：" + rollbackError.Message);
+                    _operationRunning = false;
+                    RefreshStatusAsync();
+                    return;
+                }
+                ShowError("迁移失败，未应用新配置；请检查平台状态：" + ex.Message);
+                _operationRunning = false;
+                RefreshStatusAsync();
+                return;
+            }
+
+            _settings = after;
+            _controller.UpdateSettings(after);
+            try
+            {
+                await Task.Run(() => migration.Complete(before, after));
+            }
+            catch (Exception ex)
+            {
+                TrayLog.Error("清理迁移后的原文件失败。", ex);
+                ShowWarning("数据已迁移，但部分原文件未能删除，请检查原目录：" + ex.Message);
+            }
+            try
+            {
+                if (after.AutoStartWithWindows != before.AutoStartWithWindows
+                    || (after.AutoStartWithWindows && !AutoStartManager.IsEnabled()))
+                    ApplyAutoStart(after.AutoStartWithWindows);
+            }
+            catch (Exception ex)
+            {
+                TrayLog.Error("更新开机自动启动失败。", ex);
+                ShowWarning("数据已迁移，但无法更新开机自动启动设置：" + ex.Message);
+            }
+            _operationRunning = false;
+            StartPlatform(false);
         }
 
         private void ExitApplication()

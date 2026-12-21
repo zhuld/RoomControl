@@ -15,12 +15,13 @@ $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 $webDirectory = Join-Path $repositoryRoot "web"
 $deployScript = Join-Path $repositoryRoot "scripts\Deploy-RoomControl.ps1"
+$installPathsScript = Join-Path $repositoryRoot "scripts\InstallPaths.ps1"
 $mediaMtxDirectory = Join-Path $repositoryRoot "backend\RoomControl.Api\mediamtx"
 $buildRequirements = Join-Path $repositoryRoot "scripts\BuildRequirements.ps1"
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
 if (-not (Test-Path $apiProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
-    -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements)) {
+    -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements) -or -not (Test-Path $installPathsScript)) {
     throw "请从项目根目录运行 publish.ps1。"
 }
 if ($Runtime -ne "win-x64") {
@@ -117,6 +118,7 @@ try {
 
     # 发布包自带部署脚本，目标机无需 .NET SDK 或 Node.js 即可安装。
     Copy-Item -LiteralPath $deployScript -Destination (Join-Path $stagingDirectory "Install-RoomControl.ps1") -Force
+    Copy-Item -LiteralPath $installPathsScript -Destination $stagingDirectory -Force
 
     # 分发的软件需附带许可证文件。
     $licensePath = Join-Path $repositoryRoot "License"

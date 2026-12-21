@@ -11,7 +11,7 @@ namespace RoomControl.Tray
         public TraySettingsStore(string? configPath)
         {
             ConfigPath = string.IsNullOrWhiteSpace(configPath)
-                ? ChooseDefaultPath()
+                ? TrayConstants.DefaultConfigPath
                 : Path.GetFullPath(configPath);
         }
 
@@ -53,24 +53,6 @@ namespace RoomControl.Tray
                 Write(ConfigPath, settings);
                 return true;
             }
-            catch (UnauthorizedAccessException ex)
-            {
-                TrayLog.Error("写入托盘配置失败：" + ConfigPath, ex);
-                var fallback = TrayConstants.LocalConfigPath;
-                if (!string.Equals(fallback, ConfigPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    try
-                    {
-                        ConfigPath = fallback;
-                        Write(ConfigPath, settings);
-                        return true;
-                    }
-                    catch (Exception fallbackError)
-                    {
-                        TrayLog.Error("写入备用托盘配置失败：" + fallback, fallbackError);
-                    }
-                }
-            }
             catch (Exception ex)
             {
                 TrayLog.Error("写入托盘配置失败：" + ConfigPath, ex);
@@ -93,37 +75,62 @@ namespace RoomControl.Tray
                 serializer.WriteObject(memory, settings);
                 var content = Encoding.UTF8.GetString(memory.ToArray());
                 var tempPath = path + ".tmp";
-                File.WriteAllText(tempPath, content, new UTF8Encoding(false));
-                if (File.Exists(path))
+                try
                 {
-                    File.Replace(tempPath, path, null);
+                    File.WriteAllText(tempPath, content, new UTF8Encoding(false));
+                    if (File.Exists(path))
+                    {
+                        File.Replace(tempPath, path, null);
+                    }
+                    else
+                    {
+                        File.Move(tempPath, path);
+                    }
                 }
-                else
+                catch (UnauthorizedAccessException) when (File.Exists(path))
                 {
-                    File.Move(tempPath, path);
+                    if (File.Exists(tempPath))
+                    {
+                        try { File.Delete(tempPath); }
+                        catch (IOException ex) { TrayLog.Error("无法删除托盘配置临时文件：" + tempPath, ex); }
+                        catch (UnauthorizedAccessException ex) { TrayLog.Error("无法删除托盘配置临时文件：" + tempPath, ex); }
+                    }
+                    TrayLog.Warn("无法替换托盘配置文件，改为直接更新：" + path);
+                    WriteExistingFile(path, new UTF8Encoding(false).GetBytes(content));
                 }
             }
         }
 
-        private static string ChooseDefaultPath()
+        private static void WriteExistingFile(string path, byte[] content)
         {
-            var localExists = File.Exists(TrayConstants.LocalConfigPath);
-            var machineExists = File.Exists(TrayConstants.MachineConfigPath);
-            if (localExists && !machineExists)
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                return TrayConstants.LocalConfigPath;
+                using var backup = new MemoryStream();
+                stream.CopyTo(backup);
+                try
+                {
+                    stream.Position = 0;
+                    stream.Write(content, 0, content.Length);
+                    stream.SetLength(content.Length);
+                    stream.Flush(true);
+                }
+                catch (Exception writeError) when (writeError is IOException || writeError is UnauthorizedAccessException)
+                {
+                    try
+                    {
+                        stream.Position = 0;
+                        backup.Position = 0;
+                        backup.CopyTo(stream);
+                        stream.SetLength(backup.Length);
+                        stream.Flush(true);
+                    }
+                    catch (Exception restoreError) when (restoreError is IOException || restoreError is UnauthorizedAccessException)
+                    {
+                        throw new AggregateException("写入托盘配置失败，且无法恢复原配置。", writeError, restoreError);
+                    }
+                    throw;
+                }
             }
-
-            if (!localExists)
-            {
-                return TrayConstants.MachineConfigPath;
-            }
-
-            // 普通用户通常无法写公共配置，保存设置会回退到用户目录；取较新的文件，
-            // 这样用户修改优先，而升级安装重写公共配置后也能同步新的安装参数。
-            var localTime = File.GetLastWriteTimeUtc(TrayConstants.LocalConfigPath);
-            var machineTime = File.GetLastWriteTimeUtc(TrayConstants.MachineConfigPath);
-            return localTime >= machineTime ? TrayConstants.LocalConfigPath : TrayConstants.MachineConfigPath;
         }
 
         private static TraySettings InferFromInstallScript()

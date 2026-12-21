@@ -360,6 +360,33 @@ namespace RoomControl.Tray
             }
         }
 
+        public bool IsServiceInstalled()
+        {
+            var settings = Settings;
+            using (var searcher = new ManagementObjectSearcher("SELECT PathName FROM Win32_Service"))
+            using (var results = searcher.Get())
+            {
+                foreach (ManagementObject item in results)
+                {
+                    using (item)
+                    {
+                        var path = item["PathName"] as string;
+                        if (!string.IsNullOrEmpty(path)
+                            && (path.IndexOf(settings.ApiExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0
+                                || path.IndexOf(settings.ApiDllPath, StringComparison.OrdinalIgnoreCase) >= 0))
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        public void VerifyStoppedForMigration()
+        {
+            if (FindRunningProcess(Settings, true) != null)
+                throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
+        }
+
         public PlatformOperationResult Restart()
         {
             var stopResult = Stop();
@@ -493,7 +520,7 @@ namespace RoomControl.Tray
             }
         }
 
-        private static ProcessInfo? FindRunningProcess(TraySettings settings)
+        private static ProcessInfo? FindRunningProcess(TraySettings settings, bool throwOnFailure = false)
         {
             var apiDllPath = settings.ApiDllPath;
             var apiExePath = settings.ApiExecutablePath;
@@ -519,6 +546,8 @@ namespace RoomControl.Tray
                                     var commandLine = item["CommandLine"] as string;
                                     if (string.IsNullOrEmpty(commandLine))
                                     {
+                                        if (throwOnFailure)
+                                            throw new InvalidOperationException("无法读取进程命令行，无法确认平台已停止。");
                                         continue;
                                     }
 
@@ -535,6 +564,8 @@ namespace RoomControl.Tray
                 }
                 catch (Exception ex)
                 {
+                    if (throwOnFailure)
+                        throw new InvalidOperationException("无法确认平台进程已停止。", ex);
                     TrayLog.Warn("查询进程失败（" + processName + "）：" + ex.Message);
                 }
             }

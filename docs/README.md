@@ -47,7 +47,7 @@
 
 - 路径中的相对链接均基于仓库根目录。
 - 代码块中的 PowerShell 命令需在管理员 PowerShell 中执行（如涉及安装、端口放行、服务注册等）。
-- 文档中出现的 `<数据目录>` 默认为 `C:\ProgramData\RoomControl`，可通过安装参数自定义。
+- Windows 安装时 `<数据目录>` 默认为所选盘符的 `RoomControl\Data`，可通过安装参数自定义；旧安装可能使用其他路径。
 - API 契约随构建自动导出至 `docs/openapi/RoomControl.Api.json`，前端类型由 `npm run gen:api` 生成；CI 会校验两份生成物与代码一致。
 
 ---

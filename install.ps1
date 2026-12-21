@@ -1,7 +1,8 @@
 ﻿param(
     # 应用文件、持久数据和监听地址可按部署环境覆盖。
-    [string]$InstallDir = (Join-Path $env:ProgramFiles "RoomControl"),
-    [string]$DataDir = (Join-Path $env:ProgramData "RoomControl"),
+    [string]$InstallDir = "",
+    [string]$DataDir = "",
+    [string]$RecordingDir = "",
     [string]$ListenUrl = "http://0.0.0.0:5000",
     # 注册为 Windows 服务；删除服务时可只运行 -RemoveService。
     [switch]$InstallAsService,
@@ -28,8 +29,9 @@ RoomControl 源码安装脚本
 
 常用参数：
   -Help                 显示此帮助并退出
-  -InstallDir <路径>    程序安装目录（默认：Program Files\RoomControl）
-  -DataDir <路径>       数据目录（默认：ProgramData\RoomControl）
+  -InstallDir <路径>    程序安装目录（默认：所选盘符\RoomControl\Program）
+  -DataDir <路径>       数据目录（默认：所选盘符\RoomControl\Data）
+  -RecordingDir <路径>  新安装的录像目录（默认：所选盘符\RoomControl\Recordings）
   -ListenUrl <URL>      API 监听地址（默认：http://0.0.0.0:5000）
   -InstallAsService     将 API 注册为 Windows 服务
   -RemoveService        停止并删除 Windows 服务，不改动程序和数据文件
@@ -63,15 +65,16 @@ $webDirectory = Join-Path $repositoryRoot "web"
 $deployScript = Join-Path $repositoryRoot "scripts\Deploy-RoomControl.ps1"
 $mediaMtxDirectory = Join-Path $repositoryRoot "backend\RoomControl.Api\mediamtx"
 $buildRequirements = Join-Path $repositoryRoot "scripts\BuildRequirements.ps1"
+$installPathsScript = Join-Path $repositoryRoot "scripts\InstallPaths.ps1"
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
-# 默认安装目录位于 Program Files，且部署时需要设置数据目录 ACL，因此在构建前先检查权限。
+# 部署时需要设置数据目录 ACL，因此在构建前先检查权限。
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw "请以管理员身份运行 PowerShell，再执行此安装脚本。"
 }
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
 if (-not (Test-Path $apiProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
-    -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements)) {
+    -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements) -or -not (Test-Path $installPathsScript)) {
     throw "请从项目根目录运行 install.ps1。"
 }
 
@@ -80,6 +83,12 @@ if ($RemoveService) {
     & $deployScript -RemoveService -ServiceName $ServiceName
     exit
 }
+
+. $installPathsScript
+$paths = Get-RoomControlInstallPaths -InstallDir $InstallDir -DataDir $DataDir -RecordingDir $RecordingDir
+$InstallDir = $paths.InstallDir
+$DataDir = $paths.DataDir
+$RecordingDir = $paths.RecordingDir
 
 . $buildRequirements
 foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
@@ -172,6 +181,7 @@ try {
         SourceDirectory = $publishDirectory
         InstallDir      = $InstallDir
         DataDir         = $DataDir
+        RecordingDir    = $RecordingDir
         ListenUrl       = $ListenUrl
         InstallAsService = $InstallAsService
         ServiceName     = $ServiceName

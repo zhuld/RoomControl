@@ -1,8 +1,9 @@
 ﻿param(
     # 待部署的发布文件目录；发布包内的安装脚本默认使用脚本所在目录。
     [string]$SourceDirectory = $PSScriptRoot,
-    [string]$InstallDir = (Join-Path $env:ProgramFiles "RoomControl"),
-    [string]$DataDir = (Join-Path $env:ProgramData "RoomControl"),
+    [string]$InstallDir = "",
+    [string]$DataDir = "",
+    [string]$RecordingDir = "",
     [string]$ListenUrl = "http://0.0.0.0:5000",
     # 注册为 Windows 服务并随系统自动启动；托盘不再负责拉起 API。
     [switch]$InstallAsService,
@@ -36,8 +37,9 @@ RoomControl 离线安装脚本
 常用参数：
   -Help                  显示此帮助并退出
   -SourceDirectory <路径> 发布文件目录（默认：脚本所在目录）
-  -InstallDir <路径>     程序安装目录（默认：Program Files\RoomControl）
-  -DataDir <路径>        数据目录（默认：ProgramData\RoomControl）
+  -InstallDir <路径>     程序安装目录（默认：所选盘符\RoomControl\Program）
+  -DataDir <路径>        数据目录（默认：所选盘符\RoomControl\Data）
+  -RecordingDir <路径>   新安装的录像目录（默认：所选盘符\RoomControl\Recordings）
   -ListenUrl <URL>       API 监听地址（默认：http://0.0.0.0:5000）
   -InstallAsService      将 API 注册为 Windows 服务
   -RemoveService         停止并删除 Windows 服务，不改动程序和数据文件
@@ -61,7 +63,7 @@ RoomControl 离线安装脚本
 $ErrorActionPreference = "Stop"
 
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
-# 默认安装目录位于 Program Files，且稍后需要设置数据目录 ACL，因此要求管理员权限。
+# 稍后需要设置数据目录 ACL，因此要求管理员权限。
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw "请以管理员身份运行 PowerShell，再执行此安装脚本。"
 }
@@ -81,6 +83,12 @@ if ($RemoveService) {
     Write-Host "已停止并删除 Windows 服务：$ServiceName（安装文件与数据保持不变）。"
     return
 }
+
+. (Join-Path $PSScriptRoot "InstallPaths.ps1")
+$paths = Get-RoomControlInstallPaths -InstallDir $InstallDir -DataDir $DataDir -RecordingDir $RecordingDir
+$InstallDir = $paths.InstallDir
+$DataDir = $paths.DataDir
+$RecordingDir = $paths.RecordingDir
 
 if ($RequireHttps -and $AllowInsecureHttp) {
     throw "-RequireHttps 与 -AllowInsecureHttp 不能同时使用。"
@@ -351,14 +359,29 @@ if (-not [string]::Equals($sourcePath.TrimEnd('\'), $installPath, [StringCompari
 
 # 托盘配置的安装目录、数据目录与监听设置以本次部署参数为准；升级时保留自启动偏好。
 $trayPath = Join-Path $InstallDir "RoomControl.Tray.exe"
-$launcherConfigPath = Join-Path $env:ProgramData "RoomControl\launcher.json"
+$launcherConfigPath = Join-Path $installPath "launcher.json"
 $existingLauncher = $null
-if (Test-Path -LiteralPath $launcherConfigPath) {
-    try {
-        $existingLauncher = Get-Content -LiteralPath $launcherConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($hasExistingDatabase) {
+    $launcherCandidates = @($launcherConfigPath)
+    if (-not (Test-Path -LiteralPath $launcherConfigPath)) {
+        $launcherCandidates = @(
+            (Join-Path $env:ProgramData "RoomControl\launcher.json"),
+            (Join-Path $env:LOCALAPPDATA "RoomControl\launcher.json")) |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            Sort-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } -Descending
     }
-    catch {
-        Write-Warning "现有托盘配置无法解析，将使用本次安装参数覆盖：$launcherConfigPath"
+    foreach ($candidate in $launcherCandidates) {
+        if (-not (Test-Path -LiteralPath $candidate)) { continue }
+        try {
+            $candidateLauncher = Get-Content -LiteralPath $candidate -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($candidateLauncher.installDir -eq $installPath -and $candidateLauncher.dataDir -eq $dataPath) {
+                $existingLauncher = $candidateLauncher
+                break
+            }
+        }
+        catch {
+            Write-Warning "现有托盘配置无法解析：$candidate"
+        }
     }
 }
 
@@ -386,12 +409,16 @@ $launcherConfig = [ordered]@{
     autoStartWithWindows      = $autoStartWithWindows
     startPlatformOnTrayLaunch = $startPlatformOnTrayLaunch
 }
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $launcherConfigPath) | Out-Null
+if ($null -ne $existingLauncher -and $null -ne $existingLauncher.PSObject.Properties['recordingRoot']) {
+    $launcherConfig.recordingRoot = $existingLauncher.recordingRoot
+}
 $launcherJson = $launcherConfig | ConvertTo-Json
 [System.IO.File]::WriteAllText(
     $launcherConfigPath,
     $launcherJson,
     (New-Object System.Text.UTF8Encoding($false)))
+& icacls.exe $launcherConfigPath /grant "$($currentUser):(W)" /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "无法授予当前用户托盘配置文件写入权限：$launcherConfigPath" }
 
 # 创建所有用户可见的开始菜单快捷方式；安装进程是提权的，不能直接启动托盘程序。
 $startMenuPath = $null
@@ -489,6 +516,23 @@ if ($null -ne $currentSettings -and
         $cameraSettings[$property.Name] = $property.Value
     }
 }
+$usingDefaultRecordingDir = $false
+if (-not $hasExistingDatabase -and [string]::IsNullOrWhiteSpace([string]$cameraSettings.RecordingRoot) -and
+    ($null -eq $currentSettings -or $null -eq $currentSettings.PSObject.Properties['RecordingStorage'] -or
+        [string]::IsNullOrWhiteSpace([string]$currentSettings.RecordingStorage.Root))) {
+    $recordingDirectoryExisted = Test-Path -LiteralPath $RecordingDir
+    New-Item -ItemType Directory -Force -Path $RecordingDir | Out-Null
+    if ($recordingDirectoryExisted) {
+        & icacls.exe $RecordingDir /grant "$($currentUser):(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" /C | Out-Null
+    }
+    else {
+        & icacls.exe $RecordingDir /inheritance:r /grant:r `
+            "$($currentUser):(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /C | Out-Null
+    }
+    if ($LASTEXITCODE -ne 0) { throw "无法授予录像目录访问权限：$RecordingDir" }
+    $cameraSettings.RecordingRoot = $RecordingDir
+    $usingDefaultRecordingDir = $true
+}
 $mediaMtxSettings = [ordered]@{
     Enabled = $true
     ConfigPath = $mediaMtxConfigPath
@@ -522,6 +566,9 @@ if ($InstallAsService) {
         Backup            = [ordered]@{ Directory = (Join-Path $DataDir "backups"); RetentionCount = 14 }
         Site              = [ordered]@{ TimeZoneId = $siteTimeZone }
         Camera            = $cameraSettings
+    }
+    if ($null -ne $currentSettings -and $null -ne $currentSettings.PSObject.Properties['RecordingStorage']) {
+        $productionSettings.RecordingStorage = $currentSettings.RecordingStorage
     }
 }
 else {
@@ -658,6 +705,14 @@ if ($InstallAsService) {
         & icacls.exe $dataPath /grant:r "$($grantTarget):(OI)(CI)F" /C | Out-Null
         if ($LASTEXITCODE -ne 0) {
             throw "无法为服务账户 $serviceAccountName 授予数据目录访问权限。"
+        }
+        if ($usingDefaultRecordingDir -or
+            ($hasExistingDatabase -and $cameraSettings.RecordingRoot -eq $RecordingDir -and
+                (Test-Path -LiteralPath $RecordingDir))) {
+            & icacls.exe $RecordingDir /grant "$($grantTarget):(OI)(CI)F" /C | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "无法为服务账户 $serviceAccountName 授予录像目录访问权限。"
+            }
         }
     }
     $createArguments = @(

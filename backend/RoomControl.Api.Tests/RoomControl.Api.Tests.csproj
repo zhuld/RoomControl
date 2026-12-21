@@ -20,6 +20,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\RoomControl.Tray\StorageMigration.cs" Link="Tray\StorageMigration.cs" />
+    <Compile Include="..\RoomControl.Tray\TraySettings.cs" Link="Tray\TraySettings.cs" />
+    <Compile Include="..\RoomControl.Tray\TrayConstants.cs" Link="Tray\TrayConstants.cs" />
+    <Compile Include="..\RoomControl.Tray\TraySettingsStore.cs" Link="Tray\TraySettingsStore.cs" />
+    <Compile Include="..\RoomControl.Tray\TrayLog.cs" Link="Tray\TrayLog.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

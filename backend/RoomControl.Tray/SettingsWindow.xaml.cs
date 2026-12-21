@@ -9,6 +9,9 @@ namespace RoomControl.Tray
     {
         public TraySettings Settings { get; private set; }
         private readonly string _configPath;
+        private readonly string _initialInstallDir;
+        private readonly string _initialDataDir;
+        private readonly string _initialRecordingRoot;
 
         public SettingsWindow(TraySettings settings, string configPath)
         {
@@ -16,14 +19,35 @@ namespace RoomControl.Tray
             Settings = settings.Clone();
             _configPath = configPath;
             LoadSettings(Settings);
+            _initialInstallDir = InstallDirTextBox.Text;
+            _initialDataDir = DataDirTextBox.Text;
+            _initialRecordingRoot = RecordingRootTextBox.Text;
+            InstallDirTextBox.TextChanged += OnDirectoryChanged;
+            DataDirTextBox.TextChanged += OnDirectoryChanged;
+            RecordingRootTextBox.TextChanged += OnDirectoryChanged;
         }
+
+        private void OnDirectoryChanged(object sender, TextChangedEventArgs e)
+        {
+            DirectoryRestartHint.Visibility =
+                SameDirectory(InstallDirTextBox.Text, _initialInstallDir)
+                && SameDirectory(DataDirTextBox.Text, _initialDataDir)
+                && SameDirectory(RecordingRootTextBox.Text, _initialRecordingRoot)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+        }
+
+        private static bool SameDirectory(string first, string second) =>
+            string.Equals(Path.TrimEndingDirectorySeparator(first.Trim().Replace('/', '\\')),
+                Path.TrimEndingDirectorySeparator(second.Trim().Replace('/', '\\')),
+                StringComparison.OrdinalIgnoreCase);
 
         private void LoadSettings(TraySettings settings)
         {
             InstallDirTextBox.Text = settings.InstallDir;
             DataDirTextBox.Text = settings.DataDir;
             RecordingRootTextBox.Text = string.IsNullOrWhiteSpace(settings.RecordingRoot)
-                ? settings.DataDir+"\\recordings"
+                ? settings.EffectiveRecordingRoot()
                 : settings.RecordingRoot;
             PortTextBox.Text = settings.Port.ToString();
             ListenHostComboBox.Items.Add("0.0.0.0");

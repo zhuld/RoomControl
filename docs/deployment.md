@@ -28,6 +28,9 @@ Set-ExecutionPolicy -Scope Process Bypass
 | 参数 | 说明 | 示例 |
 |---|---|---|
 | `-Help` | 显示安装脚本的参数说明并退出 | `.\install.ps1 -Help` |
+| `-InstallDir` | 自定义程序目录 | `-InstallDir "D:\RoomControl\Program"` |
+| `-DataDir` | 自定义数据目录 | `-DataDir "D:\RoomControl\Data"` |
+| `-RecordingDir` | 自定义新安装的录像目录 | `-RecordingDir "D:\RoomControl\Recordings"` |
 | `-AllowInsecureHttp` | 允许非回环 HTTP（明文传输，仅限可信内网） | `-AllowInsecureHttp` |
 | `-InstallAsService` | 将 API 注册为 Windows 服务，随系统启动 | `-InstallAsService` |
 | `-ServiceName` | 自定义服务名称 | `-ServiceName "RoomControl"` |
@@ -41,12 +44,13 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ### 安装行为
 
-- 默认安装到 `C:\Program Files\RoomControl`。
-- SQLite 数据库、日志、备份、密钥环位于 `C:\ProgramData\RoomControl`。
+- 安装时列出可用盘符供选择；假设选择 `X:\`，默认程序目录为 `X:\RoomControl\Program`，SQLite 数据库、日志、备份和密钥环位于 `X:\RoomControl\Data`，新录像位于 `X:\RoomControl\Recordings`。
+- `-InstallDir`、`-DataDir` 和 `-RecordingDir` 可分别覆盖默认路径。若同时指定程序和数据目录，则不提示选择盘符；未指定录像目录时使用程序所在盘符的默认录像目录。
+- 升级时选择原安装盘符或显式指定原程序和数据目录；旧版默认路径为 `C:\Program Files\RoomControl` 和 `C:\ProgramData\RoomControl`。升级保留原有录像配置，不自动迁移数据或录像。
 - 安装时从 `backend\RoomControl.Api\mediamtx` 复制 MediaMTX 文件到安装目录的 `mediamtx` 子目录，不会联网下载；源目录必须包含版本为 1.22.1 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。
 - 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
-- 生成 `C:\Program Files\RoomControl\appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）。
+- 在程序目录生成 `appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）。
 
 ### 服务模式
 
@@ -60,7 +64,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 摄像头配置使用完整 RTSP URL。RoomControl 不再调用海康 ISAPI，而是通过随发布包提供的 MediaMTX Control API 为每间教室动态注册按需 RTSP 源；网页播放 MediaMTX 提供的 WebRTC 页面。API 启动时启动 MediaMTX，API 正常停止、托盘停止或 Windows 服务停止时也会停止 MediaMTX。
 
-Windows 使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含其 MIT 许可证。源码安装和发布包构建均从 `backend\RoomControl.Api\mediamtx` 复制本地文件，不会联网下载 MediaMTX。首次部署会把默认配置复制到 `C:\ProgramData\RoomControl\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
+Windows 使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含其 MIT 许可证。源码安装和发布包构建均从 `backend\RoomControl.Api\mediamtx` 复制本地文件，不会联网下载 MediaMTX。首次部署会把默认配置复制到 `<数据目录>\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
 
 ```yaml
 api: yes
@@ -78,7 +82,7 @@ moq: no
 paths: {}
 ```
 
-非 Windows 服务部署且由 Tray 启动平台时，手动录像优先使用 Tray 程序「设置 → 录像目录」指定的路径；留空时使用 `Camera__RecordingRoot` 部署配置，仍未配置时保存在数据库文件所在目录的 `recordings` 子目录。Windows 服务部署继续使用 `Camera__RecordingRoot` 配置。修改后需重启平台，仅影响新录像。录像目录不能含 `%`，以免被 MediaMTX 解释为路径模板。已有和正在录制的录像仍保存在原位置，不自动迁移；升级前产生的录像仍使用原先的应用内容目录 `data\recordings`（或原 `Camera__RecordingRoot` 配置），升级后请保留该部署配置与目录。新片段文件名为「楼栋_楼层_教室_时间.mp4」；文件系统不允许的字符会替换为下划线，名称组合超过文件系统长度限制时无法开始录制。旧录像不会自动改名。录像文件不属于数据库备份，需单独备份所有使用过的录像目录并控制访问权限。
+非 Windows 服务部署且由 Tray 启动平台时，手动录像优先使用 Tray 程序「设置 → 录像目录」指定的路径；留空时使用 `RecordingStorage__Root` 或 `Camera__RecordingRoot` 部署配置，仍未配置时保存在数据库文件所在目录的 `recordings` 子目录。新安装默认配置为所选盘符的 `RoomControl\Recordings`，Windows 服务同样使用部署配置。修改后需重启平台，仅影响新录像。录像目录不能含 `%`，以免被 MediaMTX 解释为路径模板。已有和正在录制的录像仍保存在原位置，不自动迁移；升级前产生的录像仍使用原先的应用内容目录 `data\recordings`（或原 `Camera__RecordingRoot` 配置），升级后请保留该部署配置与目录。新片段文件名为「楼栋_楼层_教室_时间.mp4」；文件系统不允许的字符会替换为下划线，名称组合超过文件系统长度限制时无法开始录制。旧录像不会自动改名。录像文件不属于数据库备份，需单独备份所有使用过的录像目录并控制访问权限。
 
 若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
 
@@ -130,9 +134,9 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\Install-RoomControl.ps1 -AllowInsecureHttp
 ```
 
-安装行为与源码部署一致：默认安装到 `C:\Program Files\RoomControl`，数据库与日志位于 `C:\ProgramData\RoomControl`，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式。
+安装行为与源码部署一致：选择盘符后使用对应的程序、数据和录像目录，生成 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，安装托盘程序并创建公共开始菜单快捷方式。
 
-支持的参数与 `install.ps1` 一致，此外还包括 `-InstallDir`、`-DataDir`。
+支持的参数与 `install.ps1` 一致，此外还包括 `-SourceDirectory`。
 
 ---
 

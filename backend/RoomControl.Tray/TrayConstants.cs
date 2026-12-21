@@ -37,27 +37,7 @@ namespace RoomControl.Tray
             }
         }
 
-        public static string LocalConfigPath
-        {
-            get
-            {
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RoomControl",
-                    "launcher.json");
-            }
-        }
-
-        public static string MachineConfigPath
-        {
-            get
-            {
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                    "RoomControl",
-                    "launcher.json");
-            }
-        }
+        public static string DefaultConfigPath => Path.Combine(ExeDirectory, "launcher.json");
 
         public static string DefaultDataDirectory
         {
