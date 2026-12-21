@@ -359,29 +359,17 @@ if (-not [string]::Equals($sourcePath.TrimEnd('\'), $installPath, [StringCompari
 
 # 托盘配置的安装目录、数据目录与监听设置以本次部署参数为准；升级时保留自启动偏好。
 $trayPath = Join-Path $InstallDir "RoomControl.Tray.exe"
-$launcherConfigPath = Join-Path $installPath "launcher.json"
+$launcherConfigPath = Join-Path $installPath "RoomControl.Tray.json"
 $existingLauncher = $null
-if ($hasExistingDatabase) {
-    $launcherCandidates = @($launcherConfigPath)
-    if (-not (Test-Path -LiteralPath $launcherConfigPath)) {
-        $launcherCandidates = @(
-            (Join-Path $env:ProgramData "RoomControl\launcher.json"),
-            (Join-Path $env:LOCALAPPDATA "RoomControl\launcher.json")) |
-            Where-Object { Test-Path -LiteralPath $_ } |
-            Sort-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } -Descending
+if ($hasExistingDatabase -and (Test-Path -LiteralPath $launcherConfigPath)) {
+    try {
+        $candidateLauncher = Get-Content -LiteralPath $launcherConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($candidateLauncher.installDir -eq $installPath -and $candidateLauncher.dataDir -eq $dataPath) {
+            $existingLauncher = $candidateLauncher
+        }
     }
-    foreach ($candidate in $launcherCandidates) {
-        if (-not (Test-Path -LiteralPath $candidate)) { continue }
-        try {
-            $candidateLauncher = Get-Content -LiteralPath $candidate -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($candidateLauncher.installDir -eq $installPath -and $candidateLauncher.dataDir -eq $dataPath) {
-                $existingLauncher = $candidateLauncher
-                break
-            }
-        }
-        catch {
-            Write-Warning "现有托盘配置无法解析：$candidate"
-        }
+    catch {
+        Write-Warning "现有托盘配置无法解析：$launcherConfigPath"
     }
 }
 
@@ -412,13 +400,6 @@ $launcherConfig = [ordered]@{
 if ($null -ne $existingLauncher -and $null -ne $existingLauncher.PSObject.Properties['recordingRoot']) {
     $launcherConfig.recordingRoot = $existingLauncher.recordingRoot
 }
-$launcherJson = $launcherConfig | ConvertTo-Json
-[System.IO.File]::WriteAllText(
-    $launcherConfigPath,
-    $launcherJson,
-    (New-Object System.Text.UTF8Encoding($false)))
-& icacls.exe $launcherConfigPath /grant "$($currentUser):(W)" /C | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "无法授予当前用户托盘配置文件写入权限：$launcherConfigPath" }
 
 # 创建所有用户可见的开始菜单快捷方式；安装进程是提权的，不能直接启动托盘程序。
 $startMenuPath = $null
@@ -533,6 +514,42 @@ if (-not $hasExistingDatabase -and [string]::IsNullOrWhiteSpace([string]$cameraS
     $cameraSettings.RecordingRoot = $RecordingDir
     $usingDefaultRecordingDir = $true
 }
+# 保留已有托盘设置；只在当前部署使用默认录像目录时补全缺失的配置。
+if (-not $launcherConfig.Contains('recordingRoot')) {
+    $launcherConfig.recordingRoot = ""
+    $usesDefaultRecordingDir = $usingDefaultRecordingDir -or
+        ($hasExistingDatabase -and $cameraSettings.RecordingRoot -eq $RecordingDir -and
+            ($null -eq $currentSettings -or $null -eq $currentSettings.PSObject.Properties['RecordingStorage'] -or
+                [string]::IsNullOrWhiteSpace([string]$currentSettings.RecordingStorage.Root)))
+    $baseRecordingRoot = ""
+    $baseSettingsPath = Join-Path $installPath "appsettings.json"
+    if ($usesDefaultRecordingDir -and (Test-Path -LiteralPath $baseSettingsPath)) {
+        try {
+            $baseSettings = Get-Content -LiteralPath $baseSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -ne $baseSettings.RecordingStorage) {
+                $baseRecordingRoot = [string]$baseSettings.RecordingStorage.Root
+            }
+        }
+        catch {
+            Write-Warning "无法读取应用默认录像配置，托盘将沿用部署配置：$baseSettingsPath"
+            $baseRecordingRoot = "configured"
+        }
+    }
+    if ($usesDefaultRecordingDir -and
+        [string]::IsNullOrWhiteSpace($baseRecordingRoot) -and
+        [string]::IsNullOrWhiteSpace($env:RecordingStorage__Root) -and
+        [string]::IsNullOrWhiteSpace($env:Camera__RecordingRoot)) {
+        $launcherConfig.recordingRoot = $RecordingDir
+    }
+}
+$launcherJson = $launcherConfig | ConvertTo-Json
+[System.IO.File]::WriteAllText(
+    $launcherConfigPath,
+    $launcherJson,
+    (New-Object System.Text.UTF8Encoding($false)))
+& icacls.exe $launcherConfigPath /grant "$($currentUser):(W)" /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "无法授予当前用户托盘配置文件写入权限：$launcherConfigPath" }
+
 $mediaMtxSettings = [ordered]@{
     Enabled = $true
     ConfigPath = $mediaMtxConfigPath

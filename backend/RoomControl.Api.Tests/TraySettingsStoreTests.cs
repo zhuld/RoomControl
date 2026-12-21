@@ -13,13 +13,13 @@ public sealed class TraySettingsStoreTests : IDisposable
     {
         var store = new TraySettingsStore(null);
 
-        Assert.Equal(Path.Combine(TrayConstants.ExeDirectory, "launcher.json"), store.ConfigPath);
+        Assert.Equal(Path.Combine(TrayConstants.ExeDirectory, "RoomControl.Tray.json"), store.ConfigPath);
     }
 
     [Fact]
     public void ExplicitConfigurationIsSavedAndReloaded()
     {
-        var path = Path.Combine(_directory, "launcher.json");
+        var path = Path.Combine(_directory, "RoomControl.Tray.json");
         var settings = TraySettings.CreateDefault();
         settings.InstallDir = _directory;
         settings.DataDir = Path.Combine(_directory, "data");
@@ -40,7 +40,7 @@ public sealed class TraySettingsStoreTests : IDisposable
         Directory.CreateDirectory(_directory);
         var parentFile = Path.Combine(_directory, "not-a-directory");
         File.WriteAllText(parentFile, "existing");
-        var path = Path.Combine(parentFile, "launcher.json");
+        var path = Path.Combine(parentFile, "RoomControl.Tray.json");
         var store = new TraySettingsStore(path);
 
         Assert.False(store.Save(TraySettings.CreateDefault()));
@@ -54,7 +54,7 @@ public sealed class TraySettingsStoreTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
 
         Directory.CreateDirectory(_directory);
-        var path = Path.Combine(_directory, "launcher.json");
+        var path = Path.Combine(_directory, "RoomControl.Tray.json");
         var store = new TraySettingsStore(path);
         var settings = TraySettings.CreateDefault();
         settings.InstallDir = _directory;

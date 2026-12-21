@@ -28,13 +28,13 @@ X:\RoomControl\Program\
 部署脚本还会：
 
 - 在公共开始菜单创建 `RoomControl\RoomControl 管理器` 快捷方式；
-- 写入托盘程序目录下的 `launcher.json`；安装目录、数据目录、端口和管理员用户名以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
+- 写入托盘程序目录下的 `RoomControl.Tray.json`；安装目录、数据目录、端口和管理员用户名以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
 - 启动平台时把 `DataProtection__KeysPath` 指向 `<数据目录>\keys`，用于持久化 Cookie 与摄像头密码的加密密钥；该目录需与数据库一起备份。
 - 将 MediaMTX 配置保存在 `<数据目录>\mediamtx.yml`；API 进程树负责其启动和停止，升级不会覆盖用户配置。
 
 安装进程以管理员身份运行，因此不会直接启动托盘程序，避免通知区域出现提权实例。安装完成后从开始菜单启动即可；托盘程序会识别安装脚本已经启动的平台进程。
 
-使用 `-InstallAsService` 部署时，API 由 Windows 服务托管，`launcher.json` 中的“托盘启动时自动启动平台”会强制写为 `false`，避免托盘再启动一个进程触发单实例保护。日常启停请使用服务管理器、`Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，或 `Deploy-RoomControl.ps1 -RemoveService` 卸载服务；托盘保留状态查看、打开管理界面与日志等监控功能。
+使用 `-InstallAsService` 部署时，API 由 Windows 服务托管，`RoomControl.Tray.json` 中的“托盘启动时自动启动平台”会强制写为 `false`，避免托盘再启动一个进程触发单实例保护。日常启停请使用服务管理器、`Start-RoomControl.ps1`/`Stop-RoomControl.ps1`，或 `Deploy-RoomControl.ps1 -RemoveService` 卸载服务；托盘保留状态查看、打开管理界面与日志等监控功能。
 
 ## 使用
 
@@ -65,7 +65,7 @@ API 启动时等待 MediaMTX Control API 就绪；MediaMTX 启动失败会使 AP
 | --- | --- | --- |
 | 安装目录 | 安装目录本身 | 必须包含 `RoomControl.Api.dll` |
 | 数据目录 | 所选盘符的 `RoomControl\Data` | SQLite 数据库、`keys` 密钥环、`backups` 备份与 API 日志所在目录 |
-| 录像目录 | 空 | 可浏览选择服务器上的绝对路径；留空使用部署配置或数据库同目录的 `recordings`。路径不能包含 `%`，且 API 运行账户必须有写入权限 |
+| 录像目录 | 所选盘符的 `RoomControl\Recordings` | 可浏览选择服务器上的绝对路径；留空使用部署配置或数据库同目录的 `recordings`。路径不能包含 `%`，且 API 运行账户必须有写入权限 |
 | 监听端口 | `5000` | 1–65535；保存后需要重启平台 |
 | 监听地址 | `0.0.0.0` | `0.0.0.0` 允许局域网访问，`127.0.0.1` 仅本机访问 |
 | 管理员用户名 | 安装时设置的用户名 | 启动 API 时作为 `Authentication__AdminUser`，不会写入密码 |
@@ -82,34 +82,34 @@ Windows 服务部署时，托盘仅提供状态监控，不会用托盘配置启
 
 ## 配置文件
 
-默认读写托盘程序当前目录下的 `launcher.json`，例如 `X:\RoomControl\Program\launcher.json`。安装脚本为执行安装的用户授予该文件的写入权限；其他运行用户需要自行获得写入权限，否则保存时会提示失败，不会改写用户目录中的配置。程序目录不能创建临时文件时，托盘会直接更新配置文件；应避免在保存过程中强制终止进程或断电。
+默认读写托盘程序当前目录下的 `RoomControl.Tray.json`，例如 `X:\RoomControl\Program\RoomControl.Tray.json`。安装脚本为执行安装的用户授予该文件的写入权限；其他运行用户需要自行获得写入权限，否则保存时会提示失败，不会改写用户目录中的配置。程序目录不能创建临时文件时，托盘会直接更新配置文件；应避免在保存过程中强制终止进程或断电。
 
-升级安装时，如果程序目录中尚无配置文件，安装脚本会从旧公共配置和当前用户配置中选择与本次安装匹配的较新配置，保留托盘偏好和录像目录。旧文件不会删除。
+升级安装时，安装脚本保留与本次安装匹配的托盘偏好和录像目录。
 
 测试或便携运行时可用 `--config <路径>` 指定其他配置文件：
 
 ```powershell
-.\RoomControl.Tray.exe --config .\launcher.json
+.\RoomControl.Tray.exe --config .\RoomControl.Tray.json
 ```
 
 示例：
 
 ```json
 {
-  "installDir": "C:\\Program Files\\RoomControl",
-  "dataDir": "C:\\ProgramData\\RoomControl",
+  "installDir": "C:\\RoomControl\\Program",
+  "dataDir": "C:\\RoomControl\\Data",
   "port": 5000,
   "listenHost": "0.0.0.0",
   "adminUser": "admin",
   "autoStartWithWindows": false,
   "startPlatformOnTrayLaunch": true,
-  "recordingRoot": ""
+  "recordingRoot": "C:\\RoomControl\\Recordings"
 }
 ```
 
 配置文件不存在时，托盘会尝试从同目录的 `Start-RoomControl.ps1` 推断安装目录、数据目录、监听地址和管理员用户名。无法推断时保持默认值并提示完成设置。
 
-配置中的 `recordingRoot` 为空时，设置窗口显示部署配置中的录像目录；没有部署配置时显示数据目录下的 `recordings`。保存设置后该路径用于新录像。
+使用默认录像目录的新安装会将该目录写入 `recordingRoot`；升级时保留原设置，并为缺少该字段且仍使用默认目录的配置补全。配置中的 `recordingRoot` 为空时，设置窗口显示部署配置中的录像目录，没有部署配置时显示数据目录下的 `recordings`。保存设置后该路径用于新录像。
 
 ## 进程与日志
 

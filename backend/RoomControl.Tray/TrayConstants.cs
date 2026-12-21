@@ -37,7 +37,7 @@ namespace RoomControl.Tray
             }
         }
 
-        public static string DefaultConfigPath => Path.Combine(ExeDirectory, "launcher.json");
+        public static string DefaultConfigPath => Path.Combine(ExeDirectory, "RoomControl.Tray.json");
 
         public static string DefaultDataDirectory
         {
