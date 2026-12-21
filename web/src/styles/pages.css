@@ -3084,7 +3084,7 @@
   flex-wrap: wrap;
 }
 
-.recordings-toolbar-right :deep(.date-trigger) {
+.recordings-toolbar-right .date-trigger {
   width: 168px;
 }
 
@@ -3289,7 +3289,7 @@
     gap: var(--space-2);
   }
 
-  .recordings-toolbar-right :deep(.date-trigger) {
+  .recordings-toolbar-right .date-trigger {
     width: 150px;
   }
 

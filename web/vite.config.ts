@@ -34,11 +34,13 @@ export default defineConfig(({ mode, command }) => {
     },
     build: {
       // 交互原语与日期库体积较大且很少变化，拆成独立分包便于浏览器长期缓存。
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks: {
-            'vendor-vue': ['vue'],
-            'vendor-signalr': ['@microsoft/signalr'],
+          codeSplitting: {
+            groups: [
+              { name: 'vendor-vue', test: /node_modules[\\/](?:vue|@vue)[\\/]/ },
+              { name: 'vendor-signalr', test: /node_modules[\\/]@microsoft[\\/]signalr[\\/]/ },
+            ],
           },
         },
       },
