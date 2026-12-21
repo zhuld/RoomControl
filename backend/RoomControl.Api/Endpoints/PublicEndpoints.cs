@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.WebUtilities;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
@@ -54,6 +55,7 @@ internal static class PublicEndpoints
             HttpContext context,
             UserService userService,
             LoginThrottle loginThrottle,
+            MediaMtxPlaybackTokenStore playbackTokens,
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
@@ -69,6 +71,25 @@ internal static class PublicEndpoints
                     cancellationToken))
             {
                 return Results.Unauthorized();
+            }
+
+            var query = QueryHelpers.ParseQuery(request.Query ?? string.Empty);
+            if (query.TryGetValue("roomControlToken", out var tokenValues))
+            {
+                if (tokenValues.Count != 1 ||
+                    string.IsNullOrWhiteSpace(tokenValues[0]) ||
+                    !playbackTokens.TryGetGrant(tokenValues[0]!, roomId, out var userId, out var securityStamp))
+                {
+                    return Results.Unauthorized();
+                }
+
+                var userCanPlay = await db.Users.AsNoTracking().AnyAsync(
+                    user => user.Id == userId &&
+                        user.IsActive &&
+                        user.SecurityStamp == securityStamp &&
+                        (user.Role == UserRole.Admin || user.Role == UserRole.Operator),
+                    cancellationToken);
+                return userCanPlay ? Results.Ok() : Results.Unauthorized();
             }
 
             if (await loginThrottle.IsBlockedAsync(request.User, cancellationToken))
@@ -111,7 +132,8 @@ internal static class PublicEndpoints
         string? Password,
         string? Action,
         string? Path,
-        string? Protocol);
+        string? Protocol,
+        string? Query);
 
     private static async Task<IResult> CheckReadyAsync(
         ControlDbContext db,

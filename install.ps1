@@ -81,18 +81,19 @@ if ($RemoveService) {
     exit
 }
 
+. $buildRequirements
 foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
     if (-not (Test-Path -LiteralPath (Join-Path $mediaMtxDirectory $mediaMtxFile))) {
         throw "本地缺少 MediaMTX 文件：$(Join-Path $mediaMtxDirectory $mediaMtxFile)。请先将 MediaMTX 文件放入该目录后重试；安装过程不会联网下载。"
     }
 }
+Assert-MediaMtxAuthConfiguration -ConfigPath (Join-Path $mediaMtxDirectory "mediamtx.yml")
 $mediaMtxVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo(
     (Join-Path $mediaMtxDirectory "mediamtx.exe")).ProductVersion
 if ($mediaMtxVersion -notmatch "(?<!\d)v?1\.22\.1(?!\d)") {
     throw "本地 MediaMTX 版本不正确，要求 1.22.1，实际版本：$mediaMtxVersion。"
 }
 
-. $buildRequirements
 Assert-BuildRequirements
 
 # 数据库已存在视为升级安装：沿用现有账号与密码，不再提示凭据。

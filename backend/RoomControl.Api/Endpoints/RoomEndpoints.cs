@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.WebUtilities;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
@@ -582,6 +583,8 @@ internal static class RoomEndpoints
             ControlDbContext db,
             ICameraSecretProtector secretProtector,
             MediaMtxClient mediaMtx,
+            MediaMtxPlaybackTokenStore playbackTokens,
+            ClaimsPrincipal user,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
@@ -605,8 +608,19 @@ internal static class RoomEndpoints
             var playbackUrl = mediaMtx.GetWebRtcUrl(room.Id, httpContext.Request);
             if (controls.HasValue)
             {
-                playbackUrl += controls.Value ? "?controls=true" : "?controls=false";
+                playbackUrl = QueryHelpers.AddQueryString(
+                    playbackUrl,
+                    "controls",
+                    controls.Value ? "true" : "false");
             }
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            var securityStamp = user.FindFirstValue(UserService.SecurityStampClaimType);
+            if (!Guid.TryParse(userId, out var parsedUserId) || string.IsNullOrEmpty(securityStamp))
+            {
+                return Results.Unauthorized();
+            }
+            var playbackToken = playbackTokens.Issue(room.Id, parsedUserId, securityStamp);
+            playbackUrl = QueryHelpers.AddQueryString(playbackUrl, "roomControlToken", playbackToken);
             return Results.Redirect(playbackUrl);
         })
             .Produces(StatusCodes.Status302Found)

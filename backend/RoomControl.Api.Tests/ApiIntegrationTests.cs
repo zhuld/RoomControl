@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -759,6 +760,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.False(camera.TryGetProperty("password", out _));
         }
 
+        string playbackToken;
         using (var noRedirectClient = factory.CreateClient(
                    new WebApplicationFactoryClientOptions { AllowAutoRedirect = false }))
         {
@@ -769,19 +771,22 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
 
             var playback = await noRedirectClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc");
             Assert.Equal(HttpStatusCode.Redirect, playback.StatusCode);
-            Assert.Equal(
-                $"http://mediamtx.test:8889/room-{roomId:N}",
+            Assert.StartsWith(
+                $"http://mediamtx.test:8889/room-{roomId:N}?roomControlToken=",
                 playback.Headers.Location?.ToString());
+            var playbackQuery = QueryHelpers.ParseQuery(playback.Headers.Location!.Query);
+            playbackToken = Assert.IsType<string>(Assert.Single(playbackQuery["roomControlToken"]));
+            Assert.DoesNotContain("controls", playbackQuery.Keys);
             using var playbackWithoutControls = await noRedirectClient.GetAsync(
                 $"/api/rooms/{roomId}/camera/webrtc?controls=false&t=1");
             Assert.Equal(HttpStatusCode.Redirect, playbackWithoutControls.StatusCode);
-            Assert.Equal(
-                $"http://mediamtx.test:8889/room-{roomId:N}?controls=false",
+            Assert.StartsWith(
+                $"http://mediamtx.test:8889/room-{roomId:N}?controls=false&roomControlToken=",
                 playbackWithoutControls.Headers.Location?.ToString());
             using var playbackWithControls = await noRedirectClient.GetAsync(
                 $"/api/rooms/{roomId}/camera/webrtc?controls=true");
-            Assert.Equal(
-                $"http://mediamtx.test:8889/room-{roomId:N}?controls=true",
+            Assert.StartsWith(
+                $"http://mediamtx.test:8889/room-{roomId:N}?controls=true&roomControlToken=",
                 playbackWithControls.Headers.Location?.ToString());
             Assert.Equal("SAMEORIGIN", playback.Headers.GetValues("X-Frame-Options").Single());
             Assert.Contains(
@@ -823,6 +828,26 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             path = $"room-{roomId:N}",
             protocol = "webrtc"
         };
+        using var tokenMediaMtxAuth = await remoteMediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new
+            {
+                mediaMtxAuthBody.action,
+                mediaMtxAuthBody.path,
+                mediaMtxAuthBody.protocol,
+                query = $"roomControlToken={Uri.EscapeDataString(playbackToken)}"
+            });
+        Assert.Equal(HttpStatusCode.OK, tokenMediaMtxAuth.StatusCode);
+        using var tokenWrongRoomAuth = await remoteMediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new
+            {
+                mediaMtxAuthBody.action,
+                path = $"room-{Guid.NewGuid():N}",
+                mediaMtxAuthBody.protocol,
+                query = $"roomControlToken={Uri.EscapeDataString(playbackToken)}"
+            });
+        Assert.Equal(HttpStatusCode.Unauthorized, tokenWrongRoomAuth.StatusCode);
         using var insecureRemoteMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new

@@ -27,18 +27,19 @@ if ($Runtime -ne "win-x64") {
     throw "随包 MediaMTX 当前仅提供 Windows x64；请使用 -Runtime win-x64。"
 }
 
+. $buildRequirements
 foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
     if (-not (Test-Path -LiteralPath (Join-Path $mediaMtxDirectory $mediaMtxFile))) {
         throw "本地缺少 MediaMTX 文件：$(Join-Path $mediaMtxDirectory $mediaMtxFile)。请先将 MediaMTX 文件放入该目录后重试；发布过程不会联网下载 MediaMTX。"
     }
 }
+Assert-MediaMtxAuthConfiguration -ConfigPath (Join-Path $mediaMtxDirectory "mediamtx.yml")
 $mediaMtxVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo(
     (Join-Path $mediaMtxDirectory "mediamtx.exe")).ProductVersion
 if ($mediaMtxVersion -notmatch "(?<!\d)v?1\.22\.1(?!\d)") {
     throw "本地 MediaMTX 版本不正确，要求 1.22.1，实际版本：$mediaMtxVersion。"
 }
 
-. $buildRequirements
 Assert-BuildRequirements
 
 if ([string]::IsNullOrWhiteSpace($Version)) {

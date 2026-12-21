@@ -82,7 +82,7 @@ paths: {}
 
 若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
 
-WebRTC 播放使用 MediaMTX HTTP 鉴权回调验证 RoomControl 账号；播放页会提示重新输入 RoomControl 用户名和密码，viewer 账号会被拒绝。同机部署可通过本机 HTTP 回调；若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输账号凭据。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。升级时部署脚本保留现有 `mediamtx.yml`，需将上述鉴权设置合并到现有配置；不要移除 `authMethod`、`authHTTPAddress` 或 `authHTTPExclude`。
+WebRTC 播放通过短时、限定到单间教室的令牌复用当前 RoomControl 会话，不会再次提示输入密码；令牌最长有效 8 小时，账号停用、角色降为 viewer 或密码更改后，后续播放鉴权会立即失效。只有管理员和操作员可以播放。MediaMTX HTTP 鉴权回调仍须保留；同机部署可通过本机 HTTP 回调，若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输播放令牌。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。升级时部署脚本保留现有 `mediamtx.yml`，需将上述鉴权设置合并到现有配置；不要移除 `authMethod`、`authHTTPAddress` 或 `authHTTPExclude`。
 
 防火墙应只向需要预览的客户端开放 MediaMTX 的 TCP 8889 和 UDP 8189；TCP 9997 的 Control API 保持在本机回环地址，不要暴露到局域网或公网。MediaMTX 所在主机还需能访问摄像头的 RTSP 端口（通常为 TCP 554）。MediaMTX 负责协议转发，不会转码；为保证浏览器兼容性，摄像头应输出 WebRTC 浏览器支持的编码（通常为 H.264）。
 

@@ -25,3 +25,19 @@ function Assert-BuildRequirements {
         throw "需要 Node.js 20.19 或更高版本。"
     }
 }
+
+function Assert-MediaMtxAuthConfiguration {
+    param([Parameter(Mandatory = $true)][string]$ConfigPath)
+
+    $configuration = Get-Content -LiteralPath $ConfigPath -Raw
+    $requiredSettings = @(
+        '(?m)^authMethod:\s*http\s*$',
+        '(?m)^authHTTPAddress:\s*https?://\S+/internal/mediamtx/auth\s*$',
+        '(?m)^\s*-\s*action:\s*api\s*$',
+        '(?m)^\s*-\s*action:\s*metrics\s*$',
+        '(?m)^\s*-\s*action:\s*pprof\s*$'
+    )
+    if (@($requiredSettings | Where-Object { $configuration -notmatch $_ }).Count -gt 0) {
+        throw "MediaMTX 配置缺少 RoomControl HTTP 鉴权回调或必需的 API 排除项：$ConfigPath。请执行 scripts\Get-MediaMtx.ps1 更新默认配置，或将 scripts\mediamtx.yml 中的鉴权设置合并到该配置后重试。"
+    }
+}
