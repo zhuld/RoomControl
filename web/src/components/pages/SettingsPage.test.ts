@@ -38,6 +38,8 @@ describe('站点设置中的配置迁移', () => {
     expect(html).not.toContain('录像存储')
     expect(html).toContain('导出配置文件')
     expect(html).toContain('选择配置文件')
+    expect(html).toContain('href="/api/openapi/v1.json"')
+    expect(html).toContain('查看 OpenAPI 文档')
   })
 
   it('不向操作员展示导入导出', async () => {
