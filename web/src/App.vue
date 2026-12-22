@@ -1173,8 +1173,9 @@ onBeforeUnmount(() => {
 
           <Transition name="swap" mode="out-in">
             <OverviewWorkspace v-if="workspace === 'overview'" :rooms="rooms" :schedules="schedules"
-              :manual-tasks="manualTasks" :current-user="currentUser" :now="currentDateTime" @select-room="openRoom"
-              @open-automation="openAutomation" @open-settings="openSettings" @notify="handleSettingsNotify" />
+              :manual-tasks="manualTasks" :receipts="receipts" :current-user="currentUser" :now="currentDateTime"
+              @select-room="openRoom" @send-command="sendDigitalPulse" @open-automation="openAutomation"
+              @open-settings="openSettings" @notify="handleSettingsNotify" />
 
             <OperateWorkspace v-else-if="workspace === 'operate'" :rooms="rooms" :selected-room-id="selectedRoomId"
               :current-user="currentUser" :hub-state="hubState" :media-mtx-state="mediaMtxState"

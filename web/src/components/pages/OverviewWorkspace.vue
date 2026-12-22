@@ -22,6 +22,8 @@ import { useUiPreferences } from '../../composables/useUiPreferences'
 import {
   overviewRoomViews,
   type CurrentUser,
+  type CommandReceipt,
+  type JoinMapping,
   type ManualTask,
   type ManualTaskRunResult,
   type Room,
@@ -39,12 +41,14 @@ const props = defineProps<{
   rooms: Room[]
   schedules: Schedule[]
   manualTasks: ManualTask[]
+  receipts: CommandReceipt[]
   currentUser: CurrentUser | null
   now: Date
 }>()
 
 const emit = defineEmits<{
   selectRoom: [roomId: string]
+  sendCommand: [room: Room, join: JoinMapping]
   openAutomation: [target?: { roomId?: string; scheduleId?: string }]
   openSettings: [section: SettingsSection, roomId?: string]
   notify: [payload: { message: string; isError: boolean }]
@@ -63,6 +67,13 @@ const statusFilter = ref<StatusFilter>('all')
 
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 const canManage = computed(() => props.currentUser?.role === 'admin')
+const latestReceipts = computed(() => {
+  const map = new Map<string, CommandReceipt>()
+  for (const receipt of props.receipts) {
+    if (!map.has(receipt.joinId)) map.set(receipt.joinId, receipt)
+  }
+  return map
+})
 
 const recordingRoomIds = ref(new Set<string>())
 const recordingStatusError = ref('')
@@ -379,6 +390,29 @@ async function copyValue(value: string, label: string) {
 function roomAddress(room: Room) {
   const controller = room.controller
   return controller ? `${controller.host}:${controller.port} · IPID ${controller.ipid}` : ''
+}
+
+function joinCommandDisabled(room: Room, join: JoinMapping) {
+  const controller = room.controller
+  return (
+    !controller ||
+    !controller.enabled ||
+    !controller.isOnline ||
+    !canOperate.value ||
+    (join.enableJoinNumber > 0 && join.enableSnapshot?.digitalValue !== true) ||
+    latestReceipts.value.get(join.id)?.status === 'sending'
+  )
+}
+
+function joinCommandTitle(room: Room, join: JoinMapping) {
+  const controller = room.controller
+  if (!controller) return '尚未接入中控'
+  if (!controller.enabled) return '中控连接已停用'
+  if (!controller.isOnline) return '中控离线'
+  if (!canOperate.value) return '当前账号只读'
+  if (join.enableJoinNumber > 0 && join.enableSnapshot?.digitalValue !== true) return '使能信号未就绪'
+  if (latestReceipts.value.get(join.id)?.status === 'sending') return '指令正在下发'
+  return `向「${room.name}」发送「${join.name}」指令`
 }
 
 function roomMenuItems(room: Room): MenuItem[] {
@@ -778,7 +812,8 @@ async function toggleTaskState(task: ScheduleGroup) {
             :label="`教室 ${room.name} 快捷操作`" @open-change="contextKey = $event ? `room-${room.id}` : ''">
             <article :id="`overview-room-${room.id}`" class="room-card"
               :class="[`is-${roomStatus(room)}`, { 'is-context-target': contextKey === `room-${room.id}` }]">
-              <button type="button" class="room-card-main" :disabled="!canOperate" @click="emit('selectRoom', room.id)"
+              <button type="button" class="room-card-main" :disabled="!canOperate"
+                @click="emit('selectRoom', room.id)"
                 :title="room.controller ? `${room.controller.name}\n\r${room.controller.host}:${room.controller.port} · IPID ${room.controller.ipid}\n\r${buildingOf(room)} · ${floorOf(room)} · ${room.name}` : `${buildingOf(room)} · ${floorOf(room)} · ${room.name} · 尚未接入中控`">
                 <div class="room-card-head">
                   <div class="room-card-title">
@@ -793,13 +828,15 @@ async function toggleTaskState(task: ScheduleGroup) {
                         floorOf(room) }}</span>
                   </div>
                 </div>
-                <div v-if="room.controller?.joins.length" class="room-join-list">
-                  <span v-for="join in room.controller.joins" :key="join.id" class="room-join"
-                    :class="{ 'is-on': join.stateSnapshot.digitalValue }">
-                    {{ join.name }}
-                  </span>
-                </div>
               </button>
+              <div v-if="room.controller?.joins.length" class="room-join-list">
+                <button v-for="join in room.controller.joins" :key="join.id" type="button" class="room-join"
+                  :class="{ 'is-on': join.stateSnapshot.digitalValue }" :disabled="joinCommandDisabled(room, join)"
+                  :aria-label="`发送「${join.name}」指令至教室「${room.name}」`"
+                  :title="joinCommandTitle(room, join)" @click.stop="emit('sendCommand', room, join)">
+                  {{ join.name }}
+                </button>
+              </div>
               <div class="room-card-tools">
                 <span v-if="room.camera" class="room-camera-indicator"
                   :class="{ 'is-recording': recordingRoomIds.has(room.id) }" role="img"
