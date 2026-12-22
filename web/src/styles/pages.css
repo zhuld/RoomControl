@@ -3140,6 +3140,25 @@
   white-space: nowrap;
 }
 
+.recording-room-link {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recording-room-link:hover {
+  text-decoration: underline;
+}
+
 .recording-status {
   display: inline-flex;
   align-items: center;

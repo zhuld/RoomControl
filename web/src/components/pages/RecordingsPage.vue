@@ -16,7 +16,10 @@ const props = defineProps<{
   selectedRoomId: string
   currentUser: CurrentUser | null
 }>()
-const emit = defineEmits<{ selectRoom: [roomId: string] }>()
+const emit = defineEmits<{
+  selectRoom: [roomId: string]
+  openRoom: [roomId: string]
+}>()
 
 const allowed = computed(() => props.currentUser?.role === 'admin' || props.currentUser?.role === 'operator')
 const initialRoom = props.rooms.find((room) => room.id === props.selectedRoomId)
@@ -30,11 +33,13 @@ const visibleRecordingCount = computed(() => new Set(rows.value.map(({ item }) =
 const loading = ref(false)
 const errorMessage = ref('')
 const deletingId = ref('')
+const stoppingRecordingId = ref('')
 const preview = ref<{ item: CameraRecordingListItem; segment: CameraRecordingSegment } | null>(null)
 const previewDialog = ref<HTMLDialogElement | null>(null)
 const previewError = ref(false)
 const previewReady = ref(false)
 const confirmDelete = useConfirm({ title: '删除录像', actionLabel: '确认删除', tone: 'danger' })
+const confirmStopRecording = useConfirm({ title: '停止录像', actionLabel: '停止录像', tone: 'danger' })
 const confirmPermanentDelete = useConfirm({ title: '永久删除录像', actionLabel: '永久删除', tone: 'danger' })
 const confirmClearTrash = useConfirm({ title: '清空回收站', actionLabel: '确认清空', tone: 'danger' })
 const showingTrash = ref(false)
@@ -111,10 +116,10 @@ function selectLevels(levels: { building: string; floor: string }) {
 
 async function deleteRecording(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
   const { recording } = item
-  if (!allowed.value || !item.canDelete || deletingId.value) return
+  if (!allowed.value || !item.canDelete || deletingId.value || stoppingRecordingId.value) return
   const message = `将「${item.roomName}」的录像文件「${fileName(segment.fileName)}」移入回收站？`
   if (!(await confirmDelete(message))) return
-  if (!allowed.value || !item.canDelete) return
+  if (!allowed.value || !item.canDelete || stoppingRecordingId.value) return
   deletingId.value = segment.id
   try {
     const url = `/api/rooms/${item.roomId}/camera/recordings/${recording.id}`
@@ -126,6 +131,27 @@ async function deleteRecording(item: CameraRecordingListItem, segment: CameraRec
   } finally {
     deletingId.value = ''
   }
+}
+
+async function stopRecording(item: CameraRecordingListItem) {
+  if (!allowed.value || item.recording.status !== 'Recording' || stoppingRecordingId.value || deletingId.value) return
+  if (!(await confirmStopRecording(`确定停止「${item.roomName}」的录像吗？已录制的片段将保存。`))) return
+  if (!allowed.value || stoppingRecordingId.value || deletingId.value ||
+      !items.value?.some(({ recording }) => recording.id === item.recording.id && recording.status === 'Recording')) return
+  stoppingRecordingId.value = item.recording.id
+  try {
+    await request(`/api/rooms/${item.roomId}/camera/recordings/stop`, { method: 'POST' })
+    showToast(`${item.roomName}：录像已停止并保存。`, false)
+    await loadRecordings()
+  } catch (error) {
+    showToast(`停止录像失败：${toErrorMessage(error)}`, true)
+  } finally {
+    stoppingRecordingId.value = ''
+  }
+}
+
+function isFirstRecordingRow(recordingId: string, rowIndex: number) {
+  return rows.value.findIndex(({ item }) => item.recording.id === recordingId) === rowIndex
 }
 
 async function loadTrash() {
@@ -257,7 +283,7 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
         <div>状态</div>
         <div>文件大小</div>
         <div>操作者</div>
-        <div>操作</div>
+        <div class="table-actions">操作</div>
       </div>
 
       <p v-if="loading" class="recordings-message" role="status">正在加载录像…</p>
@@ -267,7 +293,7 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
       </div>
       <p v-else-if="!rows.length" class="recordings-message">当前筛选范围暂无录像。</p>
       <div v-else class="table-wrap recordings-list">
-        <div class="recording-entry-main recordings-table" v-for="{ item, segment } in rows"
+        <div class="recording-entry-main recordings-table" v-for="({ item, segment }, rowIndex) in rows"
           :key="`${item.recording.id}:${segment?.id ?? ''}`">
 
           <div class="recording-cell recording-time" data-label="开始时间">
@@ -279,7 +305,10 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
             </span>
           </div>
           <div class="recording-cell recording-room" data-label="教室">
-            {{ item.building || '未分配楼栋' }} · {{ item.floor || '未分配楼层' }} · {{ item.roomName }}
+            <button type="button" class="recording-room-link" :title="`${item.building || '未分配楼栋'} · ${item.floor || '未分配楼层'} · ${item.roomName}`"
+              :aria-label="`打开${item.roomName}教室`" @click="emit('openRoom', item.roomId)">
+              {{ item.building || '未分配楼栋' }} · {{ item.floor || '未分配楼层' }} · {{ item.roomName }}
+            </button>
           </div>
           <div class="recording-cell recording-segment-name" data-label="录像文件"
             :title="segment ? fileName(segment.fileName) : undefined">
@@ -295,6 +324,12 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
           </div>
           <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
           <div class="recording-cell recording-actions" data-label="操作">
+            <button v-if="item.recording.status === 'Recording' && isFirstRecordingRow(item.recording.id, rowIndex)"
+              type="button" class="btn btn-danger-quiet btn-sm"
+              :disabled="!!stoppingRecordingId || !!deletingId"
+              @click="stopRecording(item)">
+              {{ stoppingRecordingId === item.recording.id ? '正在停止…' : '停止录像' }}
+            </button>
             <button v-if="segment" type="button" class="btn btn-quiet btn-sm" @click="openPreview(item, segment)">
               预览
             </button>
@@ -303,10 +338,10 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
               下载
             </a>
             <button v-if="segment && item.canDelete && item.recording.status !== 'Recording'" type="button"
-              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId" @click="deleteRecording(item, segment)">
+              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId || !!stoppingRecordingId" @click="deleteRecording(item, segment)">
               删除文件
             </button>
-            <span v-else-if="!segment" class="muted">—</span>
+            <span v-else-if="!segment && item.recording.status !== 'Recording'" class="muted">—</span>
           </div>
         </div>
       </div>

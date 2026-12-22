@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatClock, formatRelative } from '../../lib/format'
 import { readJson, request, toErrorMessage } from '../../api'
+import { useConfirm } from '../../lib/confirm'
 import {
   buildingOf,
   collator,
@@ -98,6 +99,8 @@ const cameraFrame = ref<HTMLElement | null>(null)
 const isCameraFullscreen = ref(false)
 const cameraRecordingStatus = ref<CameraRecordingStatus | null>(null)
 const cameraRecordingBusy = ref(false)
+const confirmStartCameraRecording = useConfirm({ title: '开始录像', actionLabel: '开始录像' })
+const confirmStopCameraRecording = useConfirm({ title: '停止录像', actionLabel: '停止录像', tone: 'danger' })
 let cameraRecordingPollTimer: number | null = null
 let cameraRecordingRequestVersion = 0
 const activePtzDirection = ref<CameraPtzDirection | null>(null)
@@ -200,6 +203,8 @@ async function refreshCameraRecordings(roomId = selectedRoom.value?.id ?? '') {
 async function startCameraRecording() {
   const room = selectedRoom.value
   if (!room || cameraRecordingBusy.value || cameraRecordingStatus.value?.isRecording) return
+  if (!(await confirmStartCameraRecording(`确定开始「${room.name}」的录像吗？`))) return
+  if (selectedRoom.value?.id !== room.id || cameraRecordingBusy.value || cameraRecordingStatus.value?.isRecording) return
   cameraRecordingRequestVersion += 1
   cameraRecordingBusy.value = true
   try {
@@ -219,6 +224,9 @@ async function stopCameraRecording() {
   const room = selectedRoom.value
   if (!room || cameraRecordingBusy.value || !cameraRecordingStatus.value?.isRecording) return
   const activeRecordingId = cameraRecordingStatus.value.activeRecordingId
+  if (!(await confirmStopCameraRecording(`确定停止「${room.name}」的录像吗？已录制的片段将保存。`))) return
+  if (selectedRoom.value?.id !== room.id || cameraRecordingBusy.value ||
+      !cameraRecordingStatus.value?.isRecording || cameraRecordingStatus.value.activeRecordingId !== activeRecordingId) return
   cameraRecordingRequestVersion += 1
   cameraRecordingBusy.value = true
   try {
