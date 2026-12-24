@@ -564,16 +564,13 @@ async function toggleTaskState(task: ScheduleGroup) {
         <strong class="kpi-value" :class="{ 'is-bumped': onlineCountFlash }">{{ onlineCountDisplay }}<span
             class="text-sm muted">/{{ configuredCountDisplay }}</span></strong>
       </article>
-      <article class="kpi kpi-toggle" :class="attentionCount ? 'is-danger' : 'is-success'" role="button" tabindex="0"
-        :aria-expanded="!collapsedPanels.attention" aria-controls="overview-attention-panel"
+      <article class="kpi " :class="attentionCount ? 'is-danger' : 'is-success'" role="button" tabindex="0"
         :aria-label="collapsedPanels.attention ? '展开「需要处理」面板' : '收起「需要处理」面板'"
-        :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'" @click="toggleOverviewPanel('attention')"
-        @keydown.enter.prevent="toggleOverviewPanel('attention')"
-        @keydown.space.prevent="toggleOverviewPanel('attention')">
+        :title="collapsedPanels.attention ? '展开「需要处理」' : '收起「需要处理」'">
         <span class="kpi-icon">
           <UiIcon name="alert" :size="17" />
         </span>
-        <span class="kpi-dots">...</span>
+
         <div class="kpi-copy">
           <span class="kpi-label">需要处理</span>
           <span class="kpi-detail">
@@ -581,16 +578,15 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': attentionFlash }">{{ attentionCountDisplay }}</strong>
+        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.attention"
+          aria-controls="overview-attention-panel" @click="toggleOverviewPanel('attention')" :size="24" />
       </article>
-      <article class="kpi is-info kpi-toggle" role="button" tabindex="0" :aria-expanded="!collapsedPanels.upcoming"
+      <article class="kpi is-info" role="button" tabindex="0" :aria-expanded="!collapsedPanels.upcoming"
         aria-controls="overview-upcoming-panel" :aria-label="collapsedPanels.upcoming ? '展开「定时任务」面板' : '收起「定时任务」面板'"
-        :title="collapsedPanels.upcoming ? '展开「定时任务」' : '收起「定时任务」'" @click="toggleOverviewPanel('upcoming')"
-        @keydown.enter.prevent="toggleOverviewPanel('upcoming')"
-        @keydown.space.prevent="toggleOverviewPanel('upcoming')">
+        :title="collapsedPanels.upcoming ? '展开「定时任务」' : '收起「定时任务」'">
         <span class="kpi-icon">
           <UiIcon name="automation" :size="17" />
         </span>
-        <span class="kpi-dots">...</span>
         <div class="kpi-copy">
           <span class="kpi-label">定时任务</span>
           <span class="kpi-detail">
@@ -599,15 +595,15 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': activeTaskFlash }">{{ activeTaskDisplay }}</strong>
+        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.upcoming"
+          aria-controls="overview-upcoming-panel" @click="toggleOverviewPanel('upcoming')" :size="24" />
       </article>
       <article class="kpi is-info kpi-toggle" role="button" tabindex="0" :aria-expanded="!collapsedPanels.manual"
         aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
-        :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'" @click="toggleOverviewPanel('manual')"
-        @keydown.enter.prevent="toggleOverviewPanel('manual')" @keydown.space.prevent="toggleOverviewPanel('manual')">
+        :title="collapsedPanels.manual ? '展开「手动任务」' : '收起「手动任务」'">
         <span class="kpi-icon">
           <UiIcon name="play" :size="17" />
         </span>
-        <span class="kpi-dots">...</span>
         <div class="kpi-copy">
           <span class="kpi-label">手动任务</span>
           <span class="kpi-detail">
@@ -615,6 +611,8 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': manualTaskFlash }">{{ manualTaskDisplay }}</strong>
+        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.manual"
+          aria-controls="overview-manual-panel" @click="toggleOverviewPanel('manual')" :size="24" />
       </article>
     </section>
 
@@ -812,8 +810,7 @@ async function toggleTaskState(task: ScheduleGroup) {
             :label="`教室 ${room.name} 快捷操作`" @open-change="contextKey = $event ? `room-${room.id}` : ''">
             <article :id="`overview-room-${room.id}`" class="room-card"
               :class="[`is-${roomStatus(room)}`, { 'is-context-target': contextKey === `room-${room.id}` }]">
-              <button type="button" class="room-card-main" :disabled="!canOperate"
-                @click="emit('selectRoom', room.id)"
+              <button type="button" class="room-card-main" :disabled="!canOperate" @click="emit('selectRoom', room.id)"
                 :title="room.controller ? `${room.controller.name}\n\r${room.controller.host}:${room.controller.port} · IPID ${room.controller.ipid}\n\r${buildingOf(room)} · ${floorOf(room)} · ${room.name}` : `${buildingOf(room)} · ${floorOf(room)} · ${room.name} · 尚未接入中控`">
                 <div class="room-card-head">
                   <div class="room-card-title">
@@ -832,8 +829,8 @@ async function toggleTaskState(task: ScheduleGroup) {
               <div v-if="room.controller?.joins.length" class="room-join-list">
                 <button v-for="join in room.controller.joins" :key="join.id" type="button" class="room-join"
                   :class="{ 'is-on': join.stateSnapshot.digitalValue }" :disabled="joinCommandDisabled(room, join)"
-                  :aria-label="`发送「${join.name}」指令至教室「${room.name}」`"
-                  :title="joinCommandTitle(room, join)" @click.stop="emit('sendCommand', room, join)">
+                  :aria-label="`发送「${join.name}」指令至教室「${room.name}」`" :title="joinCommandTitle(room, join)"
+                  @click.stop="emit('sendCommand', room, join)">
                   {{ join.name }}
                 </button>
               </div>

@@ -39,7 +39,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 | `-RequireHttps` | 强制 Cookie 始终带 Secure | `-RequireHttps` |
 | `-AllowedOrigins` | 允许的跨站来源（反向代理场景） | `-AllowedOrigins "https://room.example.com"` |
 | `-KnownProxies` | 信任的代理 IP（用于真实客户端 IP 统计） | `-KnownProxies "10.0.0.10"` |
-| `-ServiceAccount` | 服务运行账户 | `-ServiceAccount "NT AUTHORITY\LocalService"` |
+| `-ServiceAccount` | 服务运行账户（默认低权限 `NT AUTHORITY\LocalService`） | `-ServiceAccount "NT AUTHORITY\LocalService"` |
+| `-AllowPrivilegedServiceAccount` | 明确允许高权限 `LocalSystem` | 仅在现场具备风险接受时使用 |
 | `-RemoveService` | 卸载 Windows 服务 | `-RemoveService` |
 
 ### 安装行为

@@ -291,7 +291,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-2) ;
+  padding: var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -498,7 +498,7 @@
 
 .kpi {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(20px, auto);
   align-items: start;
   gap: 12px;
   min-height: 0;
@@ -513,42 +513,35 @@
   animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
-.kpi:hover {
-  box-shadow: var(--shadow-glass-md);
-  transform: translateY(-2px);
-  border-color: var(--border-strong);
-}
-
-.kpi-toggle{
-   position: relative;
-  cursor: pointer;
-}
-
-.kpi-toggle:hover {
+.kpi-dots:hover {
   background: var(--surface-hover);
   border-color: var(--border-strong);
   color: var(--text);
   transform: translateY(-1px);
 }
 
-.kpi-toggle:active {
+.kpi-dots:active {
   transform: scale(0.98);
 }
-.kpi-toggle .kpi-dots{
-   position: absolute;
-   right: 12px;
-   bottom: 2px;
-   display: grid;
-   place-items: center;
-   opacity: 1;
-   transition: opacity var(--motion-base);
-   font-size: var(--text-2xl);
- }
 
-.kpi-toggle[aria-expanded='true'] {
+.kpi-dots {
+  position: absolute;
+  right: 16px;
+  bottom: 6px;
+  opacity: 1;
+  transition: opacity var(--motion-base);
+  transition: rotate var(--motion-base), transform var(--motion-base);
+  transform-origin: center;
+  cursor: pointer;
+}
+
+.kpi-dots[aria-expanded='true'] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--accent-strong);
+  rotate: 180deg;
+  transition: rotate var(--motion-base), transform var(--motion-base);
+  transform-origin: center;
 }
 
 .kpi.is-accent {
@@ -608,16 +601,14 @@
 
 /* 指标读数：正文无衬线 + 等宽数字，字号大时比等宽字面更好读，扫视时数字也不会跳动。 */
 .kpi-value {
-  display: block;
   min-width: 0;
-  margin-top: 4px;
   font-family: var(--font-data);
   font-size: var(--text-xl);
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
-  text-align: right;
+  text-align: center;
   white-space: nowrap;
   color: var(--text);
 }
@@ -880,7 +871,7 @@
   animation: toast-in var(--motion-base);
 }
 
-.toast > svg {
+.toast>svg {
   flex: 0 0 auto;
   animation: pop-in var(--motion-fast) backwards;
 }

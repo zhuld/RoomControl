@@ -20,8 +20,10 @@
     [string[]]$AllowedOrigins = @(),
     # 仅信任这些远程反向代理的 IP 地址转发的 X-Forwarded-* 请求头。
     [string[]]$KnownProxies = @(),
-    # Windows 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
-    [string]$ServiceAccount = "LocalSystem",
+    # Windows 服务运行账户；默认 NT AUTHORITY\LocalService，避免应用进程继承 SYSTEM 权限。
+    [string]$ServiceAccount = "NT AUTHORITY\LocalService",
+    # 明确接受 LocalSystem 高权限模式；除非显式指定，否则拒绝。
+    [switch]$AllowPrivilegedServiceAccount,
     # 由 install.ps1 传入已校验的管理员凭据；发布包内首次安装且未提供时交互输入，已有数据库时忽略。
     [System.Management.Automation.PSCredential]$Credential,
     [switch]$Help
@@ -49,7 +51,8 @@ RoomControl 离线安装脚本
   -AllowInsecureHttp     允许非回环 HTTP 明文传输凭据
   -AllowedOrigins <URL>  允许的来源，可传入多个值
   -KnownProxies <IP>     信任的反向代理 IP，可传入多个值
-  -ServiceAccount <账户> 服务运行账户（默认：LocalSystem）
+  -ServiceAccount <账户> 服务运行账户（默认：NT AUTHORITY\LocalService）
+  -AllowPrivilegedServiceAccount 明确允许使用 LocalSystem
 
 示例：
   .\Install-RoomControl.ps1 -AllowInsecureHttp
@@ -707,6 +710,9 @@ if ($InstallAsService) {
     }
     $serviceBinPath = '"' + $serviceExe + '" --urls "' + $ListenUrl + '"'
     $serviceAccountName = $ServiceAccount.Trim()
+    if ([string]::IsNullOrWhiteSpace($serviceAccountName)) {
+        throw "服务运行账户不能为空。"
+    }
     $serviceAccountSid = switch ($serviceAccountName.ToLowerInvariant()) {
         'localsystem' { 'S-1-5-18' }
         'localservice' { 'S-1-5-19' }
@@ -714,6 +720,14 @@ if ($InstallAsService) {
         'networkservice' { 'S-1-5-20' }
         'nt authority\networkservice' { 'S-1-5-20' }
         default { $null }
+    }
+    if ($serviceAccountName.ToLowerInvariant() -in @('localsystem', 'nt authority\localsystem', 'system') -and
+        -not $AllowPrivilegedServiceAccount) {
+        throw "已拒绝使用高权限 LocalSystem 服务账户；请改用 NT AUTHORITY\LocalService，或显式传入 -AllowPrivilegedServiceAccount。"
+    }
+    if ($null -eq $serviceAccountSid -and
+        -not [string]::IsNullOrWhiteSpace($serviceAccountName)) {
+        throw "自定义服务账户需要额外的凭据与 ACL 配置，当前版本仅支持 LocalSystem、LocalService 和 NetworkService。"
     }
     if ($serviceAccountSid -ne 'S-1-5-18') {
         # 数据目录此前只授予当前用户、SYSTEM 与管理员；换成低权限或自定义账户时必须补授权。

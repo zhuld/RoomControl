@@ -15,8 +15,10 @@
     [switch]$AllowInsecureHttp,
     [string[]]$AllowedOrigins = @(),
     [string[]]$KnownProxies = @(),
-    # 服务运行账户；默认 LocalSystem，可改为 NT AUTHORITY\LocalService 等低权限账户。
-    [string]$ServiceAccount = "LocalSystem",
+    # 服务运行账户；默认 NT AUTHORITY\LocalService，避免应用进程继承 SYSTEM 权限。
+    [string]$ServiceAccount = "NT AUTHORITY\LocalService",
+    # 明确接受 LocalSystem 高权限模式；除非显式指定，否则拒绝。
+    [switch]$AllowPrivilegedServiceAccount,
     [switch]$Help
 )
 
@@ -41,7 +43,8 @@ RoomControl 源码安装脚本
   -AllowInsecureHttp    允许非回环 HTTP 明文传输凭据
   -AllowedOrigins <URL> 允许的来源，可传入多个值
   -KnownProxies <IP>    信任的反向代理 IP，可传入多个值
-  -ServiceAccount <账户> 服务运行账户（默认：LocalSystem）
+  -ServiceAccount <账户> 服务运行账户（默认：NT AUTHORITY\LocalService）
+  -AllowPrivilegedServiceAccount 明确允许使用 LocalSystem
 
 示例：
   .\install.ps1 -AllowInsecureHttp
@@ -197,6 +200,9 @@ try {
     }
     if ($AllowInsecureHttp) {
         $deployArgs.AllowInsecureHttp = $true
+    }
+    if ($AllowPrivilegedServiceAccount) {
+        $deployArgs.AllowPrivilegedServiceAccount = $true
     }
     if ($null -ne $credential) {
         $deployArgs.Credential = $credential
