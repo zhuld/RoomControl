@@ -114,6 +114,39 @@ public sealed class UserServiceTests
         Assert.NotEqual(before.Value.SecurityStamp, after.Value.SecurityStamp);
     }
 
+    [Fact]
+    public async Task ResetAdminPassword_OnlyResetsActiveAdminAndRotatesSecurityStamp()
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+        fixture.Service.CreateUser(new CreateUserRequest("admin", "secret123456", UserRoleExtensions.AdminName, true));
+        fixture.Service.CreateUser(new CreateUserRequest("operator", "operator1", UserRoleExtensions.OperatorName, true));
+        var before = fixture.Service.Authenticate("admin", "secret123456");
+        Assert.NotNull(before);
+
+        Assert.True(fixture.Service.ResetAdminPassword("admin", "replacement-admin-password"));
+
+        var after = fixture.Service.Authenticate("admin", "replacement-admin-password");
+        Assert.NotNull(after);
+        Assert.NotEqual(before.Value.SecurityStamp, after.Value.SecurityStamp);
+        Assert.Null(fixture.Service.Authenticate("admin", "secret123456"));
+        Assert.False(fixture.Service.ResetAdminPassword("operator", "replacement-admin-password"));
+        Assert.False(fixture.Service.ResetAdminPassword("missing", "replacement-admin-password"));
+    }
+
+    [Fact]
+    public async Task ResetAdminPassword_RejectsDisabledAdminAndInvalidPasswordLength()
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+        var admin = fixture.Service.CreateUser(new CreateUserRequest("admin", "secret123456", UserRoleExtensions.AdminName, true));
+        fixture.Service.CreateUser(new CreateUserRequest("admin2", "secret654321", UserRoleExtensions.AdminName, true));
+
+        fixture.Service.UpdateUser(admin.Id, new UpdateUserRequest(null, null, false), "admin2");
+
+        Assert.False(fixture.Service.ResetAdminPassword("admin", "replacement-admin-password"));
+        Assert.Throws<ArgumentException>(() =>
+            fixture.Service.ResetAdminPassword("admin2", "shortpass"));
+    }
+
     [Theory]
     [InlineData(UserRoleExtensions.ViewerName)]
     [InlineData(UserRoleExtensions.OperatorName)]

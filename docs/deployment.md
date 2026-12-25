@@ -222,6 +222,32 @@ sudo systemctl status roomcontrol
 journalctl -u roomcontrol -f
 ```
 
+### 忘记管理员密码
+
+如果仍有另一名管理员，可在“用户管理”中修改密码。若无法登录任何管理员，需能访问服务器本机，并用有权读写数据库的交互式终端运行维护命令。先停止 API 服务；命令只重置指定的、已启用的管理员，不会创建账号。新密码通过隐藏提示输入两次，不要将密码放入命令参数或环境变量。
+
+Windows 服务部署示例（在安装目录运行，并确保命令使用与服务相同的数据库配置）：
+
+```powershell
+Stop-Service -Name RoomControl
+.\RoomControl.Api.exe --reset-admin-password admin
+Start-Service -Name RoomControl
+```
+
+Linux systemd 部署示例；连接串、管理员用户名和密钥目录必须与服务配置一致，并以服务账号运行以保留数据文件权限：
+
+```bash
+sudo systemctl stop roomcontrol
+sudo -u roomcontrol env \
+  ConnectionStrings__RoomControl='Data Source=/var/lib/roomcontrol/roomcontrol.db' \
+  Authentication__AdminUser=admin \
+  DataProtection__KeysPath=/var/lib/roomcontrol/keys \
+  /usr/bin/dotnet /opt/roomcontrol/RoomControl.Api.dll --reset-admin-password admin
+sudo systemctl start roomcontrol
+```
+
+重置后旧登录会话立即失效；管理员需用新密码重新登录。此流程需要服务器操作系统访问权限，不提供登录页或远程免认证找回功能。若命令失败，确认服务已停止、目标账号已启用且拥有管理员角色，并检查数据库配置与文件权限。
+
 若启用摄像头中转，将与目标机架构匹配的 MediaMTX 可执行文件放在 `/opt/roomcontrol/mediamtx/mediamtx`，并提供对应配置；也可设置 `Camera__MediaMtx__Enabled=false`，不使用摄像头功能。MediaMTX Control API 应仅绑定回环地址。持久化数据库、Data Protection 密钥及备份目录必须位于服务账号可写的位置。
 
 Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并按下文配置可信代理、`X-Forwarded-*` 头和 SignalR WebSocket 转发。不要把明文 HTTP 或 MediaMTX Control API 暴露到非可信网络。

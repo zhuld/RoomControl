@@ -207,6 +207,28 @@ public sealed class UserService
         return true;
     }
 
+    /// <summary>本机维护流程重置现有启用管理员的密码；目标不是启用管理员时返回 <c>false</c>。</summary>
+    public bool ResetAdminPassword(string username, string? newPassword)
+    {
+        var normalizedUsername = NormalizeUsername(username);
+        var user = _db.Users.SingleOrDefault(account =>
+            account.Username == normalizedUsername &&
+            account.Role == UserRole.Admin &&
+            account.IsActive);
+        if (user is null)
+        {
+            return false;
+        }
+
+        var password = newPassword ?? string.Empty;
+        EnsurePasswordLength(password, UserRole.Admin);
+        SetPassword(user, password);
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+        _db.SaveChanges();
+        _connections?.RevokeUser(user.Username);
+        return true;
+    }
+
     /// <summary>仅在数据库没有任何账号时创建初始管理员，后续启动不会覆盖已有密码。</summary>
     public void EnsureDefaultAdmin(string adminUsername, string adminPassword)
     {

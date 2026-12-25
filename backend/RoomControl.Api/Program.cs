@@ -1,14 +1,25 @@
 // RoomControl API 入口：只保留启动顺序，具体注册、管道与初始化分别见 Startup 目录。
+using RoomControl.Api.Services;
 using RoomControl.Api.Startup;
 
 // 状态栏展示的 API 版本取自项目文件的 <Version>，与发布包的命名版本互不影响。
 var apiVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
+var resetAdminPasswordRequested = AdminPasswordResetCommand.IsRequested(args);
+string? resetAdminUsername = null;
+if (resetAdminPasswordRequested &&
+    !AdminPasswordResetCommand.TryParseArguments(args, out resetAdminUsername, out var argumentError))
+{
+    Console.Error.WriteLine(argumentError);
+    Environment.ExitCode = 2;
+    return;
+}
+
 // 安装脚本用 --init-database 只初始化数据库与初始管理员，不启动 HTTP 服务。
 var initializeDatabaseOnly = args.Any(argument =>
     string.Equals(argument, "--init-database", StringComparison.OrdinalIgnoreCase));
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(resetAdminPasswordRequested ? [] : args);
 RoomControlRuntime runtime;
 try
 {
@@ -23,6 +34,72 @@ catch (InvalidOperationException exception)
 }
 
 var app = builder.Build();
+if (resetAdminPasswordRequested)
+{
+    string? firstPassword;
+    string? confirmation;
+    try
+    {
+        firstPassword = AdminPasswordResetCommand.ReadHiddenPassword("输入新管理员密码（Esc 取消）：");
+        if (firstPassword is not null)
+        {
+            confirmation = AdminPasswordResetCommand.ReadHiddenPassword("再次输入新密码确认：");
+        }
+        else
+        {
+            confirmation = null;
+        }
+    }
+    catch (InvalidOperationException exception)
+    {
+        Console.Error.WriteLine(exception.Message);
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    if (firstPassword is null)
+    {
+        Console.Error.WriteLine("已取消密码重置。");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    if (confirmation is null)
+    {
+        Console.Error.WriteLine("已取消密码重置。");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    if (!string.Equals(firstPassword, confirmation, StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine("两次输入的密码不一致，未修改账号。");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    try
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var userService = scope.ServiceProvider.GetRequiredService<UserService>();
+        if (!userService.ResetAdminPassword(resetAdminUsername!, firstPassword))
+        {
+            Console.Error.WriteLine($"未找到启用的管理员账号「{resetAdminUsername}」，未修改账号。");
+            Environment.ExitCode = 1;
+            return;
+        }
+
+        Console.WriteLine($"管理员账号「{resetAdminUsername}」的密码已重置；旧会话已失效。");
+    }
+    catch (ArgumentException exception)
+    {
+        Console.Error.WriteLine(exception.Message);
+        Environment.ExitCode = 1;
+    }
+
+    return;
+}
+
 app.UseRoomControlPipeline(runtime);
 
 // 文档生成只读取端点元数据，不初始化数据库或后台任务。
