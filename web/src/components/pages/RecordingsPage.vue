@@ -11,47 +11,85 @@ import RoomCascader from '../ui/RoomCascader.vue'
 import UiIcon from '../ui/UiIcon.vue'
 import { recordingRows } from './recordingRows'
 
+// props 常量：保存props的当前状态或计算值。
 const props = defineProps<{
+  // rooms 字段：存放供界面展示或处理的集合。
   rooms: Room[]
+  // selectedRoomId 字段：存放关联对象的唯一标识。
   selectedRoomId: string
+  // currentUser 字段：存放current User对应的状态、配置或业务数据。
   currentUser: CurrentUser | null
 }>()
+// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
+  // selectRoom 字段：存放select Room对应的状态、配置或业务数据。
   selectRoom: [roomId: string]
+  // openRoom 字段：表示对应条件是否成立或功能是否启用。
   openRoom: [roomId: string]
 }>()
 
+// allowed 常量：根据依赖状态实时派生allowed。
 const allowed = computed(() => props.currentUser?.role === 'admin' || props.currentUser?.role === 'operator')
+// initialRoom 常量：保存initial Room的当前状态或计算值。
 const initialRoom = props.rooms.find((room) => room.id === props.selectedRoomId)
+// filterRoomId 常量：保存关联对象的唯一标识。
 const filterRoomId = ref(initialRoom?.id ?? '')
+// filterBuilding 常量：保存filter Building的响应式界面状态。
 const filterBuilding = ref(initialRoom ? buildingOf(initialRoom) : '')
+// filterFloor 常量：保存filter Floor的响应式界面状态。
 const filterFloor = ref(initialRoom ? floorOf(initialRoom) : '')
+// filterDate 常量：保存相关事件或状态的时间值。
 const filterDate = ref('')
+// items 常量：保存待展示或处理的对象集合。
 const items = ref<CameraRecordingListItem[] | null>(null)
+// rows 常量：根据依赖状态实时派生rows。
 const rows = computed(() => recordingRows(items.value ?? []))
+// visibleRecordingCount 常量：保存筛选或汇总后的数量。
 const visibleRecordingCount = computed(() => new Set(rows.value.map(({ item }) => item.recording.id)).size)
+// loading 常量：指示相应异步操作是否正在进行。
 const loading = ref(false)
+// errorMessage 常量：保存当前操作或请求的错误提示。
 const errorMessage = ref('')
+// deletingId 常量：保存关联对象的唯一标识。
 const deletingId = ref('')
+// stoppingRecordingId 常量：保存关联对象的唯一标识。
 const stoppingRecordingId = ref('')
+// preview 常量：保存preview的响应式界面状态。
 const preview = ref<{ item: CameraRecordingListItem; segment: CameraRecordingSegment } | null>(null)
+// previewDialog 常量：保存preview Dialog的响应式界面状态。
 const previewDialog = ref<HTMLDialogElement | null>(null)
+// previewError 常量：保存当前操作或请求的错误提示。
 const previewError = ref(false)
+// previewReady 常量：保存preview Ready的响应式界面状态。
 const previewReady = ref(false)
+// confirmDelete 常量：保存confirm Delete的当前状态或计算值。
 const confirmDelete = useConfirm({ title: '删除录像', actionLabel: '确认删除', tone: 'danger' })
+// confirmStopRecording 常量：保存confirm Stop Recording的当前状态或计算值。
 const confirmStopRecording = useConfirm({ title: '停止录像', actionLabel: '停止录像', tone: 'danger' })
+// confirmPermanentDelete 常量：保存confirm Permanent Delete的当前状态或计算值。
 const confirmPermanentDelete = useConfirm({ title: '永久删除录像', actionLabel: '永久删除', tone: 'danger' })
+// confirmClearTrash 常量：保存confirm Clear Trash的当前状态或计算值。
 const confirmClearTrash = useConfirm({ title: '清空回收站', actionLabel: '确认清空', tone: 'danger' })
+// showingTrash 常量：保存showing Trash的响应式界面状态。
 const showingTrash = ref(false)
+// trashItems 常量：保存待展示或处理的对象集合。
 const trashItems = ref<TrashedRecordingSegment[] | null>(null)
+// trashLoading 常量：指示相应异步操作是否正在进行。
 const trashLoading = ref(false)
+// trashClearing 常量：保存trash Clearing的响应式界面状态。
 const trashClearing = ref(false)
+// trashError 常量：保存当前操作或请求的错误提示。
 const trashError = ref('')
+// requestVersion 变量：保存request Version的当前状态或计算值。
 let requestVersion = 0
+// trashRequestVersion 变量：保存trash Request Version的当前状态或计算值。
 let trashRequestVersion = 0
+// mounted 变量：保存mounted的当前状态或计算值。
 let mounted = false
 
+// loadRecordings：读取所需数据并返回调用方需要的结果。
 async function loadRecordings() {
+  // version 常量：保存version的当前状态或计算值。
   const version = ++requestVersion
   items.value = null
   errorMessage.value = ''
@@ -61,16 +99,20 @@ async function loadRecordings() {
   }
   loading.value = true
   try {
+    // params 常量：保存params的当前状态或计算值。
     const params = new URLSearchParams()
     if (filterBuilding.value) params.set('building', filterBuilding.value)
     if (filterFloor.value) params.set('floor', filterFloor.value)
     if (filterRoomId.value) params.set('roomId', filterRoomId.value)
     if (filterDate.value) {
+      // startUtc、endUtc 常量：分别保存解构或声明所得的字段或状态。
       const { startUtc, endUtc } = localDayBounds(filterDate.value)
       params.set('startUtc', startUtc)
       params.set('endUtc', endUtc)
     }
+    // query 常量：保存用户输入的筛选条件。
     const query = params.toString()
+    // result 常量：保存result的当前状态或计算值。
     const result = await readJson<CameraRecordingListItem[]>(`/api/camera/recordings${query ? `?${query}` : ''}`)
     if (version === requestVersion) items.value = result
   } catch (error) {
@@ -96,43 +138,54 @@ watch(() => [props.currentUser?.username, props.currentUser?.role], () => {
 })
 onMounted(() => {
   mounted = true
+  // refreshRecordings 方法：执行该对象的refresh Recordings操作并更新或返回所需状态。
   refreshRecordings()
 })
 
+// refreshRecordings：重新读取相关状态并刷新界面或缓存。
 function refreshRecordings() {
   void loadRecordings()
   void loadTrash()
 }
 
+// selectRoom：处理与select Room相关的输入并更新或返回调用方所需状态。
 function selectRoom(roomId: string) {
   filterRoomId.value = roomId
   if (roomId) emit('selectRoom', roomId)
 }
 
+// selectLevels：处理与select Levels相关的输入并更新或返回调用方所需状态。
 function selectLevels(levels: { building: string; floor: string }) {
   filterBuilding.value = levels.building
   filterFloor.value = levels.floor
 }
 
+// deleteRecording：移除相应数据或状态。
 async function deleteRecording(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
+  // recording 常量：保存recording的当前状态或计算值。
   const { recording } = item
   if (!allowed.value || !item.canDelete || deletingId.value || stoppingRecordingId.value) return
+  // message 常量：保存当前操作或请求的错误提示。
   const message = `将「${item.roomName}」的录像文件「${fileName(segment.fileName)}」移入回收站？`
   if (!(await confirmDelete(message))) return
   if (!allowed.value || !item.canDelete || stoppingRecordingId.value) return
   deletingId.value = segment.id
   try {
+    // url 常量：保存url的当前状态或计算值。
     const url = `/api/rooms/${item.roomId}/camera/recordings/${recording.id}`
     await request(`${url}/${segment.id}`, { method: 'DELETE' })
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`${item.roomName}：录像文件已删除。`, false)
     await Promise.all([loadRecordings(), loadTrash()])
   } catch (error) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`删除录像失败：${toErrorMessage(error)}`, true)
   } finally {
     deletingId.value = ''
   }
 }
 
+// stopRecording：处理与stop Recording相关的输入并更新或返回调用方所需状态。
 async function stopRecording(item: CameraRecordingListItem) {
   if (!allowed.value || item.recording.status !== 'Recording' || stoppingRecordingId.value || deletingId.value) return
   if (!(await confirmStopRecording(`确定停止「${item.roomName}」的录像吗？已录制的片段将保存。`))) return
@@ -141,25 +194,31 @@ async function stopRecording(item: CameraRecordingListItem) {
   stoppingRecordingId.value = item.recording.id
   try {
     await request(`/api/rooms/${item.roomId}/camera/recordings/stop`, { method: 'POST' })
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`${item.roomName}：录像已停止并保存。`, false)
     await loadRecordings()
   } catch (error) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`停止录像失败：${toErrorMessage(error)}`, true)
   } finally {
     stoppingRecordingId.value = ''
   }
 }
 
+// isFirstRecordingRow：判断输入是否满足相应条件并返回布尔结果。
 function isFirstRecordingRow(recordingId: string, rowIndex: number) {
   return rows.value.findIndex(({ item }) => item.recording.id === recordingId) === rowIndex
 }
 
+// loadTrash：读取所需数据并返回调用方需要的结果。
 async function loadTrash() {
   if (!allowed.value) return
+  // version 常量：保存version的当前状态或计算值。
   const version = ++trashRequestVersion
   trashLoading.value = true
   trashError.value = ''
   try {
+    // result 常量：保存result的当前状态或计算值。
     const result = await readJson<TrashedRecordingSegment[]>('/api/camera/recordings/trash')
     if (version === trashRequestVersion) trashItems.value = result
   } catch (error) {
@@ -172,12 +231,14 @@ async function loadTrash() {
   }
 }
 
+// openTrash：处理与open Trash相关的输入并更新或返回调用方所需状态。
 function openTrash() {
   if (!allowed.value) return
   showingTrash.value = true
   void loadTrash()
 }
 
+// trashAction：处理与trash Action相关的输入并更新或返回调用方所需状态。
 async function trashAction(item: TrashedRecordingSegment, action: 'restore' | 'delete') {
   if (deletingId.value || trashClearing.value || !allowed.value ||
       (action === 'restore' ? !item.canRestore : props.currentUser?.role !== 'admin')) return
@@ -186,18 +247,22 @@ async function trashAction(item: TrashedRecordingSegment, action: 'restore' | 'd
       (action === 'delete' && props.currentUser?.role !== 'admin')) return
   deletingId.value = item.id
   try {
+    // url 常量：保存url的当前状态或计算值。
     const url = `/api/camera/recordings/trash/${item.id}`
     await request(action === 'restore' ? `${url}/restore` : url, { method: action === 'restore' ? 'POST' : 'DELETE' })
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(action === 'restore' ? '录像已恢复。' : '录像已永久删除。', false)
     await loadTrash()
     if (action === 'restore') await loadRecordings()
   } catch (error) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`操作失败：${toErrorMessage(error)}`, true)
   } finally {
     deletingId.value = ''
   }
 }
 
+// clearTrash：清空相应状态、选择或提示。
 async function clearTrash() {
   if (props.currentUser?.role !== 'admin' || !trashItems.value?.length ||
       deletingId.value || trashLoading.value || trashClearing.value) return
@@ -206,10 +271,13 @@ async function clearTrash() {
   trashClearing.value = true
   try {
     await request('/api/camera/recordings/trash', {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'DELETE', signal: AbortSignal.timeout(10 * 60_000),
     })
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast('回收站已清空。', false)
   } catch (error) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`清空回收站失败，部分文件可能已删除：${toErrorMessage(error)}`, true)
   } finally {
     await loadTrash()
@@ -217,6 +285,7 @@ async function clearTrash() {
   }
 }
 
+// formatSize：将输入格式化为对应的界面文本。
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -224,10 +293,12 @@ function formatSize(bytes: number) {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
 }
 
+// fileName：处理与file Name相关的输入并更新或返回调用方所需状态。
 function fileName(path: string) {
   return path.split(/[\\/]/).pop() || path
 }
 
+// statusLabel：处理与status Label相关的输入并更新或返回调用方所需状态。
 function statusLabel(value: string) {
   if (value === 'Recording') return '录制中'
   if (value === 'Completed') return '已完成'
@@ -235,6 +306,7 @@ function statusLabel(value: string) {
   return value
 }
 
+// openPreview：处理与open Preview相关的输入并更新或返回调用方所需状态。
 async function openPreview(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
   preview.value = { item, segment }
   previewError.value = false
@@ -243,10 +315,12 @@ async function openPreview(item: CameraRecordingListItem, segment: CameraRecordi
   previewDialog.value?.showModal()
 }
 
+// closePreview：处理与close Preview相关的输入并更新或返回调用方所需状态。
 function closePreview() {
   previewDialog.value?.close()
 }
 
+// previewUrl：处理与preview Url相关的输入并更新或返回调用方所需状态。
 function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
   return `/api/rooms/${item.roomId}/camera/recordings/${item.recording.id}/${segment.id}?preview=true`
 }

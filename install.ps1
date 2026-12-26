@@ -1,24 +1,39 @@
 ﻿param(
     # 应用文件、持久数据和监听地址可按部署环境覆盖。
+    # -InstallDir 指定 RoomControl 程序文件的安装路径；空值时由安装路径解析函数询问盘符并采用默认目录。
     [string]$InstallDir = "",
+    # -DataDir 指定数据库、密钥、日志和备份等持久数据的路径；空值时使用默认数据目录。
     [string]$DataDir = "",
+    # -RecordingDir 指定新安装录像文件的存储路径；空值时使用默认录像目录。
     [string]$RecordingDir = "",
+    # -ListenUrl 指定 API 的监听 URL；默认监听所有 IPv4 地址的 HTTP 5000 端口。
     [string]$ListenUrl = "http://0.0.0.0:5000",
     # 注册为 Windows 服务；删除服务时可只运行 -RemoveService。
+    # -InstallAsService 要求部署脚本创建并启动 Windows 服务。
     [switch]$InstallAsService,
+    # -RemoveService 仅删除指定服务，不重建应用或修改数据。
     [switch]$RemoveService,
+    # -ServiceName 是注册、删除 Windows 服务时使用的服务名。
     [string]$ServiceName = "RoomControl",
+    # -TimeZoneId 指定生产站点的 Windows 时区 ID；空值沿用现有配置或应用默认值。
     [string]$TimeZoneId = "",
     # 反向代理终止 TLS 时强制会话 Cookie 带 Secure，并补充浏览器实际访问的来源。
+    # -RequireHttps 要求认证 Cookie 仅通过 HTTPS 发送。
     [switch]$RequireHttps,
     # 明确接受非回环 HTTP 明文传输凭据的风险。
+    # -AllowInsecureHttp 显式允许非回环 HTTP 监听；与 -RequireHttps 互斥。
     [switch]$AllowInsecureHttp,
+    # -AllowedOrigins 为跨源请求配置允许的来源 URL。
     [string[]]$AllowedOrigins = @(),
+    # -KnownProxies 列出可受信任的反向代理 IP 地址。
     [string[]]$KnownProxies = @(),
     # 服务运行账户；默认 NT AUTHORITY\LocalService，避免应用进程继承 SYSTEM 权限。
+    # -ServiceAccount 指定受支持的 Windows 服务账户名。
     [string]$ServiceAccount = "NT AUTHORITY\LocalService",
     # 明确接受 LocalSystem 高权限模式；除非显式指定，否则拒绝。
+    # -AllowPrivilegedServiceAccount 是使用 LocalSystem 时必须明确给出的授权开关。
     [switch]$AllowPrivilegedServiceAccount,
+    # -Help 显示脚本用法并立即退出。
     [switch]$Help
 )
 
@@ -61,14 +76,20 @@ if ($RequireHttps -and $AllowInsecureHttp) {
     throw "-RequireHttps 与 -AllowInsecureHttp 不能同时使用。"
 }
 # 使用脚本所在目录定位项目文件，因此可从任意当前目录调用本脚本。
+# $repositoryRoot 是源码仓库根目录的绝对路径。
 $repositoryRoot = $PSScriptRoot
+# $apiProject 和 $trayProject 分别保存 API 与托盘程序的 .NET 项目文件路径。
 $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api.csproj"
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
+# $webDirectory 是前端项目目录；$deployScript 是负责安装文件与应用配置的部署脚本。
 $webDirectory = Join-Path $repositoryRoot "web"
 $deployScript = Join-Path $repositoryRoot "scripts\Deploy-RoomControl.ps1"
+# $mediaMtxDirectory 指向仓库内随安装发布的 MediaMTX 文件。
 $mediaMtxDirectory = Join-Path $repositoryRoot "backend\RoomControl.Api\mediamtx"
+# $buildRequirements 和 $installPathsScript 分别提供构建前置条件检查与安装路径解析。
 $buildRequirements = Join-Path $repositoryRoot "scripts\BuildRequirements.ps1"
 $installPathsScript = Join-Path $repositoryRoot "scripts\InstallPaths.ps1"
+# $principal 表示当前 Windows 身份，用于判断是否具有管理员权限。
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 # 部署时需要设置数据目录 ACL，因此在构建前先检查权限。
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -89,17 +110,20 @@ if ($RemoveService) {
 
 . $installPathsScript
 $paths = Get-RoomControlInstallPaths -InstallDir $InstallDir -DataDir $DataDir -RecordingDir $RecordingDir
+# $paths 包含解析出的程序、数据和录像目录；下列赋值将结果用于后续构建与部署参数。
 $InstallDir = $paths.InstallDir
 $DataDir = $paths.DataDir
 $RecordingDir = $paths.RecordingDir
 
 . $buildRequirements
+# $mediaMtxFile 逐一表示安装必须具备的可执行文件、配置模板和许可证文件名。
 foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
     if (-not (Test-Path -LiteralPath (Join-Path $mediaMtxDirectory $mediaMtxFile))) {
         throw "本地缺少 MediaMTX 文件：$(Join-Path $mediaMtxDirectory $mediaMtxFile)。请先将 MediaMTX 文件放入该目录后重试；安装过程不会联网下载。"
     }
 }
 Assert-MediaMtxAuthConfiguration -ConfigPath (Join-Path $mediaMtxDirectory "mediamtx.yml")
+# $mediaMtxVersion 是本地 MediaMTX 可执行文件的产品版本，用于确认与当前配置兼容。
 $mediaMtxVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo(
     (Join-Path $mediaMtxDirectory "mediamtx.exe")).ProductVersion
 if ($mediaMtxVersion -notmatch "(?<!\d)v?1\.22\.1(?!\d)") {
@@ -109,14 +133,17 @@ if ($mediaMtxVersion -notmatch "(?<!\d)v?1\.22\.1(?!\d)") {
 Assert-BuildRequirements
 
 # 数据库已存在视为升级安装：沿用现有账号与密码，不再提示凭据。
+# $databasePath 是目标数据库路径；$isUpgrade 用于区分新安装与保留账号的升级安装。
 $databasePath = Join-Path $DataDir "roomcontrol.db"
 $isUpgrade = Test-Path -LiteralPath $databasePath
+# $credential 在首次安装时保存安全凭据对象，升级安装时保持为空。
 $credential = $null
 if ($isUpgrade) {
     Write-Host "检测到已有数据库，本次为升级安装，将沿用现有管理员账号与密码。"
 }
 else {
     # 空用户名使用默认值；去除首尾空格以避免创建后难以登录的账号。
+    # $adminUsername 是首次安装创建管理员所用的用户名。
     $adminUsername = Read-Host "管理员用户名 [admin]"
     if ([string]::IsNullOrWhiteSpace($adminUsername)) {
         $adminUsername = "admin"
@@ -124,8 +151,10 @@ else {
     $adminUsername = $adminUsername.Trim()
 
     # 密码不回显；构建前完成校验，避免长时间构建后才发现输入无效。
+    # $password 与 $passwordAgain 分别接收两次安全字符串输入。
     $password = Read-Host "设置管理员密码（至少 12 个字符）" -AsSecureString
     $passwordAgain = Read-Host "再次输入管理员密码" -AsSecureString
+    # $plainPassword 和 $plainPasswordAgain 是仅用于长度及一致性校验的短暂明文副本。
     $plainPassword = (New-Object System.Net.NetworkCredential("", $password)).Password
     $plainPasswordAgain = (New-Object System.Net.NetworkCredential("", $passwordAgain)).Password
     if ($plainPassword.Length -lt 12) {
@@ -135,12 +164,14 @@ else {
         throw "两次输入的管理员密码不一致。"
     }
     # 凭据以 PSCredential 传给部署脚本，明文密码只在安装进程中短暂存在。
+    # $credential 把用户名与安全字符串封装为部署脚本可接收的凭据对象。
     $credential = [System.Management.Automation.PSCredential]::new($adminUsername, $password)
     $plainPassword = $null
     $plainPasswordAgain = $null
 }
 
 # 发布暂存目录按当前进程 PID 命名，避免与并发安装冲突。
+# $publishDirectory 暂存前后端构建产物，部署结束后由 finally 清理。
 $publishDirectory = Join-Path $env:TEMP "RoomControl-publish-$PID"
 try {
     # npm 命令需要在 web 目录执行；内层 finally 保证失败时也恢复原工作目录。
@@ -168,18 +199,22 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "托盘管理器发布失败。" }
 
     Write-Host "正在复制本地 MediaMTX 文件..."
+    # $mediaMtxPublishDirectory 是暂存发布目录中的 MediaMTX 子目录。
     $mediaMtxPublishDirectory = Join-Path $publishDirectory "mediamtx"
     New-Item -ItemType Directory -Force -Path $mediaMtxPublishDirectory | Out-Null
+    # $mediaMtxFile 逐一表示需要复制到发布目录的 MediaMTX 资产文件。
     foreach ($mediaMtxFile in @("mediamtx.exe", "mediamtx.yml", "LICENSE")) {
         Copy-Item -LiteralPath (Join-Path $mediaMtxDirectory $mediaMtxFile) `
             -Destination $mediaMtxPublishDirectory -Force
     }
 
     # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和 SignalR。
+    # $webRoot 是发布目录内由 API 提供服务的前端静态资源目录。
     $webRoot = Join-Path $publishDirectory "wwwroot"
     New-Item -ItemType Directory -Force -Path $webRoot | Out-Null
     Copy-Item -Path (Join-Path $webDirectory "dist\*") -Destination $webRoot -Recurse -Force
 
+    # $deployArgs 汇集本次安装的路径、监听、安全选项与服务配置，以命名参数传给部署脚本。
     $deployArgs = @{
         SourceDirectory = $publishDirectory
         InstallDir      = $InstallDir
@@ -192,6 +227,7 @@ try {
         AllowedOrigins  = $AllowedOrigins
         ServiceAccount  = $ServiceAccount
     }
+    # 下列条件项只在调用者明确指定相应可选配置时加入部署参数表。
     if ($KnownProxies.Count -gt 0) {
         $deployArgs.KnownProxies = $KnownProxies
     }

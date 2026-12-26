@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { formatRelative, isOverdue, localDayBounds } from './format'
 
+// now 常量：保存now的当前状态或计算值。
 const now = new Date('2026-12-11T08:00:00Z').getTime()
 
 describe('localDayBounds', () => {
@@ -8,11 +9,15 @@ describe('localDayBounds', () => {
     vi.stubEnv('TZ', 'America/New_York')
     try {
       expect(localDayBounds('2026-03-08')).toEqual({
+        // startUtc 字段：存放start Utc对应的状态、配置或业务数据。
         startUtc: '2026-03-08T05:00:00.000Z',
+        // endUtc 字段：存放end Utc对应的状态、配置或业务数据。
         endUtc: '2026-03-09T04:00:00.000Z',
       })
       expect(localDayBounds('2026-11-01')).toEqual({
+        // startUtc 字段：存放start Utc对应的状态、配置或业务数据。
         startUtc: '2026-11-01T04:00:00.000Z',
+        // endUtc 字段：存放end Utc对应的状态、配置或业务数据。
         endUtc: '2026-11-02T05:00:00.000Z',
       })
     } finally {
@@ -23,24 +28,35 @@ describe('localDayBounds', () => {
 
 describe('formatRelative', () => {
   it('formats future and past durations', () => {
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative(new Date(now + 5_000), now)).toBe('刚刚')
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative(new Date(now + 30_000), now)).toBe('30 秒后')
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative(new Date(now - 30_000), now)).toBe('30 秒前')
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative(new Date(now + 2 * 60_000), now)).toBe('2 分钟后')
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative(new Date(now - 3 * 3_600_000), now)).toBe('3 小时前')
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative(new Date(now + 2 * 86_400_000), now)).toBe('2 天后')
   })
 
   it('returns a placeholder for missing or invalid values', () => {
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative(null, now)).toBe('—')
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(formatRelative('not-a-date', now)).toBe('—')
   })
 })
 
 describe('isOverdue', () => {
   it('keeps a one-minute tolerance and ignores missing values', () => {
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(isOverdue(new Date(now - 30_000), now)).toBe(false)
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(isOverdue(new Date(now - 61_000), now)).toBe(true)
+    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(isOverdue(null, now)).toBe(false)
   })
 })

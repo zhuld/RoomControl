@@ -22,10 +22,14 @@ public interface ICameraSecretProtector
 /// </summary>
 public sealed class CameraSecretProtector : ICameraSecretProtector
 {
+    /// <summary>编译时常量；初始化值为 "dp:v1:"。</summary>
     private const string Prefix = "dp:v1:";
+    /// <summary>保存所属实例的protector状态。</summary>
     private readonly IDataProtector _protector;
+    /// <summary>保存所属实例的logger状态。</summary>
     private readonly ILogger<CameraSecretProtector> _logger;
 
+    /// <summary>执行Camera Secret Protector的具体处理。</summary>
     public CameraSecretProtector(
         IDataProtectionProvider provider,
         ILogger<CameraSecretProtector> logger)
@@ -34,14 +38,17 @@ public sealed class CameraSecretProtector : ICameraSecretProtector
         _logger = logger;
     }
 
+    /// <summary>执行Protect的具体处理。</summary>
     public string Protect(string plaintext) =>
         string.IsNullOrEmpty(plaintext)
             ? string.Empty
             : Prefix + _protector.Protect(plaintext);
 
+    /// <summary>判断是否满足Is Protected条件。</summary>
     public bool IsProtected(string stored) =>
         !string.IsNullOrEmpty(stored) && stored.StartsWith(Prefix, StringComparison.Ordinal);
 
+    /// <summary>执行Unprotect的具体处理。</summary>
     public string Unprotect(string stored)
     {
         if (!IsProtected(stored))
@@ -54,6 +61,7 @@ public sealed class CameraSecretProtector : ICameraSecretProtector
         {
             return _protector.Unprotect(stored[Prefix.Length..]);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (exception is CryptographicException or FormatException)
         {
             // 密钥环丢失或更换后无法解密：按未配置密码处理，避免把密文当密码发给设备。

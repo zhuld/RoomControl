@@ -5,9 +5,11 @@ namespace RoomControl.Api.Tests;
 /// <summary>验证 CIP Raw 报文编码、Join 解析及协议边界条件。</summary>
 public sealed class CipProtocolCodecTests
 {
+    /// <summary>执行构造Sign On_Uses Short Format And Places Ipid In Expected Payload Byte处理。</summary>
     [Fact]
     public void BuildSignOn_UsesShortFormatAndPlacesIpidInExpectedPayloadByte()
     {
+        // message：协议或日志中构造的消息。
         var message = CipProtocolCodec.BuildSignOn(3);
 
         Assert.Equal(0x0A, message[0]);
@@ -16,9 +18,11 @@ public sealed class CipProtocolCodecTests
         Assert.Equal(3, message[4]);
     }
 
+    /// <summary>执行构造Digital Pulse Command_Uses Button Join Event For Press And Release处理。</summary>
     [Fact]
     public void BuildDigitalPulseCommand_UsesButtonJoinEventForPressAndRelease()
     {
+        // message：协议或日志中构造的消息。
         var message = CipProtocolCodec.BuildDigitalPulseCommand(5);
 
         Assert.Equal(
@@ -30,13 +34,17 @@ public sealed class CipProtocolCodecTests
             message);
     }
 
+    /// <summary>执行解析Join Update_Parses Digital Analog And Serial Joins处理。</summary>
     [Fact]
     public void ParseJoinUpdate_ParsesDigitalAnalogAndSerialJoins()
     {
+        // digital：保存digital值。
         var digital = CipProtocolCodec.ParseJoinUpdate(
             new CipMessage(0x05, [0x00, 0x00, 0x03, 0x00, 0x04, 0x00]));
+        // analog：保存analog值。
         var analog = CipProtocolCodec.ParseJoinUpdate(
             new CipMessage(0x05, [0x00, 0x00, 0x05, 0x14, 0x00, 0x04, 0x01, 0xF4]));
+        // serial：保存serial值。
         var serial = CipProtocolCodec.ParseJoinUpdate(
             new CipMessage(0x12, [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x03, 0x4F, 0x4B]));
 
@@ -45,6 +53,7 @@ public sealed class CipProtocolCodecTests
         Assert.Equal(AdapterJoinUpdate.Serial(101, "OK"), serial);
     }
 
+    /// <summary>执行构造Analog And Serial Commands_Use Cip Join Layouts处理。</summary>
     [Fact]
     public void BuildAnalogAndSerialCommands_UseCipJoinLayouts()
     {
@@ -59,6 +68,7 @@ public sealed class CipProtocolCodecTests
             CipProtocolCodec.BuildSerialCommand(101, "OK"));
     }
 
+    /// <summary>执行构造Analog And Serial Commands_Validate Join Range And Ascii Payload处理。</summary>
     [Fact]
     public void BuildAnalogAndSerialCommands_ValidateJoinRangeAndAsciiPayload()
     {
@@ -70,6 +80,7 @@ public sealed class CipProtocolCodecTests
             () => CipProtocolCodec.BuildSerialCommand(1, new string('A', 248)));
     }
 
+    /// <summary>判断是否满足Is Update Ended_Matches Update Ended Marker Only条件。</summary>
     [Fact]
     public void IsUpdateEnded_MatchesUpdateEndedMarkerOnly()
     {
@@ -78,6 +89,7 @@ public sealed class CipProtocolCodecTests
         Assert.False(CipProtocolCodec.IsUpdateEnded(new CipMessage(0x05, [0x00, 0x00, 0x03, 0x00, 0x04, 0x00])));
     }
 
+    /// <summary>判断是否满足Is Accepted_Matches Controller Reply条件。</summary>
     [Fact]
     public void IsAccepted_MatchesControllerReply()
     {
@@ -89,6 +101,7 @@ public sealed class CipProtocolCodecTests
         Assert.False(CipProtocolCodec.IsAccepted(new CipMessage(0x05, [0x00, 0x00, 0x00])));
     }
 
+    /// <summary>执行构造Digital Pulse Command_Rejects Out Of Range Numbers处理。</summary>
     [Fact]
     public void BuildDigitalPulseCommand_RejectsOutOfRangeNumbers()
     {
@@ -98,6 +111,7 @@ public sealed class CipProtocolCodecTests
             () => CipProtocolCodec.BuildDigitalPulseCommand(32769));
     }
 
+    /// <summary>执行Describe Raw_Splits Pulse Into Press And Release的具体处理。</summary>
     [Fact]
     public void DescribeRaw_SplitsPulseIntoPressAndRelease()
     {
@@ -106,6 +120,7 @@ public sealed class CipProtocolCodecTests
             CipProtocolCodec.DescribeRaw(CipProtocolCodec.BuildDigitalPulseCommand(5)));
     }
 
+    /// <summary>执行Describe Raw_Describes Sign On And State Replay的具体处理。</summary>
     [Fact]
     public void DescribeRaw_DescribesSignOnAndStateReplay()
     {
@@ -116,6 +131,7 @@ public sealed class CipProtocolCodecTests
             CipProtocolCodec.DescribeRaw([0x05, 0x00, 0x05, 0x00, 0x00, 0x02, 0x03, 0x16]));
     }
 
+    /// <summary>执行Describe Raw_Describes Digital Join Level的具体处理。</summary>
     [Fact]
     public void DescribeRaw_DescribesDigitalJoinLevel()
     {
@@ -127,6 +143,7 @@ public sealed class CipProtocolCodecTests
             CipProtocolCodec.DescribeRaw([0x05, 0x00, 0x06, 0x00, 0x00, 0x03, 0x00, 0x04, 0x80]));
     }
 
+    /// <summary>执行Describe Raw_Describes Analog And Serial Values的具体处理。</summary>
     [Fact]
     public void DescribeRaw_DescribesAnalogAndSerialValues()
     {
@@ -141,13 +158,16 @@ public sealed class CipProtocolCodecTests
     [Theory]
     [InlineData(new byte[] { 0x0D, 0x00, 0x00 }, "心跳请求")]
     [InlineData(new byte[] { 0x0E, 0x00, 0x02, 0x00, 0x00 }, "心跳应答")]
+    /// <summary>执行Describe Raw_Identifies Common Frames的具体处理。</summary>
     [InlineData(new byte[] { 0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x03 }, "注册应答：已接受")]
+    /// <summary>执行Describe Raw_Identifies Common Frames的具体处理。</summary>
     [InlineData(new byte[] { 0x02, 0x00, 0x03, 0xFF, 0xFF, 0x02 }, "注册应答：已拒绝")]
     public void DescribeRaw_IdentifiesCommonFrames(byte[] raw, string expected)
     {
         Assert.Equal(expected, CipProtocolCodec.DescribeRaw(raw));
     }
 
+    /// <summary>执行Describe Raw_Reports Truncated Data的具体处理。</summary>
     [Fact]
     public void DescribeRaw_ReportsTruncatedData()
     {

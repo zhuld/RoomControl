@@ -25,6 +25,7 @@ try
 {
     runtime = builder.AddRoomControl();
 }
+// exception：当前捕获并用于诊断的异常对象。
 catch (InvalidOperationException exception)
 {
     // 配置错误与双实例启动属于可预期运维错误，输出中文原因并返回非零退出码，不打印堆栈。
@@ -36,7 +37,9 @@ catch (InvalidOperationException exception)
 var app = builder.Build();
 if (resetAdminPasswordRequested)
 {
+    // firstPassword：保存first Password值。
     string? firstPassword;
+    // confirmation：保存confirmation值。
     string? confirmation;
     try
     {
@@ -50,6 +53,7 @@ if (resetAdminPasswordRequested)
             confirmation = null;
         }
     }
+    // exception：当前捕获并用于诊断的异常对象。
     catch (InvalidOperationException exception)
     {
         Console.Error.WriteLine(exception.Message);
@@ -80,7 +84,9 @@ if (resetAdminPasswordRequested)
 
     try
     {
+        // scope：保存scope值。
         await using var scope = app.Services.CreateAsyncScope();
+        // userService：user Service业务服务。
         var userService = scope.ServiceProvider.GetRequiredService<UserService>();
         if (!userService.ResetAdminPassword(resetAdminUsername!, firstPassword))
         {
@@ -91,6 +97,7 @@ if (resetAdminPasswordRequested)
 
         Console.WriteLine($"管理员账号「{resetAdminUsername}」的密码已重置；旧会话已失效。");
     }
+    // exception：当前捕获并用于诊断的异常对象。
     catch (ArgumentException exception)
     {
         Console.Error.WriteLine(exception.Message);

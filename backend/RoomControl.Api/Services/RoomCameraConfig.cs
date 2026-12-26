@@ -18,6 +18,7 @@ public static class RoomCameraConfig
         ICameraSecretProtector secretProtector,
         string subject)
     {
+        // trimmedUrl：trimmed Url资源地址。
         var trimmedUrl = rtspUrl?.Trim() ?? string.Empty;
         if (trimmedUrl.Length == 0)
         {
@@ -37,6 +38,7 @@ public static class RoomCameraConfig
                 $"{subject}的摄像头地址必须是有效的 RTSP URL，不能包含账号、密码或片段；仅大华常见地址允许通道和码流查询参数。");
         }
 
+        // host：目标主机名或 IP 地址。
         var host = uri.IdnHost;
         if (host.Length > Limits.MaxHostLength || !IsValidCameraHost(host))
         {
@@ -47,12 +49,14 @@ public static class RoomCameraConfig
             throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或链路本地地址。");
         }
 
+        // port：目标 TCP/UDP 端口。
         var port = uri.IsDefaultPort ? RoomCameraDefaults.Port : uri.Port;
         if (port is < 1 or > Limits.MaxCameraPort)
         {
             throw new ArgumentException($"{subject}的摄像头 RTSP 端口需在 1–{Limits.MaxCameraPort} 之间。");
         }
 
+        // trimmedUsername：保存trimmed Username值。
         var trimmedUsername = username?.Trim() ?? string.Empty;
         if (trimmedUsername.Length > Limits.MaxCameraUsernameLength)
         {
@@ -60,6 +64,7 @@ public static class RoomCameraConfig
                 $"{subject}的摄像头用户名不能超过 {Limits.MaxCameraUsernameLength} 个字符。");
         }
 
+        // trimmedPassword：保存trimmed Password值。
         var trimmedPassword = password ?? string.Empty;
         if (trimmedPassword.Length > Limits.MaxCameraPasswordLength)
         {
@@ -67,7 +72,9 @@ public static class RoomCameraConfig
                 $"{subject}的摄像头密码不能超过 {Limits.MaxCameraPasswordLength} 个字符。");
         }
 
+        // path：文件或资源的完整路径。
         var path = uri.GetComponents(UriComponents.Path, UriFormat.UriEscaped);
+        // normalizedUrl：normalized Url资源地址。
         var normalizedUrl = $"rtsp://{host}:{port}/{path}{uri.Query}";
         if (normalizedUrl.Length > Limits.MaxCameraRtspUrlLength)
         {
@@ -106,6 +113,7 @@ public static class RoomCameraConfig
         ICameraSecretProtector secretProtector,
         string subject)
     {
+        // trimmedHost：保存主机地址。
         var trimmedHost = host?.Trim() ?? string.Empty;
         if (trimmedHost.Length == 0)
         {
@@ -150,6 +158,7 @@ public static class RoomCameraConfig
         room.CameraRtspUrl = string.Empty;
     }
 
+    /// <summary>判断是否满足Is Allowed Query条件。</summary>
     private static bool IsAllowedQuery(Uri uri)
     {
         if (uri.Query.Length == 0)
@@ -162,6 +171,7 @@ public static class RoomCameraConfig
             return false;
         }
 
+        // query：组合后的查询或筛选条件。
         var query = QueryHelpers.ParseQuery(uri.Query);
         return query.Count == 2 &&
             query.TryGetValue("channel", out var channel) && channel.Count == 1 &&
@@ -179,6 +189,7 @@ public static class RoomCameraConfig
             return false;
         }
 
+        // ch：当前循环迭代出的元素。
         foreach (var ch in host)
         {
             if (!char.IsLetterOrDigit(ch) && ch != '.' && ch != '-')
@@ -199,6 +210,7 @@ public static class RoomCameraConfig
             return true;
         }
 
+        // ipv4：保存ipv4值。
         var ipv4 = address.GetAddressBytes();
         return IPAddress.IsLoopback(address)
             || ipv4[0] == 0

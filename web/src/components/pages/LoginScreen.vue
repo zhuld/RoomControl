@@ -4,7 +4,9 @@ import { ApiError, readJson, request, toErrorMessage } from '../../api'
 import {
   MAX_PASSWORD_LENGTH,
   MAX_USERNAME_LENGTH,
+  // Branding 类型：限定Branding可用的数据形状或取值。
   type Branding,
+  // CurrentUser 类型：限定Current User可用的数据形状或取值。
   type CurrentUser,
 } from '../../types'
 import BrandLogo from '../ui/BrandLogo.vue'
@@ -14,14 +16,21 @@ import UiIcon from '../ui/UiIcon.vue'
 // 登录页自行管理表单与请求，成功后把会话身份交给根组件继续加载站点数据。
 defineProps<{ branding: Branding }>()
 
+// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
+  // authenticated 字段：存放authenticated对应的状态、配置或业务数据。
   authenticated: [user: CurrentUser]
 }>()
 
+// username 常量：保存username的响应式界面状态。
 const username = ref('')
+// password 常量：保存password的响应式界面状态。
 const password = ref('')
+// showPassword 常量：保存show Password的响应式界面状态。
 const showPassword = ref(false)
+// busy 常量：表示对应条件是否成立或功能是否启用。
 const busy = ref(false)
+// errorMessage 常量：保存当前操作或请求的错误提示。
 const errorMessage = ref('')
 
 // 登录接口的 401 表示账号或密码无效，通用提示容易误导为会话过期。
@@ -31,12 +40,15 @@ function loginFailureMessage(error: unknown) {
     : error
 }
 
+// login：处理与login相关的输入并更新或返回调用方所需状态。
 async function login() {
   busy.value = true
   errorMessage.value = ''
   try {
     await request('/api/auth/login', {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'POST',
+      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify({ username: username.value, password: password.value }),
     })
   } catch (error) {
@@ -48,7 +60,9 @@ async function login() {
   password.value = ''
   showPassword.value = false
   try {
+    // me 常量：保存me的当前状态或计算值。
     const me = await readJson<CurrentUser>('/api/auth/me')
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('authenticated', { username: me.username, role: me.role })
   } catch {
     // 登录接口成功但会话未生效时留在登录页，提示重新登录。

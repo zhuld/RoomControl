@@ -6,6 +6,10 @@ using RoomControl.Api.Models;
 namespace RoomControl.Api.Services;
 
 /// <summary>Quartz 执行入口；记录执行结果与每条下发指令的操作记录，并推进重复任务的下次执行时间。</summary>
+/// <summary>执行Scheduled Control Job的定时或后台任务。</summary>
+/// <summary>执行Scheduled Control Job的具体处理。</summary>
+/// <summary>执行Scheduled Control Job的定时或后台任务。</summary>
+/// <summary>执行Scheduled Control Job的具体处理。</summary>
 [DisallowConcurrentExecution]
 public sealed class ScheduledControlJob(
     /// <summary>数据库上下文工厂。</summary>
@@ -19,6 +23,7 @@ public sealed class ScheduledControlJob(
     /// <summary>日志记录器。</summary>
     ILogger<ScheduledControlJob> logger) : IJob
 {
+    /// <summary>执行执行Execute处理。</summary>
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         // 从 Job 数据中读取稳定 ID，再以数据库当前状态为准决定是否执行。
@@ -27,9 +32,12 @@ public sealed class ScheduledControlJob(
             throw new JobExecutionException("Quartz job has an invalid schedule ID.");
         }
 
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedule：异步操作返回的 当前计划或计划项。
         var schedule = await db.Schedules.Include(item => item.JoinMapping)
             .SingleOrDefaultAsync(item => item.Id == scheduleId, cancellationToken);
+        // runOnce：保存run Once值。
         var runOnce = context.MergedJobDataMap.TryGetValue("runOnce", out var runOnceValue) &&
             runOnceValue is string runOnceFlag &&
             string.Equals(runOnceFlag, "true", StringComparison.Ordinal);
@@ -38,7 +46,9 @@ public sealed class ScheduledControlJob(
             return;
         }
 
+        // scheduledAtUtc：scheduled At Utc UTC 时间。
         var scheduledAtUtc = context.ScheduledFireTimeUtc?.ToUniversalTime() ?? DateTimeOffset.UtcNow;
+        // execution：保存execution值。
         var execution = new ScheduleExecution
         {
             ScheduleId = schedule.Id,
@@ -47,6 +57,7 @@ public sealed class ScheduledControlJob(
         };
         db.ScheduleExecutions.Add(execution);
 
+        // mapping：保存mapping值。
         var mapping = schedule.JoinMapping;
         try
         {
@@ -59,6 +70,7 @@ public sealed class ScheduledControlJob(
             // 自动执行不经过 HTTP 审计中间件；每条下发指令单独留痕，便于按教室追溯。
             await TryWriteCommandAuditAsync(schedule, mapping.SendJoinNumber, AuditLogResults.CommandAccepted);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             execution.Status = "Failed";
@@ -110,6 +122,7 @@ public sealed class ScheduledControlJob(
                 "系统",
                 statusCode);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogWarning(

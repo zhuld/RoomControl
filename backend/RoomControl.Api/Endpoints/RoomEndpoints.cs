@@ -9,8 +9,10 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
+/// <summary>定义Room Endpoints相关的 HTTP API。</summary>
 internal static class RoomEndpoints
 {
+    /// <summary>注册Room Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapRoomEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapGet("/rooms", async (
@@ -18,6 +20,7 @@ internal static class RoomEndpoints
             ControllerStateStore stateStore,
             CancellationToken cancellationToken) =>
         {
+            // rooms：保存rooms值。
             var rooms = await db.Rooms.AsNoTracking()
                 .Include(room => room.Controller)
                 .ThenInclude(controller => controller!.JoinMappings)
@@ -29,11 +32,14 @@ internal static class RoomEndpoints
                 room => room.Id,
                 room => stateStore.GetRoomVersion(room.Id));
 
+            // buildingSortOrders：保存building Sort Orders值。
             var buildingSortOrders = await db.Buildings.AsNoTracking()
                 .ToDictionaryAsync(building => building.Name, building => building.SortOrder, cancellationToken);
+            // controllerIds：保存controller Ids值。
             var controllerIds = rooms.Where(room => room.Controller is not null)
                 .Select(room => room.Controller!.Id)
                 .ToArray();
+            // snapshots：保存snapshots值。
             var snapshots = await db.JoinSnapshots.AsNoTracking()
                 .Where(snapshot =>
                     controllerIds.Contains(snapshot.ControllerId) &&
@@ -44,6 +50,7 @@ internal static class RoomEndpoints
 
             JoinStateSnapshotResponse ReadSnapshot(Guid controllerId, int joinNumber)
             {
+                // snapshot：保存snapshot值。
                 var snapshot = snapshots.GetValueOrDefault($"{controllerId}:{joinNumber}");
                 return new JoinStateSnapshotResponse(snapshot?.DigitalValue ?? false, snapshot?.LastReportedAtUtc);
             }
@@ -112,6 +119,7 @@ internal static class RoomEndpoints
         {
             // 先取版本再读快照，确保期间发生的推送会表现为版本跳号。
             var version = stateStore.GetRoomVersion(roomId);
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.AsNoTracking()
                 .Include(item => item.Controller)
                 .ThenInclude(controller => controller!.JoinMappings)
@@ -129,6 +137,7 @@ internal static class RoomEndpoints
                 });
             }
 
+            // snapshots：保存snapshots值。
             var snapshots = await db.JoinSnapshots.AsNoTracking()
                 .Where(snapshot =>
                     snapshot.ControllerId == room.Controller.Id &&
@@ -190,6 +199,7 @@ internal static class RoomEndpoints
                 throw new ConflictException($"「{building} · {floor}」已存在教室「{name}」，请使用其他名称。");
             }
 
+            // room：新创建的 当前关联的教室。
             var room = new Room
             {
                 Name = name,
@@ -216,6 +226,7 @@ internal static class RoomEndpoints
         {
             var (name, building, floor) = EndpointHelpers.NormalizeRoom(request);
             await EndpointHelpers.EnsureLocationAsync(db, building, floor, cancellationToken);
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
             EndpointHelpers.EnsureVersion(room.Version, request.Version);
@@ -249,6 +260,7 @@ internal static class RoomEndpoints
         {
             return await recordingService.RunExclusiveAsync(async () =>
             {
+                // room：异步操作返回的 当前关联的教室。
                 var room = await db.Rooms.Include(item => item.Controller)
                     .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                     ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
@@ -276,8 +288,10 @@ internal static class RoomEndpoints
             MediaMtxClient mediaMtx,
             CancellationToken cancellationToken) =>
         {
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            // wasConfigured：保存was Configured值。
             var wasConfigured = room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0;
             RoomCameraConfig.ApplyRtsp(
                 room,
@@ -315,6 +329,7 @@ internal static class RoomEndpoints
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
@@ -324,6 +339,7 @@ internal static class RoomEndpoints
             }
 
             httpContext.Response.Headers.CacheControl = "no-store";
+            // supportsPtz：保存supports Ptz值。
             var supportsPtz = await ptzClient.SupportsPtzAsync(
                 room.CameraHost,
                 room.CameraRtspUrl,
@@ -344,6 +360,7 @@ internal static class RoomEndpoints
             CameraPtzClient ptzClient,
             CancellationToken cancellationToken) =>
         {
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
@@ -356,7 +373,9 @@ internal static class RoomEndpoints
                 throw new ArgumentException("摄像头 PTZ 移动方向无效。");
             }
 
+            // password：保存password值。
             var password = secretProtector.Unprotect(room.CameraPassword);
+            // supportsPtz：保存supports Ptz值。
             var supportsPtz = await ptzClient.SupportsPtzAsync(
                 room.CameraHost,
                 room.CameraRtspUrl,
@@ -468,6 +487,7 @@ internal static class RoomEndpoints
         api.MapGet("/camera/recordings/trash/{trashId:guid}", async (
             Guid trashId, CameraRecordingService recordings, HttpContext context, CancellationToken cancellationToken) =>
         {
+            // file：异步操作返回的 本次读取或写入的文件。
             var file = await recordings.ResolveTrashDownloadAsync(trashId, cancellationToken);
             context.Response.Headers.CacheControl = "private, no-store";
             return Results.File(file.Path, "video/mp4", file.FileName, enableRangeProcessing: true);
@@ -503,6 +523,7 @@ internal static class RoomEndpoints
             CameraRecordingService recordings,
             CancellationToken cancellationToken) =>
         {
+            // actor：保存actor值。
             var actor = httpContext.User.Identity?.Name ?? "unknown";
             return Results.Ok(await recordings.StartAsync(roomId, actor, RecordingAccessFor(httpContext.User).UserId, cancellationToken));
         })
@@ -529,12 +550,14 @@ internal static class RoomEndpoints
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
+            // resolved：保存resolved值。
             var resolved = await recordings.ResolveDownloadAsync(
                 roomId,
                 recordingId,
                 segmentId,
                 cancellationToken);
             httpContext.Response.Headers.CacheControl = "private, no-store";
+            // preview：保存preview值。
             return preview == true
                 ? Results.File(await previews.OpenAsync(resolved.Path, cancellationToken), "video/mp4", enableRangeProcessing: true)
                 : Results.File(resolved.Path, "video/mp4", resolved.FileName, enableRangeProcessing: true);
@@ -588,9 +611,11 @@ internal static class RoomEndpoints
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            // rtspUrl：rtsp Url资源地址。
             var rtspUrl = room.CameraRtspUrl.Length > 0
                 ? room.CameraRtspUrl
                 : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
@@ -605,6 +630,7 @@ internal static class RoomEndpoints
                 room.CameraUsername,
                 secretProtector.Unprotect(room.CameraPassword),
                 cancellationToken);
+            // playbackUrl：playback Url资源地址。
             var playbackUrl = mediaMtx.GetWebRtcUrl(room.Id, httpContext.Request);
             if (controls.HasValue)
             {
@@ -613,12 +639,15 @@ internal static class RoomEndpoints
                     "controls",
                     controls.Value ? "true" : "false");
             }
+            // userId：user Id唯一标识。
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            // securityStamp：保存security Stamp值。
             var securityStamp = user.FindFirstValue(UserService.SecurityStampClaimType);
             if (!Guid.TryParse(userId, out var parsedUserId) || string.IsNullOrEmpty(securityStamp))
             {
                 return Results.Unauthorized();
             }
+            // playbackToken：保存令牌。
             var playbackToken = playbackTokens.Issue(room.Id, parsedUserId, securityStamp);
             playbackUrl = QueryHelpers.AddQueryString(playbackUrl, "roomControlToken", playbackToken);
             return Results.Redirect(playbackUrl);
@@ -626,17 +655,21 @@ internal static class RoomEndpoints
             .Produces(StatusCodes.Status302Found)
             .RequireAuthorization("OperatorOrAdmin");
 
+        // api：保存api值。
         return api;
     }
 
+    /// <summary>执行Recording Access For的具体处理。</summary>
     private static RecordingAccess RecordingAccessFor(ClaimsPrincipal user) =>
         new(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.IsInRole(UserRoleExtensions.AdminName));
 
+    /// <summary>执行执行Camera Preset处理。</summary>
     private static async Task<IResult> ExecuteCameraPresetAsync(Guid roomId, int presetId, bool save,
         ControlDbContext db, ICameraSecretProtector protector, CameraPtzClient ptzClient,
         CancellationToken cancellationToken)
     {
         if (presetId is < 1 or > 6) throw new ArgumentException("预置位编号必须为 1–6。");
+        // room：异步操作返回的 当前关联的教室。
         var room = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
             ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
         if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
@@ -646,4 +679,3 @@ internal static class RoomEndpoints
         return Results.NoContent();
     }
 }
-

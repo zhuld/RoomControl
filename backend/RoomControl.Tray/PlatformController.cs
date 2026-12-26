@@ -11,6 +11,7 @@ using System.Threading;
 
 namespace RoomControl.Tray
 {
+    /// <summary>表示Platform State相关的数据和职责。</summary>
     internal enum PlatformState
     {
         NotConfigured,
@@ -21,11 +22,16 @@ namespace RoomControl.Tray
         Error
     }
 
+    /// <summary>表示Platform Status相关的数据和职责。</summary>
     internal sealed class PlatformStatus
     {
+        /// <summary>获取或设置State的当前值。</summary>
         public PlatformState State { get; set; }
+        /// <summary>获取或设置ProcessId的当前值。</summary>
         public int ProcessId { get; set; }
+        /// <summary>获取或设置Message的当前值。</summary>
         public string Message { get; set; } = string.Empty;
+        /// <summary>获取或设置MediaMtxStatus的当前值。</summary>
         public string MediaMtxStatus { get; set; } = "状态未知";
 
         public bool IsRunning
@@ -34,36 +40,50 @@ namespace RoomControl.Tray
         }
     }
 
+    /// <summary>表示Platform Operation Result相关的数据和职责。</summary>
     internal sealed class PlatformOperationResult
     {
+        /// <summary>获取或设置Success的当前值。</summary>
         public bool Success { get; private set; }
+        /// <summary>获取或设置Message的当前值。</summary>
         public string Message { get; private set; } = string.Empty;
 
+        /// <summary>构造表示操作成功的响应。</summary>
         public static PlatformOperationResult Ok(string message)
         {
             return new PlatformOperationResult { Success = true, Message = message };
         }
 
+        /// <summary>构造表示操作失败的响应。</summary>
         public static PlatformOperationResult Fail(string message)
         {
             return new PlatformOperationResult { Success = false, Message = message };
         }
     }
 
+    /// <summary>表示Platform Controller相关的数据和职责。</summary>
     internal sealed class PlatformController : IDisposable
     {
+        /// <summary>保存用于Health Client的类型级状态。</summary>
         private static readonly HttpClient HealthClient = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(2)
         };
 
+        /// <summary>保存所属实例的sync Root状态。</summary>
         private readonly object _syncRoot = new object();
+        /// <summary>保存所属实例的recent Error状态。</summary>
         private readonly StringBuilder _recentError = new StringBuilder();
+        /// <summary>保存所属实例的settings状态。</summary>
         private TraySettings _settings;
+        /// <summary>保存所属实例的process状态。</summary>
         private Process? _process;
+        /// <summary>保存所属实例的stdout Writer状态。</summary>
         private StreamWriter? _stdoutWriter;
+        /// <summary>保存所属实例的stderr Writer状态。</summary>
         private StreamWriter? _stderrWriter;
 
+        /// <summary>执行Platform Controller的具体处理。</summary>
         public PlatformController(TraySettings settings)
         {
             _settings = settings.Clone();
@@ -74,6 +94,7 @@ namespace RoomControl.Tray
             get { return _settings.Clone(); }
         }
 
+        /// <summary>更新Settings。</summary>
         public void UpdateSettings(TraySettings settings)
         {
             lock (_syncRoot)
@@ -82,8 +103,10 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>获取Status。</summary>
         public PlatformStatus GetStatus()
         {
+            // settings：当前加载或待保存的设置。
             var settings = Settings;
             if (!settings.IsConfigured)
             {
@@ -94,6 +117,7 @@ namespace RoomControl.Tray
                 };
             }
 
+            // processInfo：保存process Info值。
             var processInfo = FindRunningProcess(settings);
             if (processInfo == null)
             {
@@ -123,15 +147,19 @@ namespace RoomControl.Tray
             };
         }
 
+        /// <summary>执行启动Start处理。</summary>
         public PlatformOperationResult Start()
         {
+            // settings：当前加载或待保存的设置。
             var settings = Settings;
+            // validation：保存validation值。
             var validation = ValidateForStart(settings);
             if (validation != null)
             {
                 return PlatformOperationResult.Fail(validation);
             }
 
+            // existing：保存existing值。
             var existing = FindRunningProcess(settings);
             if (existing != null)
             {
@@ -155,9 +183,11 @@ namespace RoomControl.Tray
                 return PlatformOperationResult.Fail("端口 " + settings.Port + " 已被占用，请更换端口或停止占用该端口的程序。");
             }
 
+            // process：保存process值。
             Process process;
             try
             {
+                // logDirectory：保存log Directory值。
                 var logDirectory = settings.LogDirectory;
                 Directory.CreateDirectory(logDirectory);
                 _stdoutWriter = CreateLogWriter(Path.Combine(logDirectory, TrayConstants.ApiOutLogFileName));
@@ -168,6 +198,7 @@ namespace RoomControl.Tray
                     _recentError.Clear();
                 }
 
+                // startInfo：保存start Info值。
                 var startInfo = new ProcessStartInfo
                 {
                     FileName = TrayConstants.DotnetCommand,
@@ -202,6 +233,7 @@ namespace RoomControl.Tray
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("启动 RoomControl 失败。", ex);
@@ -214,9 +246,11 @@ namespace RoomControl.Tray
                 _process = process;
             }
 
+            // deadline：保存deadline值。
             var deadline = DateTime.UtcNow.AddSeconds(45);
             while (DateTime.UtcNow < deadline)
             {
+                // hasExited：保存has Exited值。
                 bool hasExited;
                 try
                 {
@@ -230,6 +264,7 @@ namespace RoomControl.Tray
 
                 if (hasExited)
                 {
+                    // errorTail：保存error Tail值。
                     var errorTail = GetRecentError();
                     DisposeLogWriters();
                     lock (_syncRoot)
@@ -237,9 +272,11 @@ namespace RoomControl.Tray
                         _process = null;
                     }
 
+                    // detail：保存detail值。
                     var detail = string.IsNullOrWhiteSpace(errorTail)
                         ? "请查看日志：" + settings.LogDirectory
                         : "错误信息：" + errorTail;
+                    // exitCode：保存exit Code值。
                     var exitCode = -1;
                     try
                     {
@@ -274,13 +311,18 @@ namespace RoomControl.Tray
             return PlatformOperationResult.Fail("平台启动超时。请查看日志：" + settings.LogDirectory);
         }
 
+        /// <summary>执行停止Stop处理。</summary>
         public PlatformOperationResult Stop()
         {
+            // settings：当前加载或待保存的设置。
             var settings = Settings;
+            // processInfo：保存process Info值。
             var processInfo = FindRunningProcess(settings);
+            // processId：process Id唯一标识。
             int? processId = processInfo == null ? (int?)null : processInfo.ProcessId;
             if (!processId.HasValue)
             {
+                // tracked：保存tracked值。
                 Process? tracked;
                 lock (_syncRoot)
                 {
@@ -310,6 +352,7 @@ namespace RoomControl.Tray
 
             try
             {
+                // taskkill：保存taskkill值。
                 var taskkill = new ProcessStartInfo
                 {
                     FileName = Path.Combine(Environment.SystemDirectory, TrayConstants.TaskkillFileName),
@@ -326,6 +369,7 @@ namespace RoomControl.Tray
                         return PlatformOperationResult.Fail("无法启动 taskkill。");
                     }
 
+                    // output：保存output值。
                     var output = killer.StandardOutput.ReadToEnd() + killer.StandardError.ReadToEnd();
                     if (!killer.WaitForExit(10000))
                     {
@@ -338,6 +382,7 @@ namespace RoomControl.Tray
                     }
                 }
 
+                // deadline：保存deadline值。
                 var deadline = DateTime.UtcNow.AddSeconds(10);
                 while (DateTime.UtcNow < deadline && IsProcessAlive(processId.Value))
                 {
@@ -352,6 +397,7 @@ namespace RoomControl.Tray
                 TrayLog.Info("RoomControl 已停止，PID=" + processId.Value + "。");
                 return PlatformOperationResult.Ok("平台已停止。");
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("停止 RoomControl 失败。", ex);
@@ -359,16 +405,20 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>判断是否满足Is Service Installed条件。</summary>
         public bool IsServiceInstalled()
         {
+            // settings：当前加载或待保存的设置。
             var settings = Settings;
             using (var searcher = new ManagementObjectSearcher("SELECT PathName FROM Win32_Service"))
             using (var results = searcher.Get())
             {
+                // item：当前循环迭代出的元素。
                 foreach (ManagementObject item in results)
                 {
                     using (item)
                     {
+                        // path：文件或资源的完整路径。
                         var path = item["PathName"] as string;
                         if (!string.IsNullOrEmpty(path)
                             && (path.IndexOf(settings.ApiExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0
@@ -380,17 +430,21 @@ namespace RoomControl.Tray
             return false;
         }
 
+        /// <summary>确认平台进程已停止，随后允许迁移。</summary>
         public void VerifyStoppedForMigration()
         {
             if (FindRunningProcess(Settings, true) != null)
                 throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
         }
 
+        /// <summary>执行重启Restart处理。</summary>
         public PlatformOperationResult Restart()
         {
+            // stopResult：保存操作结果。
             var stopResult = Stop();
             if (!stopResult.Success)
             {
+                // stopResult：保存操作结果。
                 return stopResult;
             }
 
@@ -399,33 +453,40 @@ namespace RoomControl.Tray
             return Start();
         }
 
+        /// <summary>打开Browser。</summary>
         public void OpenBrowser()
         {
+            // settings：当前加载或待保存的设置。
             var settings = Settings;
             try
             {
                 Process.Start(new ProcessStartInfo(settings.BrowserUrl) { UseShellExecute = true });
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("打开管理界面失败。", ex);
             }
         }
 
+        /// <summary>打开Logs。</summary>
         public void OpenLogs()
         {
+            // directory：本次使用的目录。
             var directory = Settings.LogDirectory;
             try
             {
                 Directory.CreateDirectory(directory);
                 Process.Start(new ProcessStartInfo("explorer.exe", Quote(directory)) { UseShellExecute = true });
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("打开日志目录失败。", ex);
             }
         }
 
+        /// <summary>释放Dispose。</summary>
         public void Dispose()
         {
             DisposeLogWriters();
@@ -442,6 +503,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>验证For Start是否满足约束。</summary>
         private static string? ValidateForStart(TraySettings settings)
         {
             if (!settings.IsConfigured)
@@ -455,6 +517,7 @@ namespace RoomControl.Tray
                 {
                     Directory.CreateDirectory(settings.DataDir);
                 }
+                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     return "无法创建数据目录：" + ex.Message;
@@ -469,6 +532,7 @@ namespace RoomControl.Tray
             return null;
         }
 
+        /// <summary>检查托盘平台和 MediaMTX 健康状态。</summary>
         private static bool CheckHealth(TraySettings settings)
         {
             try
@@ -484,6 +548,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>检查Media Mtx。</summary>
         private static string CheckMediaMtx(TraySettings settings)
         {
             try
@@ -505,6 +570,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>判断是否满足Is Port In Use条件。</summary>
         private static bool IsPortInUse(int port)
         {
             try
@@ -519,10 +585,14 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>查找Running Process。</summary>
         private static ProcessInfo? FindRunningProcess(TraySettings settings, bool throwOnFailure = false)
         {
+            // apiDllPath：api Dll Path文件或目录路径。
             var apiDllPath = settings.ApiDllPath;
+            // apiExePath：api Exe Path文件或目录路径。
             var apiExePath = settings.ApiExecutablePath;
+            // processName：当前循环迭代出的元素。
             foreach (var processName in new[] { TrayConstants.DotnetProcessName, TrayConstants.ApiExeFileName })
             {
                 try
@@ -533,6 +603,7 @@ namespace RoomControl.Tray
                         searcher.Options.Timeout = TimeSpan.FromSeconds(5);
                         using (var results = searcher.Get())
                         {
+                            // item：当前循环迭代出的元素。
                             foreach (ManagementObject item in results)
                             {
                                 if (item == null)
@@ -542,6 +613,7 @@ namespace RoomControl.Tray
 
                                 using (item)
                                 {
+                                    // commandLine：保存command Line值。
                                     var commandLine = item["CommandLine"] as string;
                                     if (string.IsNullOrEmpty(commandLine))
                                     {
@@ -553,6 +625,7 @@ namespace RoomControl.Tray
                                     if (commandLine!.IndexOf(apiDllPath, StringComparison.OrdinalIgnoreCase) >= 0
                                         || commandLine.IndexOf(apiExePath, StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
+                                        // processId：process Id唯一标识。
                                         var processId = Convert.ToInt32(item["ProcessId"]);
                                         return new ProcessInfo { ProcessId = processId, CommandLine = commandLine };
                                     }
@@ -561,6 +634,7 @@ namespace RoomControl.Tray
                         }
                     }
                 }
+                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     if (throwOnFailure)
@@ -572,6 +646,7 @@ namespace RoomControl.Tray
             return null;
         }
 
+        /// <summary>判断是否满足Is Process Alive条件。</summary>
         private static bool IsProcessAlive(int processId)
         {
             try
@@ -587,19 +662,25 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>创建Log Writer。</summary>
         private static StreamWriter CreateLogWriter(string path)
         {
+            // stream：新创建的 流式读取或写入的资源。
             var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+            // writer：保存writer值。
             var writer = new StreamWriter(stream, new UTF8Encoding(false));
             writer.AutoFlush = true;
+            // writer：保存writer值。
             return writer;
         }
 
+        /// <summary>处理On Output Data Received事件并执行相应副作用。</summary>
         private void OnOutputDataReceived(object sender, DataReceivedEventArgs e)
         {
             WriteProcessOutput(_stdoutWriter, e.Data);
         }
 
+        /// <summary>处理On Error Data Received事件并执行相应副作用。</summary>
         private void OnErrorDataReceived(object sender, DataReceivedEventArgs e)
         {
             WriteProcessOutput(_stderrWriter, e.Data);
@@ -616,6 +697,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>将Process Output写入目标。</summary>
         private static void WriteProcessOutput(StreamWriter? writer, string? line)
         {
             if (writer == null || line == null)
@@ -633,6 +715,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>获取Recent Error。</summary>
         private string GetRecentError()
         {
             lock (_syncRoot)
@@ -641,6 +724,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>处理On Process Exited事件并执行相应副作用。</summary>
         private void OnProcessExited(object? sender, EventArgs e)
         {
             lock (_syncRoot)
@@ -657,6 +741,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>释放Log Writers。</summary>
         private void DisposeLogWriters()
         {
             try
@@ -686,14 +771,18 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>为命令行参数加引号并处理空格或特殊字符。</summary>
         private static string Quote(string value)
         {
             return "\"" + value.Replace("\"", "\\\"") + "\"";
         }
 
+        /// <summary>表示Process Info相关的数据和职责。</summary>
         private sealed class ProcessInfo
         {
+            /// <summary>获取或设置ProcessId的当前值。</summary>
             public int ProcessId { get; set; }
+            /// <summary>获取或设置CommandLine的当前值。</summary>
             public string CommandLine { get; set; } = string.Empty;
         }
     }

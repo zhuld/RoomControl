@@ -20,6 +20,7 @@ public sealed class ManualTaskService(
     /// <returns>手动任务列表。</returns>
     public async Task<IReadOnlyList<ManualTask>> GetAllAsync(CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await db.ManualTasks.AsNoTracking()
             .Include(task => task.Targets)
@@ -42,8 +43,11 @@ public sealed class ManualTaskService(
         bool confirmBeforeRun,
         CancellationToken cancellationToken)
     {
+        // mappings：保存mappings值。
         var mappings = await LoadMappingsAsync(mappingIds, cancellationToken);
+        // normalizedName：保存名称。
         var normalizedName = NormalizeName(name);
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 手动任务显示为总览按钮，重名会让按钮无法区分。
         if (await db.ManualTasks.AnyAsync(item => item.Name == normalizedName, cancellationToken))
@@ -51,6 +55,7 @@ public sealed class ManualTaskService(
             throw new ConflictException($"手动任务「{normalizedName}」已存在，请使用其他名称。");
         }
 
+        // task：新创建的 当前待执行或正在执行的任务。
         var task = new ManualTask
         {
             Name = normalizedName,
@@ -58,6 +63,7 @@ public sealed class ManualTaskService(
             ConfirmBeforeRun = confirmBeforeRun,
             SortOrder = (await db.ManualTasks.MaxAsync(item => (int?)item.SortOrder, cancellationToken) ?? -1) + 1
         };
+        // mapping：当前循环迭代出的元素。
         foreach (var mapping in mappings)
         {
             task.Targets.Add(NewTarget(task.Id, mapping));
@@ -67,6 +73,7 @@ public sealed class ManualTaskService(
         return await GetAsync(db, task.Id, cancellationToken);
     }
 
+    /// <summary>更新Update。</summary>
     public Task<ManualTask> UpdateAsync(
         Guid taskId,
         IReadOnlyList<Guid>? mappingIds,
@@ -91,8 +98,11 @@ public sealed class ManualTaskService(
         int? expectedVersion,
         CancellationToken cancellationToken)
     {
+        // mappings：保存mappings值。
         var mappings = await LoadMappingsAsync(mappingIds, cancellationToken);
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // task：异步操作返回的 当前待执行或正在执行的任务。
         var task = await db.ManualTasks
             .SingleOrDefaultAsync(item => item.Id == taskId, cancellationToken)
             ?? throw new KeyNotFoundException("手动任务不存在，可能已被删除。");
@@ -101,6 +111,7 @@ public sealed class ManualTaskService(
             throw new ConflictException("数据已被其他用户修改，请刷新后重试。");
         }
 
+        // normalizedName：保存名称。
         var normalizedName = NormalizeName(name);
         if (await db.ManualTasks.AnyAsync(
                 item => item.Id != taskId && item.Name == normalizedName,
@@ -120,6 +131,7 @@ public sealed class ManualTaskService(
         await db.ManualTaskTargets
             .Where(item => item.ManualTaskId == taskId)
             .ExecuteDeleteAsync(cancellationToken);
+        // mapping：当前循环迭代出的元素。
         foreach (var mapping in mappings)
         {
             db.ManualTaskTargets.Add(NewTarget(task.Id, mapping));
@@ -139,7 +151,9 @@ public sealed class ManualTaskService(
     /// <summary>删除任务及其全部目标与执行记录；expectedVersion 非空时校验乐观并发版本。</summary>
     public async Task DeleteAsync(Guid taskId, int? expectedVersion, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // task：异步操作返回的 当前待执行或正在执行的任务。
         var task = await db.ManualTasks.SingleOrDefaultAsync(item => item.Id == taskId, cancellationToken)
             ?? throw new KeyNotFoundException("手动任务不存在，可能已被删除。");
         if (expectedVersion is { } version && version != task.Version)
@@ -154,13 +168,16 @@ public sealed class ManualTaskService(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task ReorderAsync(IReadOnlyList<Guid>? taskIds, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // tasks：保存tasks值。
         var tasks = await db.ManualTasks.ToListAsync(cancellationToken);
         if (tasks.Count == 0)
         {
             throw new KeyNotFoundException("还没有手动任务。");
         }
 
+        // requestedIds：保存requested Ids值。
         var requestedIds = taskIds ?? [];
         if (requestedIds.Count != tasks.Count ||
             requestedIds.Distinct().Count() != tasks.Count ||
@@ -169,7 +186,9 @@ public sealed class ManualTaskService(
             throw new ArgumentException("排序必须包含全部手动任务且不能重复。");
         }
 
+        // byId：by Id唯一标识。
         var byId = tasks.ToDictionary(task => task.Id);
+        // index：循环使用的局部状态或迭代变量。
         for (var index = 0; index < requestedIds.Count; index++)
         {
             byId[requestedIds[index]].SortOrder = index;
@@ -186,6 +205,7 @@ public sealed class ManualTaskService(
         Guid taskId,
         CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await db.ManualTaskExecutions.AsNoTracking()
             .Where(item => item.ManualTaskId == taskId)
@@ -204,7 +224,9 @@ public sealed class ManualTaskService(
         string actor,
         CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // task：异步操作返回的 当前待执行或正在执行的任务。
         var task = await db.ManualTasks.AsNoTracking()
             .Include(item => item.Targets)
             .ThenInclude(target => target.JoinMapping)
@@ -215,8 +237,11 @@ public sealed class ManualTaskService(
             throw new ConflictException("手动任务没有可执行的控制点，请先编辑任务。");
         }
 
+        // startedAt：操作实际开始的时间。
         var startedAt = DateTimeOffset.UtcNow;
+        // results：新创建的 本次操作产生的结果集合。
         var results = new List<ManualTaskRunTargetResult>(task.Targets.Count);
+        // target：当前循环迭代出的元素。
         foreach (var target in task.Targets.OrderBy(item => item.RoomName, StringComparer.Ordinal))
         {
             if (target.JoinMappingId is not { } mappingId)
@@ -232,6 +257,7 @@ public sealed class ManualTaskService(
                 continue;
             }
 
+            // sendJoinNumber：保存send Join Number值。
             var sendJoinNumber = target.JoinMapping?.SendJoinNumber;
             try
             {
@@ -246,6 +272,7 @@ public sealed class ManualTaskService(
                     AuditLogResults.CommandAccepted,
                     actor);
             }
+            // exception：当前捕获并用于诊断的异常对象。
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 logger.LogWarning(exception, "Manual task {TaskId} failed for target {TargetId}.", task.Id, target.Id);
@@ -260,9 +287,13 @@ public sealed class ManualTaskService(
             }
         }
 
+        // succeededCount：succeeded Count数量。
         var succeededCount = results.Count(item => item.Status == "Succeeded");
+        // failedCount：failed Count数量。
         var failedCount = results.Count - succeededCount;
+        // completedAt：保存completed At值。
         var completedAt = DateTimeOffset.UtcNow;
+        // execution：保存execution值。
         var execution = new ManualTaskExecution
         {
             ManualTaskId = task.Id,
@@ -291,7 +322,9 @@ public sealed class ManualTaskService(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task DeleteForJoinMappingAsync(Guid mappingId, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // targets：保存targets值。
         var targets = await db.ManualTaskTargets
             .Where(item => item.JoinMappingId == mappingId)
             .ToListAsync(cancellationToken);
@@ -303,7 +336,9 @@ public sealed class ManualTaskService(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task DeleteForControllerAsync(Guid controllerId, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // mappingIds：保存mapping Ids值。
         var mappingIds = await db.JoinMappings.AsNoTracking()
             .Where(item => item.ControllerId == controllerId)
             .Select(item => item.Id)
@@ -313,6 +348,7 @@ public sealed class ManualTaskService(
             return;
         }
 
+        // targets：保存targets值。
         var targets = await db.ManualTaskTargets
             .Where(item => item.JoinMappingId != null && mappingIds.Contains(item.JoinMappingId.Value))
             .ToListAsync(cancellationToken);
@@ -337,6 +373,7 @@ public sealed class ManualTaskService(
                 actor,
                 statusCode);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogWarning(
@@ -346,6 +383,7 @@ public sealed class ManualTaskService(
         }
     }
 
+    /// <summary>获取Get。</summary>
     private static async Task<ManualTask> GetAsync(
         ControlDbContext db,
         Guid taskId,
@@ -356,10 +394,12 @@ public sealed class ManualTaskService(
             .ThenInclude(mapping => mapping!.Controller)
             .SingleAsync(task => task.Id == taskId, cancellationToken);
 
+    /// <summary>加载Mappings。</summary>
     private async Task<List<JoinMapping>> LoadMappingsAsync(
         IReadOnlyList<Guid>? mappingIds,
         CancellationToken cancellationToken)
     {
+        // mappings：保存mappings值。
         var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
             contextFactory, mappingIds, "手动任务", cancellationToken);
 
@@ -369,12 +409,15 @@ public sealed class ManualTaskService(
             throw new ArgumentException("一个手动任务只能对应同名控制点，请调整教室范围。");
         }
 
+        // mappings：保存mappings值。
         return mappings;
     }
 
+    /// <summary>运行Target Result。</summary>
     private static ManualTaskRunTargetResult RunTargetResult(ManualTaskTarget target, string status, string? error) =>
         new(target.Id, target.RoomName, target.JoinName, status, error);
 
+    /// <summary>执行New Target的具体处理。</summary>
     private static ManualTaskTarget NewTarget(Guid taskId, JoinMapping mapping) =>
         new()
         {
@@ -384,19 +427,24 @@ public sealed class ManualTaskService(
             JoinName = mapping.Name
         };
 
+    /// <summary>规范化Name并更新对象状态。</summary>
     private static string NormalizeName(string? name)
     {
+        // trimmed：保存trimmed值。
         var trimmed = name?.Trim() ?? string.Empty;
         if (trimmed.Length == 0 || trimmed.Length > 120)
         {
             throw new ArgumentException("手动任务名称必填且不能超过 120 个字符。");
         }
 
+        // trimmed：保存trimmed值。
         return trimmed;
     }
 
+    /// <summary>执行Format Error Summary的具体处理。</summary>
     private static string? FormatErrorSummary(IEnumerable<ManualTaskRunTargetResult> results)
     {
+        // failures：保存failures值。
         var failures = results
             .Where(item => item.Status == "Failed")
             .Select(item => $"{item.RoomName}：{item.Error ?? "发送失败"}")
@@ -406,6 +454,7 @@ public sealed class ManualTaskService(
             return null;
         }
 
+        // summary：保存summary值。
         var summary = string.Join("；", failures);
         return summary.Length <= 2000 ? summary : $"{summary[..1997]}…";
     }
@@ -421,16 +470,19 @@ public sealed class ManualTaskService(
             return;
         }
 
+        // taskIds：保存task Ids值。
         var taskIds = targets.Select(item => item.ManualTaskId).Distinct().ToArray();
         db.ManualTaskTargets.RemoveRange(targets);
         await db.SaveChangesAsync(cancellationToken);
 
+        // emptyTasks：保存empty Tasks值。
         var emptyTasks = await db.ManualTasks
             .Where(item => taskIds.Contains(item.Id) && !item.Targets.Any())
             .ToListAsync(cancellationToken);
         await DeleteTasksAsync(db, emptyTasks, cancellationToken);
     }
 
+    /// <summary>执行删除Tasks处理。</summary>
     private static async Task DeleteTasksAsync(
         ControlDbContext db,
         IReadOnlyCollection<ManualTask> tasks,
@@ -441,6 +493,7 @@ public sealed class ManualTaskService(
             return;
         }
 
+        // ids：保存ids值。
         var ids = tasks.Select(item => item.Id).ToArray();
         await db.ManualTaskExecutions
             .Where(item => ids.Contains(item.ManualTaskId))

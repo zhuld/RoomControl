@@ -19,13 +19,16 @@ internal static class JoinMappingLoader
         string owner,
         CancellationToken cancellationToken)
     {
+        // ids：保存ids值。
         var ids = (mappingIds ?? []).Distinct().ToArray();
         if (ids.Length == 0)
         {
             throw new ArgumentException($"{owner}至少需要一个控制点。");
         }
 
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // mappings：保存mappings值。
         var mappings = await db.JoinMappings.AsNoTracking()
             .Include(item => item.Controller)
             .ThenInclude(controller => controller.Room)
@@ -40,6 +43,7 @@ internal static class JoinMappingLoader
             throw new ConflictException($"{owner}需要数字控制点。");
         }
 
+        // mappings：保存mappings值。
         return mappings;
     }
 }

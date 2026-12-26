@@ -20,6 +20,7 @@ internal static class AuditLogAuthTarget
         // 登录请求完成时当前请求仍无身份，优先使用登录接口写入的账号。
         if (context.Items[UsernameItemKey] is string username && !string.IsNullOrWhiteSpace(username))
         {
+            // username：保存username值。
             return username;
         }
         return context.User.Identity?.Name is { Length: > 0 } name ? name : "anonymous";
@@ -30,6 +31,7 @@ internal static class AuditLogAuthTarget
     /// <returns>来源地址描述，无法解析时为空字符串。</returns>
     public static string Build(HttpContext context)
     {
+        // address：保存address值。
         var address = ResolveClientAddress(context);
         return address is null ? string.Empty : $"IP {FormatAddress(address)}";
     }
@@ -39,9 +41,11 @@ internal static class AuditLogAuthTarget
     /// <returns>客户端 IP 地址。</returns>
     private static IPAddress? ResolveClientAddress(HttpContext context)
     {
+        // address：保存address值。
         var address = context.Connection.RemoteIpAddress;
         if (address is null || !IPAddress.IsLoopback(address))
         {
+            // address：保存address值。
             return address;
         }
 
@@ -50,9 +54,11 @@ internal static class AuditLogAuthTarget
         {
             if (TryParseIp(context.Request.Headers[header].ToString(), out var forwarded))
             {
+                // forwarded：保存forwarded值。
                 return forwarded;
             }
         }
+        // address：保存address值。
         return address;
     }
 
@@ -68,6 +74,7 @@ internal static class AuditLogAuthTarget
             return false;
         }
 
+        // first：保存first值。
         var first = value.Split(',')[0].Trim();
         if (first.Equals("unknown", StringComparison.OrdinalIgnoreCase) ||
             !IPAddress.TryParse(first, out var parsed))

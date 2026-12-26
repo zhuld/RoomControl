@@ -16,7 +16,9 @@ public static class DigestAuth
         string password,
         string method,
         string requestUri,
+        // clientNonce：保存client Nonce值。
         string? clientNonce = null,
+        // nonceCount：nonce Count数量。
         string nonceCount = "00000001")
     {
         if (string.IsNullOrWhiteSpace(challenge))
@@ -24,9 +26,11 @@ public static class DigestAuth
             return null;
         }
 
+        // text：保存text值。
         var text = challenge.Trim();
         if (text.StartsWith("Basic", StringComparison.OrdinalIgnoreCase))
         {
+            // credentials：保存credentials值。
             var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{username}:{password}"));
             return $"Basic {credentials}";
         }
@@ -36,8 +40,11 @@ public static class DigestAuth
             return null;
         }
 
+        // parameters：保存parameters值。
         var parameters = ParseParameters(text["Digest".Length..]);
+        // realm：保存realm值。
         var realm = parameters.GetValueOrDefault("realm") ?? string.Empty;
+        // nonce：保存nonce值。
         var nonce = parameters.GetValueOrDefault("nonce");
         if (string.IsNullOrEmpty(nonce))
         {
@@ -51,17 +58,23 @@ public static class DigestAuth
             return null;
         }
 
+        // qop：保存qop值。
         var qop = parameters.GetValueOrDefault("qop")?
             .Split(',', StringSplitOptions.TrimEntries)
             .FirstOrDefault(value => value.Equals("auth", StringComparison.OrdinalIgnoreCase));
+        // cnonce：保存cnonce值。
         var cnonce = clientNonce ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
 
+        // ha1：保存ha1值。
         var ha1 = Md5($"{username}:{realm}:{password}");
+        // ha2：保存ha2值。
         var ha2 = Md5($"{method}:{requestUri}");
+        // response：远端或方法返回的响应对象。
         var response = qop is null
             ? Md5($"{ha1}:{nonce}:{ha2}")
             : Md5($"{ha1}:{nonce}:{nonceCount}:{cnonce}:{qop}:{ha2}");
 
+        // header：保存header值。
         var header = new StringBuilder()
             .Append("Digest username=\"").Append(username)
             .Append("\", realm=\"").Append(realm)
@@ -88,7 +101,9 @@ public static class DigestAuth
     // 按逗号切分 key=value；引号内的逗号与转义字符不参与切分。
     private static Dictionary<string, string> ParseParameters(string text)
     {
+        // result：新创建的 本次操作产生的结果。
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // index：集合或缓冲区中的位置。
         var index = 0;
         while (index < text.Length)
         {
@@ -97,6 +112,7 @@ public static class DigestAuth
                 index++;
             }
 
+            // nameStart：保存name Start值。
             var nameStart = index;
             while (index < text.Length && text[index] != '=')
             {
@@ -108,12 +124,15 @@ public static class DigestAuth
                 break;
             }
 
+            // name：用于匹配或展示的名称。
             var name = text[nameStart..index].Trim();
             index++;
+            // value：经判断或转换后的单个值。
             string value;
             if (index < text.Length && text[index] == '"')
             {
                 index++;
+                // builder：新创建的 用于配置或构造对象的生成器。
                 var builder = new StringBuilder();
                 while (index < text.Length && text[index] != '"')
                 {
@@ -131,6 +150,7 @@ public static class DigestAuth
             }
             else
             {
+                // valueStart：保存value Start值。
                 var valueStart = index;
                 while (index < text.Length && text[index] != ',')
                 {
@@ -143,9 +163,11 @@ public static class DigestAuth
             result[name] = value;
         }
 
+        // result：本次操作产生的结果。
         return result;
     }
 
+    /// <summary>执行Md5的具体处理。</summary>
     private static string Md5(string value) =>
         Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 }

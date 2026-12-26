@@ -7,8 +7,10 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
+/// <summary>定义Controller Endpoints相关的 HTTP API。</summary>
 internal static class ControllerEndpoints
 {
+    /// <summary>注册Controller Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapControllerEndpoints(this IEndpointRouteBuilder api)
     {
         // 中控类型清单供配置页与教室接入表单使用。
@@ -21,8 +23,10 @@ internal static class ControllerEndpoints
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
+            // adapterType：保存adapter Type值。
             var adapterType = DefinitionValidation.ValidateController(
                 request.AdapterType, request.Host, request.Port, request.Ipid);
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.Include(item => item.Controller)
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
@@ -31,6 +35,7 @@ internal static class ControllerEndpoints
                 throw new ConflictException("该教室已接入中控，请先移除原有中控。");
             }
 
+            // controller：新创建的 当前控制器对象。
             var controller = new Controller { RoomId = roomId, Framing = CipFraming.Raw };
             EndpointHelpers.ApplyControllerDefinition(controller, adapterType, request.Host, request.Port, request.Ipid);
             db.Controllers.Add(controller);
@@ -56,9 +61,11 @@ internal static class ControllerEndpoints
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
+            // adapterType：保存adapter Type值。
             var adapterType = DefinitionValidation.ValidateController(
                 request.AdapterType, request.Host, request.Port, request.Ipid);
 
+            // controller：异步操作返回的 当前控制器对象。
             var controller = await db.Controllers.SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken)
                 ?? throw new KeyNotFoundException("中控不存在，可能已被删除。");
             EndpointHelpers.ApplyControllerDefinition(controller, adapterType, request.Host, request.Port, request.Ipid);
@@ -77,6 +84,7 @@ internal static class ControllerEndpoints
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
+            // controller：异步操作返回的 当前控制器对象。
             var controller = await db.Controllers.SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken)
                 ?? throw new KeyNotFoundException("中控不存在，可能已被删除。");
 
@@ -115,11 +123,13 @@ internal static class ControllerEndpoints
                 throw new KeyNotFoundException("中控不存在，可能已被删除。");
             }
 
+            // mappings：保存mappings值。
             var mappings = await db.JoinMappings.AsNoTracking()
                 .Where(item => item.ControllerId == controllerId)
                 .OrderBy(item => item.SortOrder)
                 .ThenBy(item => item.Name)
                 .ToListAsync(cancellationToken);
+            // snapshots：保存snapshots值。
             var snapshots = await db.JoinSnapshots.AsNoTracking()
                 .Where(item => item.ControllerId == controllerId)
                 .ToDictionaryAsync(item => (item.Kind, item.JoinNumber), cancellationToken);
@@ -127,6 +137,7 @@ internal static class ControllerEndpoints
             return Results.Ok(mappings.Select(mapping =>
             {
                 snapshots.TryGetValue((mapping.Kind, mapping.StateJoinNumber), out var stateSnapshot);
+                // stateValue：保存state Value值。
                 object? stateValue = mapping.Kind switch
                 {
                     JoinKind.Digital => stateSnapshot?.DigitalValue ?? false,
@@ -134,6 +145,7 @@ internal static class ControllerEndpoints
                     JoinKind.Serial => stateSnapshot?.SerialValue,
                     _ => throw new InvalidDataException($"Unsupported Join kind {mapping.Kind}.")
                 };
+                // enableValue：保存enable Value值。
                 object? enableValue = mapping.EnableJoinNumber > 0 &&
                     snapshots.TryGetValue((JoinKind.Digital, mapping.EnableJoinNumber), out var enableSnapshot)
                     ? enableSnapshot.DigitalValue
@@ -165,7 +177,9 @@ internal static class ControllerEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // kind：保存kind值。
             var kind = request.Kind ?? JoinKind.Digital;
+            // trimmedName：保存名称。
             var trimmedName = DefinitionValidation.ValidateJoin(
                 request.Name,
                 request.SendJoinNumber,
@@ -180,9 +194,11 @@ internal static class ControllerEndpoints
             if (await EndpointHelpers.FindJoinConflictAsync(
                     db, controllerId, null, trimmedName, request.SendJoinNumber, cancellationToken, kind) is { } conflict)
             {
+                // conflict：保存conflict值。
                 return conflict;
             }
 
+            // mapping：保存mapping值。
             var mapping = new JoinMapping
             {
                 ControllerId = controllerId,
@@ -215,9 +231,12 @@ internal static class ControllerEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // mapping：保存mapping值。
             var mapping = await db.JoinMappings.SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
                 ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+            // kind：保存kind值。
             var kind = request.Kind ?? mapping.Kind;
+            // trimmedName：保存名称。
             var trimmedName = DefinitionValidation.ValidateJoin(
                 request.Name,
                 request.SendJoinNumber,
@@ -242,6 +261,7 @@ internal static class ControllerEndpoints
                     cancellationToken,
                     kind) is { } conflict)
             {
+                // conflict：保存conflict值。
                 return conflict;
             }
 
@@ -255,15 +275,18 @@ internal static class ControllerEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // mapping：保存mapping值。
             var mapping = await db.JoinMappings.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
                 ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+            // snapshot：保存snapshot值。
             var snapshot = await db.JoinSnapshots.AsNoTracking()
                 .SingleOrDefaultAsync(item =>
                     item.ControllerId == mapping.ControllerId &&
                     item.Kind == mapping.Kind &&
                     item.JoinNumber == mapping.StateJoinNumber,
                     cancellationToken);
+            // value：经判断或转换后的单个值。
             object? value = mapping.Kind switch
             {
                 JoinKind.Digital => snapshot?.DigitalValue ?? false,
@@ -290,14 +313,18 @@ internal static class ControllerEndpoints
             ManualTaskService manualTaskService,
             CancellationToken cancellationToken) =>
         {
+            // source：保存source值。
             var source = await db.JoinMappings
                 .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
                 ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
+            // targets：保存targets值。
             var targets = await EndpointHelpers.LoadCopyTargetControllersAsync(
                 db, request.ControllerIds, source.ControllerId, cancellationToken);
 
+            // target：当前循环迭代出的元素。
             foreach (var target in targets)
             {
+                // conflicts：保存conflicts值。
                 var conflicts = await db.JoinMappings
                     .Where(item =>
                         item.ControllerId == target.Id &&
@@ -306,6 +333,7 @@ internal static class ControllerEndpoints
                     .ToListAsync(cancellationToken);
                 await EndpointHelpers.RemoveJoinMappingsAsync(db, scheduleService, manualTaskService, conflicts, cancellationToken);
 
+                // sortOrder：保存sort Order值。
                 var sortOrder = (await db.JoinMappings
                     .Where(item => item.ControllerId == target.Id)
                     .MaxAsync(item => (int?)item.SortOrder, cancellationToken) ?? -1) + 1;
@@ -330,6 +358,7 @@ internal static class ControllerEndpoints
                 throw new KeyNotFoundException("中控不存在，可能已被删除。");
             }
 
+            // sourceMappings：保存source Mappings值。
             var sourceMappings = await db.JoinMappings
                 .Where(item => item.ControllerId == controllerId)
                 .OrderBy(item => item.SortOrder)
@@ -340,16 +369,20 @@ internal static class ControllerEndpoints
                 throw new ConflictException("当前教室没有可复制的控制点。");
             }
 
+            // targets：保存targets值。
             var targets = await EndpointHelpers.LoadCopyTargetControllersAsync(
                 db, request.ControllerIds, controllerId, cancellationToken);
 
+            // target：当前循环迭代出的元素。
             foreach (var target in targets)
             {
+                // existingMappings：保存existing Mappings值。
                 var existingMappings = await db.JoinMappings
                     .Where(item => item.ControllerId == target.Id)
                     .ToListAsync(cancellationToken);
                 await EndpointHelpers.RemoveJoinMappingsAsync(db, scheduleService, manualTaskService, existingMappings, cancellationToken);
 
+                // index：循环使用的局部状态或迭代变量。
                 for (var index = 0; index < sourceMappings.Count; index++)
                 {
                     db.JoinMappings.Add(EndpointHelpers.CloneMapping(sourceMappings[index], target.Id, index));
@@ -372,6 +405,7 @@ internal static class ControllerEndpoints
                 throw new KeyNotFoundException("中控不存在，可能已被删除。");
             }
 
+            // mappings：保存mappings值。
             var mappings = await db.JoinMappings
                 .Where(join => join.ControllerId == controllerId && join.Kind == JoinKind.Digital)
                 .ToListAsync(cancellationToken);
@@ -380,6 +414,7 @@ internal static class ControllerEndpoints
                 throw new KeyNotFoundException("中控还没有控制点。");
             }
 
+            // requestedIds：保存requested Ids值。
             var requestedIds = request.MappingIds ?? [];
             if (requestedIds.Count != mappings.Count ||
                 requestedIds.Distinct().Count() != mappings.Count ||
@@ -388,7 +423,9 @@ internal static class ControllerEndpoints
                 throw new ArgumentException("排序必须包含全部控制点且不能重复。");
             }
 
+            // byId：by Id唯一标识。
             var byId = mappings.ToDictionary(mapping => mapping.Id);
+            // index：循环使用的局部状态或迭代变量。
             for (var index = 0; index < requestedIds.Count; index++)
             {
                 byId[requestedIds[index]].SortOrder = index;
@@ -406,6 +443,7 @@ internal static class ControllerEndpoints
             ManualTaskService manualTaskService,
             CancellationToken cancellationToken) =>
         {
+            // mapping：保存mapping值。
             var mapping = await db.JoinMappings.SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
                 ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
             EndpointHelpers.EnsureVersion(mapping.Version, version);
@@ -446,7 +484,7 @@ internal static class ControllerEndpoints
             return Results.Accepted();
         }).RequireAuthorization("OperatorOrAdmin");
 
+        // api：保存api值。
         return api;
     }
 }
-

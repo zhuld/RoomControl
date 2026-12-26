@@ -685,7 +685,7 @@
 
 ### `GET /api/rooms/{roomId}/camera/webrtc`
 
-仅 `operator` 或 `admin`。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。播放页会再次要求输入 RoomControl 账号凭据，且只允许 `operator` 或 `admin` 读取视频。可选查询参数 `controls=false` 关闭播放页控件；不指定时保持 MediaMTX 默认行为。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
+仅 `operator` 或 `admin`。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。播放授权通过短时、限定到该教室的令牌复用当前 RoomControl 会话，不会再次要求输入账号凭据；账号停用、角色降为 `viewer` 或密码更改后，后续播放鉴权立即失效。可选查询参数 `controls=false` 关闭播放页控件；不指定时保持 MediaMTX 默认行为。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
 
 ## 10. 中控连接
 

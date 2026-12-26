@@ -17,6 +17,7 @@ public sealed record SaveRoomCameraRequest(
     string? Username = null,
     string? Password = null);
 
+/// <summary>表示Camera Recording Segment Response对应的数据。</summary>
 public sealed record CameraRecordingSegmentResponse(
     Guid Id,
     string FileName,
@@ -24,6 +25,7 @@ public sealed record CameraRecordingSegmentResponse(
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? EndedAtUtc);
 
+/// <summary>表示Camera Recording Response对应的数据。</summary>
 public sealed record CameraRecordingResponse(
     Guid Id,
     string Status,
@@ -33,12 +35,14 @@ public sealed record CameraRecordingResponse(
     long SizeBytes,
     IReadOnlyList<CameraRecordingSegmentResponse> Segments);
 
+/// <summary>表示Camera Recording Status Response对应的数据。</summary>
 public sealed record CameraRecordingStatusResponse(
     bool IsRecording,
     Guid? ActiveRecordingId,
     DateTimeOffset? StartedAtUtc,
     IReadOnlyList<CameraRecordingResponse> Items);
 
+/// <summary>表示Camera Recording List Item Response对应的数据。</summary>
 public sealed record CameraRecordingListItemResponse(
     Guid RoomId,
     string RoomName,

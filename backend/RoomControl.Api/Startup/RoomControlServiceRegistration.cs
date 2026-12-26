@@ -28,6 +28,7 @@ public sealed record RoomControlRuntime(
 /// <summary>集中注册数据库、认证、限流、后台任务与业务服务。</summary>
 public static class RoomControlServiceRegistration
 {
+    /// <summary>执行添加Room Control处理。</summary>
     public static RoomControlRuntime AddRoomControl(this WebApplicationBuilder builder)
     {
         // 开发环境自动读取仓库根目录 .env，避免依赖特定调试器的 envFile 能力。
@@ -40,6 +41,7 @@ public static class RoomControlServiceRegistration
 
         // 结构化日志：控制台供托盘捕获，滚动文件写入数据目录；目录不可写时降级为仅控制台。
         var logDirectory = LogPaths.ResolveDirectory(builder.Configuration);
+        // logDirectoryReady：保存log Directory Ready值。
         var logDirectoryReady = LogPaths.TryPrepareDirectory(logDirectory);
         builder.Host.UseSerilog((_, services, loggerConfiguration) =>
         {
@@ -68,6 +70,7 @@ public static class RoomControlServiceRegistration
         var isOpenApiGeneration = IsOpenApiDocumentGeneration();
         if (isOpenApiGeneration)
         {
+            // workspace：保存workspace值。
             var workspace = Path.Combine(Path.GetTempPath(), "roomcontrol-openapi");
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -83,6 +86,7 @@ public static class RoomControlServiceRegistration
 
         // 配置错误在启动阶段直接失败，避免部署完成后才在首个请求上暴露。
         StartupConfigurationValidator.Validate(builder.Configuration, builder.Environment);
+        // siteTimeZone：保存site Time Zone值。
         var siteTimeZone = new SiteTimeZone(builder.Configuration);
 
         // 单实例约束：同一 SQLite 文件只允许一个 API 进程，避免定时任务与设备连接重复执行。
@@ -96,11 +100,14 @@ public static class RoomControlServiceRegistration
         }
         else
         {
+            // dataProtectionKeys：保存data Protection Keys值。
             var dataProtectionKeys = StartupConfigurationValidator.PrepareKeysDirectory(builder.Configuration);
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeys));
         }
 
+        // connectionString：保存connection String值。
         var connectionString = builder.Configuration.GetConnectionString("RoomControl")!;
+        // knownForwardedProxies：保存known Forwarded Proxies值。
         var knownForwardedProxies = StartupConfigurationValidator.ResolveKnownProxies(builder.Configuration);
 
         builder.Services.ConfigureHttpJsonOptions(options =>
@@ -120,6 +127,7 @@ public static class RoomControlServiceRegistration
             // 默认仅信任本机代理；远程代理必须通过 ForwardedHeaders:KnownProxies 显式加入信任列表。
             options.ForwardedHeaders =
                 ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+            // proxy：当前循环迭代出的元素。
             foreach (var proxy in knownForwardedProxies)
             {
                 options.KnownProxies.Add(proxy);
@@ -149,11 +157,13 @@ public static class RoomControlServiceRegistration
     /// </summary>
     private static bool IsOpenApiDocumentGeneration()
     {
+        // entryAssembly：保存entry Assembly值。
         var entryAssembly = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
         return entryAssembly is not null &&
             entryAssembly.Contains("getdocument", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>执行添加Cookie Authentication处理。</summary>
     private static void AddCookieAuthentication(WebApplicationBuilder builder)
     {
         // Cookie 在每次请求时重新核验账号状态和角色，使管理员变更立即生效。
@@ -163,6 +173,7 @@ public static class RoomControlServiceRegistration
                 options.Cookie.Name = "RoomControl.Auth";
                 options.Cookie.HttpOnly = true;
                 options.Cookie.SameSite = SameSiteMode.Strict;
+                // requireHttps：保存require Https值。
                 var requireHttps = builder.Configuration.GetValue("Authentication:RequireHttps", false);
                 options.Cookie.SecurePolicy = requireHttps
                     ? CookieSecurePolicy.Always
@@ -181,7 +192,9 @@ public static class RoomControlServiceRegistration
                 };
                 options.Events.OnValidatePrincipal = async context =>
                 {
+                    // username：保存username值。
                     var username = context.Principal?.Identity?.Name;
+                    // session：保存session值。
                     var session = string.IsNullOrWhiteSpace(username)
                         ? null
                         : context.HttpContext.RequestServices.GetRequiredService<UserService>()
@@ -195,7 +208,9 @@ public static class RoomControlServiceRegistration
                         return;
                     }
 
+                    // roleName：保存名称。
                     var roleName = session.Value.Role.ToName();
+                    // cookieStamp：保存cookie Stamp值。
                     var cookieStamp = context.Principal?.FindFirst(UserService.SecurityStampClaimType)?.Value;
                     // 密码被修改或重置后安全戳会变化，旧 Cookie 立即失效，避免被盗会话继续使用。
                     if (!string.IsNullOrEmpty(session.Value.SecurityStamp) &&
@@ -207,7 +222,9 @@ public static class RoomControlServiceRegistration
                         return;
                     }
 
+                    // userId：user Id唯一标识。
                     var userId = session.Value.UserId.ToString();
+                    // cookieUserId：cookie User Id唯一标识。
                     var cookieUserId = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                     if (cookieUserId is not null && cookieUserId != userId)
                     {
@@ -239,10 +256,12 @@ public static class RoomControlServiceRegistration
             });
     }
 
+    /// <summary>执行添加Rate Limiting处理。</summary>
     private static void AddRateLimiting(WebApplicationBuilder builder)
     {
         // 默认值与生产一致；测试宿主可通过配置放宽，避免并行用例被同一 IP 的限流误伤。
         var loginPermitLimit = Math.Max(1, builder.Configuration.GetValue("RateLimiting:LoginPermitLimit", 20));
+        // apiPermitLimit：保存api Permit Limit值。
         var apiPermitLimit = Math.Max(1, builder.Configuration.GetValue("RateLimiting:ApiPermitLimit", 300));
 
         // 对公开登录入口限流，避免凭据被高频尝试。
@@ -284,11 +303,13 @@ public static class RoomControlServiceRegistration
         });
     }
 
+    /// <summary>执行添加Background Services处理。</summary>
     private static void AddBackgroundServices(WebApplicationBuilder builder, SiteTimeZone siteTimeZone)
     {
         // 注册后台基础设施及业务服务；控制器连接服务同时作为托管后台任务运行。
         builder.Services.AddQuartz(quartz =>
         {
+            // auditLogCleanupJobKey：保存键值。
             var auditLogCleanupJobKey = new JobKey("audit-log-cleanup");
             quartz.AddJob<AuditLogCleanupJob>(options => options.WithIdentity(auditLogCleanupJobKey));
             // 每日凌晨 3 点（站点时区）按保留天数清理过期日志，避免审计表无限增长。
@@ -297,6 +318,7 @@ public static class RoomControlServiceRegistration
                 .WithIdentity("audit-log-cleanup-trigger")
                 .WithCronSchedule("0 0 3 * * ?", schedule => schedule.InTimeZone(siteTimeZone.TimeZone)));
 
+            // recordingTrashJobKey：保存键值。
             var recordingTrashJobKey = new JobKey("recording-trash-cleanup");
             quartz.AddJob<RecordingTrashCleanupJob>(options => options.WithIdentity(recordingTrashJobKey));
             quartz.AddTrigger(options => options.ForJob(recordingTrashJobKey)

@@ -131,8 +131,8 @@ RoomControl/
 │   ├── src/
 │   │   ├── api-types.ts           # 由 OpenAPI 契约自动生成
 │   │   ├── components/            # Vue 组件
+│   │   │   └── pages/             # 登录、总览、操作、配置和日志页面
 │   │   ├── lib/                   # 状态管理与工具函数
-│   │   ├── pages/                 # 页面组件
 │   │   └── styles/                # 设计系统令牌与样式
 │   └── package.json
 ├── docs/                          # 技术文档与用户指南
@@ -174,10 +174,12 @@ RoomControl/
 dotnet test backend\RoomControl.Api.Tests\RoomControl.Api.Tests.csproj
 dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release
 Set-Location web
+npm run lint
+npm test
 npm run build
 ```
 
-`npm run build` 会先执行 `vue-tsc` 类型检查再打包前端；前端目前没有单元测试，交互改动需按工作区手动回归。
+`npm run build` 会先执行 `vue-tsc` 类型检查再打包前端；`npm test` 运行 Vitest 单元测试，交互改动仍需按工作区手动回归。
 
 ---
 

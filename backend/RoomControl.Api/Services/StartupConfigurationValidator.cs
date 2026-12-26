@@ -6,6 +6,7 @@ namespace RoomControl.Api.Services;
 /// <summary>启动前校验关键配置，避免部署后才在首个请求上暴露配置错误。</summary>
 public static class StartupConfigurationValidator
 {
+    /// <summary>编译时常量；初始化值为 "Sqlite"。</summary>
     private const string SqliteProvider = "Sqlite";
 
     /// <summary>发现不可继续启动的配置时抛出带中文原因的异常。</summary>
@@ -35,6 +36,7 @@ public static class StartupConfigurationValidator
 
         _ = ResolveKnownProxies(configuration);
 
+        // timeZoneId：time Zone Id唯一标识。
         var timeZoneId = configuration["Site:TimeZoneId"];
         if (!string.IsNullOrWhiteSpace(timeZoneId) &&
             !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId.Trim(), out _))
@@ -58,33 +60,44 @@ public static class StartupConfigurationValidator
     /// <summary>解析 Data Protection 密钥目录；未配置时落到当前用户的本地应用数据目录。</summary>
     public static string ResolveKeysDirectory(IConfiguration configuration)
     {
+        // configured：从配置中读取的值。
         var configured = configuration["DataProtection:KeysPath"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
             return ResolveUnderBaseDirectory(configured.Trim(), "密钥目录");
         }
 
+        // localAppData：保存local App Data值。
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "RoomControl", "keys");
     }
 
+    /// <summary>执行解析或确定Under Base Directory处理。</summary>
     private static string ResolveUnderBaseDirectory(string configured, string label)
     {
+        // fullPath：规范化后的完整路径。
         var fullPath = Path.GetFullPath(configured.Trim());
+        // baseDirectory：保存base Directory值。
         var baseDirectory = AppContext.BaseDirectory;
+        // comparison：保存comparison值。
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!fullPath.StartsWith(baseDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison)
             && !string.Equals(fullPath, baseDirectory, comparison))
         {
             throw new InvalidOperationException($"{label}必须位于应用程序目录下，禁止指向上级或其他盘符：{configured}");
         }
+        // fullPath：规范化后的完整路径。
         return fullPath;
     }
 
+    /// <summary>执行解析或确定Known Proxies处理。</summary>
     public static IReadOnlyList<IPAddress> ResolveKnownProxies(IConfiguration configuration)
     {
+        // configured：从配置中读取的值。
         var configured = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
+        // proxies：保存proxies值。
         var proxies = new List<IPAddress>(configured.Length);
+        // value：当前循环迭代出的元素。
         foreach (var value in configured)
         {
             if (!IPAddress.TryParse(value, out var address))
@@ -99,21 +112,26 @@ public static class StartupConfigurationValidator
             }
         }
 
+        // proxies：保存proxies值。
         return proxies;
     }
 
     /// <summary>创建密钥目录并验证可写，失败时给出可操作的错误信息。</summary>
     public static string PrepareKeysDirectory(IConfiguration configuration)
     {
+        // path：文件或资源的完整路径。
         var path = ResolveKeysDirectory(configuration);
         try
         {
             Directory.CreateDirectory(path);
+            // probe：保存probe值。
             var probe = Path.Combine(path, $".write-probe-{Guid.NewGuid():N}");
             File.WriteAllText(probe, "probe");
             File.Delete(probe);
+            // path：文件或资源的完整路径。
             return path;
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             throw new InvalidOperationException(

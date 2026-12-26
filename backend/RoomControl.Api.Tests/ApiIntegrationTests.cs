@@ -25,23 +25,28 @@ using RoomControl.Api.Services;
 namespace RoomControl.Api.Tests;
 
 /// <summary>集成测试会改写进程级环境变量，因此与其它测试集合串行执行。</summary>
+/// <summary>表示Api Integration Collection相关的数据和职责。</summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class ApiIntegrationCollection
 {
+    /// <summary>编译时常量；初始化值为 "api-integration"。</summary>
     public const string Name = "api-integration";
 }
 
 /// <summary>用临时 SQLite 文件启动真实 API，覆盖认证、授权、限流与凭据保护链路。</summary>
 public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
 {
+    /// <summary>编译时常量；初始化值为 "Admin-pass-2026"。</summary>
     public const string AdminPassword = "Admin-pass-2026";
 
+    /// <summary>保存所属实例的root状态。</summary>
     private readonly string _root = Path.Combine(
         Path.GetTempPath(),
         "roomcontrol-api-tests",
         Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, string?> _previousEnvironment = [];
 
+    /// <summary>执行Room Control Api Factory的具体处理。</summary>
     public RoomControlApiFactory()
     {
         Directory.CreateDirectory(_root);
@@ -60,17 +65,23 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         SetEnvironment("ROOMCONTROL_SKIP_DOTENV", "1");
     }
 
+    /// <summary>获取或设置LogDirectory的当前值。</summary>
     public string LogDirectory => Path.Combine(_root, "logs");
+    /// <summary>获取或设置RecordingDirectory的当前值。</summary>
     public string RecordingDirectory => Path.Combine(_root, "recordings");
+    /// <summary>获取或设置MediaMtxHealthStatus的当前值。</summary>
     public HttpStatusCode MediaMtxHealthStatus { get; set; } = HttpStatusCode.OK;
+    /// <summary>获取或设置MediaMtxPathGetStatus的当前值。</summary>
     public HttpStatusCode? MediaMtxPathGetStatus { get; set; }
 
+    /// <summary>执行配置Web Host处理。</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IStartupFilter>(new MediaMtxAuthLoopbackTestStartupFilter());
+            // reconciliation：待移除的录像状态核对后台服务注册项。
             var reconciliation = services.Single(item =>
                 item.ServiceType == typeof(IHostedService) &&
                 item.ImplementationType == typeof(CameraRecordingReconciliationService));
@@ -82,6 +93,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         });
     }
 
+    /// <summary>释放Dispose。</summary>
     protected override void Dispose(bool disposing)
     {
         if (disposing)
@@ -90,8 +102,10 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         }
     }
 
+    /// <summary>表示Media Mtx Auth Loopback Test Startup Filter相关的数据和职责。</summary>
     internal sealed class MediaMtxAuthLoopbackTestStartupFilter : IStartupFilter
     {
+        /// <summary>执行配置Configure处理。</summary>
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
             app.Use(async (context, nextMiddleware) =>
@@ -118,6 +132,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>执行Restore Environment的具体处理。</summary>
     private void RestoreEnvironment()
     {
         foreach (var (name, value) in _previousEnvironment)
@@ -126,18 +141,22 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         }
     }
 
+    /// <summary>设置Environment。</summary>
     private void SetEnvironment(string name, string value)
     {
         _previousEnvironment[name] = Environment.GetEnvironmentVariable(name);
         Environment.SetEnvironmentVariable(name, value);
     }
 
+    /// <summary>表示Media Mtx Stub Handler相关的数据和职责。</summary>
+    /// <summary>执行Media Mtx Stub Handler的具体处理。</summary>
     private sealed class MediaMtxStubHandler(
         Func<HttpStatusCode> healthStatus,
         Func<HttpStatusCode?> pathGetStatus) : HttpMessageHandler
     {
         private readonly Dictionary<string, (bool Record, string RecordPath)> _paths = [];
 
+        /// <summary>发送Send并处理远端响应。</summary>
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
@@ -150,13 +169,17 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
                 };
             }
 
+            // path：文件或资源的完整路径。
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/v3/paths/list")
                 return new HttpResponseMessage(healthStatus());
             if (!path.StartsWith("/v3/config/paths/", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
 
+            // name：用于匹配或展示的名称。
             var name = path[(path.LastIndexOf('/') + 1)..];
+/// <summary>验证Api Integration Tests相关行为及约束。</summary>
+            // body：保存body值。
             var body = request.Content is null
                 ? null
                 : JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken));
@@ -178,9 +201,12 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
                     return new HttpResponseMessage(_paths.Remove(name) ? HttpStatusCode.OK : HttpStatusCode.NotFound);
                 if (request.Method == HttpMethod.Patch && !_paths.ContainsKey(name))
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
+                // existing：保存existing值。
                 var existing = _paths.GetValueOrDefault(name);
+                // record：保存record值。
                 var record = body!.RootElement.TryGetProperty("record", out var recordValue)
                     ? recordValue.GetBoolean() : existing.Record;
+                // recordPath：record Path文件或目录路径。
                 var recordPath = body.RootElement.TryGetProperty("recordPath", out var pathValue)
                     ? pathValue.GetString()! : existing.RecordPath ?? "";
                 _paths[name] = (record, recordPath);
@@ -191,28 +217,38 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
 }
 
 /// <summary>验证真实请求管线上的认证、权限、CSRF 纵深与摄像头凭据保护。</summary>
+/// <summary>验证Api Integration Tests对应的测试场景及约束。</summary>
+/// <summary>验证Api Integration Tests相关行为及约束。</summary>
+/// <summary>验证Api Integration Tests对应的测试场景及约束。</summary>
 [Collection(ApiIntegrationCollection.Name)]
 public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassFixture<RoomControlApiFactory>
 {
+    /// <summary>执行Media Mtx Health_Is Anonymous And Not Cached的具体处理。</summary>
     [Fact]
     public async Task MediaMtxHealth_IsAnonymousAndNotCached()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
+        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await client.GetAsync("/health/mediamtx");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
+        // body：保存body值。
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ok", body.RootElement.GetProperty("status").GetString());
     }
 
+    /// <summary>执行Media Mtx Health_When Control Api Fails_Returns Unavailable的具体处理。</summary>
     [Fact]
     public async Task MediaMtxHealth_WhenControlApiFails_ReturnsUnavailable()
     {
         factory.MediaMtxHealthStatus = HttpStatusCode.ServiceUnavailable;
         try
         {
+            // client：远程通信客户端。
             using var client = factory.CreateClient();
+            // response：异步操作返回的 远端或方法返回的响应对象。
             using var response = await client.GetAsync("/health/mediamtx");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
@@ -223,28 +259,37 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
     }
 
+    /// <summary>执行Media Mtx Version_Requires Login And Returns Current Version的具体处理。</summary>
     [Fact]
     public async Task MediaMtxVersion_RequiresLoginAndReturnsCurrentVersion()
     {
+        // anonymous：保存anonymous值。
         using var anonymous = factory.CreateClient();
+        // denied：保存denied值。
         using var denied = await anonymous.GetAsync("/api/mediamtx/version");
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
 
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await client.GetAsync("/api/mediamtx/version");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
+        // body：保存body值。
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("v1.22.1", body.RootElement.GetProperty("version").GetString());
     }
 
+    /// <summary>执行Media Mtx Version_When Control Api Fails_Returns Unavailable的具体处理。</summary>
     [Fact]
     public async Task MediaMtxVersion_WhenControlApiFails_ReturnsUnavailable()
     {
         factory.MediaMtxHealthStatus = HttpStatusCode.ServiceUnavailable;
         try
         {
+            // client：异步操作返回的 远程通信客户端。
             using var client = await LoginAsync();
+            // response：异步操作返回的 远端或方法返回的响应对象。
             using var response = await client.GetAsync("/api/mediamtx/version");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         }
@@ -254,21 +299,27 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
     }
 
+    /// <summary>执行Anonymous Api Request_Returns Unauthorized的具体处理。</summary>
     [Fact]
     public async Task AnonymousApiRequest_ReturnsUnauthorized()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.GetAsync("/api/rooms");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    /// <summary>执行执行登录_With Wrong Password_Returns Unauthorized处理。</summary>
     [Fact]
     public async Task Login_WithWrongPassword_ReturnsUnauthorized()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.PostAsJsonAsync(
             "/api/auth/login",
             new { username = "admin", password = "wrong-password" });
@@ -276,14 +327,17 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    /// <summary>执行执行登录Over Https_Issues Secure Cookie处理。</summary>
     [Fact]
     public async Task LoginOverHttps_IssuesSecureCookie()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             BaseAddress = new Uri("https://localhost")
         });
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.PostAsJsonAsync(
             "/api/auth/login",
             new { username = "admin", password = RoomControlApiFactory.AdminPassword });
@@ -294,21 +348,25 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             cookie => cookie.Contains("Secure", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>执行Ui Preferences_Are Saved For The Current User Only的具体处理。</summary>
     [Fact]
     public async Task UiPreferences_AreSavedForTheCurrentUserOnly()
     {
+        // admin：保存admin值。
         using var admin = await LoginAsync();
         using (var initial = JsonDocument.Parse(await admin.GetStringAsync("/api/auth/ui-preferences")))
         {
             Assert.Equal(JsonValueKind.Null, initial.RootElement.GetProperty("preferences").ValueKind);
         }
 
+        // saved：保存saved值。
         var saved = await admin.PutAsJsonAsync(
             "/api/auth/ui-preferences",
             new { preferences = new { theme = "ocean", railCollapsed = true } });
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
         using (var loaded = JsonDocument.Parse(await admin.GetStringAsync("/api/auth/ui-preferences")))
         {
+            // preferences：保存preferences值。
             var preferences = loaded.RootElement.GetProperty("preferences");
             Assert.Equal("ocean", preferences.GetProperty("theme").GetString());
             Assert.True(preferences.GetProperty("railCollapsed").GetBoolean());
@@ -318,18 +376,21 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             await admin.GetStringAsync("/api/logs?limit=100"),
             StringComparison.OrdinalIgnoreCase);
 
+        // username：保存username值。
         var username = $"preferences-viewer-{Guid.NewGuid():N}";
         Assert.Equal(
             HttpStatusCode.Created,
             (await admin.PostAsJsonAsync(
                 "/api/users",
                 new { username, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        // viewer：保存viewer值。
         using var viewer = factory.CreateClient();
         Assert.Equal(
             HttpStatusCode.NoContent,
             (await viewer.PostAsJsonAsync(
                 "/api/auth/login",
                 new { username, password = "viewer-pass" })).StatusCode);
+        // viewerPreferences：保存viewer Preferences值。
         using var viewerPreferences = JsonDocument.Parse(
             await viewer.GetStringAsync("/api/auth/ui-preferences"));
         Assert.Equal(
@@ -337,11 +398,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             viewerPreferences.RootElement.GetProperty("preferences").ValueKind);
     }
 
+    /// <summary>执行Ui Preferences_Rejects Non Object Payload的具体处理。</summary>
     [Fact]
     public async Task UiPreferences_RejectsNonObjectPayload()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.PutAsJsonAsync(
             "/api/auth/ui-preferences",
             new { preferences = new[] { "invalid" } });
@@ -349,11 +413,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    /// <summary>执行Responses_Contain Security Headers的具体处理。</summary>
     [Fact]
     public async Task Responses_ContainSecurityHeaders()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.GetAsync("/health/live");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -361,6 +428,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
         Assert.Equal("same-origin", response.Headers.GetValues("Cross-Origin-Opener-Policy").Single());
         Assert.Equal("same-origin", response.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
+        // csp：保存csp值。
         var csp = response.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'self'", csp);
         Assert.Contains("frame-src 'self'", csp);
@@ -370,17 +438,21 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.DoesNotContain("ws: ", csp);
     }
 
+    /// <summary>执行Cross Site Origin_Is Rejected的具体处理。</summary>
     [Fact]
     public async Task CrossSiteOrigin_IsRejected()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
 
+        // request：新创建的 当前请求或待发送请求。
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/buildings")
         {
             Content = JsonContent.Create(new { name = $"跨站楼栋-{Guid.NewGuid():N}", floorCount = 0 })
         };
         request.Headers.Add("Origin", "http://evil.example");
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -391,30 +463,39 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     [InlineData("wss", "https://localhost", HttpStatusCode.Unauthorized)]
     [InlineData("ws", "http://evil.example", HttpStatusCode.Forbidden)]
     [InlineData("wss", "https://evil.example", HttpStatusCode.Forbidden)]
+    /// <summary>执行Forwarded Web Socket Origin_Is Validated Against Http Origin的具体处理。</summary>
     [InlineData("ws", "https://localhost", HttpStatusCode.Forbidden)]
+    /// <summary>执行Forwarded Web Socket Origin_Is Validated Against Http Origin的具体处理。</summary>
     [InlineData("wss", "http://localhost", HttpStatusCode.Forbidden)]
     public async Task ForwardedWebSocketOrigin_IsValidatedAgainstHttpOrigin(
         string forwardedProto, string origin, HttpStatusCode expected)
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
+        // request：新创建的 当前请求或待发送请求。
         using var request = new HttpRequestMessage(HttpMethod.Get, "/hubs/control");
         request.Headers.Add("Origin", origin);
         request.Headers.Add("X-Forwarded-Proto", forwardedProto);
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await client.SendAsync(request);
 
         Assert.Equal(expected, response.StatusCode);
     }
 
+    /// <summary>执行Forwarded Web Socket_Can Connect And Join Room的具体处理。</summary>
     [Fact]
     public async Task ForwardedWebSocket_CanConnectAndJoinRoom()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
+        // login：保存login值。
         using var login = await client.PostAsJsonAsync(
             "/api/auth/login",
             new { username = "admin", password = RoomControlApiFactory.AdminPassword });
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
 
+        // webSocketClient：web Socket Client远程通信客户端。
         var webSocketClient = factory.Server.CreateWebSocketClient();
         webSocketClient.ConfigureRequest = request =>
         {
@@ -422,22 +503,29 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             request.Headers.Origin = "http://localhost";
             request.Headers["X-Forwarded-Proto"] = "ws";
         };
+        // timeout：新创建的 等待操作结果的超时期限。
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        // socket：保存socket值。
         using var socket = await webSocketClient.ConnectAsync(
             new Uri("ws://localhost/hubs/control"), timeout.Token);
 
         await socket.SendAsync(
             Encoding.UTF8.GetBytes("{\"protocol\":\"json\",\"version\":1}\u001e"),
             WebSocketMessageType.Text, true, timeout.Token);
+        // buffer：新创建的 待写入或读取的二进制缓冲区。
         var buffer = new byte[4096];
+        // handshake：保存handshake值。
         var handshake = await socket.ReceiveAsync(buffer, timeout.Token);
         Assert.Equal("{}\u001e", Encoding.UTF8.GetString(buffer, 0, handshake.Count));
 
+        // roomId：当前教室的唯一标识。
         var roomId = Guid.NewGuid();
         await socket.SendAsync(
             Encoding.UTF8.GetBytes($"{{\"type\":1,\"invocationId\":\"1\",\"target\":\"JoinRoom\",\"arguments\":[\"{roomId}\"]}}\u001e"),
             WebSocketMessageType.Text, true, timeout.Token);
+        // completion：保存completion值。
         var completion = await socket.ReceiveAsync(buffer, timeout.Token);
+        // message：协议或日志中构造的消息。
         using var message = JsonDocument.Parse(
             Encoding.UTF8.GetString(buffer, 0, completion.Count).TrimEnd('\u001e'));
         Assert.Equal(3, message.RootElement.GetProperty("type").GetInt32());
@@ -445,57 +533,76 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.False(message.RootElement.TryGetProperty("error", out _));
     }
 
+    /// <summary>执行配置d Allowed Origin_Is Accepted处理。</summary>
     [Fact]
     public async Task ConfiguredAllowedOrigin_IsAccepted()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
 
+        // request：新创建的 当前请求或待发送请求。
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/buildings")
         {
             Content = JsonContent.Create(new { name = $"代理楼栋-{Guid.NewGuid():N}", floorCount = 0 })
         };
         request.Headers.Add("Origin", "http://allowed.example");
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
+    /// <summary>执行Viewer_Cannot Create Building的具体处理。</summary>
     [Fact]
     public async Task Viewer_CannotCreateBuilding()
     {
+        // admin：保存admin值。
         using var admin = await LoginAsync();
+        // username：保存username值。
         var username = $"viewer-{Guid.NewGuid():N}";
+        // created：保存created值。
         var created = await admin.PostAsJsonAsync(
             "/api/users",
             new { username, password = "viewer-pass", role = "viewer", isActive = true });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
+        // viewer：保存viewer值。
         using var viewer = factory.CreateClient();
+        // login：保存login值。
         var login = await viewer.PostAsJsonAsync(
             "/api/auth/login",
             new { username, password = "viewer-pass" });
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await viewer.PostAsJsonAsync(
             "/api/buildings",
             new { name = $"观看员楼栋-{Guid.NewGuid():N}", floorCount = 0 });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        // groupId：group Id唯一标识。
         var groupId = Guid.NewGuid();
+        // missingTask：保存missing Task值。
         var missingTask = await admin.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
         Assert.Equal(HttpStatusCode.NotFound, missingTask.StatusCode);
+        // forbidden：保存forbidden值。
         var forbidden = await viewer.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 
+    /// <summary>执行Assert Admin Can Run Paused Schedule Once的具体处理。</summary>
     private async Task AssertAdminCanRunPausedScheduleOnceAsync(HttpClient client)
     {
+        // contextFactory：保存context Factory值。
         var contextFactory = factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        // mappingId：mapping Id唯一标识。
         Guid mappingId;
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
+            // room：新创建的 当前关联的教室。
             var room = new Room { Name = $"一次执行-{Guid.NewGuid():N}" };
+            // controller：新创建的 当前控制器对象。
             var controller = new RoomControl.Api.Models.Controller
             {
                 Room = room,
@@ -517,7 +624,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             mappingId = controller.JoinMappings.Single().Id;
         }
 
+        // scheduleService：schedule Service业务服务。
         var scheduleService = factory.Services.GetRequiredService<ScheduleService>();
+        // created：保存created值。
         var created = await scheduleService.CreateGroupAsync(
             [mappingId],
             $"立即执行-{Guid.NewGuid():N}",
@@ -526,31 +635,40 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             1,
             TimeSpan.Zero,
             CancellationToken.None);
+        // groupId：group Id唯一标识。
         var groupId = created[0].GroupId!.Value;
+        // scheduleId：schedule Id唯一标识。
         var scheduleId = created[0].Id;
+        // nextRunAtUtc：next Run At Utc UTC 时间。
         var nextRunAtUtc = created[0].NextRunAtUtc;
 
         async Task<ScheduleExecution[]> WaitForExecutionsAsync(int count)
         {
+            // deadline：保存deadline值。
             var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+            // found：保存found值。
             ScheduleExecution[] found = [];
             while (DateTimeOffset.UtcNow < deadline)
             {
+                // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
                 await using var db = await contextFactory.CreateDbContextAsync();
                 found = await db.ScheduleExecutions.AsNoTracking()
                     .Where(item => item.ScheduleId == scheduleId)
                     .ToArrayAsync();
                 if (found.Length >= count && found.All(item => item.CompletedAtUtc is not null))
                 {
+                    // found：保存found值。
                     return found;
                 }
 
                 await Task.Delay(50);
             }
 
+            // found：保存found值。
             return found;
         }
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         using (var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
@@ -559,46 +677,62 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.Equal(1, payload.RootElement.GetProperty("targetCount").GetInt32());
         }
 
+        // executions：保存executions值。
         var executions = await WaitForExecutionsAsync(1);
+        // execution：保存execution值。
         var execution = Assert.Single(executions);
         Assert.Equal("Failed", execution.Status);
 
         await using (var activeDb = await contextFactory.CreateDbContextAsync())
         {
+            // activeSchedule：保存active Schedule值。
             var activeSchedule = await activeDb.Schedules.SingleAsync(item => item.Id == scheduleId);
             Assert.True(activeSchedule.Enabled);
             Assert.Equal(nextRunAtUtc, activeSchedule.NextRunAtUtc);
         }
 
         await scheduleService.SetGroupEnabledAsync(groupId, false, CancellationToken.None);
+        // pausedResponse：保存响应结果。
         var pausedResponse = await client.PostAsync($"/api/schedules/groups/{groupId}/run", content: null);
         Assert.Equal(HttpStatusCode.Accepted, pausedResponse.StatusCode);
+        // pausedExecutions：保存paused Executions值。
         var pausedExecutions = await WaitForExecutionsAsync(2);
         Assert.Equal(2, pausedExecutions.Length);
         Assert.All(pausedExecutions, item => Assert.Equal("Failed", item.Status));
 
+        // verifyDb：保存verify Db值。
         await using var verifyDb = await contextFactory.CreateDbContextAsync();
+        // schedule：异步操作返回的 当前计划或计划项。
         var schedule = await verifyDb.Schedules.SingleAsync(item => item.Id == scheduleId);
         Assert.False(schedule.Enabled);
         Assert.Null(schedule.NextRunAtUtc);
     }
 
+    /// <summary>执行Admin_Can Create Building And Room_And Audit Log Records It的具体处理。</summary>
     [Fact]
     public async Task Admin_CanCreateBuildingAndRoom_AndAuditLogRecordsIt()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // building：保存building值。
         var building = $"测试楼-{Guid.NewGuid():N}";
+        // created：保存created值。
         var created = await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
+        // floor：保存floor值。
         var floor = await ReadSingleFloorAsync(client, building);
+        // room：当前关联的教室。
         var room = $"教室-{Guid.NewGuid():N}";
+        // roomResponse：保存响应结果。
         var roomResponse = await client.PostAsJsonAsync(
             "/api/rooms",
             new { name = room, building, floor });
         Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
 
+        // logs：保存logs值。
         var logs = await client.GetStringAsync("/api/logs?limit=100");
+        // document：已解析的结构化文档。
         using var document = JsonDocument.Parse(logs);
         Assert.Contains(
             document.RootElement.GetProperty("items").EnumerateArray(),
@@ -608,10 +742,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await AssertAdminCanRunPausedScheduleOnceAsync(client);
     }
 
+    /// <summary>执行Logs_Are Paged Filtered And Counted On Server的具体处理。</summary>
     [Fact]
     public async Task Logs_ArePagedFilteredAndCountedOnServer()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // marker：保存marker值。
         var marker = $"分页楼-{Guid.NewGuid():N}";
         Assert.Equal(
             HttpStatusCode.Created,
@@ -620,7 +757,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/buildings", new { name = $"{marker}-2", floorCount = 0 })).StatusCode);
 
+        // first：保存first值。
         var first = JsonDocument.Parse(await client.GetStringAsync("/api/logs?limit=1&offset=0"));
+        // second：保存second值。
         var second = JsonDocument.Parse(await client.GetStringAsync("/api/logs?limit=1&offset=1"));
         Assert.Equal(1, first.RootElement.GetProperty("items").GetArrayLength());
         Assert.Equal(1, second.RootElement.GetProperty("items").GetArrayLength());
@@ -629,12 +768,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             first.RootElement.GetProperty("items")[0].GetProperty("id").GetString(),
             second.RootElement.GetProperty("items")[0].GetProperty("id").GetString());
 
+        // filtered：保存filtered值。
         using var filtered = JsonDocument.Parse(await client.GetStringAsync(
             $"/api/logs?limit=50&q={Uri.EscapeDataString(marker)}"));
         Assert.All(
             filtered.RootElement.GetProperty("items").EnumerateArray(),
             item => Assert.Contains(marker, item.GetProperty("target").GetString()));
 
+        // counts：保存counts值。
         using var counts = JsonDocument.Parse(await client.GetStringAsync(
             $"/api/logs/counts?q={Uri.EscapeDataString(marker)}"));
         Assert.True(counts.RootElement.GetProperty("total").GetInt32() >= 1);
@@ -643,35 +784,48 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             item => item.GetProperty("category").GetString() == "configuration" &&
                 item.GetProperty("count").GetInt32() >= 1);
 
+        // from：保存from值。
         var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-1).ToString("O"));
+        // to：保存to值。
         var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(1).ToString("O"));
+        // days：保存days值。
         using var days = JsonDocument.Parse(await client.GetStringAsync(
             $"/api/logs/days?from={from}&to={to}&utcOffsetMinutes=0"));
         Assert.True(days.RootElement.GetArrayLength() >= 1);
     }
 
+    /// <summary>执行Room State Snapshot_Returns Epoch Version And Joined Controller的具体处理。</summary>
     [Fact]
     public async Task RoomStateSnapshot_ReturnsEpochVersionAndJoinedController()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // building：保存building值。
         var building = $"状态楼-{Guid.NewGuid():N}";
         Assert.Equal(
             HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        // floor：保存floor值。
         var floor = await ReadSingleFloorAsync(client, building);
+        // roomName：保存名称。
         var roomName = $"状态教室-{Guid.NewGuid():N}";
+        // createdRoom：保存created Room值。
         using var createdRoom = JsonDocument.Parse(
             await (await client.PostAsJsonAsync("/api/rooms", new { name = roomName, building, floor }))
                 .Content.ReadAsStringAsync());
+        // roomId：当前教室的唯一标识。
         var roomId = createdRoom.RootElement.GetProperty("id").GetGuid();
 
+        // createdController：保存created Controller值。
         using var createdController = JsonDocument.Parse(
             await (await client.PostAsJsonAsync(
                 $"/api/rooms/{roomId}/controller",
                 new { adapterType = "crestron-cip", host = "127.0.0.1", port = 41794, ipid = 3 }))
                 .Content.ReadAsStringAsync());
+        // controllerId：controller Id唯一标识。
         var controllerId = createdController.RootElement.GetProperty("id").GetGuid();
 
+        // snapshot：保存snapshot值。
         using var snapshot = JsonDocument.Parse(
             await client.GetStringAsync($"/api/rooms/{roomId}/state"));
         Assert.Equal(roomId, snapshot.RootElement.GetProperty("roomId").GetGuid());
@@ -680,50 +834,68 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(controllerId, snapshot.RootElement.GetProperty("controller").GetProperty("id").GetGuid());
     }
 
+    /// <summary>执行Password Policy_Requires Longer Admin And Accepts Eight Character Operator的具体处理。</summary>
     [Fact]
     public async Task PasswordPolicy_RequiresLongerAdminAndAcceptsEightCharacterOperator()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // username：保存username值。
         var username = $"ops-{Guid.NewGuid():N}";
 
+        // tooShort：保存too Short值。
         var tooShort = await client.PostAsJsonAsync(
             "/api/users",
             new { username, password = "short12", role = "operator", isActive = true });
         Assert.Equal(HttpStatusCode.BadRequest, tooShort.StatusCode);
 
+        // accepted：保存accepted值。
         var accepted = await client.PostAsJsonAsync(
             "/api/users",
             new { username, password = "eight-ch", role = "operator", isActive = true });
         Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
     }
 
+    /// <summary>执行Camera Password_Is Encrypted At Rest And Redacted From Default Export的具体处理。</summary>
     [Fact]
     public async Task CameraPassword_IsEncryptedAtRestAndRedactedFromDefaultExport()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // building：保存building值。
         var building = $"摄像头楼-{Guid.NewGuid():N}";
         await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 });
+        // floor：保存floor值。
         var floor = await ReadSingleFloorAsync(client, building);
+        // roomName：保存名称。
         var roomName = $"摄像头教室-{Guid.NewGuid():N}";
+        // roomResponse：保存响应结果。
         var roomResponse = await client.PostAsJsonAsync(
             "/api/rooms",
             new { name = roomName, building, floor });
         Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
+        // roomDocument：保存room Document值。
         using var roomDocument = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        // roomId：当前教室的唯一标识。
         var roomId = roomDocument.RootElement.GetProperty("id").GetGuid();
 
+        // noCameraCapability：保存no Camera Capability值。
         var noCameraCapability = await client.GetAsync(
             $"/api/rooms/{roomId}/camera/ptz-capability");
         Assert.Equal(HttpStatusCode.NotFound, noCameraCapability.StatusCode);
 
+        // presetId：当前循环迭代出的元素。
         foreach (var presetId in new[] { 5, 6 })
         {
+            // savePreset：保存save Preset值。
             var savePreset = await client.PutAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}", null);
+            // recallPreset：保存recall Preset值。
             var recallPreset = await client.PostAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall", null);
             Assert.Equal(HttpStatusCode.NotFound, savePreset.StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, recallPreset.StatusCode);
         }
 
+        // saveCamera：保存save Camera值。
         var saveCamera = await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}/camera",
             new
@@ -734,13 +906,17 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             });
         Assert.Equal(HttpStatusCode.NoContent, saveCamera.StatusCode);
 
+        // invalidPtzDirection：保存invalid Ptz Direction值。
         var invalidPtzDirection = await client.PostAsJsonAsync(
             $"/api/rooms/{roomId}/camera/ptz",
             new { direction = 99, moving = true });
         Assert.Equal(HttpStatusCode.BadRequest, invalidPtzDirection.StatusCode);
+        // presetId：当前循环迭代出的元素。
         foreach (var presetId in new[] { 0, 7 })
         {
+            // invalidSave：保存invalid Save值。
             var invalidSave = await client.PutAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}", null);
+            // invalidRecall：保存invalid Recall值。
             var invalidRecall = await client.PostAsync($"/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall", null);
             Assert.Equal(HttpStatusCode.BadRequest, invalidSave.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, invalidRecall.StatusCode);
@@ -748,6 +924,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
 
         using (var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms")))
         {
+            // camera：保存camera值。
             var camera = rooms.RootElement.EnumerateArray()
                 .Single(room => room.GetProperty("id").GetGuid() == roomId)
                 .GetProperty("camera");
@@ -760,29 +937,35 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.False(camera.TryGetProperty("password", out _));
         }
 
+        // playbackToken：保存令牌。
         string playbackToken;
         using (var noRedirectClient = factory.CreateClient(
                    new WebApplicationFactoryClientOptions { AllowAutoRedirect = false }))
         {
+            // login：保存login值。
             var login = await noRedirectClient.PostAsJsonAsync(
                 "/api/auth/login",
                 new { username = "admin", password = RoomControlApiFactory.AdminPassword });
             Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
 
+            // playback：保存playback值。
             var playback = await noRedirectClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc");
             Assert.Equal(HttpStatusCode.Redirect, playback.StatusCode);
             Assert.StartsWith(
                 $"http://mediamtx.test:8889/room-{roomId:N}?roomControlToken=",
                 playback.Headers.Location?.ToString());
+            // playbackQuery：保存playback Query值。
             var playbackQuery = QueryHelpers.ParseQuery(playback.Headers.Location!.Query);
             playbackToken = Assert.IsType<string>(Assert.Single(playbackQuery["roomControlToken"]));
             Assert.DoesNotContain("controls", playbackQuery.Keys);
+            // playbackWithoutControls：保存playback Without Controls值。
             using var playbackWithoutControls = await noRedirectClient.GetAsync(
                 $"/api/rooms/{roomId}/camera/webrtc?controls=false&t=1");
             Assert.Equal(HttpStatusCode.Redirect, playbackWithoutControls.StatusCode);
             Assert.StartsWith(
                 $"http://mediamtx.test:8889/room-{roomId:N}?controls=false&roomControlToken=",
                 playbackWithoutControls.Headers.Location?.ToString());
+            // playbackWithControls：保存playback With Controls值。
             using var playbackWithControls = await noRedirectClient.GetAsync(
                 $"/api/rooms/{roomId}/camera/webrtc?controls=true");
             Assert.StartsWith(
@@ -794,10 +977,12 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 playback.Headers.GetValues("Content-Security-Policy").Single());
         }
 
+        // viewerName：保存名称。
         var viewerName = $"camera-viewer-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
             "/api/users",
             new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        // viewerClient：viewer Client远程通信客户端。
         using var viewerClient = factory.CreateClient();
         Assert.Equal(HttpStatusCode.NoContent, (await viewerClient.PostAsJsonAsync(
             "/api/auth/login",
@@ -806,28 +991,36 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             HttpStatusCode.Forbidden,
             (await viewerClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc")).StatusCode);
 
+        // operatorName：保存名称。
         var operatorName = $"camera-operator-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(
             "/api/users",
             new { username = operatorName, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
+        // operatorClient：operator Client远程通信客户端。
         using var operatorClient = factory.CreateClient(
             new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         Assert.Equal(HttpStatusCode.NoContent, (await operatorClient.PostAsJsonAsync(
             "/api/auth/login",
             new { username = operatorName, password = "operator-pass" })).StatusCode);
+        // playbackPage：保存playback Page值。
         using var playbackPage = await operatorClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc");
         Assert.Equal(HttpStatusCode.Redirect, playbackPage.StatusCode);
 
+        // mediaMtxAuthClient：media Mtx Auth Client远程通信客户端。
         using var mediaMtxAuthClient = factory.CreateClient();
+        // remoteMediaMtxAuthClient：remote Media Mtx Auth Client远程通信客户端。
         using var remoteMediaMtxAuthClient = factory.CreateClient();
         remoteMediaMtxAuthClient.BaseAddress = new Uri("https://localhost");
+        // mediaMtxAuthPath：media Mtx Auth Path文件或目录路径。
         var mediaMtxAuthPath = "/internal/mediamtx/auth";
+        // mediaMtxAuthBody：保存media Mtx Auth Body值。
         var mediaMtxAuthBody = new
         {
             action = "read",
             path = $"room-{roomId:N}",
             protocol = "webrtc"
         };
+        // tokenMediaMtxAuth：保存token Media Mtx Auth值。
         using var tokenMediaMtxAuth = await remoteMediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new
@@ -838,6 +1031,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 query = $"roomControlToken={Uri.EscapeDataString(playbackToken)}"
             });
         Assert.Equal(HttpStatusCode.OK, tokenMediaMtxAuth.StatusCode);
+        // tokenWrongRoomAuth：保存token Wrong Room Auth值。
         using var tokenWrongRoomAuth = await remoteMediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new
@@ -848,6 +1042,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 query = $"roomControlToken={Uri.EscapeDataString(playbackToken)}"
             });
         Assert.Equal(HttpStatusCode.Unauthorized, tokenWrongRoomAuth.StatusCode);
+        // insecureRemoteMediaMtxAuth：保存insecure Remote Media Mtx Auth值。
         using var insecureRemoteMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new
@@ -861,6 +1056,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Unauthorized, insecureRemoteMediaMtxAuth.StatusCode);
 
         mediaMtxAuthClient.DefaultRequestHeaders.Add("X-Test-MediaMtx-Loopback", "true");
+        // viewerMediaMtxAuth：保存viewer Media Mtx Auth值。
         using var viewerMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new
@@ -872,6 +1068,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 mediaMtxAuthBody.protocol
             });
         Assert.Equal(HttpStatusCode.Unauthorized, viewerMediaMtxAuth.StatusCode);
+        // operatorMediaMtxAuth：保存operator Media Mtx Auth值。
         using var operatorMediaMtxAuth = await remoteMediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new
@@ -883,6 +1080,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 mediaMtxAuthBody.protocol
             });
         Assert.Equal(HttpStatusCode.OK, operatorMediaMtxAuth.StatusCode);
+        // invalidPathMediaMtxAuth：保存invalid Path Media Mtx Auth值。
         using var invalidPathMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new
@@ -895,14 +1093,19 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             });
         Assert.Equal(HttpStatusCode.Unauthorized, invalidPathMediaMtxAuth.StatusCode);
 
+        // defaultExport：保存default Export值。
         var defaultExport = await client.GetStringAsync("/api/config/export");
         Assert.Null(ReadCameraPassword(defaultExport, roomName));
 
+        // secretExport：保存secret Export值。
         var secretExport = await client.GetStringAsync("/api/config/export?includeSecrets=true");
         Assert.Equal("Camera#2024", ReadCameraPassword(secretExport, roomName));
 
+        // contextFactory：保存context Factory值。
         var contextFactory = factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync();
+        // stored：保存stored值。
         var stored = await db.Rooms.AsNoTracking()
             .Where(item => item.Id == roomId)
             .Select(item => item.CameraPassword)
@@ -911,52 +1114,71 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.DoesNotContain("Camera#2024", stored);
     }
 
+    /// <summary>执行Camera Config_Preserves Dahua Stream Parameters的具体处理。</summary>
     [Fact]
     public async Task CameraConfig_PreservesDahuaStreamParameters()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // building：保存building值。
         var building = $"摄像头楼-{Guid.NewGuid():N}";
         await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 });
+        // floor：保存floor值。
         var floor = await ReadSingleFloorAsync(client, building);
+        // roomResponse：保存响应结果。
         var roomResponse = await client.PostAsJsonAsync("/api/rooms", new { name = "大华教室", building, floor });
         Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
+        // roomDocument：保存room Document值。
         using var roomDocument = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        // roomId：当前教室的唯一标识。
         var roomId = roomDocument.RootElement.GetProperty("id").GetGuid();
         const string url = "rtsp://192.168.1.64:554/cam/realmonitor?channel=2&subtype=1";
 
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}/camera",
             new { rtspUrl = url, username = "camera-admin", password = "Camera#2024" });
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        // rooms：保存rooms值。
         using var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms"));
+        // camera：保存camera值。
         var camera = rooms.RootElement.EnumerateArray()
             .Single(room => room.GetProperty("id").GetGuid() == roomId)
             .GetProperty("camera");
         Assert.Equal(url, camera.GetProperty("cameraRtspUrl").GetString());
     }
 
+    /// <summary>打开Api Document_Requires Admin And Lists Endpoints。</summary>
     [Fact]
     public async Task OpenApiDocument_RequiresAdminAndListsEndpoints()
     {
+        // anonymous：保存anonymous值。
         using var anonymous = factory.CreateClient();
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             (await anonymous.GetAsync("/api/openapi/v1.json")).StatusCode);
 
+        // admin：保存admin值。
         using var admin = await LoginAsync();
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await admin.GetAsync("/api/openapi/v1.json");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("/api/rooms", await response.Content.ReadAsStringAsync());
     }
 
+    /// <summary>执行Health Endpoints_Report Liveness And Database Readiness的具体处理。</summary>
     [Fact]
     public async Task HealthEndpoints_ReportLivenessAndDatabaseReadiness()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
 
+        // live：保存live值。
         var live = await client.GetAsync("/health/live");
+        // ready：保存ready值。
         var ready = await client.GetAsync("/health/ready");
+        // legacy：保存legacy值。
         var legacy = await client.GetAsync("/health");
 
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
@@ -965,32 +1187,41 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Contains("\"disk\":\"ok\"", await ready.Content.ReadAsStringAsync());
     }
 
+    /// <summary>执行Request Id_Is Generated Or Echoed的具体处理。</summary>
     [Fact]
     public async Task RequestId_IsGeneratedOrEchoed()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
 
+        // generated：保存generated值。
         var generated = await client.GetAsync("/health/live");
         Assert.True(generated.Headers.TryGetValues("X-Request-Id", out var generatedValues));
         Assert.False(string.IsNullOrWhiteSpace(generatedValues!.Single()));
 
+        // request：新创建的 当前请求或待发送请求。
         using var request = new HttpRequestMessage(HttpMethod.Get, "/health/live");
         request.Headers.Add("X-Request-Id", "client-request-1");
+        // echoed：保存echoed值。
         var echoed = await client.SendAsync(request);
         Assert.Equal("client-request-1", echoed.Headers.GetValues("X-Request-Id").Single());
     }
 
+    /// <summary>执行Audit Logs_Require Operator Role的具体处理。</summary>
     [Fact]
     public async Task AuditLogs_RequireOperatorRole()
     {
+        // admin：保存admin值。
         using var admin = await LoginAsync();
 
+        // viewerName：保存名称。
         var viewerName = $"log-viewer-{Guid.NewGuid():N}";
         Assert.Equal(
             HttpStatusCode.Created,
             (await admin.PostAsJsonAsync(
                 "/api/users",
                 new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
+        // operatorName：保存名称。
         var operatorName = $"log-operator-{Guid.NewGuid():N}";
         Assert.Equal(
             HttpStatusCode.Created,
@@ -998,6 +1229,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 "/api/users",
                 new { username = operatorName, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
 
+        // viewer：保存viewer值。
         using var viewer = factory.CreateClient();
         Assert.Equal(
             HttpStatusCode.NoContent,
@@ -1005,6 +1237,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/logs")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/logs/days?from=2026-01-01&to=2026-12-31")).StatusCode);
 
+        // operatorClient：operator Client远程通信客户端。
         using var operatorClient = factory.CreateClient();
         Assert.Equal(
             HttpStatusCode.NoContent,
@@ -1012,27 +1245,38 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, (await operatorClient.GetAsync("/api/logs?limit=10")).StatusCode);
     }
 
+    /// <summary>执行Camera Recordings_Require Operator Or Admin的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_RequireOperatorOrAdmin()
     {
+        // admin：保存admin值。
         using var admin = await LoginAsync();
+        // viewerName：保存名称。
         var viewerName = $"record-viewer-{Guid.NewGuid():N}";
+        // operatorName：保存名称。
         var operatorName = $"record-operator-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/users",
             new { username = viewerName, password = "viewer-pass", role = "viewer", isActive = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/users",
             new { username = operatorName, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
+        // viewer：保存viewer值。
         using var viewer = factory.CreateClient();
+        // operatorClient：operator Client远程通信客户端。
         using var operatorClient = factory.CreateClient();
         Assert.Equal(HttpStatusCode.NoContent, (await viewer.PostAsJsonAsync("/api/auth/login",
             new { username = viewerName, password = "viewer-pass" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await operatorClient.PostAsJsonAsync("/api/auth/login",
             new { username = operatorName, password = "operator-pass" })).StatusCode);
 
+        // roomId：当前教室的唯一标识。
         var roomId = Guid.NewGuid();
+        // recordingId：recording Id唯一标识。
         var recordingId = Guid.NewGuid();
+        // segmentId：segment Id唯一标识。
         var segmentId = Guid.NewGuid();
+        // url：解析后的完整资源地址。
         var url = $"/api/rooms/{roomId}/camera/recordings";
+        // anonymous：保存anonymous值。
         using var anonymous = factory.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recordings")).StatusCode);
@@ -1042,7 +1286,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Forbidden,
             (await operatorClient.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/camera/recording-rooms")).StatusCode);
+        // activeRoom：保存active Room值。
         var activeRoom = new Room { Name = $"录像中-{Guid.NewGuid():N}" };
+        // finishedRoom：保存finished Room值。
         var finishedRoom = new Room { Name = $"录像结束-{Guid.NewGuid():N}" };
         await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
                          .CreateDbContextAsync())
@@ -1061,6 +1307,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 });
             await db.SaveChangesAsync();
         }
+        // activeRooms：保存active Rooms值。
         var activeRooms = await viewer.GetFromJsonAsync<Guid[]>("/api/camera/recording-rooms");
         Assert.NotNull(activeRooms);
         Assert.Contains(activeRoom.Id, activeRooms);
@@ -1077,17 +1324,23 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
     }
 
+    /// <summary>执行Camera Recordings_Legacy Cookie Gets User Id And Mismatched Id Is Rejected的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_LegacyCookieGetsUserIdAndMismatchedIdIsRejected()
     {
+        // admin：保存admin值。
         using var admin = await LoginAsync();
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
+        // user：保存user值。
         var user = await db.Users.AsNoTracking().SingleAsync(item => item.Username == "admin");
+        // options：方法或连接使用的配置选项。
         var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
             .Get(CookieAuthenticationDefaults.AuthenticationScheme);
         string Ticket(Guid? userId)
         {
+            // claims：保存claims值。
             var claims = new List<Claim>
             {
                 new(ClaimTypes.Name, user.Username),
@@ -1096,6 +1349,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             };
             if (userId.HasValue)
                 claims.Add(new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString()));
+            // identity：保存identity值。
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             return options.TicketDataFormat.Protect(new AuthenticationTicket(
                 new ClaimsPrincipal(identity),
@@ -1103,33 +1357,45 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 CookieAuthenticationDefaults.AuthenticationScheme));
         }
 
+        // client：远程通信客户端。
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        // oldCookie：保存old Cookie值。
         using var oldCookie = new HttpRequestMessage(HttpMethod.Get, $"/api/camera/recordings?roomId={Guid.NewGuid()}");
         oldCookie.Headers.Add("Cookie", $"{options.Cookie.Name}={Ticket(null)}");
+        // oldResponse：保存响应结果。
         using var oldResponse = await client.SendAsync(oldCookie);
         Assert.Equal(HttpStatusCode.OK, oldResponse.StatusCode);
 
+        // wrongCookie：保存wrong Cookie值。
         using var wrongCookie = new HttpRequestMessage(HttpMethod.Get, "/api/camera/recordings/trash");
         wrongCookie.Headers.Add("Cookie", $"{options.Cookie.Name}={Ticket(Guid.NewGuid())}");
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(wrongCookie)).StatusCode);
     }
 
+    /// <summary>执行Camera Recordings_Operators Can Delete Own And Restore Only What They Deleted的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_OperatorsCanDeleteOwnAndRestoreOnlyWhatTheyDeleted()
     {
+        // admin：保存admin值。
         using var admin = await LoginAsync();
+        // operatorName：保存名称。
         var operatorName = $"rec-op-{Guid.NewGuid():N}";
+        // otherName：保存名称。
         var otherName = $"rec-other-{Guid.NewGuid():N}";
+        // name：当前循环迭代出的元素。
         foreach (var name in new[] { operatorName, otherName })
             Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/users",
                 new { username = name, password = "operator-pass", role = "operator", isActive = true })).StatusCode);
+        // op：保存op值。
         using var op = factory.CreateClient();
+        // other：保存other值。
         using var other = factory.CreateClient();
         Assert.Equal(HttpStatusCode.NoContent, (await op.PostAsJsonAsync("/api/auth/login",
             new { username = operatorName, password = "operator-pass" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await other.PostAsJsonAsync("/api/auth/login",
             new { username = otherName, password = "operator-pass" })).StatusCode);
 
+        // room：新创建的 当前关联的教室。
         var room = new Room { Name = $"权限-{Guid.NewGuid():N}", CameraRtspUrl = "rtsp://camera.test/stream" };
         Guid operatorId, otherId, adminId;
         await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
@@ -1141,8 +1407,10 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             db.Rooms.Add(room);
             await db.SaveChangesAsync();
         }
+        // url：解析后的完整资源地址。
         var url = $"/api/rooms/{room.Id}/camera/recordings";
         Assert.Equal(HttpStatusCode.OK, (await op.PostAsync($"{url}/start", null)).StatusCode);
+        // own：保存own值。
         CameraRecording own;
         await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
                          .CreateDbContextAsync())
@@ -1151,7 +1419,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await File.WriteAllBytesAsync(Path.Combine(factory.RecordingDirectory, own.DirectoryName, "own.mp4"), [1, 2]);
         Assert.Equal(HttpStatusCode.OK, (await op.PostAsync($"{url}/stop", null)).StatusCode);
 
+        // ownSegment：保存own Segment值。
         CameraRecordingSegment ownSegment;
+        // records：保存records值。
         var records = new[]
         {
             new CameraRecording { RoomId = room.Id, Actor = "admin", OwnerUserId = adminId, DirectoryName = Guid.NewGuid().ToString("N"), StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed },
@@ -1159,12 +1429,15 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             new CameraRecording { RoomId = room.Id, Actor = operatorName, DirectoryName = Guid.NewGuid().ToString("N"), StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed },
             new CameraRecording { RoomId = room.Id, Actor = operatorName, OwnerUserId = Guid.NewGuid(), DirectoryName = Guid.NewGuid().ToString("N"), StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed }
         };
+        // segments：待处理或已查询的录像片段集合。
         var segments = records.Select(record => new CameraRecordingSegment
         {
             RecordingId = record.Id, FileName = "file.mp4", SizeBytes = 1
         }).ToArray();
+        // record：当前循环迭代出的元素。
         foreach (var record in records)
         {
+            // directory：本次使用的目录。
             var directory = Path.Combine(factory.RecordingDirectory, record.DirectoryName);
             Directory.CreateDirectory(directory);
             await File.WriteAllBytesAsync(Path.Combine(directory, "file.mp4"), [3]);
@@ -1178,23 +1451,27 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             await db.SaveChangesAsync();
         }
 
+        // list：按结果顺序保存的列表。
         var list = (await op.GetFromJsonAsync<JsonElement[]>($"/api/camera/recordings?roomId={room.Id}"))!;
         bool CanDelete(Guid id) => list.Single(item => item.GetProperty("recording").GetProperty("id").GetGuid() == id)
             .GetProperty("canDelete").GetBoolean();
         Assert.True(CanDelete(own.Id));
         Assert.All(records, record => Assert.False(CanDelete(record.Id)));
         Assert.Equal(HttpStatusCode.OK, (await op.GetAsync($"{url}/{records[0].Id}/{segments[0].Id}")).StatusCode);
+        // i：循环使用的局部状态或迭代变量。
         for (var i = 0; i < records.Length; i++)
             Assert.Equal(HttpStatusCode.Forbidden, (await op.DeleteAsync($"{url}/{records[i].Id}/{segments[i].Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await other.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await op.DeleteAsync($"{url}/{own.Id}")).StatusCode);
 
+        // adminList：保存admin List值。
         var adminList = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/camera/recordings?roomId={room.Id}"))!;
         Assert.True(adminList.Single(item => item.GetProperty("recording").GetProperty("id").GetGuid() == records[2].Id)
             .GetProperty("canDelete").GetBoolean());
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{url}/{records[2].Id}/{segments[2].Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{url}/{records[1].Id}/{segments[1].Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await op.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
+        // trash：保存trash值。
         var trash = (await op.GetFromJsonAsync<JsonElement[]>("/api/camera/recordings/trash"))!;
         Assert.True(trash.Single(item => item.GetProperty("id").GetGuid() == ownSegment.Id).GetProperty("canRestore").GetBoolean());
         Assert.False(trash.Single(item => item.GetProperty("id").GetGuid() == segments[1].Id).GetProperty("canRestore").GetBoolean());
@@ -1214,12 +1491,17 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.NoContent, (await op.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
     }
 
+    /// <summary>执行Camera Recordings_List Filters By Building Floor And Room的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_ListFiltersByBuildingFloorAndRoom()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // building：保存building值。
         var building = $"录像筛选-{Guid.NewGuid():N}";
+        // otherBuilding：保存other Building值。
         var otherBuilding = $"其他楼-{Guid.NewGuid():N}";
+        // rooms：保存rooms值。
         Room[] rooms =
         [
             new() { Name = "101", Building = building, Floor = "一楼" },
@@ -1227,6 +1509,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             new() { Name = "201", Building = building, Floor = "二楼" },
             new() { Name = "101", Building = otherBuilding, Floor = "一楼" }
         ];
+        // recordings：本次查询到的录像集合。
         var recordings = rooms.Select((room, index) => new CameraRecording
         {
             RoomId = room.Id,
@@ -1251,76 +1534,105 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
 
         async Task<JsonElement[]> ReadItems(string query)
         {
+            // response：异步操作返回的 远端或方法返回的响应对象。
             using var response = await client.GetAsync($"/api/camera/recordings{query}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            // json：解析出的 JSON 文档或片段。
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             return json.RootElement.EnumerateArray().Select(item => item.Clone()).ToArray();
         }
 
+        // ids：保存ids值。
         var ids = rooms.Select(room => room.Id).ToHashSet();
+        // all：保存all值。
         var all = await ReadItems("");
+        // ours：保存ours值。
         var ours = all.Where(item => ids.Contains(item.GetProperty("roomId").GetGuid())).ToArray();
         Assert.Equal(rooms.Reverse().Select(room => room.Id),
             ours.Select(item => item.GetProperty("roomId").GetGuid()));
+        // first：保存first值。
         var first = ours.Single(item => item.GetProperty("roomId").GetGuid() == rooms[0].Id);
         Assert.Equal(building, first.GetProperty("building").GetString());
         Assert.Equal("一楼", first.GetProperty("floor").GetString());
         Assert.Equal("101", first.GetProperty("roomName").GetString());
         Assert.Equal("片段.mp4", first.GetProperty("recording").GetProperty("segments")[0].GetProperty("fileName").GetString());
 
+        // buildingQuery：保存building Query值。
         var buildingQuery = $"?building={Uri.EscapeDataString(building)}";
         Assert.Equal(3, (await ReadItems(buildingQuery)).Length);
+        // floorQuery：保存floor Query值。
         var floorQuery = $"{buildingQuery}&floor={Uri.EscapeDataString("一楼")}";
         Assert.Equal(2, (await ReadItems(floorQuery)).Length);
+        // roomItems：保存room Items值。
         var roomItems = await ReadItems($"{floorQuery}&roomId={rooms[0].Id}");
         Assert.Equal(rooms[0].Id, Assert.Single(roomItems).GetProperty("roomId").GetGuid());
         Assert.Empty(await ReadItems($"{floorQuery}&roomId={rooms[2].Id}"));
 
+        // start：保存start值。
         var start = Uri.EscapeDataString("2020-01-01T08:00:00+08:00");
+        // end：保存end值。
         var end = Uri.EscapeDataString("2020-01-02T08:00:00+08:00");
+        // dateItems：保存date Items值。
         var dateItems = await ReadItems($"{floorQuery}&startUtc={start}&endUtc={end}");
         Assert.Equal(rooms[0].Id, Assert.Single(dateItems).GetProperty("roomId").GetGuid());
         Assert.Empty(await ReadItems($"{floorQuery}&roomId={rooms[1].Id}&startUtc={start}&endUtc={end}"));
         Assert.Equal(2, (await ReadItems($"{buildingQuery}&startUtc={end}")).Length);
         Assert.Single(await ReadItems($"{buildingQuery}&endUtc={end}"));
+        // invalidDate：保存invalid Date值。
         using var invalidDate = await client.GetAsync($"/api/camera/recordings{buildingQuery}&startUtc={end}&endUtc={end}");
         Assert.Equal(HttpStatusCode.BadRequest, invalidDate.StatusCode);
     }
 
+    /// <summary>执行Camera Recordings_Configured Root Preserves Existing And Active Recordings的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_ConfiguredRootPreservesExistingAndActiveRecordings()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/recording-storage")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
             (await client.PutAsJsonAsync("/api/recording-storage", new { recordingRoot = "relative" })).StatusCode);
+        // configuration：保存configuration值。
         var configuration = factory.Services.GetRequiredService<IConfiguration>();
+        // configuredRoot：保存根目录。
         var configuredRoot = configuration["Camera:RecordingRoot"];
+        // recordingStorageRoot：保存根目录。
         var recordingStorageRoot = configuration["RecordingStorage:Root"];
         Assert.Equal(factory.RecordingDirectory, configuredRoot);
 
+        // building：保存building值。
         var building = $"录像目录-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        // floor：保存floor值。
         var floor = await ReadSingleFloorAsync(client, building);
+        // roomResponse：保存响应结果。
         using var roomResponse = await client.PostAsJsonAsync("/api/rooms", new { name = "301", building, floor });
+        // roomJson：保存room Json值。
         using var roomJson = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        // roomId：当前教室的唯一标识。
         var roomId = roomJson.RootElement.GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}/camera", new { rtspUrl = "rtsp://192.168.1.64:554/stream" })).StatusCode);
+        // recordingUrl：recording Url资源地址。
         var recordingUrl = $"/api/rooms/{roomId}/camera/recordings";
+        // newRoot：保存根目录。
         var newRoot = Path.Combine(Path.GetDirectoryName(factory.RecordingDirectory)!, $"recordings-{Guid.NewGuid():N}");
         try
         {
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/start", null)).StatusCode);
+            // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
                 .CreateDbContextAsync();
+            // oldRecording：保存old Recording值。
             var oldRecording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == roomId);
             Assert.Equal(factory.RecordingDirectory, oldRecording.StorageRoot);
+            // oldDirectory：保存old Directory值。
             var oldDirectory = Path.Combine(oldRecording.StorageRoot!, oldRecording.DirectoryName);
             await File.WriteAllBytesAsync(Path.Combine(oldDirectory, "old.mp4"), [1, 2, 3]);
 
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/stop", null)).StatusCode);
+            // oldSegment：保存old Segment值。
             var oldSegment = await db.CameraRecordingSegments.AsNoTracking()
                 .SingleAsync(item => item.RecordingId == oldRecording.Id);
             Assert.Equal(HttpStatusCode.OK,
@@ -1342,6 +1654,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.StorageRoot, oldRecording.StorageRoot));
 
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/start", null)).StatusCode);
+            // nextRecording：保存next Recording值。
             var nextRecording = await db.CameraRecordings.AsNoTracking()
                 .SingleAsync(item => item.RoomId == roomId && item.Status == CameraRecordingStatus.Recording);
             Assert.Equal(newRoot, nextRecording.StorageRoot);
@@ -1357,20 +1670,28 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
     }
 
+    /// <summary>执行Camera Recordings_Stop Lists And Downloads New And Legacy Files的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_StopListsAndDownloadsNewAndLegacyFiles()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // building：保存building值。
         var building = $"录像楼-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        // floor：保存floor值。
         var floor = await ReadSingleFloorAsync(client, building);
+        // roomResponse：保存响应结果。
         using var roomResponse = await client.PostAsJsonAsync("/api/rooms", new { name = "301", building, floor });
         Assert.Equal(HttpStatusCode.Created, roomResponse.StatusCode);
+        // roomJson：保存room Json值。
         using var roomJson = JsonDocument.Parse(await roomResponse.Content.ReadAsStringAsync());
+        // roomId：当前教室的唯一标识。
         var roomId = roomJson.RootElement.GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}/camera", new { rtspUrl = "rtsp://192.168.1.64:554/stream" })).StatusCode);
+        // url：解析后的完整资源地址。
         var url = $"/api/rooms/{roomId}/camera/recordings";
         async Task<Guid[]> RecordingRooms() =>
             (await client.GetFromJsonAsync<Guid[]>("/api/camera/recording-rooms"))!;
@@ -1378,27 +1699,39 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
         Assert.Contains(roomId, await RecordingRooms());
 
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
+        // recording：异步操作返回的 当前录像对象。
         var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == roomId);
+        // directory：本次使用的目录。
         var directory = Path.Combine(factory.RecordingDirectory, recording.DirectoryName);
+        // newFileName：保存名称。
         var newFileName = $"{building}_{floor}_301_2026-12-19_21-00-00-000000.mp4";
+        // legacyDirectory：保存legacy Directory值。
         var legacyDirectory = Path.Combine(directory, $"room-{roomId:N}");
         Directory.CreateDirectory(legacyDirectory);
         var (recordingBytes, indexOffset, _, _) = RecordingPreviewTests.Recording();
         await File.WriteAllBytesAsync(Path.Combine(legacyDirectory, newFileName), recordingBytes);
         await File.WriteAllBytesAsync(Path.Combine(legacyDirectory, "2026-12-19_20-00-00-000000.mp4.mp4"), [4, 5]);
 
+        // stopResponse：保存响应结果。
         using var stopResponse = await client.PostAsync($"{url}/stop", null);
         Assert.Equal(HttpStatusCode.OK, stopResponse.StatusCode);
         Assert.DoesNotContain(roomId, await RecordingRooms());
+        // result：本次操作产生的结果。
         using var result = JsonDocument.Parse(await stopResponse.Content.ReadAsStringAsync());
         Assert.False(result.RootElement.GetProperty("isRecording").GetBoolean());
+        // segments：待处理或已查询的录像片段集合。
         var segments = result.RootElement.GetProperty("items")[0].GetProperty("segments").EnumerateArray().ToArray();
         Assert.Equal(2, segments.Length);
+        // newSegment：保存new Segment值。
         var newSegment = segments.Single(segment => segment.GetProperty("fileName").GetString()!.EndsWith(newFileName));
+        // oldSegment：保存old Segment值。
         var oldSegment = segments.Single(segment => segment.GetProperty("fileName").GetString()!.EndsWith(".mp4.mp4"));
+        // expectedNewStart：保存expected New Start值。
         var expectedNewStart = RecordingSegmentTiming.ReadStart(newFileName, TimeZoneInfo.Local)!.Value;
+        // expectedOldStart：保存expected Old Start值。
         var expectedOldStart = RecordingSegmentTiming.ReadStart("2026-12-19_20-00-00-000000.mp4.mp4", TimeZoneInfo.Local)!.Value;
         Assert.Equal(expectedNewStart, newSegment.GetProperty("startedAtUtc").GetDateTimeOffset());
         Assert.Equal(expectedNewStart.AddMilliseconds(200), newSegment.GetProperty("endedAtUtc").GetDateTimeOffset());
@@ -1412,7 +1745,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 .SetProperty(segment => segment.EndedAtUtc, DateTimeOffset.UtcNow));
         using (var history = await client.GetAsync(url))
         {
+            // historicalResult：保存操作结果。
             using var historicalResult = JsonDocument.Parse(await history.Content.ReadAsStringAsync());
+            // historicalSegments：保存historical Segments值。
             var historicalSegments = historicalResult.RootElement.GetProperty("items")[0]
                 .GetProperty("segments").EnumerateArray().ToArray();
             Assert.Equal(expectedNewStart, historicalSegments[0].GetProperty("startedAtUtc").GetDateTimeOffset());
@@ -1420,6 +1755,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.Equal(expectedOldStart, historicalSegments[1].GetProperty("startedAtUtc").GetDateTimeOffset());
             Assert.Equal(JsonValueKind.Null, historicalSegments[1].GetProperty("endedAtUtc").ValueKind);
         }
+        // newSegmentId：new Segment Id唯一标识。
         var newSegmentId = newSegment.GetProperty("id").GetGuid();
         await db.CameraRecordingSegments.Where(segment => segment.Id == newSegmentId)
             .ExecuteUpdateAsync(setters => setters
@@ -1427,14 +1763,19 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 .SetProperty(segment => segment.EndedAtUtc, (DateTimeOffset?)null));
         using (var refreshed = await client.GetAsync(url))
         {
+            // refreshedResult：保存操作结果。
             using var refreshedResult = JsonDocument.Parse(await refreshed.Content.ReadAsStringAsync());
+            // refreshedSegment：保存refreshed Segment值。
             var refreshedSegment = refreshedResult.RootElement.GetProperty("items")[0]
                 .GetProperty("segments")[0];
             Assert.Equal(expectedNewStart.AddMilliseconds(200), refreshedSegment.GetProperty("endedAtUtc").GetDateTimeOffset());
         }
+        // segment：当前循环迭代出的元素。
         foreach (var segment in new[] { newSegment, oldSegment })
         {
+            // segmentUrl：segment Url资源地址。
             var segmentUrl = $"{url}/{recording.Id}/{segment.GetProperty("id").GetGuid()}";
+            // download：保存download值。
             using var download = await client.GetAsync(segmentUrl);
             Assert.Equal(HttpStatusCode.OK, download.StatusCode);
             Assert.Equal("video/mp4", download.Content.Headers.ContentType?.MediaType);
@@ -1444,6 +1785,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 Assert.Equal(recordingBytes, await download.Content.ReadAsByteArrayAsync());
             }
 
+            // preview：保存preview值。
             using var preview = await client.GetAsync($"{segmentUrl}?preview=true");
             Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
             Assert.Equal("video/mp4", preview.Content.Headers.ContentType?.MediaType);
@@ -1451,51 +1793,69 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             if (segment.GetProperty("id").GetGuid() == newSegment.GetProperty("id").GetGuid())
             {
                 Assert.Equal(recordingBytes.Length + 64, preview.Content.Headers.ContentLength);
+                // indexRequest：保存请求对象。
                 using var indexRequest = new HttpRequestMessage(HttpMethod.Get, $"{segmentUrl}?preview=true");
                 indexRequest.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(indexOffset, indexOffset + 7);
+                // indexResponse：保存响应结果。
                 using var indexResponse = await client.SendAsync(indexRequest);
                 Assert.Equal(HttpStatusCode.PartialContent, indexResponse.StatusCode);
                 Assert.Equal(new byte[] { 0, 0, 0, 64, (byte)'s', (byte)'i', (byte)'d', (byte)'x' },
                     await indexResponse.Content.ReadAsByteArrayAsync());
             }
 
+            // rangeRequest：保存请求对象。
             using var rangeRequest = new HttpRequestMessage(HttpMethod.Get, $"{segmentUrl}?preview=true");
             rangeRequest.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1);
+            // rangedPreview：保存ranged Preview值。
             using var rangedPreview = await client.SendAsync(rangeRequest);
             Assert.Equal(HttpStatusCode.PartialContent, rangedPreview.StatusCode);
             Assert.Equal(2, (await rangedPreview.Content.ReadAsByteArrayAsync()).Length);
         }
 
+        // previewUrl：preview Url资源地址。
         var previewUrl = $"{url}/{recording.Id}/{newSegment.GetProperty("id").GetGuid()}?preview=true";
+        // i：循环使用的局部状态或迭代变量。
         for (var i = 0; i < 550; i++)
         {
+            // rangeRequest：保存请求对象。
             using var rangeRequest = new HttpRequestMessage(HttpMethod.Get, previewUrl);
             rangeRequest.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1);
+            // response：异步操作返回的 远端或方法返回的响应对象。
             using var response = await client.SendAsync(rangeRequest);
             Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
         }
+        // session：保存session值。
         using var session = await client.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
     }
 
+    /// <summary>执行Camera Recordings_Delete Segment Preserves Other Files And Empty Session的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_DeleteSegmentPreservesOtherFilesAndEmptySession()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // room：新创建的 当前关联的教室。
         var room = new Room { Name = $"片段删除-{Guid.NewGuid():N}" };
+        // otherRoom：保存other Room值。
         var otherRoom = new Room { Name = $"其他教室-{Guid.NewGuid():N}" };
+        // recording：新创建的 当前录像对象。
         var recording = new CameraRecording
         {
             RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
             StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed, SizeBytes = 5
         };
+        // otherRecording：保存other Recording值。
         var otherRecording = new CameraRecording
         {
             RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
             StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
         };
+        // first：保存first值。
         var first = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "first.mp4", SizeBytes = 2 };
+        // second：保存second值。
         var second = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "second.mp4", SizeBytes = 3 };
+        // directory：本次使用的目录。
         var directory = Path.Combine(factory.RecordingDirectory, recording.DirectoryName);
         Directory.CreateDirectory(directory);
         await File.WriteAllBytesAsync(Path.Combine(directory, first.FileName), [1, 2]);
@@ -1509,6 +1869,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             await setup.SaveChangesAsync();
         }
 
+        // url：解析后的完整资源地址。
         var url = $"/api/rooms/{room.Id}/camera/recordings/{recording.Id}";
         Assert.Equal(HttpStatusCode.NotFound,
             (await client.DeleteAsync($"/api/rooms/{otherRoom.Id}/camera/recordings/{recording.Id}/{first.Id}")).StatusCode);
@@ -1533,6 +1894,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
                          .CreateDbContextAsync())
         {
+            // stored：保存stored值。
             var stored = await verify.CameraRecordings.AsNoTracking().Include(item => item.Segments)
                 .SingleAsync(item => item.Id == recording.Id);
             Assert.Equal(3, stored.SizeBytes);
@@ -1544,11 +1906,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
                          .CreateDbContextAsync())
         {
+            // stored：保存stored值。
             var stored = await verify.CameraRecordings.AsNoTracking().Include(item => item.Segments)
                 .SingleAsync(item => item.Id == recording.Id);
             Assert.Equal(0, stored.SizeBytes);
             Assert.Empty(stored.Segments);
         }
+        // untracked：保存untracked值。
         var untracked = Path.Combine(directory, "untracked.mp4");
         await File.WriteAllBytesAsync(untracked, [9]);
         Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
@@ -1557,6 +1921,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         File.Delete(untracked);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
         Assert.True(Directory.Exists(directory));
+        // final：保存final值。
         await using var final = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         Assert.False(await final.CameraRecordings.AnyAsync(item => item.Id == recording.Id));
@@ -1568,25 +1933,36 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.False(File.Exists(Path.Combine(directory, first.FileName)));
     }
 
+    /// <summary>执行Camera Recordings_Permanent Delete Preserves File Referenced By Another Session的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_PermanentDeletePreservesFileReferencedByAnotherSession()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // room：新创建的 当前关联的教室。
         var room = new Room { Name = $"共享文件-{Guid.NewGuid():N}" };
+        // directoryName：目录名称或相对目录路径。
         var directoryName = Guid.NewGuid().ToString("N");
         CameraRecording Recording(string name) => new()
         {
             RoomId = room.Id, Actor = "admin", DirectoryName = name,
             StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
         };
+        // first：保存first值。
         var first = Recording(directoryName);
+        // second：保存second值。
         var second = Recording(OperatingSystem.IsWindows() ? directoryName.ToUpperInvariant() : directoryName);
+        // deleted：保存deleted值。
         var deleted = new CameraRecordingSegment { RecordingId = first.Id, FileName = "video.mp4", SizeBytes = 1 };
+        // retained：保存retained值。
         var retained = new CameraRecordingSegment { RecordingId = second.Id, FileName = "video.mp4", SizeBytes = 1 };
+        // directory：本次使用的目录。
         var directory = Path.Combine(factory.RecordingDirectory, directoryName);
         Directory.CreateDirectory(directory);
+        // path：文件或资源的完整路径。
         var path = Path.Combine(directory, "video.mp4");
         await File.WriteAllBytesAsync(path, [1]);
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         db.Rooms.Add(room);
@@ -1603,11 +1979,15 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             (await client.GetAsync($"/api/rooms/{room.Id}/camera/recordings/{second.Id}/{retained.Id}")).StatusCode);
     }
 
+    /// <summary>执行Camera Recordings_Trash Settings Validate And Persist的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_TrashSettingsValidateAndPersist()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // service：本次调用的业务服务。
         var service = factory.Services.GetRequiredService<CameraRecordingService>();
+        // original：保存original值。
         var original = await service.GetTrashRetentionDaysAsync(CancellationToken.None);
         try
         {
@@ -1617,7 +1997,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 (await client.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 3651 })).StatusCode);
             Assert.Equal(HttpStatusCode.OK,
                 (await client.PutAsJsonAsync("/api/camera/recordings/trash/settings", new { retentionDays = 14 })).StatusCode);
+            // response：异步操作返回的 远端或方法返回的响应对象。
             using var response = await client.GetAsync("/api/camera/recordings/trash/settings");
+            // json：解析出的 JSON 文档或片段。
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             Assert.Equal(14, json.RootElement.GetProperty("retentionDays").GetInt32());
         }
@@ -1627,16 +2009,21 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
     }
 
+    /// <summary>执行Camera Recordings_Active Room Cannot Be Deleted的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_ActiveRoomCannotBeDeleted()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // room：新创建的 当前关联的教室。
         var room = new Room { Name = $"录像中-{Guid.NewGuid():N}" };
+        // recording：新创建的 当前录像对象。
         var recording = new CameraRecording
         {
             RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
             Status = CameraRecordingStatus.Recording
         };
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         db.Rooms.Add(room);
@@ -1649,21 +2036,29 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await db.CameraRecordings.Where(item => item.Id == recording.Id).ExecuteDeleteAsync();
     }
 
+    /// <summary>执行Camera Recordings_Trash Survives Room Deletion And Expires Using Current Setting的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_TrashSurvivesRoomDeletionAndExpiresUsingCurrentSetting()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // room：新创建的 当前关联的教室。
         var room = new Room { Name = $"回收站-{Guid.NewGuid():N}" };
+        // recording：新创建的 当前录像对象。
         var recording = new CameraRecording
         {
             RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
             StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
         };
+        // segment：新创建的 录像或时间段中的一个片段。
         var segment = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "video.mp4", SizeBytes = 2 };
+        // directory：本次使用的目录。
         var directory = Path.Combine(factory.RecordingDirectory, recording.DirectoryName);
         Directory.CreateDirectory(directory);
+        // path：文件或资源的完整路径。
         var path = Path.Combine(directory, segment.FileName);
         await File.WriteAllBytesAsync(path, [1, 2]);
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         db.Rooms.Add(room);
@@ -1675,7 +2070,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.True(File.Exists(path));
         using (var trash = await client.GetAsync("/api/camera/recordings/trash"))
         {
+            // json：解析出的 JSON 文档或片段。
             using var json = JsonDocument.Parse(await trash.Content.ReadAsStringAsync());
+            // entry：集合或映射中的单个条目。
             var entry = json.RootElement.EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == segment.Id);
             Assert.False(entry.GetProperty("canRestore").GetBoolean());
         }
@@ -1683,7 +2080,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             (await client.PostAsync($"/api/camera/recordings/trash/{segment.Id}/restore", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/camera/recordings/trash/{segment.Id}")).StatusCode);
 
+        // service：本次调用的业务服务。
         var service = factory.Services.GetRequiredService<CameraRecordingService>();
+        // oldDays：保存old Days值。
         var oldDays = await service.GetTrashRetentionDaysAsync(CancellationToken.None);
         try
         {
@@ -1703,26 +2102,35 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
     }
 
+    /// <summary>执行Camera Recordings_Delete Segment Rejects Active And Escaping Paths的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_DeleteSegmentRejectsActiveAndEscapingPaths()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // room：新创建的 当前关联的教室。
         var room = new Room { Name = $"片段保护-{Guid.NewGuid():N}" };
+        // active：保存active值。
         var active = new CameraRecording
         {
             RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
             StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Recording
         };
+        // completed：保存completed值。
         var completed = new CameraRecording
         {
             RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
             StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
         };
+        // activeSegment：保存active Segment值。
         var activeSegment = new CameraRecordingSegment
             { RecordingId = active.Id, FileName = "active.mp4", SizeBytes = 1 };
+        // externalName：保存名称。
         var externalName = $"{Guid.NewGuid():N}.mp4";
+        // invalid：保存invalid值。
         var invalid = new CameraRecordingSegment
             { RecordingId = completed.Id, FileName = $"../{externalName}", SizeBytes = 1 };
+        // externalPath：external Path文件或目录路径。
         var externalPath = Path.Combine(factory.RecordingDirectory, externalName);
         Directory.CreateDirectory(factory.RecordingDirectory);
         await File.WriteAllBytesAsync(externalPath, [1]);
@@ -1735,35 +2143,47 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             await setup.SaveChangesAsync();
         }
 
+        // url：解析后的完整资源地址。
         var url = $"/api/rooms/{room.Id}/camera/recordings";
         Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{url}/{active.Id}/{activeSegment.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError,
             (await client.DeleteAsync($"{url}/{completed.Id}/{invalid.Id}")).StatusCode);
         Assert.True(File.Exists(externalPath));
+        // verify：保存verify值。
         await using var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == activeSegment.Id));
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == invalid.Id));
     }
 
+    /// <summary>执行Camera Recordings_Stop Logs Segment Gap And Session的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_StopLogsSegmentGapAndSession()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // room：新创建的 当前关联的教室。
         var room = new Room { Name = "录像日志", CameraRtspUrl = "rtsp://camera.example/live" };
+        // services：保存services值。
         var services = factory.Services;
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         db.Rooms.Add(room);
         await db.SaveChangesAsync();
+        // url：解析后的完整资源地址。
         var url = $"/api/rooms/{room.Id}/camera/recordings";
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
+        // recording：异步操作返回的 当前录像对象。
         var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
+        // directory：本次使用的目录。
         var directory = Path.Combine(recording.StorageRoot!, recording.DirectoryName);
         var (bytes, _, _, _) = RecordingPreviewTests.Recording();
         await File.WriteAllBytesAsync(Path.Combine(directory, "room_2026-12-20_15-58-00-000000.mp4"), bytes);
         await File.WriteAllBytesAsync(Path.Combine(directory, "room_2026-12-20_15-58-05-000000.mp4"), bytes);
+        // logger：保存logger值。
         var logger = new CaptureLogger<CameraRecordingService>();
+        // service：新创建的 本次调用的业务服务。
         var service = new CameraRecordingService(
             services.GetRequiredService<IDbContextFactory<ControlDbContext>>(),
             services.GetRequiredService<MediaMtxClient>(),
@@ -1775,6 +2195,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await service.StopAsync(room.Id, CancellationToken.None);
 
         Assert.Equal(2, logger.Entries.Count(entry => entry.Message.Contains("Camera recording segment.")));
+        // gap：保存gap值。
         var gap = Assert.Single(logger.Entries, entry => entry.Message.Contains("Possible camera recording gap"));
         Assert.Equal(room.Id, gap.Properties["RoomId"]);
         Assert.Equal(recording.Id, gap.Properties["RecordingId"]);
@@ -1782,10 +2203,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Contains(logger.Entries, entry => entry.Message.Contains("Camera recording finished."));
     }
 
+    /// <summary>执行Camera Recordings_Reconciles Missing Path Without Discarding Segments的具体处理。</summary>
     [Fact]
     public async Task CameraRecordings_ReconcilesMissingPathWithoutDiscardingSegments()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // room：新创建的 当前关联的教室。
         var room = new Room
         {
             Name = "录像对账",
@@ -1793,15 +2217,20 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Floor = "一楼",
             CameraRtspUrl = "rtsp://192.168.1.64:554/stream"
         };
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         db.Rooms.Add(room);
         await db.SaveChangesAsync();
+        // url：解析后的完整资源地址。
         var url = $"/api/rooms/{room.Id}/camera/recordings";
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
+        // recording：异步操作返回的 当前录像对象。
         var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
+        // directory：本次使用的目录。
         var directory = Path.Combine(recording.StorageRoot!, recording.DirectoryName);
         await File.WriteAllBytesAsync(Path.Combine(directory, "interrupted.mp4"), [1, 2, 3]);
+        // service：本次调用的业务服务。
         var service = factory.Services.GetRequiredService<CameraRecordingService>();
         try
         {
@@ -1813,11 +2242,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
 
             factory.MediaMtxPathGetStatus = HttpStatusCode.NotFound;
             Assert.Equal(1, await service.ReconcileAsync(CancellationToken.None));
+            // finished：保存finished值。
             var finished = await db.CameraRecordings.AsNoTracking()
                 .Include(item => item.Segments).SingleAsync(item => item.Id == recording.Id);
             Assert.Equal(CameraRecordingStatus.Failed, finished.Status);
             Assert.NotNull(finished.EndedAtUtc);
             Assert.Equal(3, finished.SizeBytes);
+            // segment：录像或时间段中的一个片段。
             var segment = Assert.Single(finished.Segments);
             Assert.Null(segment.EndedAtUtc);
             Assert.Equal(HttpStatusCode.OK,
@@ -1828,8 +2259,10 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             factory.MediaMtxPathGetStatus = HttpStatusCode.ServiceUnavailable;
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync($"{url}/stop", null)).StatusCode);
             factory.MediaMtxPathGetStatus = HttpStatusCode.NotFound;
+            // interruptedResponse：保存响应结果。
             using var interruptedResponse = await client.PostAsync($"{url}/stop", null);
             Assert.Equal(HttpStatusCode.OK, interruptedResponse.StatusCode);
+            // interruptedJson：保存interrupted Json值。
             using var interruptedJson = JsonDocument.Parse(await interruptedResponse.Content.ReadAsStringAsync());
             Assert.False(interruptedJson.RootElement.GetProperty("isRecording").GetBoolean());
             Assert.Equal("Failed", interruptedJson.RootElement.GetProperty("items")[0].GetProperty("status").GetString());
@@ -1843,53 +2276,71 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         }
     }
 
+    /// <summary>执行Room Version_Rejects Stale Update And Delete的具体处理。</summary>
     [Fact]
     public async Task RoomVersion_RejectsStaleUpdateAndDelete()
     {
+        // client：异步操作返回的 远程通信客户端。
         using var client = await LoginAsync();
+        // building：保存building值。
         var building = $"并发楼-{Guid.NewGuid():N}";
         Assert.Equal(
             HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        // floor：保存floor值。
         var floor = await ReadSingleFloorAsync(client, building);
+        // roomName：保存名称。
         var roomName = $"并发教室-{Guid.NewGuid():N}";
+        // created：保存created值。
         var created = await client.PostAsJsonAsync("/api/rooms", new { name = roomName, building, floor });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         // 创建响应只返回公开字段，不暴露摄像头密文等实体列。
         var createdJson = await created.Content.ReadAsStringAsync();
         Assert.DoesNotContain("cameraPassword", createdJson);
+        // createdDocument：保存created Document值。
         using var createdDocument = JsonDocument.Parse(createdJson);
+        // roomId：当前教室的唯一标识。
         var roomId = createdDocument.RootElement.GetProperty("id").GetGuid();
+        // version：保存version值。
         var version = createdDocument.RootElement.GetProperty("version").GetInt32();
 
+        // staleUpdate：保存stale Update值。
         var staleUpdate = await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}",
             new { name = roomName, building, floor, version = version + 5 });
         Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
 
+        // update：保存update值。
         var update = await client.PutAsJsonAsync(
             $"/api/rooms/{roomId}",
             new { name = $"{roomName}-改", building, floor, version });
         Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
 
+        // staleDelete：保存stale Delete值。
         var staleDelete = await client.DeleteAsync($"/api/rooms/{roomId}?version={version}");
         Assert.Equal(HttpStatusCode.Conflict, staleDelete.StatusCode);
 
+        // delete：保存delete值。
         var delete = await client.DeleteAsync($"/api/rooms/{roomId}?version={version + 1}");
         Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
     }
 
+    /// <summary>执行Diagnostics Endpoint_Requires Admin And Returns Counters的具体处理。</summary>
     [Fact]
     public async Task DiagnosticsEndpoint_RequiresAdminAndReturnsCounters()
     {
+        // anonymous：保存anonymous值。
         using var anonymous = factory.CreateClient();
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             (await anonymous.GetAsync("/api/diagnostics")).StatusCode);
 
+        // admin：保存admin值。
         using var admin = await LoginAsync();
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await admin.GetAsync("/api/diagnostics");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // json：异步操作返回的 解析出的 JSON 文档或片段。
         var json = await response.Content.ReadAsStringAsync();
         Assert.Contains("\"pulses\"", json);
         Assert.Contains("\"cameras\"", json);
@@ -1897,55 +2348,73 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Contains("\"logDirectory\"", json);
     }
 
+    /// <summary>执行Backup Endpoints_Require Admin And Create Backup的具体处理。</summary>
     [Fact]
     public async Task BackupEndpoints_RequireAdminAndCreateBackup()
     {
+        // anonymous：保存anonymous值。
         using var anonymous = factory.CreateClient();
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             (await anonymous.PostAsync("/api/backups", content: null)).StatusCode);
 
+        // admin：保存admin值。
         using var admin = await LoginAsync();
+        // created：保存created值。
         var created = await admin.PostAsync("/api/backups", content: null);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        // json：异步操作返回的 解析出的 JSON 文档或片段。
         var json = await admin.GetStringAsync("/api/backups");
         Assert.Contains("roomcontrol-", json);
         Assert.Contains(".db", json);
     }
 
+    /// <summary>执行Serilog_Writes Rolling Log File的具体处理。</summary>
     [Fact]
     public async Task Serilog_WritesRollingLogFile()
     {
+        // client：远程通信客户端。
         using var client = factory.CreateClient();
         await client.GetAsync("/health/live");
 
+        // files：保存files值。
         string[] files = Directory.Exists(factory.LogDirectory)
             ? Directory.GetFiles(factory.LogDirectory, "api-*.log")
             : [];
         Assert.NotEmpty(files);
     }
 
+    /// <summary>执行执行登录Login处理。</summary>
     private async Task<HttpClient> LoginAsync()
     {
+        // client：远程通信客户端。
         var client = factory.CreateClient();
+        // response：异步操作返回的 远端或方法返回的响应对象。
         var response = await client.PostAsJsonAsync(
             "/api/auth/login",
             new { username = "admin", password = RoomControlApiFactory.AdminPassword });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        // client：远程通信客户端。
         return client;
     }
 
+    /// <summary>读取Single Floor并返回结果。</summary>
     private static async Task<string> ReadSingleFloorAsync(HttpClient client, string building)
     {
+        // document：已解析的结构化文档。
         using var document = JsonDocument.Parse(await client.GetStringAsync("/api/buildings"));
+        // entry：集合或映射中的单个条目。
         var entry = document.RootElement.EnumerateArray()
             .Single(item => item.GetProperty("name").GetString() == building);
         return entry.GetProperty("floors")[0].GetProperty("name").GetString()!;
     }
 
+    /// <summary>读取Camera Password并返回结果。</summary>
     private static string? ReadCameraPassword(string json, string roomName)
     {
+        // document：已解析的结构化文档。
         using var document = JsonDocument.Parse(json);
+        // room：当前关联的教室。
         var room = document.RootElement.GetProperty("rooms").EnumerateArray()
             .Single(item => item.GetProperty("name").GetString() == roomName);
         return room.GetProperty("camera").GetProperty("password").GetString();

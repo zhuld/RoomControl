@@ -8,20 +8,31 @@ import UiIcon from '../ui/UiIcon.vue'
 
 // 任务导航按「值守 → 操作 → 自动化 → 管理」排列，不暴露实现页面。
 const props = defineProps<{
+  // currentUser 字段：存放current User对应的状态、配置或业务数据。
   currentUser: CurrentUser | null
+  // workspace 字段：存放workspace对应的状态、配置或业务数据。
   workspace: Workspace
+  // roomCount 字段：存放筛选或汇总后的数量。
   roomCount: number
+  // onlineCount 字段：存放筛选或汇总后的数量。
   onlineCount: number
+  // attentionCount 字段：存放筛选或汇总后的数量。
   attentionCount: number
+  // railCollapsed 字段：存放rail Collapsed对应的状态、配置或业务数据。
   railCollapsed: boolean
 }>()
 
+// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
+  // navigate 字段：存放navigate对应的状态、配置或业务数据。
   navigate: [workspace: Workspace]
+  // logout 字段：存放logout对应的状态、配置或业务数据。
   logout: []
+  // toggleCollapse 字段：存放toggle Collapse对应的状态、配置或业务数据。
   toggleCollapse: []
 }>()
 
+// canOperate 常量：表示对应条件是否成立或功能是否启用。
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 
 // 侧栏按角色权限渲染；没有可访问配置步骤的角色不显示系统配置入口。
@@ -35,27 +46,33 @@ const railGroups = computed(() => [
   { key: 'manage', label: '管理', items: railItems.value.filter((item) => item.value !== 'overview' && item.value !== 'operate' ) },
 ].filter((group) => group.items.length > 0))
 
+// roleLabel 常量：根据依赖状态实时派生role Label。
 const roleLabel = computed(
   () => userRoles.find((role) => role.value === props.currentUser?.role)?.label ?? '访客',
 )
 
+// initials 常量：根据依赖状态实时派生initials。
 const initials = computed(() => props.currentUser?.username.charAt(0).toUpperCase() || '访')
 
 // 鼠标点击后释放焦点，让自动收起的导航在指针离开后立即收起；
 // 键盘激活（detail === 0）保留焦点，以便继续用键盘浏览。
 function openWorkspace(target: Workspace, event: MouseEvent) {
   if (event.detail > 0) (event.currentTarget as HTMLElement | null)?.blur()
+  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('navigate', target)
 }
 
+// toggleCollapse：切换相应状态并更新派生界面。
 function toggleCollapse(event: MouseEvent) {
   if (event.detail > 0) (event.currentTarget as HTMLElement | null)?.blur()
+  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('toggleCollapse')
 }
 
 // 选中指示器与配置步骤、教室列表共用同一套滑动逻辑。
 const { trackEl, indicatorStyle, indicatorReady, indicatorVisible, setItemRef } = useSlidingIndicator(() => props.workspace)
 
+// setTrackRef：更新相应状态并同步派生结果。
 function setTrackRef(el: unknown) {
   trackEl.value = el instanceof HTMLElement ? el : null
 }

@@ -25,17 +25,23 @@ const statusDescriptions: Record<number, { label: string; message?: string }> = 
   504: { label: '响应超时', message: '服务器响应超时，请稍后重试' },
 }
 
+// ApiError 类：封装Api Error相关状态及操作。
 export class ApiError extends Error {
+  // status 字段：存放status对应的状态、配置或业务数据。
   status: number
 
+  // constructor 方法：执行该对象的constructor操作并更新或返回所需状态。
   constructor(message: string, status: number) {
+    // super 方法：执行该对象的super操作并更新或返回所需状态。
     super(message)
     this.name = 'ApiError'
     this.status = status
   }
 }
 
+// describeStatus：处理与describe Status相关的输入并更新或返回调用方所需状态。
 function describeStatus(status: number): string {
+  // known 常量：保存known的当前状态或计算值。
   const known = statusDescriptions[status]?.message
   if (known) {
     return `${known}（${status}）。`
@@ -46,7 +52,9 @@ function describeStatus(status: number): string {
   return `请求无法完成（${status}）。`
 }
 
+// describeStatusLabel：处理与describe Status Label相关的输入并更新或返回调用方所需状态。
 export function describeStatusLabel(status: number): string {
+  // known 常量：保存known的当前状态或计算值。
   const known = statusDescriptions[status]
   if (known) {
     return known.label
@@ -59,15 +67,18 @@ export function describeStatusLabel(status: number): string {
 
 // 所有 API 请求携带同源会话 Cookie，并将 ProblemDetails 转为可显示错误。
 export async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  // headers 常量：保存headers的当前状态或计算值。
   const headers = new Headers(init.headers)
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
+  // response 变量：保存response的当前状态或计算值。
   let response: Response
   try {
     response = await fetch(path, {
       ...init,
       headers,
+      // credentials 字段：存放credentials对应的状态、配置或业务数据。
       credentials: 'include',
       // 调用方传入 signal 时以调用方为准。
       signal: init.signal ?? AbortSignal.timeout(RequestTimeoutMs),
@@ -76,6 +87,7 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
     throw new Error(toRequestFailureMessage(error), { cause: error })
   }
   if (!response.ok) {
+    // message 变量：保存当前操作或请求的错误提示。
     let message = describeStatus(response.status)
     try {
       // 只使用后端的中文 detail；title 是英文规范短语，不直接展示给用户。
@@ -89,10 +101,12 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
   return response
 }
 
+// readJson：读取所需数据并返回调用方需要的结果。
 export async function readJson<T>(path: string): Promise<T> {
   return request(path).then((response) => response.json() as Promise<T>)
 }
 
+// readCurrentUser：读取所需数据并返回调用方需要的结果。
 export async function readCurrentUser(): Promise<CurrentUser | null> {
   try {
     return await readJson<CurrentUser>('/api/auth/me')
@@ -102,10 +116,12 @@ export async function readCurrentUser(): Promise<CurrentUser | null> {
   }
 }
 
+// toErrorMessage：处理与to Error Message相关的输入并更新或返回调用方所需状态。
 export function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败，请重试。'
 }
 
+// toRequestFailureMessage：处理与to Request Failure Message相关的输入并更新或返回调用方所需状态。
 function toRequestFailureMessage(error: unknown): string {
   if (error instanceof DOMException && error.name === 'TimeoutError') {
     return '请求超时，请检查网络连接后重试。'

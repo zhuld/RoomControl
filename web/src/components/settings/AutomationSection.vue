@@ -26,17 +26,27 @@ import UiIcon from '../ui/UiIcon.vue'
 
 // 定时任务面板：先看计划与执行结果，再创建、修改、暂停、恢复或删除任务。
 const props = defineProps<{
+  // rooms 字段：存放供界面展示或处理的集合。
   rooms: Room[]
+  // schedules 字段：存放schedules对应的状态、配置或业务数据。
   schedules: Schedule[]
+  // currentUser 字段：存放current User对应的状态、配置或业务数据。
   currentUser: CurrentUser | null
+  // selectedRoomId 字段：存放关联对象的唯一标识。
   selectedRoomId: string
+  // target 字段：存放target对应的状态、配置或业务数据。
   target: AutomationTarget | null
+  // now 字段：存放now对应的状态、配置或业务数据。
   now: Date
+  // timeZoneId 字段：存放关联对象的唯一标识。
   timeZoneId?: string
 }>()
 
+// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
+  // changed 字段：存放changed对应的状态、配置或业务数据。
   changed: []
+  // notify 字段：存放notify对应的状态、配置或业务数据。
   notify: [payload: { message: string; isError: boolean }]
 }>()
 
@@ -47,43 +57,73 @@ const taskStatusFilters = [
   { value: 'disabled', label: '已暂停' },
 ] as const
 
+// StatusFilter 类型：限定Status Filter可用的数据形状或取值。
 type StatusFilter = (typeof taskStatusFilters)[number]['value']
 
+// TaskExecution 接口：约束Task Execution所需的数据结构及字段类型。
 interface TaskExecution extends ScheduleExecution {
+  // roomName 字段：存放room Name对应的状态、配置或业务数据。
   roomName: string
 }
 
+// taskQuery 常量：保存用户输入的筛选条件。
 const taskQuery = ref('')
+// roomFilter 常量：保存用户输入的筛选条件。
 const roomFilter = ref('')
+// statusFilter 常量：保存用户输入的筛选条件。
 const statusFilter = ref<StatusFilter>('all')
 
+// openTaskKey 常量：表示对应条件是否成立或功能是否启用。
 const openTaskKey = ref('')
+// focusTaskKey 常量：保存focus Task Key的响应式界面状态。
 const focusTaskKey = ref('')
+// formOpen 常量：表示对应条件是否成立或功能是否启用。
 const formOpen = ref(false)
+// historyCache 常量：保存history Cache的当前状态或计算值。
 const historyCache = reactive<Record<string, TaskExecution[]>>({})
+// historyLoadingKey 常量：保存history Loading Key的响应式界面状态。
 const historyLoadingKey = ref('')
+// historyError 常量：保存当前操作或请求的错误提示。
 const historyError = ref('')
 
+// initialRunAt 常量：保存相关事件或状态的时间值。
 const initialRunAt = new Date(Date.now() + 10 * 60_000)
+// form 常量：保存form的当前状态或计算值。
 const form = reactive({
+  // mode 字段：存放mode对应的状态、配置或业务数据。
   mode: 'create' as 'create' | 'edit',
+  // editingGroupId 字段：存放关联对象的唯一标识。
   editingGroupId: '',
+  // roomIds 字段：存放room Ids对应的状态、配置或业务数据。
   roomIds: [] as string[],
+  // joinName 字段：存放join Name对应的状态、配置或业务数据。
   joinName: '',
+  // name 字段：存放name对应的状态、配置或业务数据。
   name: '',
+  // kind 字段：存放kind对应的状态、配置或业务数据。
   kind: 'Weekly' as ScheduleKind,
+  // runDate 字段：存放相关事件或状态的时间。
   runDate: toLocalDateInput(initialRunAt),
+  // runHour 字段：存放run Hour对应的状态、配置或业务数据。
   runHour: initialRunAt.getHours(),
+  // runMinute 字段：存放run Minute对应的状态、配置或业务数据。
   runMinute: initialRunAt.getMinutes(),
+  // weekdays 字段：存放weekdays对应的状态、配置或业务数据。
   weekdays: [1, 2, 3, 4, 5] as number[],
+  // localHour 字段：存放local Hour对应的状态、配置或业务数据。
   localHour: 8,
+  // localMinute 字段：存放local Minute对应的状态、配置或业务数据。
   localMinute: 30,
 })
 
+// formBusy 常量：表示对应条件是否成立或功能是否启用。
 const formBusy = ref(false)
+// deleteBusy 常量：表示对应条件是否成立或功能是否启用。
 const deleteBusy = ref(false)
+// stateBusyKey 常量：表示对应条件是否成立或功能是否启用。
 const stateBusyKey = ref('')
 
+// weekdayOptions 常量：保存界面选项及展示元数据。
 const weekdayOptions = [
   { value: 1, label: '一' },
   { value: 2, label: '二' },
@@ -94,15 +134,20 @@ const weekdayOptions = [
   { value: 0, label: '日' },
 ]
 
+// hourOptions 常量：保存界面选项及展示元数据。
 const hourOptions = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: pad2(hour) }))
+// minuteOptions 常量：保存界面选项及展示元数据。
 const minuteOptions = Array.from({ length: 60 }, (_, minute) => ({ value: String(minute), label: pad2(minute) }))
 
+// canOperate 常量：表示对应条件是否成立或功能是否启用。
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
 
+// tasks 常量：保存待展示或处理的对象集合。
 const tasks = computed(() => groupSchedules(props.schedules))
 
 // 定时任务名称唯一；编辑时排除当前任务组，避免未改动的名称被判为冲突。
 const duplicateTaskName = computed(() => {
+  // name 常量：保存name的当前状态或计算值。
   const name = form.name.trim()
   if (!name) return null
   return tasks.value.find((task) => task.key !== form.editingGroupId && task.name === name) ?? null
@@ -119,12 +164,15 @@ const {
 } = useRoomSelection(props, form, computed(() => tasks.value.flatMap((task) => task.roomNames)))
 
 
+// confirmAction 常量：保存confirm Action的当前状态或计算值。
 const confirmAction = useConfirm({ actionLabel: '确认执行' })
 
+// roomFilterOptions 常量：保存界面选项及展示元数据。
 const roomFilterOptions = computed(() => [
   { value: '', label: '全部教室' },
   ...roomOptions.value.map((room) => ({ value: room, label: room })),
 ])
+// joinNameOptions 常量：保存界面选项及展示元数据。
 const joinNameOptions = computed(() => commonJoinNames.value.map((name) => ({ value: name, label: name })))
 
 // 排列顺序只取决于任务定义：一次性任务按执行时刻在前，每周任务按本地执行时间在后。
@@ -134,20 +182,27 @@ function planSeconds(localTime: string) {
   return Number(hour) * 3600 + Number(minute) * 60 + Number(second)
 }
 
+// compareTaskOrder：处理与compare Task Order相关的输入并更新或返回调用方所需状态。
 function compareTaskOrder(left: ScheduleGroup, right: ScheduleGroup) {
+  // leftWeekly 常量：保存left Weekly的当前状态或计算值。
   const leftWeekly = left.kind === 'Weekly'
+  // rightWeekly 常量：保存right Weekly的当前状态或计算值。
   const rightWeekly = right.kind === 'Weekly'
   if (leftWeekly !== rightWeekly) return leftWeekly ? 1 : -1
+  // leftValue 常量：保存left Value的当前状态或计算值。
   const leftValue = leftWeekly
     ? planSeconds(left.localTime)
     : left.runAtUtc ? new Date(left.runAtUtc).getTime() : Number.MAX_SAFE_INTEGER
+  // rightValue 常量：保存right Value的当前状态或计算值。
   const rightValue = rightWeekly
     ? planSeconds(right.localTime)
     : right.runAtUtc ? new Date(right.runAtUtc).getTime() : Number.MAX_SAFE_INTEGER
   return leftValue - rightValue || collator.compare(left.name, right.name)
 }
 
+// filteredTasks 常量：保存待展示或处理的对象集合。
 const filteredTasks = computed(() => {
+  // query 常量：保存用户输入的筛选条件。
   const query = taskQuery.value.trim().toLocaleLowerCase()
   return tasks.value
     .filter((task) => {
@@ -162,10 +217,12 @@ const filteredTasks = computed(() => {
     .sort(compareTaskOrder)
 })
 
+// toLocalDateInput：处理与to Local Date Input相关的输入并更新或返回调用方所需状态。
 function toLocalDateInput(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
+// pad2：处理与pad2相关的输入并更新或返回调用方所需状态。
 function pad2(value: number) {
   return String(value).padStart(2, '0')
 }
@@ -175,14 +232,17 @@ function runAtLocalValue() {
   return `${form.runDate}T${pad2(form.runHour)}:${pad2(form.runMinute)}`
 }
 
+// localTimeValue：处理与local Time Value相关的输入并更新或返回调用方所需状态。
 function localTimeValue() {
   return `${pad2(form.localHour)}:${pad2(form.localMinute)}:00`
 }
 
+// isTaskOverdue：判断输入是否满足相应条件并返回布尔结果。
 function isTaskOverdue(value: string | null) {
   return isOverdue(value, props.now.getTime())
 }
 
+// toggleWeekday：切换相应状态并更新派生界面。
 function toggleWeekday(day: number) {
   if (form.weekdays.includes(day)) {
     form.weekdays = form.weekdays.filter((value) => value !== day)
@@ -191,35 +251,43 @@ function toggleWeekday(day: number) {
   }
 }
 
+// planLabel：处理与plan Label相关的输入并更新或返回调用方所需状态。
 function planLabel(task: { kind: ScheduleKind }) {
   return scheduleKinds.find((kind) => kind.value === task.kind)?.label ?? task.kind
 }
 
+// getWeekdayLabel：读取所需数据并返回调用方需要的结果。
 function getWeekdayLabel(kind: ScheduleKind, weekdayMask: number) {
   if (kind === 'Once') return '一次性'
 
+  // days 常量：保存days的当前状态或计算值。
   const days: string[] = []
   for (let i = 1; i <= 6; i++) {
     if (weekdayMask & (1 << i)) {
+      // dayOption 常量：保存day Option的当前状态或计算值。
       const dayOption = weekdayOptions.find((opt) => opt.value === i)
       if (dayOption) days.push(dayOption.label)
     }
   }
   //周日移到最后
   if (weekdayMask & (1 << 0)) {
+    // dayOption 常量：保存day Option的当前状态或计算值。
     const dayOption = weekdayOptions.find((opt) => opt.value === 0)
     if (dayOption) days.push(dayOption.label)
   }
   return days.length > 0 ? days.join('、') : '未知'
 }
 
+// loadHistory：读取所需数据并返回调用方需要的结果。
 async function loadHistory(task: ScheduleGroup, force = false) {
   if (!force && historyCache[task.key]) return
   historyLoadingKey.value = task.key
   historyError.value = ''
   try {
+    // perTarget 常量：保存per Target的当前状态或计算值。
     const perTarget = await Promise.all(
       task.targets.map(async (target) => {
+        // executions 常量：保存executions的当前状态或计算值。
         const executions = await readJson<ScheduleExecution[]>(`/api/schedules/${target.id}/executions`)
         return executions.map((execution) => ({ ...execution, roomName: target.roomName }))
       }),
@@ -234,6 +302,7 @@ async function loadHistory(task: ScheduleGroup, force = false) {
   }
 }
 
+// toggleHistory：切换相应状态并更新派生界面。
 async function toggleHistory(task: ScheduleGroup) {
   if (openTaskKey.value === task.key) {
     openTaskKey.value = ''
@@ -243,18 +312,21 @@ async function toggleHistory(task: ScheduleGroup) {
   await loadHistory(task)
 }
 
+// executionTone：处理与execution Tone相关的输入并更新或返回调用方所需状态。
 function executionTone(status: string) {
   if (status === 'Succeeded') return 'success' as const
   if (status === 'Failed') return 'danger' as const
   return 'info' as const
 }
 
+// executionLabel：处理与execution Label相关的输入并更新或返回调用方所需状态。
 function executionLabel(status: string) {
   if (status === 'Succeeded') return '已发送'
   if (status === 'Failed') return '失败'
   return '待执行'
 }
 
+// resetForm：处理与reset Form相关的输入并更新或返回调用方所需状态。
 function resetForm() {
   form.mode = 'create'
   form.editingGroupId = ''
@@ -263,6 +335,7 @@ function resetForm() {
   form.weekdays = [1, 2, 3, 4, 5]
   form.localHour = 8
   form.localMinute = 30
+  // defaultRunAt 常量：保存相关事件或状态的时间值。
   const defaultRunAt = new Date(Date.now() + 10 * 60_000)
   form.runDate = toLocalDateInput(defaultRunAt)
   form.runHour = defaultRunAt.getHours()
@@ -270,14 +343,18 @@ function resetForm() {
   form.joinName = commonJoinNames.value[0] ?? ''
 }
 
+// openCreate：处理与open Create相关的输入并更新或返回调用方所需状态。
 function openCreate() {
+  // resetForm 方法：执行该对象的reset Form操作并更新或返回所需状态。
   resetForm()
   formOpen.value = true
   void nextTick(() => document.getElementById('auto-form')?.focus())
 }
 
+// closeForm：处理与close Form相关的输入并更新或返回调用方所需状态。
 function closeForm() {
   formOpen.value = false
+  // resetForm 方法：执行该对象的reset Form操作并更新或返回所需状态。
   resetForm()
 }
 
@@ -285,6 +362,7 @@ function closeForm() {
 function onEscape(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !formOpen.value) return
   event.stopPropagation()
+  // closeForm 方法：执行该对象的close Form操作并更新或返回所需状态。
   closeForm()
 }
 
@@ -293,66 +371,91 @@ watch(formOpen, (open) => {
   else window.removeEventListener('keydown', onEscape)
 })
 
+// onBeforeUnmount 方法：执行该对象的on Before Unmount操作并更新或返回所需状态。
 onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
 
+// submitForm：处理与submit Form相关的输入并更新或返回调用方所需状态。
 async function submitForm() {
   if (!form.roomIds.length) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '请至少选择一间教室。', isError: true })
     return
   }
   if (!form.joinName || !selectedTargets.value.length) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '所选教室没有同名控制点，请调整教室范围。', isError: true })
     return
   }
   if (!form.name.trim()) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '请填写任务名称。', isError: true })
     return
   }
   if (duplicateTaskName.value) {
     emit('notify', {
+      // message 字段：存放操作失败信息或提示文本。
       message: `定时任务「${duplicateTaskName.value.name}」已存在，请使用其他名称。`,
+      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: true,
     })
     return
   }
   if (form.kind === 'Weekly' && form.weekdays.length === 0) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '每周任务至少需要选择一个重复日。', isError: true })
     return
   }
 
+  // weekdayMask 常量：保存weekday Mask的当前状态或计算值。
   const weekdayMask = form.weekdays.reduce((mask, day) => mask | (1 << day), 0)
+  // body 常量：保存body的当前状态或计算值。
   const body = {
+    // joinMappingIds 字段：存放join Mapping Ids对应的状态、配置或业务数据。
     joinMappingIds: selectedTargets.value.map((join) => join.id),
+    // name 字段：存放name对应的状态、配置或业务数据。
     name: form.name.trim(),
+    // kind 字段：存放kind对应的状态、配置或业务数据。
     kind: form.kind,
+    // runAtLocal 字段：存放run At Local对应的状态、配置或业务数据。
     runAtLocal: form.kind === 'Once' ? runAtLocalValue() : null,
+    // weekdayMask 字段：存放weekday Mask对应的状态、配置或业务数据。
     weekdayMask: form.kind === 'Weekly' ? weekdayMask : 0,
+    // localTime 字段：存放相关事件或状态的时间。
     localTime: form.kind === 'Weekly' ? localTimeValue() : '00:00:00',
   }
 
+  // editing 常量：保存editing的当前状态或计算值。
   const editing = form.mode === 'edit' && form.editingGroupId
   formBusy.value = true
   try {
     await request(editing ? `/api/schedules/groups/${form.editingGroupId}` : '/api/schedules', {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: editing ? 'PUT' : 'POST',
+      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify(body),
     })
     emit('notify', {
+      // message 字段：存放操作失败信息或提示文本。
       message: editing
         ? `任务「${body.name}」已更新`
         : `任务「${body.name}」已创建，覆盖 ${body.joinMappingIds.length} 间教室`,
+      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: false,
     })
+    // resetForm 方法：执行该对象的reset Form操作并更新或返回所需状态。
     resetForm()
     formOpen.value = false
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('changed')
   } catch (error) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: toErrorMessage(error), isError: true })
   } finally {
     formBusy.value = false
   }
 }
 
+// startEdit：处理与start Edit相关的输入并更新或返回调用方所需状态。
 function startEdit(task: ScheduleGroup) {
   formOpen.value = true
   form.mode = 'edit'
@@ -367,6 +470,7 @@ function startEdit(task: ScheduleGroup) {
   const [localHour = '08', localMinute = '30'] = (task.localTime ?? '08:30:00').split(':')
   form.localHour = Number(localHour)
   form.localMinute = Number(localMinute)
+  // runAt 常量：保存相关事件或状态的时间值。
   const runAt = task.runAtUtc ? new Date(task.runAtUtc) : new Date(Date.now() + 10 * 60_000)
   form.runDate = toLocalDateInput(runAt)
   form.runHour = runAt.getHours()
@@ -374,9 +478,12 @@ function startEdit(task: ScheduleGroup) {
   void nextTick(() => document.getElementById('auto-form')?.focus())
 }
 
+// requestDelete：处理与request Delete相关的输入并更新或返回调用方所需状态。
 async function requestDelete(task: ScheduleGroup) {
+  // groupId 常量：保存关联对象的唯一标识。
   const groupId = task.groupId ?? task.targets[0]?.id
   if (!groupId) return
+  // confirmed 常量：保存confirmed的当前状态或计算值。
   const confirmed = await confirmAction(
     `删除「${task.name}」将移除 ${task.roomNames.length} 间教室的目标与全部执行记录，此操作不可撤销。`,
     { title: '删除定时任务', actionLabel: '确认删除', tone: 'danger' },
@@ -388,78 +495,117 @@ async function requestDelete(task: ScheduleGroup) {
     if (form.editingGroupId === groupId) closeForm()
     historyCache[task.key] = []
     openTaskKey.value = ''
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: `任务「${task.name}」已删除`, isError: false })
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('changed')
   } catch (error) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: toErrorMessage(error), isError: true })
   } finally {
     deleteBusy.value = false
   }
 }
 
+// copyValue：处理与copy Value相关的输入并更新或返回调用方所需状态。
 async function copyValue(value: string, label: string) {
+  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('notify', await copyTextNotice(value, label))
 }
 
+// testTask：处理与test Task相关的输入并更新或返回调用方所需状态。
 async function testTask(task: ScheduleGroup) {
   if (!(await confirmAction(`确定要测试任务「${task.name}」吗？定时任务将立刻执行。`))) return
+  // groupId 常量：保存关联对象的唯一标识。
   const groupId = task.groupId ?? task.targets[0]?.id
   if (!groupId) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '无法获取任务ID', isError: true })
     return
   }
   formBusy.value = true
   try {
     await request(`/api/schedules/groups/${groupId}/run`, { method: 'POST' })
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: `任务「${task.name}」测试执行已触发`, isError: false })
   } catch (error) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: toErrorMessage(error), isError: true })
   } finally {
     formBusy.value = false
   }
 
 }
+// taskMenuItems：处理与task Menu Items相关的输入并更新或返回调用方所需状态。
 function taskMenuItems(task: ScheduleGroup): MenuItem[] {
   return [
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'history',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: openTaskKey.value === task.key ? '收起执行记录' : '查看执行记录',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'clock',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => void toggleHistory(task),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'edit',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '编辑任务',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'edit',
+      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: !canOperate.value,
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => startEdit(task),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'toggle',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: task.enabled ? '暂停任务' : '恢复任务',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: task.enabled ? 'pause' : 'play',
+      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: !canOperate.value || stateBusyKey.value === task.key,
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => void toggleTaskState(task),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'copy',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '复制任务名称',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'copy',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => copyValue(task.name, '任务名称'),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'test',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '测试任务',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'play',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => void testTask(task),
     },
     menuSeparator('sep-delete'),
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'delete',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '删除任务',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'x',
+      // danger 字段：存放danger对应的状态、配置或业务数据。
       danger: true,
+      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: !canOperate.value,
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => requestDelete(task),
     },
   ]
@@ -467,26 +613,34 @@ function taskMenuItems(task: ScheduleGroup): MenuItem[] {
 
 // 暂停与恢复共用同一组端点，恢复时由后端按当前时间重算下一次执行。
 async function toggleTaskState(task: ScheduleGroup) {
+  // groupId 常量：保存关联对象的唯一标识。
   const groupId = task.groupId ?? task.targets[0]?.id
   if (!groupId) return
   stateBusyKey.value = task.key
   try {
     await request(`/api/schedules/groups/${groupId}/${task.enabled ? 'pause' : 'resume'}`, {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'POST',
     })
     emit('notify', {
+      // message 字段：存放操作失败信息或提示文本。
       message: `任务「${task.name}」已${task.enabled ? '暂停' : '恢复'}`,
+      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: false,
     })
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('changed')
   } catch (error) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: toErrorMessage(error), isError: true })
   } finally {
     stateBusyKey.value = ''
   }
 }
 
+// applyTarget：处理与apply Target相关的输入并更新或返回调用方所需状态。
 function applyTarget() {
+  // target 常量：保存target的当前状态或计算值。
   const target = props.target
   if (!target) return
 
@@ -496,6 +650,7 @@ function applyTarget() {
     form.editingGroupId = ''
     form.roomIds = [target.roomId]
     if (target.joinId) {
+      // join 常量：保存join的当前状态或计算值。
       const join = schedulableRooms.value
         .find((room) => room.id === target.roomId)
         ?.controller?.joins.find((item) => item.id === target.joinId)
@@ -504,6 +659,7 @@ function applyTarget() {
   }
 
   if (target.scheduleId) {
+    // task 常量：保存task的当前状态或计算值。
     const task = tasks.value.find((item) =>
       item.targets.some((schedule) => schedule.id === target.scheduleId),
     )
@@ -522,6 +678,7 @@ function applyTarget() {
   }
 }
 
+// watch 方法：执行该对象的watch操作并更新或返回所需状态。
 watch(() => props.target?.token, applyTarget, { immediate: true })
 watch(
   () => props.schedules,

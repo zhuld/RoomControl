@@ -6,15 +6,20 @@ using RoomControl.Api.Services;
 namespace RoomControl.Api.Hubs;
 
 /// <summary>按房间分组推送实时状态；连接加入或离开分组前重新验证账号有效性。</summary>
+/// <summary>表示Control Hub相关的数据和职责。</summary>
 [Authorize]
 public sealed class ControlHub : Hub
 {
+    /// <summary>保存所属实例的user Service状态。</summary>
     private readonly UserService _userService;
+    /// <summary>保存所属实例的connections状态。</summary>
     private readonly RealtimeConnectionRegistry? _connections;
 
+    /// <summary>执行Control Hub的具体处理。</summary>
     public ControlHub(
         /// <summary>用户服务，用于校验当前账号。</summary>
         UserService userService,
+        // connections：保存connections值。
         RealtimeConnectionRegistry? connections = null)
     {
         _userService = userService;
@@ -24,6 +29,7 @@ public sealed class ControlHub : Hub
     /// <summary>登记连接，供账号变更时立即断开。</summary>
     public override async Task OnConnectedAsync()
     {
+        // username：保存username值。
         var username = Context.User?.Identity?.Name;
         if (string.IsNullOrWhiteSpace(username))
         {
@@ -83,6 +89,7 @@ public sealed class ControlHub : Hub
     /// </summary>
     private Task WithActiveUserAsync(Func<Task> action)
     {
+        // username：保存username值。
         var username = Context.User?.Identity?.Name;
         if (!IsCurrentSession(username))
         {
@@ -96,6 +103,7 @@ public sealed class ControlHub : Hub
     /// <summary>通讯数据包含设备原始报文，仅管理员可以订阅。</summary>
     private Task WithAdminUserAsync(Func<Task> action)
     {
+        // username：保存username值。
         var username = Context.User?.Identity?.Name;
         if (!IsCurrentSession(username, out var role))
         {
@@ -111,9 +119,11 @@ public sealed class ControlHub : Hub
         return action();
     }
 
+    /// <summary>判断是否满足Is Current Session条件。</summary>
     private bool IsCurrentSession(string? username) =>
         IsCurrentSession(username, out _);
 
+    /// <summary>判断是否满足Is Current Session条件。</summary>
     private bool IsCurrentSession(string? username, out UserRole? role)
     {
         role = null;
@@ -122,12 +132,14 @@ public sealed class ControlHub : Hub
             return false;
         }
 
+        // session：保存session值。
         var session = _userService.GetActiveSession(username);
         if (session is null)
         {
             return false;
         }
 
+        // cookieStamp：保存cookie Stamp值。
         var cookieStamp = Context.User?.FindFirst(UserService.SecurityStampClaimType)?.Value;
         if (string.IsNullOrWhiteSpace(cookieStamp) ||
             !string.Equals(cookieStamp, session.Value.SecurityStamp, StringComparison.Ordinal))

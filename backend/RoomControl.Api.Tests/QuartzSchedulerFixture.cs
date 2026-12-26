@@ -18,10 +18,13 @@ namespace RoomControl.Api.Tests;
 /// </summary>
 public sealed class QuartzSchedulerFixture : IDisposable
 {
+    /// <summary>保存用于services的类型级状态。</summary>
     private readonly ServiceProvider services;
 
+    /// <summary>执行Quartz Scheduler Fixture的具体处理。</summary>
     public QuartzSchedulerFixture()
     {
+        // collection：保存collection值。
         var collection = new ServiceCollection();
         collection.AddLogging();
         collection.AddQuartz();
@@ -29,6 +32,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
         services = collection.BuildServiceProvider();
     }
 
+    /// <summary>创建Service。</summary>
     public ScheduleService CreateService(IDbContextFactory<ControlDbContext> contextFactory) =>
         new(
             contextFactory,
@@ -36,19 +40,24 @@ public sealed class QuartzSchedulerFixture : IDisposable
             services.GetRequiredService<SiteTimeZone>(),
             services.GetRequiredService<ILogger<ScheduleService>>());
 
+    /// <summary>获取或设置SchedulerFactory的当前值。</summary>
     public ISchedulerFactory SchedulerFactory => services.GetRequiredService<ISchedulerFactory>();
 
+    /// <summary>创建Config Transfer Service。</summary>
     public ConfigTransferService CreateConfigTransferService(
         IDbContextFactory<ControlDbContext> contextFactory,
         ScheduleService scheduleService)
     {
+        // configuration：保存configuration值。
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Camera:MediaMtxApiUrl"] = "http://mediamtx.test"
             })
             .Build();
+        // mediaMtx：保存media Mtx值。
         var mediaMtx = new MediaMtxClient(new HttpClient(new MediaMtxStubHandler()), configuration);
+        // recordings：新创建的 本次查询到的录像集合。
         var recordings = new CameraRecordingService(contextFactory, mediaMtx, TestSecrets.Protector,
             configuration, new TestEnvironment(), services.GetRequiredService<ILogger<CameraRecordingService>>());
         return new(
@@ -63,16 +72,23 @@ public sealed class QuartzSchedulerFixture : IDisposable
             services.GetRequiredService<ILogger<ConfigTransferService>>());
     }
 
+    /// <summary>表示Test Environment相关的数据和职责。</summary>
     private sealed class TestEnvironment : IHostEnvironment
     {
+        /// <summary>获取或设置EnvironmentName的当前值。</summary>
         public string EnvironmentName { get; set; } = Environments.Development;
+        /// <summary>获取或设置ApplicationName的当前值。</summary>
         public string ApplicationName { get; set; } = "RoomControl.Api.Tests";
+        /// <summary>获取或设置ContentRootPath的当前值。</summary>
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        /// <summary>获取或设置ContentRootFileProvider的当前值。</summary>
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
+    /// <summary>表示Media Mtx Stub Handler相关的数据和职责。</summary>
     private sealed class MediaMtxStubHandler : HttpMessageHandler
     {
+        /// <summary>发送Send并处理远端响应。</summary>
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken) =>

@@ -3,8 +3,11 @@ namespace RoomControl.Gateway;
 /// <summary>协议层校验上限；与 API 的模型校验保持相同的 Join/IPID 范围。</summary>
 internal static class CipLimits
 {
+    /// <summary>编译时常量；初始化值为 1。</summary>
     public const int MinJoinNumber = 1;
+    /// <summary>编译时常量；初始化值为 32768。</summary>
     public const int MaxJoinNumber = 32768;
+    /// <summary>编译时常量；初始化值为 254。</summary>
     public const int MaxIpid = 254;
 }
 
@@ -14,12 +17,19 @@ public sealed record CipMessage(byte Type, byte[] Payload);
 /// <summary>构造并解析当前适配器使用的 CIP Raw 消息，不处理 TCP 连接生命周期。</summary>
 public static class CipProtocolCodec
 {
+    /// <summary>编译时常量；初始化值为 0x05。</summary>
     private const byte JoinEvent = 0x05;
+    /// <summary>编译时常量；初始化值为 0x00。</summary>
     private const byte DigitalJoin = 0x00;
+    /// <summary>编译时常量；初始化值为 0x14。</summary>
     private const byte AnalogJoin = 0x14;
+    /// <summary>编译时常量；初始化值为 0x27。</summary>
     private const byte DigitalButtonJoin = 0x27;
+    /// <summary>编译时常量；初始化值为 0x03。</summary>
     private const byte UpdateJoin = 0x03;
+    /// <summary>编译时常量；初始化值为 0x16。</summary>
     private const byte UpdateEnded = 0x16;
+    /// <summary>编译时常量；初始化值为 ushort.MaxValue + 1。</summary>
     private const int MaxAnalogOrSerialJoin = ushort.MaxValue + 1;
 
     /// <summary>构造 Sign On 报文；IPID 写入负载第 2 字节。</summary>
@@ -33,6 +43,7 @@ public static class CipProtocolCodec
                 nameof(ipid), $"CIP IPID must be between 0 and {CipLimits.MaxIpid}.");
         }
 
+        // payload：新创建的 协议或请求中实际传递的负载。
         var payload = new byte[11];
         payload[1] = (byte)ipid;
         return BuildMessage(0x0A, payload);
@@ -49,11 +60,13 @@ public static class CipProtocolCodec
             throw new ArgumentOutOfRangeException(nameof(payload), "A raw CIP payload cannot exceed 255 bytes.");
         }
 
+        // message：新创建的 协议或日志中构造的消息。
         var message = new byte[payload.Length + 3];
         message[0] = type;
         message[1] = 0;
         message[2] = (byte)payload.Length;
         payload.CopyTo(message.AsSpan(3));
+        // message：协议或日志中构造的消息。
         return message;
     }
 
@@ -71,13 +84,19 @@ public static class CipProtocolCodec
 
         // CIP 在报文中使用从 0 开始的 Join 索引，并以按下/释放两帧组成脉冲。
         var zeroBasedJoin = joinNumber - 1;
+        // joinLowByte：保存join Low Byte值。
         var joinLowByte = (byte)zeroBasedJoin;
+        // joinHighByte：保存join High Byte值。
         var joinHighByte = (byte)((zeroBasedJoin >> 8) & 0x7F);
+        // press：保存press值。
         var press = BuildJoinEvent(DigitalButtonJoin, [joinLowByte, joinHighByte]);
+        // release：保存release值。
         var release = BuildJoinEvent(DigitalButtonJoin, [joinLowByte, (byte)(joinHighByte | 0x80)]);
+        // pulse：保存pulse值。
         var pulse = new byte[press.Length + release.Length];
         press.CopyTo(pulse, 0);
         release.CopyTo(pulse, press.Length);
+        // pulse：保存pulse值。
         return pulse;
     }
 
@@ -85,6 +104,7 @@ public static class CipProtocolCodec
     public static byte[] BuildAnalogCommand(int joinNumber, ushort value)
     {
         ValidateWideJoinNumber(joinNumber);
+        // zeroBasedJoin：保存zero Based Join值。
         var zeroBasedJoin = joinNumber - 1;
         return BuildJoinEvent(
             AnalogJoin,
@@ -110,8 +130,11 @@ public static class CipProtocolCodec
             throw new ArgumentException("CIP serial values must contain ASCII characters only.", nameof(value));
         }
 
+        // text：保存text值。
         var text = System.Text.Encoding.ASCII.GetBytes(value);
+        // zeroBasedJoin：保存zero Based Join值。
         var zeroBasedJoin = joinNumber - 1;
+        // payload：新创建的 协议或请求中实际传递的负载。
         var payload = new byte[8 + text.Length];
         payload[3] = checked((byte)(text.Length + 4));
         payload[4] = 0x34;
@@ -129,14 +152,18 @@ public static class CipProtocolCodec
     {
         if (message.Type == 0x12)
         {
+            // serialPayload：保存serial Payload值。
             var serialPayload = message.Payload;
             if (serialPayload.Length < 8)
             {
                 return null;
             }
 
+            // serialJoin：保存serial Join值。
             var serialJoin = ((serialPayload[5] << 8) | serialPayload[6]) + 1;
+            // serialValue：保存serial Value值。
             var serialValue = serialPayload.AsSpan(8);
+            // character：当前循环迭代出的元素。
             foreach (var character in serialValue)
             {
                 if (character > 0x7F)
@@ -157,18 +184,23 @@ public static class CipProtocolCodec
 
         // Payload[2] 含 Join 类型字节；扣除后只解析其后的 Join 数据。
         var payload = message.Payload;
+        // dataLength：保存data Length值。
         var dataLength = Math.Min(payload.Length - 4, Math.Max(0, payload[2] - 1));
+        // data：保存data值。
         var data = payload.AsSpan(4, dataLength);
 
         if (payload[3] == DigitalJoin && data.Length >= 2)
         {
+            // join：保存join值。
             var join = (data[0] | ((data[1] & 0x7F) << 8)) + 1;
             return new AdapterJoinUpdate(join, (data[1] & 0x80) == 0);
         }
 
         if (payload[3] == AnalogJoin && data.Length >= 4)
         {
+            // join：保存join值。
             var join = ((data[0] << 8) | data[1]) + 1;
+            // value：经判断或转换后的单个值。
             var value = (ushort)((data[2] << 8) | data[3]);
             return AdapterJoinUpdate.Analog(join, value);
         }
@@ -190,10 +222,13 @@ public static class CipProtocolCodec
     /// <returns>解析出的 CIP 消息列表。</returns>
     public static IReadOnlyList<CipMessage> SplitRawMessages(ReadOnlySpan<byte> data)
     {
+        // messages：保存messages值。
         var messages = new List<CipMessage>();
+        // offset：保存offset值。
         var offset = 0;
         while (offset + 3 <= data.Length)
         {
+            // length：保存length值。
             var length = data[offset + 2];
             if (offset + 3 + length > data.Length)
             {
@@ -204,6 +239,7 @@ public static class CipProtocolCodec
             offset += 3 + length;
         }
 
+        // messages：保存messages值。
         return messages;
     }
 
@@ -212,6 +248,7 @@ public static class CipProtocolCodec
     /// <returns>可读的报文摘要。</returns>
     public static string DescribeRaw(ReadOnlySpan<byte> data)
     {
+        // messages：保存messages值。
         var messages = SplitRawMessages(data);
         return messages.Count == 0
             ? $"无法解析（{data.Length} 字节）"
@@ -233,8 +270,10 @@ public static class CipProtocolCodec
         _ => $"报文类型 0x{message.Type:X2}",
     };
 
+    /// <summary>执行Describe Join Event的具体处理。</summary>
     private static string DescribeJoinEvent(CipMessage message)
     {
+        // payload：协议或请求中实际传递的负载。
         var payload = message.Payload;
         if (payload.Length < 5)
         {
@@ -246,13 +285,16 @@ public static class CipProtocolCodec
             return payload[4] == UpdateEnded ? "状态回放结束" : "请求状态回放";
         }
 
+        // dataLength：保存data Length值。
         var dataLength = Math.Min(payload.Length - 4, Math.Max(0, payload[2] - 1));
+        // data：保存data值。
         var data = payload.AsSpan(4, dataLength);
         if (data.Length < 2)
         {
             return "Join 事件";
         }
 
+        // join：保存join值。
         var join = (data[0] | ((data[1] & 0x7F) << 8)) + 1;
         if (payload[3] == DigitalJoin)
         {
@@ -261,7 +303,9 @@ public static class CipProtocolCodec
 
         if (payload[3] == AnalogJoin && data.Length >= 4)
         {
+            // analogJoin：保存analog Join值。
             var analogJoin = ((data[0] << 8) | data[1]) + 1;
+            // value：经判断或转换后的单个值。
             var value = (data[2] << 8) | data[3];
             return $"模拟 Join {analogJoin} = {value}";
         }
@@ -274,6 +318,7 @@ public static class CipProtocolCodec
         return $"Join 事件 0x{payload[3]:X2}";
     }
 
+    /// <summary>执行Describe Serial Join的具体处理。</summary>
     private static string DescribeSerialJoin(CipMessage message)
     {
         if (ParseJoinUpdate(message) is not { Kind: AdapterJoinKind.Serial, SerialValue: { } value } update)
@@ -284,6 +329,7 @@ public static class CipProtocolCodec
         return $"串口 Join {update.JoinNumber} = {value}";
     }
 
+    /// <summary>验证Wide Join Number是否满足约束。</summary>
     private static void ValidateWideJoinNumber(int joinNumber)
     {
         if (joinNumber is < CipLimits.MinJoinNumber or > MaxAnalogOrSerialJoin)
@@ -315,8 +361,10 @@ public static class CipProtocolCodec
         && message.Payload[1] == 0xFF
         && message.Payload[2] == 0x02;
 
+    /// <summary>执行构造Join Event处理。</summary>
     private static byte[] BuildJoinEvent(byte joinType, ReadOnlySpan<byte> data)
     {
+        // payload：新创建的 协议或请求中实际传递的负载。
         var payload = new byte[data.Length + 4];
         payload[2] = checked((byte)(data.Length + 1));
         payload[3] = joinType;

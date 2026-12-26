@@ -10,6 +10,7 @@ import {
   groupRoomsByBuilding,
   roomLocationLabel,
   roomStatus,
+  // StatusFilter 类型：限定Status Filter可用的数据形状或取值。
   type StatusFilter,
 } from '../../lib/rooms'
 import { receiptStatuses } from '../../types'
@@ -40,77 +41,132 @@ import UiIcon from '../ui/UiIcon.vue'
 
 // 教室操作按「定位 → 确认状态 → 下发 → 查看回执」组织，不隐藏任何失效原因。
 const props = defineProps<{
+  // rooms 字段：存放供界面展示或处理的集合。
   rooms: Room[]
+  // selectedRoomId 字段：存放关联对象的唯一标识。
   selectedRoomId: string
+  // currentUser 字段：存放current User对应的状态、配置或业务数据。
   currentUser: CurrentUser | null
+  // hubState 字段：存放hub State对应的状态、配置或业务数据。
   hubState: 'connecting' | 'connected' | 'disconnected'
+  // mediaMtxState 字段：存放media Mtx State对应的状态、配置或业务数据。
   mediaMtxState: MediaMtxState
+  // lastHubEventAt 字段：存放相关事件或状态的时间。
   lastHubEventAt: string | null
+  // receipts 字段：存放receipts对应的状态、配置或业务数据。
   receipts: CommandReceipt[]
+  // schedules 字段：存放schedules对应的状态、配置或业务数据。
   schedules: Schedule[]
+  // now 字段：存放now对应的状态、配置或业务数据。
   now: Date
+  // trafficEntries 字段：存放供界面展示或处理的集合。
   trafficEntries: ControllerTrafficEntry[]
+  // trafficLoading 字段：表示对应条件是否成立或功能是否启用。
   trafficLoading: boolean
+  // trafficError 字段：存放操作失败信息或提示文本。
   trafficError: string
 }>()
 
+// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
+  // selectRoom 字段：存放select Room对应的状态、配置或业务数据。
   selectRoom: [roomId: string]
+  // sendCommand 字段：存放send Command对应的状态、配置或业务数据。
   sendCommand: [room: Room, join: JoinMapping]
+  // scheduleCommand 字段：存放schedule Command对应的状态、配置或业务数据。
   scheduleCommand: [room: Room, join: JoinMapping]
+  // openSettings 字段：表示对应条件是否成立或功能是否启用。
   openSettings: [section: SettingsSection, roomId: string]
+  // clearReceipts 字段：存放clear Receipts对应的状态、配置或业务数据。
   clearReceipts: [roomId: string]
+  // watchTraffic 字段：存放watch Traffic对应的状态、配置或业务数据。
   watchTraffic: [controllerId: string]
+  // clearTraffic 字段：存放clear Traffic对应的状态、配置或业务数据。
   clearTraffic: []
 }>()
 
+// statusFilter 常量：保存用户输入的筛选条件。
 const statusFilter = ref<StatusFilter>('all')
 // 回执列表默认收起，避免长期占用操作区；顶部按钮随时展开。
 const receiptRailOpen = ref(false)
 // 通讯数据同为可展开侧栏，与操作回执互斥，避免主操作区被两列同时压缩。
 const trafficPanelOpen = ref(false)
 
+// canOperate 常量：表示对应条件是否成立或功能是否启用。
 const canOperate = computed(() => props.currentUser?.role !== 'viewer')
+// canManage 常量：表示对应条件是否成立或功能是否启用。
 const canManage = computed(() => props.currentUser?.role === 'admin')
+// failedReceiptCount 常量：保存筛选或汇总后的数量。
 const failedReceiptCount = computed(
   () => props.receipts.filter((receipt) => receipt.status === 'failed').length,
 )
+// receiptsCount 常量：保存筛选或汇总后的数量。
 const receiptsCount = computed(() => props.receipts.filter((receipt) => receipt.roomId === props.selectedRoomId).length)
 
+// selectedRoom 常量：保存当前选中项或应用状态。
 const selectedRoom = computed(
   () => props.rooms.find((room) => room.id === props.selectedRoomId) ?? null,
 )
+// controller 常量：根据依赖状态实时派生controller。
 const controller = computed(() => selectedRoom.value?.controller ?? null)
+// joins 常量：根据依赖状态实时派生joins。
 const joins = computed(() => controller.value?.joins ?? [])
+// canViewTraffic 常量：表示对应条件是否成立或功能是否启用。
 const canViewTraffic = computed(() => canManage.value && controller.value !== null)
 
 // MediaMTX 提供内置 WebRTC 播放页；key 递增用于重新创建播放器。
 const camera = computed(() => selectedRoom.value?.camera ?? null)
+// cameraStreamKey 常量：保存camera Stream Key的响应式界面状态。
 const cameraStreamKey = ref(0)
+// cameraError 常量：保存当前操作或请求的错误提示。
 const cameraError = ref(false)
+// cameraPtzSupported 常量：保存camera Ptz Supported的响应式界面状态。
 const cameraPtzSupported = ref(false)
+// cameraPtzPanelOpen 常量：表示对应条件是否成立或功能是否启用。
 const cameraPtzPanelOpen = ref(false)
+// cameraPtzPresetSaveMode 常量：保存camera Ptz Preset Save Mode的响应式界面状态。
 const cameraPtzPresetSaveMode = ref(false)
+// cameraPtzPresetBusy 常量：表示对应条件是否成立或功能是否启用。
 const cameraPtzPresetBusy = ref(false)
+// activePtzPreset 常量：保存去重后的值集合。
 const activePtzPreset = ref<number | null>(null)
+// cameraPtzToggle 常量：保存camera Ptz Toggle的响应式界面状态。
 const cameraPtzToggle = ref<HTMLElement | null>(null)
+// cameraPtzPanel 常量：保存camera Ptz Panel的响应式界面状态。
 const cameraPtzPanel = ref<HTMLElement | null>(null)
+// cameraFrame 常量：保存camera Frame的响应式界面状态。
 const cameraFrame = ref<HTMLElement | null>(null)
+// isCameraFullscreen 常量：表示对应条件是否成立或功能是否启用。
 const isCameraFullscreen = ref(false)
+// cameraRecordingStatus 常量：保存camera Recording Status的响应式界面状态。
 const cameraRecordingStatus = ref<CameraRecordingStatus | null>(null)
+// cameraRecordingBusy 常量：表示对应条件是否成立或功能是否启用。
 const cameraRecordingBusy = ref(false)
+// confirmStartCameraRecording 常量：保存confirm Start Camera Recording的当前状态或计算值。
 const confirmStartCameraRecording = useConfirm({ title: '开始录像', actionLabel: '开始录像' })
+// confirmStopCameraRecording 常量：保存confirm Stop Camera Recording的当前状态或计算值。
 const confirmStopCameraRecording = useConfirm({ title: '停止录像', actionLabel: '停止录像', tone: 'danger' })
+// cameraRecordingPollTimer 变量：保存定时器句柄，用于启动或清理。
 let cameraRecordingPollTimer: number | null = null
+// cameraRecordingRequestVersion 变量：保存camera Recording Request Version的当前状态或计算值。
 let cameraRecordingRequestVersion = 0
+// activePtzDirection 常量：保存当前选中项或应用状态。
 const activePtzDirection = ref<CameraPtzDirection | null>(null)
+// activePtzRoomId 变量：保存关联对象的唯一标识。
 let activePtzRoomId = ''
+// ptzStartTask 变量：保存ptz Start Task的当前状态或计算值。
 let ptzStartTask: Promise<void> | null = null
+// ptzStopTask 变量：保存ptz Stop Task的当前状态或计算值。
 let ptzStopTask: Promise<void> | null = null
+// ptzRefreshTask 变量：保存ptz Refresh Task的当前状态或计算值。
 let ptzRefreshTask: Promise<void> | null = null
+// ptzRefreshTimer 变量：保存定时器句柄，用于启动或清理。
 let ptzRefreshTimer: number | null = null
+// ptzProbeVersion 变量：保存ptz Probe Version的当前状态或计算值。
 let ptzProbeVersion = 0
+// cameraStreamSrc 常量：根据依赖状态实时派生camera Stream Src。
 const cameraStreamSrc = computed(() => {
+  // current 常量：保存当前选中项或应用状态。
   const current = camera.value
   if (!current) return ''
   return `${current.cameraWebRtcUrl}?controls=true&t=${cameraStreamKey.value}`
@@ -119,6 +175,7 @@ const cameraStreamSrc = computed(() => {
 watch(
   () => props.selectedRoomId,
   () => {
+    // stopCameraMove 方法：执行该对象的stop Camera Move操作并更新或返回所需状态。
     stopCameraMove()
     cameraError.value = false
     cameraPtzSupported.value = false
@@ -131,8 +188,11 @@ watch(
 watch(
   [() => props.selectedRoomId, () => camera.value, canOperate],
   async ([roomId, selectedCamera, operable], previous) => {
+    // probeVersion 常量：保存probe Version的当前状态或计算值。
     const probeVersion = ++ptzProbeVersion
+    // stopCameraMove 方法：执行该对象的stop Camera Move操作并更新或返回所需状态。
     stopCameraMove()
+    // previousRoomId、previousCamera 常量：分别保存解构或声明所得的字段或状态。
     const [previousRoomId, previousCamera] = previous ?? []
     if (!operable || roomId !== previousRoomId ||
       selectedCamera?.cameraRtspUrl !== previousCamera?.cameraRtspUrl ||
@@ -149,6 +209,7 @@ watch(
     void refreshCameraRecordings(roomId)
 
     try {
+      // result 常量：保存result的当前状态或计算值。
       const result = await readJson<{ supportsPtz: boolean }>(
         `/api/rooms/${roomId}/camera/ptz-capability`,
       )
@@ -170,24 +231,29 @@ watch(() => props.mediaMtxState, (state) => {
   if (state === 'available') cameraError.value = false
 })
 
+// reloadCamera：处理与reload Camera相关的输入并更新或返回调用方所需状态。
 function reloadCamera() {
   cameraError.value = false
   cameraStreamKey.value += 1
 }
 
+// refreshCameraRecordings：重新读取相关状态并刷新界面或缓存。
 async function refreshCameraRecordings(roomId = selectedRoom.value?.id ?? '') {
   if (cameraRecordingBusy.value) return
+  // version 常量：保存version的当前状态或计算值。
   const version = ++cameraRecordingRequestVersion
   if (!roomId) {
     cameraRecordingStatus.value = null
     return
   }
   try {
+    // status 常量：保存status的当前状态或计算值。
     const status = await readJson<CameraRecordingStatus>(
       `/api/rooms/${roomId}/camera/recordings`,
     )
     if (version === cameraRecordingRequestVersion && selectedRoom.value?.id === roomId) {
       if (isRecordingInterrupted(cameraRecordingStatus.value?.activeRecordingId, status.items)) {
+        // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
         showToast(`${selectedRoom.value.name}：录像已中断，请检查视频服务；已保存的片段可在录像列表中查看。`, true)
       }
       cameraRecordingStatus.value = status
@@ -195,12 +261,15 @@ async function refreshCameraRecordings(roomId = selectedRoom.value?.id ?? '') {
   } catch (error) {
     if (version === cameraRecordingRequestVersion && selectedRoom.value?.id === roomId) {
       cameraRecordingStatus.value = null
+      // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
       showToast(`获取录像状态失败：${toErrorMessage(error)}`, true)
     }
   }
 }
 
+// startCameraRecording：处理与start Camera Recording相关的输入并更新或返回调用方所需状态。
 async function startCameraRecording() {
+  // room 常量：保存room的当前状态或计算值。
   const room = selectedRoom.value
   if (!room || cameraRecordingBusy.value || cameraRecordingStatus.value?.isRecording) return
   if (!(await confirmStartCameraRecording(`确定开始「${room.name}」的录像吗？`))) return
@@ -208,11 +277,15 @@ async function startCameraRecording() {
   cameraRecordingRequestVersion += 1
   cameraRecordingBusy.value = true
   try {
+    // response 常量：保存response的当前状态或计算值。
     const response = await request(`/api/rooms/${room.id}/camera/recordings/start`, { method: 'POST' })
+    // status 常量：保存status的当前状态或计算值。
     const status = await response.json() as CameraRecordingStatus
     if (selectedRoom.value?.id === room.id) cameraRecordingStatus.value = status
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`${room.name}：录像已开始。`, false)
   } catch (error) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`开始录像失败：${toErrorMessage(error)}`, true)
   } finally {
     cameraRecordingBusy.value = false
@@ -220,9 +293,12 @@ async function startCameraRecording() {
   }
 }
 
+// stopCameraRecording：处理与stop Camera Recording相关的输入并更新或返回调用方所需状态。
 async function stopCameraRecording() {
+  // room 常量：保存room的当前状态或计算值。
   const room = selectedRoom.value
   if (!room || cameraRecordingBusy.value || !cameraRecordingStatus.value?.isRecording) return
+  // activeRecordingId 常量：保存关联对象的唯一标识。
   const activeRecordingId = cameraRecordingStatus.value.activeRecordingId
   if (!(await confirmStopCameraRecording(`确定停止「${room.name}」的录像吗？已录制的片段将保存。`))) return
   if (selectedRoom.value?.id !== room.id || cameraRecordingBusy.value ||
@@ -230,15 +306,20 @@ async function stopCameraRecording() {
   cameraRecordingRequestVersion += 1
   cameraRecordingBusy.value = true
   try {
+    // response 常量：保存response的当前状态或计算值。
     const response = await request(`/api/rooms/${room.id}/camera/recordings/stop`, { method: 'POST' })
+    // status 常量：保存status的当前状态或计算值。
     const status = await response.json() as CameraRecordingStatus
     if (selectedRoom.value?.id === room.id) cameraRecordingStatus.value = status
     if (isRecordingInterrupted(activeRecordingId, status.items)) {
+      // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
       showToast(`${room.name}：录像已中断；已保存的片段可在录像列表中查看。`, true)
     } else {
+      // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
       showToast(`${room.name}：录像已停止并保存。`, false)
     }
   } catch (error) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`停止录像失败：${toErrorMessage(error)}`, true)
   } finally {
     cameraRecordingBusy.value = false
@@ -261,56 +342,73 @@ watch(
   },
 )
 
+// toggleCameraPtzPanel：切换相应状态并更新派生界面。
 function toggleCameraPtzPanel() {
   if (cameraPtzPanelOpen.value) {
+    // closeCameraPtzPanel 方法：执行该对象的close Camera Ptz Panel操作并更新或返回所需状态。
     closeCameraPtzPanel()
     return
   }
   cameraPtzPanelOpen.value = true
 }
 
+// closeCameraPtzPanel：处理与close Camera Ptz Panel相关的输入并更新或返回调用方所需状态。
 function closeCameraPtzPanel() {
   if (!cameraPtzPanelOpen.value) return
+  // stopCameraMove 方法：执行该对象的stop Camera Move操作并更新或返回所需状态。
   stopCameraMove()
   activePtzPreset.value = null
   cameraPtzPresetSaveMode.value = false
   cameraPtzPanelOpen.value = false
 }
 
+// handlePtzOutsidePointerDown：响应对应事件并同步应用状态。
 function handlePtzOutsidePointerDown(event: PointerEvent) {
+  // target 常量：保存target的当前状态或计算值。
   const target = event.target
   if (!cameraPtzPanelOpen.value || !(target instanceof Node) ||
     cameraPtzPanel.value?.contains(target) || cameraPtzToggle.value?.contains(target)) return
+  // closeCameraPtzPanel 方法：执行该对象的close Camera Ptz Panel操作并更新或返回所需状态。
   closeCameraPtzPanel()
 }
 
+// useCameraPreset：处理与use Camera Preset相关的输入并更新或返回调用方所需状态。
 async function useCameraPreset(preset: number, saveOverride?: boolean) {
+  // room 常量：保存room的当前状态或计算值。
   const room = selectedRoom.value
   if (!room || !cameraPtzSupported.value || !cameraPtzPanelOpen.value || !canOperate.value ||
     cameraPtzPresetBusy.value) return
   if (activePtzDirection.value !== null || ptzStopTask !== null) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast('请等待云台停止后再操作预置位。', true)
     return
   }
 
+  // save 常量：保存save的当前状态或计算值。
   const save = saveOverride ?? cameraPtzPresetSaveMode.value
   cameraPtzPresetBusy.value = true
   try {
     await request(`/api/rooms/${room.id}/camera/ptz/presets/${preset}${save ? '' : '/recall'}`, {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: save ? 'PUT' : 'POST',
     })
     if (save && selectedRoom.value?.id === room.id) cameraPtzPresetSaveMode.value = false
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`${room.name}：预置位 ${preset} ${save ? '已保存' : '已调用'}。`, false)
   } catch (error) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`预置位操作失败：${toErrorMessage(error)}`, true)
   } finally {
     cameraPtzPresetBusy.value = false
   }
 }
 
+// CameraPtzDirection 类型：限定Camera Ptz Direction可用的数据形状或取值。
 type CameraPtzDirection = 'Up' | 'Down' | 'Left' | 'Right' | 'ZoomIn' | 'ZoomOut'
 
+// startCameraMove：处理与start Camera Move相关的输入并更新或返回调用方所需状态。
 function startCameraMove(direction: CameraPtzDirection) {
+  // room 常量：保存room的当前状态或计算值。
   const room = selectedRoom.value
   if (!room || !cameraPtzSupported.value || !cameraPtzPanelOpen.value || !canOperate.value || cameraPtzPresetBusy.value ||
     activePtzDirection.value !== null || ptzStopTask !== null) return
@@ -318,25 +416,33 @@ function startCameraMove(direction: CameraPtzDirection) {
   activePtzDirection.value = direction
   activePtzRoomId = room.id
   ptzStartTask = request(`/api/rooms/${room.id}/camera/ptz`, {
+    // method 字段：存放method对应的状态、配置或业务数据。
     method: 'POST',
+    // body 字段：存放body对应的状态、配置或业务数据。
     body: JSON.stringify({ direction, moving: true }),
   }).then(() => {
     if (activePtzDirection.value === direction) {
       ptzRefreshTimer = window.setInterval(() => refreshCameraMove(direction, room.id), 3000)
     }
   }).catch((error: unknown) => {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`PTZ 控制失败：${toErrorMessage(error)}`, true)
   })
 }
 
+// refreshCameraMove：重新读取相关状态并刷新界面或缓存。
 function refreshCameraMove(direction: CameraPtzDirection, roomId: string) {
   if (ptzRefreshTask !== null || activePtzDirection.value !== direction) return
+  // failed 变量：表示对应条件是否成立或功能是否启用。
   let failed = false
   ptzRefreshTask = request(`/api/rooms/${roomId}/camera/ptz`, {
+    // method 字段：存放method对应的状态、配置或业务数据。
     method: 'POST',
+    // body 字段：存放body对应的状态、配置或业务数据。
     body: JSON.stringify({ direction, moving: true }),
   }).then(() => undefined).catch((error: unknown) => {
     failed = true
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`PTZ 控制失败：${toErrorMessage(error)}`, true)
   }).finally(() => {
     ptzRefreshTask = null
@@ -344,16 +450,21 @@ function refreshCameraMove(direction: CameraPtzDirection, roomId: string) {
   })
 }
 
+// stopCameraMove：处理与stop Camera Move相关的输入并更新或返回调用方所需状态。
 function stopCameraMove(force = false) {
   if (ptzStopTask !== null) return
+  // direction 常量：保存direction的当前状态或计算值。
   const direction = activePtzDirection.value
+  // roomId 常量：保存关联对象的唯一标识。
   const roomId = direction === null
     ? (force && cameraPtzSupported.value ? selectedRoom.value?.id ?? '' : '')
     : activePtzRoomId
   if (!roomId) return
 
   activePtzDirection.value = null
+  // startTask 常量：保存start Task的当前状态或计算值。
   const startTask = ptzStartTask
+  // refreshTask 常量：保存refresh Task的当前状态或计算值。
   const refreshTask = ptzRefreshTask
   if (ptzRefreshTimer !== null) {
     window.clearInterval(ptzRefreshTimer)
@@ -363,10 +474,13 @@ function stopCameraMove(force = false) {
     await startTask
     await refreshTask
     await request(`/api/rooms/${roomId}/camera/ptz`, {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'POST',
+      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify({ direction: direction ?? 'Up', moving: false }),
     })
   })().catch((error: unknown) => {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`停止 PTZ 控制失败：${toErrorMessage(error)}`, true)
   }).finally(() => {
     ptzStartTask = null
@@ -376,20 +490,25 @@ function stopCameraMove(force = false) {
   })
 }
 
+// handlePtzKeyDown：响应对应事件并同步应用状态。
 function handlePtzKeyDown(event: KeyboardEvent, direction: CameraPtzDirection) {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
+    // startCameraMove 方法：执行该对象的start Camera Move操作并更新或返回所需状态。
     startCameraMove(direction)
   }
 }
 
+// handlePtzKeyUp：响应对应事件并同步应用状态。
 function handlePtzKeyUp(event: KeyboardEvent) {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
+    // stopCameraMove 方法：执行该对象的stop Camera Move操作并更新或返回所需状态。
     stopCameraMove()
   }
 }
 
+// ptzDirectionForKey：处理与ptz Direction For Key相关的输入并更新或返回调用方所需状态。
 function ptzDirectionForKey(key: string): CameraPtzDirection | null {
   switch (key) {
     case 'ArrowUp': return 'Up'
@@ -402,10 +521,12 @@ function ptzDirectionForKey(key: string): CameraPtzDirection | null {
     case '-':
     case '_':
     case 'Subtract': return 'ZoomOut'
+    // default 字段：存放default对应的状态、配置或业务数据。
     default: return null
   }
 }
 
+// handleGlobalPtzKeyDown：响应对应事件并同步应用状态。
 function handleGlobalPtzKeyDown(event: KeyboardEvent) {
   if (!cameraPtzPanelOpen.value) return
   if (event.target instanceof HTMLElement &&
@@ -414,6 +535,7 @@ function handleGlobalPtzKeyDown(event: KeyboardEvent) {
 
   if (event.key === 'Escape') {
     event.preventDefault()
+    // closeCameraPtzPanel 方法：执行该对象的close Camera Ptz Panel操作并更新或返回所需状态。
     closeCameraPtzPanel()
     return
   }
@@ -421,6 +543,7 @@ function handleGlobalPtzKeyDown(event: KeyboardEvent) {
   if (/^[1-6]$/.test(event.key)) {
     event.preventDefault()
     if (!event.repeat) {
+      // preset 常量：保存去重后的值集合。
       const preset = Number(event.key)
       activePtzPreset.value = preset
       void useCameraPreset(preset, false)
@@ -428,12 +551,14 @@ function handleGlobalPtzKeyDown(event: KeyboardEvent) {
     return
   }
 
+  // direction 常量：保存direction的当前状态或计算值。
   const direction = ptzDirectionForKey(event.key)
   if (!direction) return
   event.preventDefault()
   if (!event.repeat) startCameraMove(direction)
 }
 
+// handleGlobalPtzKeyUp：响应对应事件并同步应用状态。
 function handleGlobalPtzKeyUp(event: KeyboardEvent) {
   if (!cameraPtzPanelOpen.value) return
   if (/^[1-6]$/.test(event.key)) {
@@ -441,17 +566,21 @@ function handleGlobalPtzKeyUp(event: KeyboardEvent) {
     activePtzPreset.value = null
     return
   }
+  // direction 常量：保存direction的当前状态或计算值。
   const direction = ptzDirectionForKey(event.key)
   if (!direction) return
   event.preventDefault()
   if (activePtzDirection.value === direction) stopCameraMove()
 }
 
+// updateCameraFullscreen：处理与update Camera Fullscreen相关的输入并更新或返回调用方所需状态。
 function updateCameraFullscreen() {
   isCameraFullscreen.value = cameraFrame.value !== null && document.fullscreenElement === cameraFrame.value
 }
 
+// toggleCameraFullscreen：切换相应状态并更新派生界面。
 async function toggleCameraFullscreen() {
+  // frame 常量：保存frame的当前状态或计算值。
   const frame = cameraFrame.value
   if (!frame) return
 
@@ -461,19 +590,24 @@ async function toggleCameraFullscreen() {
     } else if (frame.requestFullscreen) {
       await frame.requestFullscreen()
     } else {
+      // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
       showToast('当前浏览器不支持视频全屏。', true)
     }
   } catch {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast('无法切换视频全屏，请检查浏览器权限。', true)
   }
 }
 
+// stopCameraMoveWhenHidden：处理与stop Camera Move When Hidden相关的输入并更新或返回调用方所需状态。
 function stopCameraMoveWhenHidden() {
   if (document.visibilityState === 'hidden') stopCameraMove()
 }
 
+// stopCameraMoveOnBlur：处理与stop Camera Move On Blur相关的输入并更新或返回调用方所需状态。
 function stopCameraMoveOnBlur() {
   activePtzPreset.value = null
+  // stopCameraMove 方法：执行该对象的stop Camera Move操作并更新或返回所需状态。
   stopCameraMove()
 }
 
@@ -490,15 +624,19 @@ onMounted(() => {
 function openTrafficPanel() {
   receiptRailOpen.value = false
   trafficPanelOpen.value = true
+  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('watchTraffic', controller.value?.id ?? '')
 }
 
+// closeTrafficPanel：处理与close Traffic Panel相关的输入并更新或返回调用方所需状态。
 function closeTrafficPanel() {
   if (!trafficPanelOpen.value) return
   trafficPanelOpen.value = false
+  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('watchTraffic', '')
 }
 
+// toggleTrafficPanel：切换相应状态并更新派生界面。
 function toggleTrafficPanel() {
   if (trafficPanelOpen.value) closeTrafficPanel()
   else openTrafficPanel()
@@ -507,6 +645,7 @@ function toggleTrafficPanel() {
 // 用户在通讯数据面板点击「清空」时，清除服务端内存中的 traffic 缓存，
 // 使关闭再打开面板时不再回填历史报文，然后通知父组件清空前端显示数据。
 async function handleClearTraffic() {
+  // controllerId 常量：保存关联对象的唯一标识。
   const controllerId = controller.value?.id
   if (controllerId) {
     try {
@@ -515,9 +654,11 @@ async function handleClearTraffic() {
       // 服务端缓存清除失败不影响前端清除，静默忽略
     }
   }
+  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('clearTraffic')
 }
 
+// toggleReceipts：切换相应状态并更新派生界面。
 function toggleReceipts() {
   if (!receiptRailOpen.value && trafficPanelOpen.value) closeTrafficPanel()
   receiptRailOpen.value = !receiptRailOpen.value
@@ -547,34 +688,43 @@ onBeforeUnmount(() => {
     window.clearInterval(cameraRecordingPollTimer)
     cameraRecordingPollTimer = null
   }
+  // stopCameraMove 方法：执行该对象的stop Camera Move操作并更新或返回所需状态。
   stopCameraMove()
   if (trafficPanelOpen.value) emit('watchTraffic', '')
 })
 
+// filteredRoom：处理与filtered Room相关的输入并更新或返回调用方所需状态。
 function filteredRoom(room: Room) {
   return statusFilter.value === 'all' || roomStatus(room) === statusFilter.value
 }
 
+// selectRoomFromCascader：处理与select Room From Cascader相关的输入并更新或返回调用方所需状态。
 function selectRoomFromCascader(roomId: string) {
   if (roomId) emit('selectRoom', roomId)
 }
 
+// roomGroups 常量：根据依赖状态实时派生room Groups。
 const roomGroups = computed(() => {
+  // visibleRooms 常量：保存待展示或处理的对象集合。
   const visibleRooms = props.rooms
     .filter(filteredRoom)
     .sort((left, right) => collator.compare(left.name, right.name))
   return groupRoomsByBuilding(visibleRooms)
 })
 
+// joinOnCount：处理与join On Count相关的输入并更新或返回调用方所需状态。
 function joinOnCount(room: Room) {
   return room.controller?.joins.filter((join) => join.stateSnapshot.digitalValue).length ?? 0
 }
 
+// joinTotal：处理与join Total相关的输入并更新或返回调用方所需状态。
 function joinTotal(room: Room) {
   return room.controller?.joins.length ?? 0
 }
 
+// latestReceipts 常量：保存待展示或处理的对象集合。
 const latestReceipts = computed(() => {
+  // map 常量：按对象键保存查找或聚合状态。
   const map = new Map<string, CommandReceipt>()
   for (const receipt of props.receipts) {
     if (!map.has(receipt.joinId)) map.set(receipt.joinId, receipt)
@@ -582,34 +732,44 @@ const latestReceipts = computed(() => {
   return map
 })
 
+// receiptFor：处理与receipt For相关的输入并更新或返回调用方所需状态。
 function receiptFor(join: JoinMapping) {
   return latestReceipts.value.get(join.id) ?? null
 }
 
+// isSending：判断输入是否满足相应条件并返回布尔结果。
 function isSending(join: JoinMapping) {
   return receiptFor(join)?.status === 'sending'
 }
 
 // 每个控制点只关心最近一次待执行的计划，倒计时随页面时钟刷新。
 const joinPlans = computed(() => {
+  // plans 常量：保存plans的当前状态或计算值。
   const plans = new Map<string, { name: string; countdown: string }>()
+  // nextRun 常量：保存next Run的当前状态或计算值。
   const nextRun = new Map<string, number>()
   for (const schedule of props.schedules) {
+    // joinId 常量：保存关联对象的唯一标识。
     const joinId = schedule.joinMapping?.id
     if (!joinId || !schedule.enabled || !schedule.nextRunAtUtc) continue
+    // runAt 常量：保存相关事件或状态的时间值。
     const runAt = new Date(schedule.nextRunAtUtc).getTime()
     if (Number.isNaN(runAt)) continue
+    // current 常量：保存当前选中项或应用状态。
     const current = nextRun.get(joinId)
     if (current !== undefined && current <= runAt) continue
     nextRun.set(joinId, runAt)
     plans.set(joinId, {
+      // name 字段：存放name对应的状态、配置或业务数据。
       name: schedule.name,
+      // countdown 字段：存放countdown对应的状态、配置或业务数据。
       countdown: runAt <= props.now.getTime() ? '已到执行时间' : formatRelative(schedule.nextRunAtUtc, props.now.getTime()),
     })
   }
   return plans
 })
 
+// planFor：处理与plan For相关的输入并更新或返回调用方所需状态。
 function planFor(join: JoinMapping) {
   return joinPlans.value.get(join.id) ?? null
 }
@@ -624,15 +784,20 @@ function gatingReason(join: JoinMapping): string | null {
   return null
 }
 
+// commandDisabled：处理与command Disabled相关的输入并更新或返回调用方所需状态。
 function commandDisabled(join: JoinMapping) {
   return gatingReason(join) !== null || isSending(join)
 }
 
+// hubBanner 常量：根据依赖状态实时派生hub Banner。
 const hubBanner = computed(() => {
   if (props.hubState === 'disconnected') {
     return {
+      // tone 字段：存放tone对应的状态、配置或业务数据。
       tone: 'danger' as FeedbackTone,
+      // title 字段：存放title对应的状态、配置或业务数据。
       title: '实时同步已断开，当前状态可能滞后',
+      // detail 字段：存放detail对应的状态、配置或业务数据。
       detail: props.lastHubEventAt
         ? `最后一次实时事件在 ${formatRelative(props.lastHubEventAt, props.now.getTime())}。可刷新快照，或检查网络后等待重连。`
         : '尚未收到任何实时事件。可刷新快照获取最新状态。',
@@ -640,8 +805,11 @@ const hubBanner = computed(() => {
   }
   if (props.hubState === 'connecting') {
     return {
+      // tone 字段：存放tone对应的状态、配置或业务数据。
       tone: 'info' as FeedbackTone,
+      // title 字段：存放title对应的状态、配置或业务数据。
       title: '正在建立实时连接',
+      // detail 字段：存放detail对应的状态、配置或业务数据。
       detail: '连接完成前，控制点状态可能延迟更新。',
     }
   }
@@ -652,96 +820,143 @@ const hubBanner = computed(() => {
 const receiptMeta = (status: ReceiptStatus) =>
   receiptStatuses.find((item) => item.value === status) ?? receiptStatuses[0]
 
+// receiptTone：处理与receipt Tone相关的输入并更新或返回调用方所需状态。
 function receiptTone(status: CommandReceipt['status']): FeedbackTone {
   return receiptMeta(status).tone
 }
 
+// receiptLabel：处理与receipt Label相关的输入并更新或返回调用方所需状态。
 function receiptLabel(status: CommandReceipt['status']) {
   return receiptMeta(status).label
 }
 
+// copyValue：处理与copy Value相关的输入并更新或返回调用方所需状态。
 async function copyValue(value: string, label: string) {
+  // notice 常量：保存notice的当前状态或计算值。
   const notice = await copyTextNotice(value, label)
+  // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
   showToast(notice.message, notice.isError)
 }
 
+// roomMenuItems：处理与room Menu Items相关的输入并更新或返回调用方所需状态。
 function roomMenuItems(room: Room): MenuItem[] {
+  // controller 常量：保存controller的当前状态或计算值。
   const controller = room.controller
   return [
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'open',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '切换到该教室',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'operate',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => emit('selectRoom', room.id),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'copy-room',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '复制教室信息',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'copy',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => copyValue(roomLocationLabel(room, ' / '), '教室信息'),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'copy-address',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: controller ? '复制中控地址' : '尚未接入中控',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'connection',
+      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: !controller,
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => {
         if (controller) void copyValue(`${controller.host}:${controller.port} · IPID ${controller.ipid}`, '中控地址')
       },
     },
     menuSeparator('sep-config'),
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'configure',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '打开中控配置',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'settings',
+      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: !canManage.value,
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => emit('openSettings', 'controllers', room.id),
     },
   ]
 }
 
+// joinMenuItems：处理与join Menu Items相关的输入并更新或返回调用方所需状态。
 function joinMenuItems(join: JoinMapping): MenuItem[] {
+  // room 常量：保存room的当前状态或计算值。
   const room = selectedRoom.value
   return [
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'send',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '下发该指令',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'play',
+      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: commandDisabled(join) || !room,
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => {
         if (room) emit('sendCommand', room, join)
       },
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'schedule',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '安排定时任务',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'automation',
+      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: !room || !canOperate.value,
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => {
         if (room) emit('scheduleCommand', room, join)
       },
     },
     menuSeparator('sep-join'),
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'copy-joins',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '复制 Join 编号',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'copy',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => copyValue(
         `发送 ${join.sendJoinNumber} · 状态 ${join.stateJoinNumber || '—'} · 使能 ${join.enableJoinNumber || '—'}`,
         'Join 编号',
       ),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'receipts',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '打开操作回执',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'inbox',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => { receiptRailOpen.value = true },
     },
   ]
 }
 
+// contextKey 常量：保存context Key的响应式界面状态。
 const contextKey = ref('')
 
+// roomMenuLabel：处理与room Menu Label相关的输入并更新或返回调用方所需状态。
 function roomMenuLabel(room: Room) {
   return `教室 ${room.name} 快捷操作`
 }

@@ -1,5 +1,6 @@
 import type { CameraRecordingListItem, CameraRecordingSegment } from '../../types'
 
+// recordingRows：处理与recording Rows相关的输入并更新或返回调用方所需状态。
 export function recordingRows(items: CameraRecordingListItem[]) {
   return items.flatMap<{ item: CameraRecordingListItem; segment: CameraRecordingSegment | null }>((item) =>
     item.recording.segments.length

@@ -9,53 +9,78 @@ public sealed class ControlDbContext(
     /// <summary>EF Core 上下文选项。</summary>
     DbContextOptions<ControlDbContext> options) : DbContext(options)
 {
+    /// <summary>获取或设置 EF Core 的Rooms实体集。</summary>
     public DbSet<Room> Rooms => Set<Room>();
+    /// <summary>获取或设置 EF Core 的Controllers实体集。</summary>
     public DbSet<Controller> Controllers => Set<Controller>();
+    /// <summary>获取或设置 EF Core 的JoinMappings实体集。</summary>
     public DbSet<JoinMapping> JoinMappings => Set<JoinMapping>();
+    /// <summary>获取或设置 EF Core 的JoinSnapshots实体集。</summary>
     public DbSet<JoinSnapshot> JoinSnapshots => Set<JoinSnapshot>();
+    /// <summary>获取或设置 EF Core 的Schedules实体集。</summary>
     public DbSet<ControlSchedule> Schedules => Set<ControlSchedule>();
+    /// <summary>获取或设置 EF Core 的ScheduleExecutions实体集。</summary>
     public DbSet<ScheduleExecution> ScheduleExecutions => Set<ScheduleExecution>();
+    /// <summary>获取或设置 EF Core 的ManualTasks实体集。</summary>
     public DbSet<ManualTask> ManualTasks => Set<ManualTask>();
+    /// <summary>获取或设置 EF Core 的ManualTaskTargets实体集。</summary>
     public DbSet<ManualTaskTarget> ManualTaskTargets => Set<ManualTaskTarget>();
+    /// <summary>获取或设置 EF Core 的ManualTaskExecutions实体集。</summary>
     public DbSet<ManualTaskExecution> ManualTaskExecutions => Set<ManualTaskExecution>();
+    /// <summary>获取或设置 EF Core 的SiteSettings实体集。</summary>
     public DbSet<SiteSettings> SiteSettings => Set<SiteSettings>();
+    /// <summary>获取或设置 EF Core 的Buildings实体集。</summary>
     public DbSet<Building> Buildings => Set<Building>();
+    /// <summary>获取或设置 EF Core 的Floors实体集。</summary>
     public DbSet<Floor> Floors => Set<Floor>();
+    /// <summary>获取或设置 EF Core 的Users实体集。</summary>
     public DbSet<User> Users => Set<User>();
+    /// <summary>获取或设置 EF Core 的LoginAttempts实体集。</summary>
     public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
+    /// <summary>获取或设置 EF Core 的AuditLogs实体集。</summary>
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    /// <summary>获取或设置 EF Core 的CameraRecordings实体集。</summary>
     public DbSet<CameraRecording> CameraRecordings => Set<CameraRecording>();
+    /// <summary>获取或设置 EF Core 的CameraRecordingSegments实体集。</summary>
     public DbSet<CameraRecordingSegment> CameraRecordingSegments => Set<CameraRecordingSegment>();
+    /// <summary>获取或设置 EF Core 的TrashedRecordingSegments实体集。</summary>
     public DbSet<TrashedRecordingSegment> TrashedRecordingSegments => Set<TrashedRecordingSegment>();
 
+    /// <summary>保存Changes。</summary>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         BumpVersions();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
+    /// <summary>保存Changes。</summary>
     public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
+        // cancellationToken：用于取消异步操作的取消令牌。
         CancellationToken cancellationToken = default)
     {
         BumpVersions();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
+    /// <summary>递增Versions。</summary>
     private void BumpVersions()
     {
+        // entry：当前循环迭代出的元素。
         foreach (var entry in ChangeTracker.Entries<Room>()
                      .Where(entry => entry.State == EntityState.Modified))
         {
             entry.Entity.Version++;
         }
 
+        // entry：当前循环迭代出的元素。
         foreach (var entry in ChangeTracker.Entries<JoinMapping>()
                      .Where(entry => entry.State == EntityState.Modified))
         {
             entry.Entity.Version++;
         }
 
+        // entry：当前循环迭代出的元素。
         foreach (var entry in ChangeTracker.Entries<ManualTask>()
                      .Where(entry => entry.State == EntityState.Modified))
         {
@@ -63,12 +88,14 @@ public sealed class ControlDbContext(
         }
     }
 
+    /// <summary>处理On Model Creating事件并执行相应副作用。</summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // SQLite 不原生支持 DateTimeOffset；以 UTC ticks 存储可保持精度和时区语义。
         var utcTicksConverter = new ValueConverter<DateTimeOffset, long>(
             value => value.UtcDateTime.Ticks,
             ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
+        // property：当前循环迭代出的元素。
         foreach (var property in modelBuilder.Model.GetEntityTypes()
                      .SelectMany(entity => entity.GetProperties())
                      .Where(property =>

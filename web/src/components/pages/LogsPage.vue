@@ -14,6 +14,7 @@ import EmptyState from '../ui/EmptyState.vue'
 import SelectField from '../ui/SelectField.vue'
 import UiIcon from '../ui/UiIcon.vue'
 
+// categories 常量：保存categories的当前状态或计算值。
 const categories = [
   { value: '', label: '全部' },
   { value: 'authentication', label: '认证' },
@@ -25,56 +26,83 @@ const categories = [
   { value: 'schedule', label: '任务' },
 ]
 
+// copyValue：处理与copy Value相关的输入并更新或返回调用方所需状态。
 async function copyValue(value: string, label: string) {
   if (!value) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`没有可复制的${label}。`, true)
     return
   }
+  // notice 常量：保存notice的当前状态或计算值。
   const notice = await copyTextNotice(value, label)
+  // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
   showToast(notice.message, notice.isError)
 }
 
+// filterByActor：处理与filter By Actor相关的输入并更新或返回调用方所需状态。
 function filterByActor(actor: string) {
   searchText.value = actor
   currentPage.value = 1
 }
 
+// filterByCategory：处理与filter By Category相关的输入并更新或返回调用方所需状态。
 function filterByCategory(category: string) {
   selectedCategory.value = category
   currentPage.value = 1
 }
 
+// logMenuItems：处理与log Menu Items相关的输入并更新或返回调用方所需状态。
 function logMenuItems(log: AuditLog): MenuItem[] {
   return [
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'detail',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '查看详情',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'info',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => { detailLog.value = log },
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'copy-target',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '复制对象',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'copy',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => void copyValue(log.target, '对象'),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'copy-action',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: '复制操作',
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'copy',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => void copyValue(log.action, '操作'),
     },
     menuSeparator('sep-filter'),
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'filter-actor',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: `按操作者「${log.actor}」筛选`,
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'filter',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => filterByActor(log.actor),
     },
     {
+      // key 字段：存放key对应的状态、配置或业务数据。
       key: 'filter-category',
+      // label 字段：存放label对应的状态、配置或业务数据。
       label: `按分类「${categoryLabel(log.category)}」筛选`,
+      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'filter',
+      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => filterByCategory(log.category),
     },
   ]
@@ -82,46 +110,69 @@ function logMenuItems(log: AuditLog): MenuItem[] {
 
 // 页面停留期间定时静默拉取；页面隐藏或暂停时停止，切回时立即刷新。
 const AUTO_REFRESH_MS = 5000
+// preferences 常量：保存preferences的当前状态或计算值。
 const { preferences } = useUiPreferences()
 
+// selectedCategory 常量：保存当前选中项或应用状态。
 const selectedCategory = ref('')
+// actionSlot 常量：保存action Slot的响应式界面状态。
 const actionSlot = inject(actionSlotKey, ref<HTMLElement | null>(null))
+// searchText 常量：保存search Text的响应式界面状态。
 const searchText = ref('')
 
 // 打开页面时默认只读取近 3 天（含今天）的记录，避免一次拉取全部保留日志。
 const DEFAULT_RANGE_DAYS = 3
 
+// toDateInputValue：处理与to Date Input Value相关的输入并更新或返回调用方所需状态。
 function toDateInputValue(date: Date) {
+  // month 常量：保存month的当前状态或计算值。
   const month = String(date.getMonth() + 1).padStart(2, '0')
+  // day 常量：保存day的当前状态或计算值。
   const day = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${month}-${day}`
 }
 
+// resolveDefaultRange：处理与resolve Default Range相关的输入并更新或返回调用方所需状态。
 function resolveDefaultRange() {
+  // today 常量：保存today的当前状态或计算值。
   const today = new Date()
+  // start 常量：保存start的当前状态或计算值。
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DEFAULT_RANGE_DAYS - 1))
   return { from: toDateInputValue(start), to: toDateInputValue(today) }
 }
 
+// defaultRange 常量：保存default Range的当前状态或计算值。
 const defaultRange = resolveDefaultRange()
+// dateFrom 常量：保存date From的响应式界面状态。
 const dateFrom = ref(defaultRange.from)
+// dateTo 常量：保存date To的响应式界面状态。
 const dateTo = ref(defaultRange.to)
 // 每页固定行数，选择跟随当前用户保存。
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200]
+// pageSize 常量：保存筛选或汇总后的数量。
 const pageSize = ref(preferences.auditPageSize)
+// currentPage 常量：保存当前选中项或应用状态。
 const currentPage = ref(1)
+// logs 常量：保存待展示或处理的对象集合。
 const logs = ref<AuditLog[]>([])
 // 服务端分页后列表只保留当前页；计数与总数覆盖整个筛选区间。
 const totalLogs = ref(0)
 // 未套用分类筛选时的总条数，供「全部」分类显示。
 const allLogsTotal = ref(0)
+// categoryCounts 常量：保存category Counts的响应式界面状态。
 const categoryCounts = ref<Record<string, number>>({})
+// loading 常量：指示相应异步操作是否正在进行。
 const loading = ref(false)
+// errorMessage 常量：保存当前操作或请求的错误提示。
 const errorMessage = ref('')
+// lastRefreshedAt 常量：保存相关事件或状态的时间值。
 const lastRefreshedAt = ref<Date | null>(null)
+// autoRefresh 常量：保存auto Refresh的响应式界面状态。
 const autoRefresh = ref(preferences.auditAutoRefresh)
+// detailLog 常量：保存detail Log的响应式界面状态。
 const detailLog = ref<AuditLog | null>(null)
 
+// handleDetailKeydown：响应对应事件并同步应用状态。
 function handleDetailKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') detailLog.value = null
 }
@@ -131,12 +182,18 @@ watch(detailLog, (value) => {
   if (value) window.addEventListener('keydown', handleDetailKeydown)
   else window.removeEventListener('keydown', handleDetailKeydown)
 })
+// refreshTimer 变量：保存定时器句柄，用于启动或清理。
 let refreshTimer: ReturnType<typeof setInterval> | undefined
+// reloadTimer 变量：保存定时器句柄，用于启动或清理。
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
+// requestInFlight 变量：保存request In Flight的当前状态或计算值。
 let requestInFlight = false
+// reloadPending 变量：指示相应异步操作是否正在进行。
 let reloadPending = false
+// pointerDownInTable 变量：保存pointer Down In Table的当前状态或计算值。
 let pointerDownInTable = false
 
+// dateRangeInvalid 常量：保存关联对象的唯一标识。
 const dateRangeInvalid = computed(
   () => Boolean(dateFrom.value && dateTo.value && dateFrom.value > dateTo.value),
 )
@@ -157,25 +214,30 @@ function scheduleReload(delay = 0) {
 watch(pageSize, (size) => {
   preferences.auditPageSize = size
   currentPage.value = 1
+  // scheduleReload 方法：执行该对象的schedule Reload操作并更新或返回所需状态。
   scheduleReload()
 })
 
 watch([selectedCategory, currentPage], () => {
+  // scheduleReload 方法：执行该对象的schedule Reload操作并更新或返回所需状态。
   scheduleReload()
 })
 
 // 关键词由服务端筛选，输入停顿后再请求，避免逐字符查询。
 watch(searchText, () => {
   currentPage.value = 1
+  // scheduleReload 方法：执行该对象的schedule Reload操作并更新或返回所需状态。
   scheduleReload(300)
 })
 
 // 日期区间由服务端筛选，变更后立即重新读取。
 watch([dateFrom, dateTo], () => {
   currentPage.value = 1
+  // scheduleReload 方法：执行该对象的schedule Reload操作并更新或返回所需状态。
   scheduleReload()
 })
 
+// failureCount 常量：保存筛选或汇总后的数量。
 const failureCount = computed(
   () => logs.value.filter((log) => log.statusCode >= 400).length,
 )
@@ -188,17 +250,23 @@ const hasCustomFilters = computed(
     dateTo.value !== defaultRange.to,
 )
 
+// totalPages 常量：根据依赖状态实时派生total Pages。
 const totalPages = computed(
   () => Math.max(1, Math.ceil(totalLogs.value / pageSize.value)),
 )
 
 // 页码序列：首尾常驻，当前页两侧各留一页，间距过大时折叠为省略号。
 const pageItems = computed<(number | 'ellipsis')[]>(() => {
+  // total 常量：保存筛选或汇总后的数量。
   const total = totalPages.value
+  // current 常量：保存当前选中项或应用状态。
   const current = currentPage.value
   if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
+  // start 常量：保存start的当前状态或计算值。
   const start = Math.max(2, current - 1)
+  // end 常量：保存end的当前状态或计算值。
   const end = Math.min(total - 1, current + 1)
+  // items 常量：保存待展示或处理的对象集合。
   const items: (number | 'ellipsis')[] = [1]
   if (start > 2) items.push('ellipsis')
   for (let page = start; page <= end; page += 1) items.push(page)
@@ -207,38 +275,49 @@ const pageItems = computed<(number | 'ellipsis')[]>(() => {
   return items
 })
 
+// pageSizeOptions 常量：保存界面选项及展示元数据。
 const pageSizeOptions = PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))
 
+// rangeStart 常量：根据依赖状态实时派生range Start。
 const rangeStart = computed(() =>
   totalLogs.value ? (currentPage.value - 1) * pageSize.value + 1 : 0,
 )
 
+// rangeEnd 常量：根据依赖状态实时派生range End。
 const rangeEnd = computed(() => (currentPage.value - 1) * pageSize.value + logs.value.length)
 
 watch(totalPages, (pages) => {
   if (currentPage.value > pages) currentPage.value = pages
 })
 
+// onPageSizeSelect：响应对应事件并同步应用状态。
 function onPageSizeSelect(value: string) {
+  // next 常量：保存next的当前状态或计算值。
   const next = Number(value)
   if (PAGE_SIZE_OPTIONS.includes(next)) pageSize.value = next
 }
 
+// toDateBoundary：处理与to Date Boundary相关的输入并更新或返回调用方所需状态。
 function toDateBoundary(date: string, endOfDay: boolean) {
   // 日期输入是浏览器本地日期，转换为 UTC 时间点交给服务端筛选。
   return new Date(`${date}T${endOfDay ? '23:59:59.999' : '00:00:00'}`).toISOString()
 }
 
+// buildDateParams：根据输入参数构造供后续流程使用的数据。
 function buildDateParams() {
+  // params 常量：保存params的当前状态或计算值。
   const params = new URLSearchParams()
   if (dateFrom.value) params.set('from', toDateBoundary(dateFrom.value, false))
   if (dateTo.value) params.set('to', toDateBoundary(dateTo.value, true))
   return params
 }
 
+// buildLogsUrl：根据输入参数构造供后续流程使用的数据。
 function buildLogsUrl() {
+  // params 常量：保存params的当前状态或计算值。
   const params = buildDateParams()
   if (selectedCategory.value) params.set('category', selectedCategory.value)
+  // search 常量：保存用户输入的筛选条件。
   const search = searchText.value.trim()
   if (search) params.set('q', search)
   params.set('limit', String(pageSize.value))
@@ -246,13 +325,17 @@ function buildLogsUrl() {
   return `/api/logs?${params}`
 }
 
+// buildCountsUrl：根据输入参数构造供后续流程使用的数据。
 function buildCountsUrl() {
+  // params 常量：保存params的当前状态或计算值。
   const params = buildDateParams()
+  // search 常量：保存用户输入的筛选条件。
   const search = searchText.value.trim()
   if (search) params.set('q', search)
   return `/api/logs/counts?${params}`
 }
 
+// clearDateRange：清空相应状态、选择或提示。
 function clearDateRange() {
   dateFrom.value = ''
   dateTo.value = ''
@@ -260,23 +343,35 @@ function clearDateRange() {
 
 // 日历标记：按月份缓存有记录的日期；日期选择器每次打开或切换月份时重新读取当月标记。
 const monthMarks = ref<Record<string, string[]>>({})
+// monthMarkRequests 常量：保存month Mark Requests的当前状态或计算值。
 const monthMarkRequests = new Map<string, Promise<void>>()
+// markedDates 常量：根据依赖状态实时派生marked Dates。
 const markedDates = computed(() => Object.values(monthMarks.value).flat())
 
+// loadMonthMarks：读取所需数据并返回调用方需要的结果。
 function loadMonthMarks(year: number, month: number) {
   // 先归一化月份，让上一年的 12 月与日历中的 12 月共用同一份缓存。
   const start = new Date(year, month, 1)
+  // end 常量：保存end的当前状态或计算值。
   const end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59, 999)
+  // key 常量：保存key的当前状态或计算值。
   const key = `${start.getFullYear()}-${start.getMonth()}`
+  // pending 常量：指示相应异步操作是否正在进行。
   const pending = monthMarkRequests.get(key)
   if (pending) return pending
+  // params 常量：保存params的当前状态或计算值。
   const params = new URLSearchParams({
+    // from 字段：存放from对应的状态、配置或业务数据。
     from: start.toISOString(),
+    // to 字段：存放to对应的状态、配置或业务数据。
     to: end.toISOString(),
+    // utcOffsetMinutes 字段：存放utc Offset Minutes对应的状态、配置或业务数据。
     utcOffsetMinutes: String(-start.getTimezoneOffset()),
   })
+  // request 常量：保存request的当前状态或计算值。
   const request = (async () => {
     try {
+      // days 常量：保存days的当前状态或计算值。
       const days = await readJson<AuditLogDayCount[]>(`/api/logs/days?${params}`)
       monthMarks.value = {
         ...monthMarks.value,
@@ -292,10 +387,12 @@ function loadMonthMarks(year: number, month: number) {
   return request
 }
 
+// handleDateViewMonth：响应对应事件并同步应用状态。
 function handleDateViewMonth(year: number, month: number) {
   void loadMonthMarks(year, month)
 }
 
+// loadLogs：读取所需数据并返回调用方需要的结果。
 async function loadLogs(options: { silent?: boolean } = {}) {
   if (dateRangeInvalid.value) {
     errorMessage.value = '开始日期不能晚于结束日期，请调整筛选区间。'
@@ -307,13 +404,16 @@ async function loadLogs(options: { silent?: boolean } = {}) {
     return
   }
   requestInFlight = true
+  // silent 常量：保存silent的当前状态或计算值。
   const silent = options.silent === true
   if (!silent) {
     loading.value = true
     errorMessage.value = ''
   }
   try {
+    // page 常量：保存page的当前状态或计算值。
     const page = await readJson<AuditLogPage>(buildLogsUrl())
+    // counts 常量：保存counts的当前状态或计算值。
     const counts = await readJson<AuditLogCounts>(buildCountsUrl()).catch(() => null)
     logs.value = page.items
     totalLogs.value = page.total
@@ -342,6 +442,7 @@ async function loadLogs(options: { silent?: boolean } = {}) {
 // 跨天后让默认区间跟随到新的「近 3 天」；用户改过日期时保留其选择。
 function followDefaultRange() {
   if (dateFrom.value !== defaultRange.from || dateTo.value !== defaultRange.to) return false
+  // next 常量：保存next的当前状态或计算值。
   const next = resolveDefaultRange()
   if (next.from === defaultRange.from && next.to === defaultRange.to) return false
   defaultRange.from = next.from
@@ -351,6 +452,7 @@ function followDefaultRange() {
   return true
 }
 
+// refreshInBackground：重新读取相关状态并刷新界面或缓存。
 function refreshInBackground() {
   // 正在表格内选择文本时暂停自动刷新，避免重渲染清除已选内容。
   if (!autoRefresh.value || document.hidden || pointerDownInTable || hasLogTableSelection()) return
@@ -359,9 +461,12 @@ function refreshInBackground() {
   void loadLogs({ silent: true })
 }
 
+// hasLogTableSelection：判断输入是否满足相应条件并返回布尔结果。
 function hasLogTableSelection() {
+  // selection 常量：保存selection的当前状态或计算值。
   const selection = window.getSelection()
   if (!selection || selection.isCollapsed || !selection.toString()) return false
+  // table 常量：保存table的当前状态或计算值。
   const table = document.querySelector('.audit-table')
   if (!table) return false
   // 选中范围可能从表格内拖到表格外，anchor 或 focus 任一在表内即视为正在选择。
@@ -370,22 +475,27 @@ function hasLogTableSelection() {
   )
 }
 
+// handleTablePointerDown：响应对应事件并同步应用状态。
 function handleTablePointerDown() {
   pointerDownInTable = true
 }
 
+// handlePointerUp：响应对应事件并同步应用状态。
 function handlePointerUp() {
   pointerDownInTable = false
 }
 
+// handleVisibilityChange：响应对应事件并同步应用状态。
 function handleVisibilityChange() {
   if (!document.hidden) refreshInBackground()
 }
 
+// categoryLabel：处理与category Label相关的输入并更新或返回调用方所需状态。
 function categoryLabel(category: string) {
   return categories.find((item) => item.value === category)?.label ?? category
 }
 
+// countForCategory：处理与count For Category相关的输入并更新或返回调用方所需状态。
 function countForCategory(category: string) {
   if (!category) return allLogsTotal.value
   return categoryCounts.value[category] ?? 0

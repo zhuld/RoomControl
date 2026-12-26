@@ -3,8 +3,11 @@ import UiIcon from './UiIcon.vue'
 
 withDefaults(
   defineProps<{
+    // icon 字段：存放icon对应的状态、配置或业务数据。
     icon?: string
+    // title 字段：存放title对应的状态、配置或业务数据。
     title: string
+    // description 字段：存放description对应的状态、配置或业务数据。
     description?: string
   }>(),
   { icon: 'inbox', description: '' },

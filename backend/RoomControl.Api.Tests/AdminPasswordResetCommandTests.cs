@@ -2,8 +2,10 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Tests;
 
+/// <summary>验证Admin Password Reset Command Tests相关行为及约束。</summary>
 public sealed class AdminPasswordResetCommandTests
 {
+    /// <summary>尝试Parse Arguments_Requires A Username And No Additional Arguments；失败时返回失败状态而不抛出预期外异常。</summary>
     [Fact]
     public void TryParseArguments_RequiresAUsernameAndNoAdditionalArguments()
     {
@@ -28,6 +30,7 @@ public sealed class AdminPasswordResetCommandTests
         Assert.NotNull(error);
     }
 
+    /// <summary>判断是否满足Is Requested_Detects Reset Flag Without Treating Other Arguments As Recovery条件。</summary>
     [Fact]
     public void IsRequested_DetectsResetFlagWithoutTreatingOtherArgumentsAsRecovery()
     {

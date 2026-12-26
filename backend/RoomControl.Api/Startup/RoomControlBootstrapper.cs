@@ -9,9 +9,12 @@ namespace RoomControl.Api.Startup;
 /// <summary>启动时初始化数据库并恢复后台任务。</summary>
 public static class RoomControlBootstrapper
 {
+    /// <summary>执行初始化Room Control处理。</summary>
     public static async Task InitializeRoomControlAsync(this WebApplication app)
     {
+        // scope：保存scope值。
         await using var scope = app.Services.CreateAsyncScope();
+        // db：数据库上下文或当前数据库操作句柄。
         var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
         // 已知旧结构升级前生成 SQLite 一致性备份；未知结构仍拒绝启动。
         await DatabaseInitializer.InitializeAsync(db, CancellationToken.None, async cancellationToken =>
@@ -22,10 +25,13 @@ public static class RoomControlBootstrapper
 
         // 旧库中的摄像头密码是明文；启动时统一转为密文，避免明文长期留在磁盘上。
         var cameraSecretProtector = scope.ServiceProvider.GetRequiredService<ICameraSecretProtector>();
+        // roomsWithPassword：保存rooms With Password值。
         var roomsWithPassword = await db.Rooms
             .Where(room => room.CameraPassword != string.Empty)
             .ToListAsync(CancellationToken.None);
+        // migratedPasswords：保存migrated Passwords值。
         var migratedPasswords = 0;
+        // room：当前循环迭代出的元素。
         foreach (var room in roomsWithPassword)
         {
             if (cameraSecretProtector.IsProtected(room.CameraPassword))
@@ -52,7 +58,9 @@ public static class RoomControlBootstrapper
         await scope.ServiceProvider.GetRequiredService<ScheduleService>()
             .RestoreAsync(CancellationToken.None);
 
+        // adminUser：保存admin User值。
         var adminUser = app.Configuration["Authentication:AdminUser"];
+        // adminPassword：保存admin Password值。
         var adminPassword = app.Configuration["Authentication:AdminPassword"];
         if (!string.IsNullOrWhiteSpace(adminUser) && !string.IsNullOrWhiteSpace(adminPassword))
         {

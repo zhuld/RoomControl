@@ -10,8 +10,10 @@ public static class WeeklyScheduleCalculator
         DateTimeOffset after,
         int weekdayMask,
         TimeSpan localTime,
+        // timeZone：保存time Zone值。
         TimeZoneInfo? timeZone = null)
     {
+        // zone：保存zone值。
         var zone = timeZone ?? TimeZoneInfo.Local;
         if (weekdayMask is < 1 or > 127)
         {
@@ -23,17 +25,23 @@ public static class WeeklyScheduleCalculator
             throw new ArgumentOutOfRangeException(nameof(localTime));
         }
 
+        // afterLocal：保存after Local值。
         var afterLocal = TimeZoneInfo.ConvertTime(after, zone);
+        // daysAhead：循环使用的局部状态或迭代变量。
         for (var daysAhead = 0; daysAhead < 8; daysAhead++)
         {
+            // date：保存date值。
             var date = afterLocal.Date.AddDays(daysAhead);
+            // localDateTime：保存local Date Time值。
             var localDateTime = DateTime.SpecifyKind(date.Add(localTime), DateTimeKind.Unspecified);
+            // dayBit：保存day Bit值。
             var dayBit = 1 << (int)localDateTime.DayOfWeek;
             if ((weekdayMask & dayBit) == 0 || zone.IsInvalidTime(localDateTime))
             {
                 continue;
             }
 
+            // next：保存next值。
             var next = new DateTimeOffset(localDateTime, zone.GetUtcOffset(localDateTime));
             if (next > after)
             {

@@ -93,7 +93,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 - **SQLite (WAL 模式)**：单文件随安装包部署，无需单独安装数据库服务，适合单站点内网。
 - **数据库初始化**：首次启动通过 EF Core `EnsureCreated` 创建结构；已知录像回收站及归属旧结构在一致性备份后事务升级，其他结构不匹配时明确报错。
 
-### 核心表（共 14 张）
+### 核心表（共 18 张）
 
 | 表 | 职责 |
 |---|---|
@@ -112,6 +112,9 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 | `Users` | 登录账号 |
 | `LoginAttempts` | 登录失败计数与锁定 |
 | `AuditLogs` | 操作日志（追加写） |
+| `CameraRecordings` | 手动录像会话 |
+| `CameraRecordingSegments` | 录像会话中的媒体分段 |
+| `TrashedRecordingSegments` | 已删除录像的文件与会话快照 |
 
 ### 关系与删除行为
 

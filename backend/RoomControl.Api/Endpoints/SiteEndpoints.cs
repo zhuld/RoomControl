@@ -6,8 +6,10 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
+/// <summary>定义Site Endpoints相关的 HTTP API。</summary>
 internal static class SiteEndpoints
 {
+    /// <summary>注册Site Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapSiteEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapPut("/branding", async (
@@ -18,6 +20,7 @@ internal static class SiteEndpoints
             var (displayName, subtitle, logo) = DefinitionValidation.NormalizeBranding(
                 request.DisplayName, request.Subtitle, request.LogoDataUrl);
 
+            // settings：异步操作返回的 当前加载或待保存的设置。
             var settings = await db.SiteSettings
                 .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
             if (settings is null)
@@ -33,7 +36,7 @@ internal static class SiteEndpoints
             return Results.Ok(new { settings.DisplayName, settings.Subtitle, settings.LogoDataUrl });
         }).RequireAuthorization("AdminOnly");
 
+        // api：保存api值。
         return api;
     }
 }
-

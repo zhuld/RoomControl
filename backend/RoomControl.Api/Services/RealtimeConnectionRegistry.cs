@@ -8,14 +8,20 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public sealed class RealtimeConnectionRegistry
 {
+    /// <summary>表示Connection Entry相关的数据和职责。</summary>
+    /// <summary>连接ion Entry。</summary>
     private sealed class ConnectionEntry(string username, string? securityStamp, Action abort)
     {
+        /// <summary>保存所属实例的requires Admin状态。</summary>
         private volatile bool _requiresAdmin;
 
+        /// <summary>获取或设置Username的当前值。</summary>
         public string Username { get; } = username;
 
+        /// <summary>获取或设置SecurityStamp的当前值。</summary>
         public string? SecurityStamp { get; } = securityStamp;
 
+        /// <summary>获取或设置Abort的当前值。</summary>
         public Action Abort { get; } = abort;
 
         public bool RequiresAdmin
@@ -49,6 +55,7 @@ public sealed class RealtimeConnectionRegistry
     /// <summary>断开指定账号的全部活动连接。</summary>
     public int RevokeUser(string username)
     {
+        // revoked：保存revoked值。
         var revoked = 0;
         foreach (var (connectionId, entry) in _connections)
         {
@@ -64,12 +71,14 @@ public sealed class RealtimeConnectionRegistry
             }
         }
 
+        // revoked：保存revoked值。
         return revoked;
     }
 
     /// <summary>按当前会话状态清理失效或权限不足的连接。</summary>
     public int RemoveInvalid(Func<string, string?, (bool IsValid, bool IsAdmin)> validate)
     {
+        // removedCount：removed Count数量。
         var removedCount = 0;
         foreach (var (connectionId, entry) in _connections)
         {
@@ -86,9 +95,11 @@ public sealed class RealtimeConnectionRegistry
             }
         }
 
+        // removedCount：removed Count数量。
         return removedCount;
     }
 
+    /// <summary>尝试Abort；失败时返回失败状态而不抛出预期外异常。</summary>
     private static void TryAbort(ConnectionEntry entry)
     {
         try

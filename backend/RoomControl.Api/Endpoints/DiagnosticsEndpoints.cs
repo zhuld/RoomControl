@@ -8,6 +8,7 @@ namespace RoomControl.Api.Endpoints;
 /// <summary>管理端运行诊断：进程、数据库与设备计数。</summary>
 internal static class DiagnosticsEndpoints
 {
+    /// <summary>注册Diagnostics Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapDiagnosticsEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapGet("/diagnostics", async (
@@ -16,12 +17,17 @@ internal static class DiagnosticsEndpoints
             IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
+            // snapshot：保存snapshot值。
             var snapshot = diagnostics.Snapshot();
+            // totalControllers：保存total Controllers值。
             var totalControllers = await db.Controllers.CountAsync(cancellationToken);
+            // onlineControllers：保存online Controllers值。
             var onlineControllers = await db.Controllers.CountAsync(
                 item => item.IsOnline,
                 cancellationToken);
+            // dataSource：保存data Source值。
             var dataSource = db.Database.GetDbConnection().DataSource;
+            // databaseSize：保存database Size值。
             long? databaseSize = null;
             if (!string.IsNullOrWhiteSpace(dataSource) &&
                 !string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) &&
@@ -30,13 +36,16 @@ internal static class DiagnosticsEndpoints
                 databaseSize = new FileInfo(dataSource).Length;
             }
 
+            // freeDiskBytes：保存free Disk Bytes值。
             long? freeDiskBytes = DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes)
                 ? freeBytes
                 : null;
 
+            // uptimeSeconds：保存uptime Seconds值。
             long uptimeSeconds = 0;
             try
             {
+                // process：保存process值。
                 using var process = Process.GetCurrentProcess();
                 uptimeSeconds = Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
             }
@@ -63,6 +72,7 @@ internal static class DiagnosticsEndpoints
             });
         }).RequireAuthorization("AdminOnly");
 
+        // api：保存api值。
         return api;
     }
 }

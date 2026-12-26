@@ -8,10 +8,13 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public sealed class SingleInstanceLock : IDisposable
 {
+    /// <summary>保存所属实例的stream状态。</summary>
     private readonly FileStream? _stream;
 
+    /// <summary>执行Single Instance Lock的具体处理。</summary>
     private SingleInstanceLock(FileStream? stream) => _stream = stream;
 
+    /// <summary>执行Acquire的具体处理。</summary>
     public static SingleInstanceLock Acquire(IConfiguration configuration)
     {
         if (!configuration.GetValue("SingleInstance:Enabled", true))
@@ -19,12 +22,14 @@ public sealed class SingleInstanceLock : IDisposable
             return new SingleInstanceLock(null);
         }
 
+        // connectionString：保存connection String值。
         var connectionString = configuration.GetConnectionString("RoomControl");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             return new SingleInstanceLock(null);
         }
 
+        // dataSource：保存data Source值。
         var dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource;
         if (string.IsNullOrWhiteSpace(dataSource) ||
             string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
@@ -32,11 +37,14 @@ public sealed class SingleInstanceLock : IDisposable
             return new SingleInstanceLock(null);
         }
 
+        // databasePath：database Path文件或目录路径。
         var databasePath = Path.GetFullPath(dataSource);
+        // lockPath：lock Path文件或目录路径。
         var lockPath = databasePath + ".lock";
         Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
         try
         {
+            // stream：新创建的 流式读取或写入的资源。
             var stream = new FileStream(
                 lockPath,
                 FileMode.OpenOrCreate,
@@ -46,6 +54,7 @@ public sealed class SingleInstanceLock : IDisposable
                 FileOptions.DeleteOnClose);
             return new SingleInstanceLock(stream);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (IOException exception)
         {
             throw new InvalidOperationException(
@@ -54,5 +63,6 @@ public sealed class SingleInstanceLock : IDisposable
         }
     }
 
+    /// <summary>释放Dispose。</summary>
     public void Dispose() => _stream?.Dispose();
 }

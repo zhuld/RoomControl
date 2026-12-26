@@ -10,65 +10,107 @@ import {
   MAX_LOG_RETENTION_DAYS,
   MAX_LOGO_BYTES,
   MAX_SUBTITLE_LENGTH,
+  // Branding 类型：限定Branding可用的数据形状或取值。
   type Branding,
 } from '../../types'
 import BrandLogo from '../ui/BrandLogo.vue'
 
+// ConfigPreview 接口：约束Config Preview所需的数据结构及字段类型。
 interface ConfigPreview {
+  // version 字段：存放version对应的状态、配置或业务数据。
   version?: number
+  // exportedAtUtc 字段：存放exported At Utc对应的状态、配置或业务数据。
   exportedAtUtc?: string
+  // buildings 字段：存放buildings对应的状态、配置或业务数据。
   buildings?: unknown
+  // rooms 字段：存放供界面展示或处理的集合。
   rooms?: unknown
+  // schedules 字段：存放schedules对应的状态、配置或业务数据。
   schedules?: unknown
+  // manualTasks 字段：存放manual Tasks对应的状态、配置或业务数据。
   manualTasks?: unknown
 }
 
+// ImportSummary 接口：约束Import Summary所需的数据结构及字段类型。
 interface ImportSummary {
+  // buildingCount 字段：存放筛选或汇总后的数量。
   buildingCount: number
+  // roomCount 字段：存放筛选或汇总后的数量。
   roomCount: number
+  // controllerCount 字段：存放筛选或汇总后的数量。
   controllerCount: number
+  // joinCount 字段：存放筛选或汇总后的数量。
   joinCount: number
+  // scheduleCount 字段：存放筛选或汇总后的数量。
   scheduleCount: number
+  // manualTaskCount 字段：存放筛选或汇总后的数量。
   manualTaskCount: number
 }
 
+// props 常量：保存props的当前状态或计算值。
 const props = defineProps<{
+  // branding 字段：存放branding对应的状态、配置或业务数据。
   branding: Branding
 }>()
 
+// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
+  // brandingSaved 字段：存放branding Saved对应的状态、配置或业务数据。
   brandingSaved: [branding: Branding]
+  // configImported 字段：存放config Imported对应的状态、配置或业务数据。
   configImported: []
+  // notify 字段：存放notify对应的状态、配置或业务数据。
   notify: [payload: { message: string; isError: boolean }]
 }>()
 
+// busy、run 常量：分别保存解构或声明所得的字段或状态。
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
 
+// brandingForm 常量：保存branding Form的当前状态或计算值。
 const brandingForm = reactive({
+  // displayName 字段：存放display Name对应的状态、配置或业务数据。
   displayName: props.branding.displayName,
+  // subtitle 字段：存放subtitle对应的状态、配置或业务数据。
   subtitle: props.branding.subtitle,
+  // logoDataUrl 字段：存放logo Data Url对应的状态、配置或业务数据。
   logoDataUrl: props.branding.logoDataUrl as string | null,
 })
 
+// logRetentionDays 常量：保存log Retention Days的响应式界面状态。
 const logRetentionDays = ref<number | null>(null)
+// logRetentionInput 常量：保存log Retention Input的响应式界面状态。
 const logRetentionInput = ref<number>(DEFAULT_LOG_RETENTION_DAYS)
+// logRetentionError 常量：保存当前操作或请求的错误提示。
 const logRetentionError = ref('')
+// trashRetentionDays 常量：保存trash Retention Days的响应式界面状态。
 const trashRetentionDays = ref<number | null>(null)
+// trashRetentionInput 常量：保存trash Retention Input的响应式界面状态。
 const trashRetentionInput = ref(7)
+// trashRetentionError 常量：保存当前操作或请求的错误提示。
 const trashRetentionError = ref('')
+// exporting 常量：保存exporting的响应式界面状态。
 const exporting = ref(false)
+// includeSecrets 常量：保存include Secrets的响应式界面状态。
 const includeSecrets = ref(false)
+// importing 常量：保存importing的响应式界面状态。
 const importing = ref(false)
+// configTransferError 常量：保存当前操作或请求的错误提示。
 const configTransferError = ref('')
+// pendingFile 常量：保存pending File的响应式界面状态。
 const pendingFile = ref<{ name: string; text: string; preview: ConfigPreview } | null>(null)
 
+// previewCounts 常量：根据依赖状态实时派生preview Counts。
 const previewCounts = computed(() => {
+  // preview 常量：保存preview的当前状态或计算值。
   const preview = pendingFile.value?.preview
   if (!preview) return []
+  // rooms 常量：保存待展示或处理的对象集合。
   const rooms = Array.isArray(preview.rooms)
     ? (preview.rooms as Array<{ controller?: { joins?: unknown[] } | null }>)
     : []
+  // controllers 常量：保存controllers的当前状态或计算值。
   const controllers = rooms.filter((room) => Boolean(room?.controller))
+  // joins 常量：保存joins的当前状态或计算值。
   const joins = controllers.reduce((sum, room) => sum + (room.controller?.joins?.length ?? 0), 0)
   return [
     { label: '楼栋', value: Array.isArray(preview.buildings) ? preview.buildings.length : 0 },
@@ -80,11 +122,14 @@ const previewCounts = computed(() => {
   ]
 })
 
+// exportedAtLabel 常量：根据依赖状态实时派生exported At Label。
 const exportedAtLabel = computed(() => {
+  // value 常量：保存value的当前状态或计算值。
   const value = pendingFile.value?.preview.exportedAtUtc
   return value ? formatDateTime(value) : ''
 })
 
+// TransferTimeoutMs 常量：保存Transfer Timeout Ms的当前状态或计算值。
 const TransferTimeoutMs = 60_000
 
 watch(
@@ -102,20 +147,26 @@ onMounted(() => {
   void loadTrashRetention()
 })
 
+// onLogoSelected：响应对应事件并同步应用状态。
 function onLogoSelected(event: Event) {
+  // input 常量：保存input的当前状态或计算值。
   const input = event.target as HTMLInputElement
+  // file 常量：保存file的当前状态或计算值。
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
   if (!file.type.startsWith('image/')) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '请选择 PNG、JPG、SVG 或 WebP 图片。', isError: true })
     return
   }
   if (file.size > MAX_LOGO_BYTES) {
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: 'Logo 文件不能超过 200 KB。', isError: true })
     return
   }
 
+  // reader 常量：保存reader的当前状态或计算值。
   const reader = new FileReader()
   reader.onload = () => {
     brandingForm.logoDataUrl = typeof reader.result === 'string' ? reader.result : null
@@ -124,18 +175,25 @@ function onLogoSelected(event: Event) {
   reader.readAsDataURL(file)
 }
 
+// saveBranding：处理与save Branding相关的输入并更新或返回调用方所需状态。
 async function saveBranding() {
   await run(async () => {
+    // saved 常量：保存saved的当前状态或计算值。
     const saved = await request('/api/branding', {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'PUT',
+      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify(brandingForm),
     }).then((response) => response.json() as Promise<Branding>)
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('brandingSaved', saved)
   }, '站点信息已保存')
 }
 
+// loadLogRetention：读取所需数据并返回调用方需要的结果。
 async function loadLogRetention() {
   try {
+    // settings 常量：保存settings的当前状态或计算值。
     const settings = await readJson<{ retentionDays: number }>('/api/logs/settings')
     logRetentionDays.value = settings.retentionDays
     logRetentionInput.value = settings.retentionDays
@@ -145,7 +203,9 @@ async function loadLogRetention() {
   }
 }
 
+// saveLogRetention：处理与save Log Retention相关的输入并更新或返回调用方所需状态。
 async function saveLogRetention() {
+  // days 常量：保存days的当前状态或计算值。
   const days = logRetentionInput.value
   if (!Number.isInteger(days) || days < 0 || days > MAX_LOG_RETENTION_DAYS) {
     logRetentionError.value = `保留天数需为 0–${MAX_LOG_RETENTION_DAYS} 之间的整数，0 表示永久保留。`
@@ -154,8 +214,11 @@ async function saveLogRetention() {
 
   logRetentionError.value = ''
   await run(async () => {
+    // saved 常量：保存saved的当前状态或计算值。
     const saved = await request('/api/logs/settings', {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'PUT',
+      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify({ retentionDays: days }),
     }).then((response) => response.json() as Promise<{ retentionDays: number }>)
     logRetentionDays.value = saved.retentionDays
@@ -163,8 +226,10 @@ async function saveLogRetention() {
   }, days === 0 ? '已保存：永久保留日志' : `已保存：仅保留最近 ${days} 天的记录`)
 }
 
+// loadTrashRetention：读取所需数据并返回调用方需要的结果。
 async function loadTrashRetention() {
   try {
+    // settings 常量：保存settings的当前状态或计算值。
     const settings = await readJson<{ retentionDays: number }>('/api/camera/recordings/trash/settings')
     trashRetentionDays.value = settings.retentionDays
     trashRetentionInput.value = settings.retentionDays
@@ -174,7 +239,9 @@ async function loadTrashRetention() {
   }
 }
 
+// saveTrashRetention：处理与save Trash Retention相关的输入并更新或返回调用方所需状态。
 async function saveTrashRetention() {
+  // days 常量：保存days的当前状态或计算值。
   const days = trashRetentionInput.value
   if (!Number.isInteger(days) || days < 1 || days > 3650) {
     trashRetentionError.value = '保留天数需为 1–3650 之间的整数。'
@@ -185,7 +252,9 @@ async function saveTrashRetention() {
         { title: '修改录像保留时间', actionLabel: '确认保存', tone: 'danger' }))) return
   trashRetentionError.value = ''
   await run(async () => {
+    // saved 常量：保存saved的当前状态或计算值。
     const saved = await request('/api/camera/recordings/trash/settings', {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'PUT', body: JSON.stringify({ retentionDays: days }),
     }).then((response) => response.json() as Promise<{ retentionDays: number }>)
     trashRetentionDays.value = saved.retentionDays
@@ -193,21 +262,30 @@ async function saveTrashRetention() {
   }, `已保存：回收站录像保留 ${days} 天`)
 }
 
+// exportFileName：处理与export File Name相关的输入并更新或返回调用方所需状态。
 function exportFileName() {
+  // now 常量：保存now的当前状态或计算值。
   const now = new Date()
+  // pad 常量：保存pad的当前状态或计算值。
   const pad = (value: number) => String(value).padStart(2, '0')
   return `roomcontrol-config-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`
 }
 
+// exportConfig：处理与export Config相关的输入并更新或返回调用方所需状态。
 async function exportConfig() {
   if (exporting.value) return
   exporting.value = true
   configTransferError.value = ''
   try {
+    // query 常量：保存用户输入的筛选条件。
     const query = includeSecrets.value ? '?includeSecrets=true' : ''
+    // response 常量：保存response的当前状态或计算值。
     const response = await request(`/api/config/export${query}`, { signal: AbortSignal.timeout(TransferTimeoutMs) })
+    // blob 常量：保存blob的当前状态或计算值。
     const blob = await response.blob()
+    // url 常量：保存url的当前状态或计算值。
     const url = URL.createObjectURL(blob)
+    // link 常量：保存link的当前状态或计算值。
     const link = document.createElement('a')
     link.href = url
     link.download = exportFileName()
@@ -216,9 +294,11 @@ async function exportConfig() {
     link.remove()
     URL.revokeObjectURL(url)
     emit('notify', {
+      // message 字段：存放操作失败信息或提示文本。
       message: includeSecrets.value
         ? '配置已导出（含摄像头密码明文），请妥善保管备份文件。'
         : '配置已导出，请妥善保管备份文件。',
+      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: false,
     })
   } catch (error) {
@@ -228,18 +308,24 @@ async function exportConfig() {
   }
 }
 
+// onFileSelected：响应对应事件并同步应用状态。
 async function onFileSelected(event: Event) {
+  // input 常量：保存input的当前状态或计算值。
   const input = event.target as HTMLInputElement
+  // file 常量：保存file的当前状态或计算值。
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
 
   configTransferError.value = ''
   pendingFile.value = null
+  // text 变量：保存text的当前状态或计算值。
   let text: string
+  // preview 变量：保存preview的当前状态或计算值。
   let preview: ConfigPreview
   try {
     text = await file.text()
+    // parsed 常量：保存parsed的当前状态或计算值。
     const parsed: unknown = JSON.parse(text)
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       throw new Error('文件内容不是有效的配置对象。')
@@ -256,38 +342,51 @@ async function onFileSelected(event: Event) {
   }
 
   pendingFile.value = { name: file.name, text, preview }
+  // confirmed 常量：保存confirmed的当前状态或计算值。
   const confirmed = await confirmAction(
     `导入「${file.name}」将清空并替换当前全部配置，且无法撤销。账号与操作日志不会被修改。`,
     { title: '导入配置', actionLabel: '清空并导入', tone: 'danger' },
   )
   if (!confirmed) {
+    // cancelImport 方法：执行该对象的cancel Import操作并更新或返回所需状态。
     cancelImport()
     return
   }
   await confirmImport()
 }
 
+// cancelImport：处理与cancel Import相关的输入并更新或返回调用方所需状态。
 function cancelImport() {
   pendingFile.value = null
   configTransferError.value = ''
 }
 
+// confirmImport：处理与confirm Import相关的输入并更新或返回调用方所需状态。
 async function confirmImport() {
+  // pending 常量：指示相应异步操作是否正在进行。
   const pending = pendingFile.value
   if (!pending || importing.value) return
   pendingFile.value = null
   importing.value = true
   configTransferError.value = ''
   try {
+    // response 常量：保存response的当前状态或计算值。
     const response = await request('/api/config/import', {
+      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'POST',
+      // body 字段：存放body对应的状态、配置或业务数据。
       body: pending.text,
+      // signal 字段：存放signal对应的状态、配置或业务数据。
       signal: AbortSignal.timeout(TransferTimeoutMs),
     })
+    // summary 常量：保存summary的当前状态或计算值。
     const summary = (await response.json()) as ImportSummary
+    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('configImported')
     emit('notify', {
+      // message 字段：存放操作失败信息或提示文本。
       message: `已导入 ${summary.buildingCount} 个楼栋、${summary.roomCount} 间教室、${summary.controllerCount} 个中控与 ${summary.joinCount} 个控制点。`,
+      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: false,
     })
   } catch (error) {

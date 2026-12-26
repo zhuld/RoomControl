@@ -6,12 +6,15 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
+/// <summary>定义Log Endpoints相关的 HTTP API。</summary>
 internal static class LogEndpoints
 {
     // 服务端强制分页，避免长期运行后一次返回全部保留日志。
     private const int DefaultPageSize = 200;
+    /// <summary>编译时常量；初始化值为 500。</summary>
     private const int MaxPageSize = 500;
 
+    /// <summary>注册Log Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapLogEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapGet("/logs", async (
@@ -25,12 +28,17 @@ internal static class LogEndpoints
             CancellationToken cancellationToken) =>
         {
             ValidateFilters(category, from, to);
+            // query：组合后的查询或筛选条件。
             var query = ApplyFilters(db.AuditLogs.AsNoTracking(), category, q, from, to);
 
+            // pageSize：保存page Size值。
             var pageSize = Math.Clamp(limit ?? DefaultPageSize, 1, MaxPageSize);
+            // skip：保存skip值。
             var skip = Math.Max(offset ?? 0, 0);
+            // total：保存total值。
             var total = await query.CountAsync(cancellationToken);
 
+            // logs：保存logs值。
             var logs = await query
                 .OrderByDescending(log => log.OccurredAtUtc)
                 .ThenByDescending(log => log.Id)
@@ -73,8 +81,11 @@ internal static class LogEndpoints
             CancellationToken cancellationToken) =>
         {
             ValidateFilters(null, from, to);
+            // query：组合后的查询或筛选条件。
             var query = ApplyFilters(db.AuditLogs.AsNoTracking(), null, q, from, to);
+            // total：保存total值。
             var total = await query.CountAsync(cancellationToken);
+            // categories：保存categories值。
             var categories = await query
                 .GroupBy(log => log.Category)
                 .Select(group => new AuditLogCategoryCountResponse(group.Key, group.Count()))
@@ -100,6 +111,7 @@ internal static class LogEndpoints
             {
                 throw new ArgumentException("开始时间不能晚于结束时间。");
             }
+            // offsetMinutes：保存offset Minutes值。
             var offsetMinutes = utcOffsetMinutes ?? 0;
             if (offsetMinutes is < -Limits.MaxTimezoneOffsetMinutes or > Limits.MaxTimezoneOffsetMinutes)
             {
@@ -122,6 +134,7 @@ internal static class LogEndpoints
             AuditLogRetentionService retentionService,
             CancellationToken cancellationToken) =>
         {
+            // retentionDays：保存retention Days值。
             var retentionDays = await retentionService.GetRetentionDaysAsync(cancellationToken);
             return Results.Ok(new { RetentionDays = retentionDays });
         }).RequireAuthorization("AdminOnly");
@@ -138,15 +151,18 @@ internal static class LogEndpoints
                 await retentionService.PurgeExpiredAsync(cancellationToken);
                 return Results.Ok(new { RetentionDays = request.RetentionDays });
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (ArgumentException ex)
             {
                 return Results.BadRequest(new { detail = ex.Message });
             }
         }).RequireAuthorization("AdminOnly");
 
+        // api：保存api值。
         return api;
     }
 
+    /// <summary>验证Filters是否满足约束。</summary>
     private static void ValidateFilters(string? category, DateTimeOffset? from, DateTimeOffset? to)
     {
         if (!string.IsNullOrWhiteSpace(category) && !AuditLogCategories.Contains(category))
@@ -159,6 +175,7 @@ internal static class LogEndpoints
         }
     }
 
+    /// <summary>应用Filters并更新当前状态。</summary>
     private static IQueryable<AuditLog> ApplyFilters(
         IQueryable<AuditLog> query,
         string? category,
@@ -187,6 +204,7 @@ internal static class LogEndpoints
                 log.Target.ToLower().Contains(term) ||
                 log.Actor.ToLower().Contains(term));
         }
+        // query：组合后的查询或筛选条件。
         return query;
     }
 }

@@ -26,6 +26,7 @@ public sealed class LoginThrottle(
     /// <summary>判断指定账号当前是否处于锁定状态。</summary>
     public async Task<bool> IsBlockedAsync(string? username, CancellationToken cancellationToken = default)
     {
+        // key：用于查找、加密或签名的键。
         var key = Normalize(username);
         if (key.Length == 0)
         {
@@ -34,6 +35,7 @@ public sealed class LoginThrottle(
 
         // 查询不创建记录，避免探测任意用户名就持续扩大表。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // attempt：保存attempt值。
         var attempt = await db.LoginAttempts.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Username == key, cancellationToken);
         return attempt is not null && attempt.LockedUntilUtc > timeProvider.GetUtcNow();
@@ -42,6 +44,7 @@ public sealed class LoginThrottle(
     /// <summary>记录一次登录失败，达到阈值后锁定账号。</summary>
     public async Task RecordFailureAsync(string? username, CancellationToken cancellationToken = default)
     {
+        // key：用于查找、加密或签名的键。
         var key = Normalize(username);
         if (key.Length == 0)
         {
@@ -51,8 +54,11 @@ public sealed class LoginThrottle(
         await _gate.WaitAsync(cancellationToken);
         try
         {
+            // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+            // now：保存now值。
             var now = timeProvider.GetUtcNow();
+            // attempt：保存attempt值。
             var attempt = await db.LoginAttempts
                 .SingleOrDefaultAsync(item => item.Username == key, cancellationToken);
             if (attempt is null)
@@ -79,6 +85,7 @@ public sealed class LoginThrottle(
             {
                 await db.SaveChangesAsync(cancellationToken);
             }
+            // exception：当前捕获并用于诊断的异常对象。
             catch (DbUpdateException exception) when (DatabaseErrorClassifier.IsUniqueConstraintViolation(exception))
             {
                 // 极端并发下另一个实例已插入同一用户名；本次失败计数交给下一次请求重新累计。
@@ -101,12 +108,14 @@ public sealed class LoginThrottle(
     /// <summary>认证成功后清除指定账号的失败计数与锁定状态。</summary>
     public async Task ResetAsync(string? username, CancellationToken cancellationToken = default)
     {
+        // key：用于查找、加密或签名的键。
         var key = Normalize(username);
         if (key.Length == 0)
         {
             return;
         }
 
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         await db.LoginAttempts.Where(item => item.Username == key).ExecuteDeleteAsync(cancellationToken);
     }
@@ -114,6 +123,7 @@ public sealed class LoginThrottle(
     /// <summary>规范化账号名并限制长度，避免超长用户名占用存储。</summary>
     private static string Normalize(string? username)
     {
+        // trimmed：保存trimmed值。
         var trimmed = username?.Trim() ?? string.Empty;
         return trimmed.Length > Limits.MaxUsernameLength
             ? trimmed[..Limits.MaxUsernameLength]

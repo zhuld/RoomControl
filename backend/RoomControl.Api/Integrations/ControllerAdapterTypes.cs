@@ -14,6 +14,7 @@ public sealed record ControllerAdapterOption(
 /// <summary>受支持的中控适配器清单及其稳定配置键。</summary>
 public static class ControllerAdapterTypes
 {
+    /// <summary>获取或设置All的当前值。</summary>
     public static IReadOnlyList<ControllerAdapterOption> All { get; } =
     [
         new(
@@ -25,6 +26,7 @@ public static class ControllerAdapterTypes
             ControllerDefaults.Ipid)
     ];
 
+    /// <summary>查找Find。</summary>
     public static ControllerAdapterOption? Find(string? key) =>
         All.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
 }

@@ -16,6 +16,7 @@ public sealed class ScheduleService(
     /// <summary>日志记录器。</summary>
     ILogger<ScheduleService> logger)
 {
+    /// <summary>保存所属实例的reconciliation Lock状态。</summary>
     private readonly SemaphoreSlim _reconciliationLock = new(1, 1);
 
     /// <summary>启动时删除已不支持的映射任务，并为仍启用的任务重建 Quartz Job。</summary>
@@ -24,6 +25,7 @@ public sealed class ScheduleService(
     {
         // 应用启动时恢复已启用任务；已错过的一次性任务记为失败，不自动补发。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // unsupportedSchedules：保存unsupported Schedules值。
         var unsupportedSchedules = await db.Schedules
             .Include(item => item.JoinMapping)
             .Where(item => item.JoinMapping != null &&
@@ -31,10 +33,13 @@ public sealed class ScheduleService(
             .ToListAsync(cancellationToken);
         await DeleteAsync(db, unsupportedSchedules, cancellationToken);
 
+        // schedules：保存schedules值。
         var schedules = await db.Schedules
             .Where(item => item.Enabled && item.JoinMappingId != null)
             .ToListAsync(cancellationToken);
+        // now：保存now值。
         var now = DateTimeOffset.UtcNow;
+        // schedule：当前循环迭代出的元素。
         foreach (var schedule in schedules)
         {
             if (schedule.Kind == ScheduleKind.Once && schedule.RunAtUtc <= now)
@@ -51,6 +56,7 @@ public sealed class ScheduleService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        // repaired：保存repaired值。
         var repaired = await ReconcileAsync(cancellationToken);
         if (repaired > 0)
         {
@@ -72,14 +78,21 @@ public sealed class ScheduleService(
         }
     }
 
+    /// <summary>执行Reconcile Core的具体处理。</summary>
     private async Task<int> ReconcileCoreAsync(CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedules：保存schedules值。
         var schedules = await db.Schedules.ToListAsync(cancellationToken);
+        // schedulesById：schedules By Id唯一标识。
         var schedulesById = schedules.ToDictionary(schedule => schedule.Id);
+        // scheduler：保存scheduler值。
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+        // repaired：保存repaired值。
         var repaired = 0;
 
+        // jobKey：当前循环迭代出的元素。
         foreach (var jobKey in await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), cancellationToken))
         {
             if (!Guid.TryParse(jobKey.Name, out var scheduleId) ||
@@ -95,12 +108,16 @@ public sealed class ScheduleService(
             }
         }
 
+        // executingJobs：保存executing Jobs值。
         var executingJobs = await scheduler.QueryFireInstances(
             new FireInstanceQuery { SchedulerInstanceId = scheduler.SchedulerInstanceId, Take = PagedQuery.All },
             cancellationToken);
+        // schedule：当前循环迭代出的元素。
         foreach (var schedule in schedules.Where(item => item.Enabled && item.JoinMappingId is not null))
         {
+            // jobKey：保存键值。
             var jobKey = new JobKey(schedule.Id.ToString());
+            // job：保存job值。
             var job = await scheduler.GetJobDetail(jobKey, cancellationToken);
             if (job is not null &&
                 string.Equals(
@@ -134,6 +151,7 @@ public sealed class ScheduleService(
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        // repaired：保存repaired值。
         return repaired;
     }
 
@@ -147,9 +165,12 @@ public sealed class ScheduleService(
         TimeSpan localTime,
         CancellationToken cancellationToken)
     {
+        // mappings：保存mappings值。
         var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
             contextFactory, mappingIds, "定时任务", cancellationToken);
+        // normalizedName：保存名称。
         var normalizedName = name.Trim();
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 同名任务会在列表与总览中无法区分，创建前先检查其他任务是否已使用该名称。
         if (await db.Schedules.AnyAsync(item => item.Name == normalizedName, cancellationToken))
@@ -159,6 +180,7 @@ public sealed class ScheduleService(
 
         // 同一任务的多间教室共享 GroupId，各自保留独立 Job 与执行记录。
         var groupId = Guid.NewGuid();
+        // schedules：保存schedules值。
         var schedules = mappings
             .Select(mapping => NewSchedule(
                 groupId, mapping, normalizedName, kind, runAtUtc, weekdayMask, localTime, siteTimeZone.TimeZone))
@@ -167,6 +189,7 @@ public sealed class ScheduleService(
         await db.SaveChangesAsync(cancellationToken);
         await ReconcileAsync(cancellationToken);
 
+        // schedules：保存schedules值。
         return schedules;
     }
 
@@ -181,11 +204,15 @@ public sealed class ScheduleService(
         TimeSpan localTime,
         CancellationToken cancellationToken)
     {
+        // mappings：保存mappings值。
         var mappings = await JoinMappingLoader.LoadTaskMappingsAsync(
             contextFactory, mappingIds, "定时任务", cancellationToken);
+        // normalizedName：保存名称。
         var normalizedName = name.Trim();
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
 
+        // existing：保存existing值。
         var existing = await LoadGroupAsync(db, groupId, cancellationToken);
         if (existing.Count == 0)
         {
@@ -202,16 +229,21 @@ public sealed class ScheduleService(
             throw new ConflictException($"定时任务「{normalizedName}」已存在，请使用其他名称。");
         }
 
+        // wantedMappings：保存wanted Mappings值。
         var wantedMappings = mappings.ToDictionary(mapping => mapping.Id);
+        // removed：保存removed值。
         var removed = existing
             .Where(item => item.JoinMappingId is null || !wantedMappings.ContainsKey(item.JoinMappingId.Value))
             .ToList();
+        // kept：保存kept值。
         var kept = existing.Except(removed).ToList();
+        // groupEnabled：保存group Enabled值。
         var groupEnabled = existing.FirstOrDefault()?.Enabled ?? true;
 
         // 从任务中移除的教室直接删除目标与其执行记录。
         if (removed.Count > 0)
         {
+            // removedIds：保存removed Ids值。
             var removedIds = removed.Select(item => item.Id).ToArray();
             await db.ScheduleExecutions
                 .Where(item => removedIds.Contains(item.ScheduleId))
@@ -219,6 +251,7 @@ public sealed class ScheduleService(
             db.Schedules.RemoveRange(removed);
         }
 
+        // schedule：当前循环迭代出的元素。
         foreach (var schedule in kept)
         {
             schedule.GroupId = groupId;
@@ -227,6 +260,7 @@ public sealed class ScheduleService(
                 siteTimeZone.TimeZone, DateTimeOffset.UtcNow, schedule.Enabled);
         }
 
+        // keptMappingIds：保存kept Mapping Ids值。
         var keptMappingIds = kept
             .Select(item => item.JoinMappingId!.Value)
             .ToHashSet();
@@ -236,6 +270,7 @@ public sealed class ScheduleService(
             .Select(mapping => NewSchedule(
                 groupId, mapping, normalizedName, kind, runAtUtc, weekdayMask, localTime, siteTimeZone.TimeZone))
             .ToList();
+        // schedule：当前循环迭代出的元素。
         foreach (var schedule in created)
         {
             schedule.Enabled = groupEnabled;
@@ -253,6 +288,7 @@ public sealed class ScheduleService(
     /// <summary>读取全部任务目标，携带控制点与所属教室，供接口组装响应。</summary>
     public async Task<IReadOnlyList<ControlSchedule>> GetAllAsync(CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await db.Schedules.AsNoTracking()
             .Include(item => item.JoinMapping)
@@ -264,13 +300,16 @@ public sealed class ScheduleService(
     /// <summary>暂停或恢复整组任务；恢复时重算下一次执行时间。</summary>
     public async Task SetGroupEnabledAsync(Guid groupId, bool enabled, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedules：保存schedules值。
         var schedules = await LoadGroupAsync(db, groupId, cancellationToken);
         if (schedules.Count == 0)
         {
             throw new KeyNotFoundException("任务不存在，可能已被删除。");
         }
 
+        // schedule：当前循环迭代出的元素。
         foreach (var schedule in schedules)
         {
             if (enabled)
@@ -291,19 +330,25 @@ public sealed class ScheduleService(
     /// <summary>立即触发整组任务一次，不改变任务定义、启停状态或下次计划时间。</summary>
     public async Task<int> RunGroupOnceAsync(Guid groupId, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedules：保存schedules值。
         var schedules = await LoadGroupAsync(db, groupId, cancellationToken);
         if (schedules.Count == 0)
         {
             throw new KeyNotFoundException("任务不存在，可能已被删除。");
         }
 
+        // scheduler：保存scheduler值。
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+        // schedule：当前循环迭代出的元素。
         foreach (var schedule in schedules)
         {
+            // jobKey：保存键值。
             var jobKey = new JobKey(schedule.Id.ToString());
             if (schedule.Enabled && await scheduler.Exists(jobKey, cancellationToken))
             {
+                // overrideData：保存override Data值。
                 var overrideData = new JobDataMap { ["runOnce"] = "true" };
                 await scheduler.TriggerJob(jobKey, overrideData, cancellationToken);
                 continue;
@@ -315,6 +360,7 @@ public sealed class ScheduleService(
                 .UsingJobData("scheduleId", schedule.Id.ToString())
                 .UsingJobData("runOnce", "true")
                 .Build();
+            // trigger：保存trigger值。
             var trigger = TriggerBuilder.Create()
                 .WithIdentity($"run-once-trigger-{Guid.NewGuid():N}")
                 .ForJob(temporaryJob)
@@ -329,7 +375,9 @@ public sealed class ScheduleService(
     /// <summary>删除整组任务及其全部执行记录；组不存在时抛出 <see cref="KeyNotFoundException"/>。</summary>
     public async Task DeleteGroupAsync(Guid groupId, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedules：保存schedules值。
         var schedules = await LoadGroupAsync(db, groupId, cancellationToken);
         if (schedules.Count == 0)
         {
@@ -342,7 +390,9 @@ public sealed class ScheduleService(
     /// <summary>删除单个任务目标（某间教室）及其执行记录。</summary>
     public async Task DeleteAsync(Guid scheduleId, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedules：保存schedules值。
         var schedules = await db.Schedules
             .Where(item => item.Id == scheduleId)
             .ToListAsync(cancellationToken);
@@ -357,7 +407,9 @@ public sealed class ScheduleService(
     /// <summary>控制点被删除时清理指向它的任务，避免留下无法执行的孤儿目标。</summary>
     public async Task DeleteForJoinMappingAsync(Guid mappingId, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedules：保存schedules值。
         var schedules = await db.Schedules
             .Where(item => item.JoinMappingId == mappingId)
             .ToListAsync(cancellationToken);
@@ -367,13 +419,16 @@ public sealed class ScheduleService(
     /// <summary>中控或教室被删除时清理其全部控制点上的任务。</summary>
     public async Task DeleteForControllerAsync(Guid controllerId, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // schedules：保存schedules值。
         var schedules = await db.Schedules
             .Where(item => item.JoinMapping != null && item.JoinMapping.ControllerId == controllerId)
             .ToListAsync(cancellationToken);
         await DeleteAsync(db, schedules, cancellationToken);
     }
 
+    /// <summary>加载Group。</summary>
     private static Task<List<ControlSchedule>> LoadGroupAsync(
         ControlDbContext db,
         Guid groupId,
@@ -391,6 +446,7 @@ public sealed class ScheduleService(
         TimeSpan localTime,
         TimeZoneInfo timeZone)
     {
+        // schedule：新创建的 当前计划或计划项。
         var schedule = new ControlSchedule
         {
             GroupId = groupId,
@@ -401,6 +457,7 @@ public sealed class ScheduleService(
         };
         ApplyDefinition(
             schedule, name, kind, runAtUtc, weekdayMask, localTime, timeZone, DateTimeOffset.UtcNow, enabled: true);
+        // schedule：当前计划或计划项。
         return schedule;
     }
 
@@ -428,11 +485,15 @@ public sealed class ScheduleService(
                 : WeeklyScheduleCalculator.GetNextOccurrence(now, weekdayMask, localTime, timeZone);
     }
 
+    /// <summary>执行Schedule的具体处理。</summary>
     private async Task ScheduleAsync(ControlSchedule schedule, CancellationToken cancellationToken)
     {
+        // scheduler：保存scheduler值。
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+        // jobKey：保存键值。
         var jobKey = new JobKey(schedule.Id.ToString());
         await scheduler.DeleteJob(jobKey, cancellationToken);
+        // job：保存job值。
         var job = JobBuilder.Create<ScheduledControlJob>()
             .WithIdentity(jobKey)
             .UsingJobData("scheduleId", schedule.Id.ToString())
@@ -449,6 +510,7 @@ public sealed class ScheduleService(
         }
         else
         {
+            // cron：保存cron值。
             var cron = BuildWeeklyCron(schedule.WeekdayMask, schedule.LocalTime);
             triggerBuilder
                 .StartAt(DateTimeOffset.UtcNow)
@@ -458,9 +520,11 @@ public sealed class ScheduleService(
         await scheduler.ScheduleJob(job, triggerBuilder.Build(), cancellationToken: cancellationToken);
     }
 
+    /// <summary>获取Definition Signature。</summary>
     private static string GetDefinitionSignature(ControlSchedule schedule) =>
         $"{(int)schedule.Kind}:{schedule.RunAtUtc?.UtcDateTime.Ticks}:{schedule.WeekdayMask}:{schedule.LocalTime.Ticks}";
 
+    /// <summary>执行构造Weekly Cron处理。</summary>
     private static string BuildWeeklyCron(int weekdayMask, TimeSpan localTime)
     {
         // Quartz 的星期编号从 1（周日）开始，而应用位掩码从 DayOfWeek 的 0 开始。
@@ -482,6 +546,7 @@ public sealed class ScheduleService(
             return;
         }
 
+        // ids：保存ids值。
         var ids = schedules.Select(item => item.Id).ToArray();
         await db.ScheduleExecutions
             .Where(item => ids.Contains(item.ScheduleId))
@@ -516,6 +581,7 @@ public sealed class ScheduleService(
         schedule.Enabled = true;
     }
 
+    /// <summary>执行Record Missed One Time Schedule的具体处理。</summary>
     private async Task RecordMissedOneTimeScheduleAsync(
         ControlDbContext db,
         ControlSchedule schedule,

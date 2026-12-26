@@ -13,14 +13,18 @@ public sealed class FloorNamingTests
     [InlineData("1楼", "楼")]
     [InlineData("F", "F")]
     [InlineData("1", FloorNaming.DefaultSuffix)]
+    /// <summary>执行Infer Suffix_Removes Leading Floor Number的具体处理。</summary>
     [InlineData("", FloorNaming.DefaultSuffix)]
+    /// <summary>执行Infer Suffix_Removes Leading Floor Number的具体处理。</summary>
     [InlineData(null, FloorNaming.DefaultSuffix)]
     public void InferSuffix_RemovesLeadingFloorNumber(string? sample, string expected) =>
         Assert.Equal(expected, FloorNaming.InferSuffix(sample));
 
+    /// <summary>执行Name Comparer_Sorts Floor Numbers Numerically的具体处理。</summary>
     [Fact]
     public void NameComparer_SortsFloorNumbersNumerically()
     {
+        // names：保存names值。
         var names = new[] { "1F", "10F", "2F", "11F", "3F" };
 
         Assert.Equal(

@@ -16,6 +16,7 @@ namespace RoomControl.Api.Startup;
 /// <summary>按固定顺序装配请求管道；顺序影响安全头、异常处理与审计行为。</summary>
 public static class RoomControlPipeline
 {
+    /// <summary>在请求管道中启用Room Control Pipeline。</summary>
     public static void UseRoomControlPipeline(this WebApplication app, RoomControlRuntime runtime)
     {
         if (!runtime.LogDirectoryReady)
@@ -133,21 +134,26 @@ public static class RoomControlPipeline
         app.MapFallbackToFile("index.html");
     }
 
+    /// <summary>执行添加Security Headers处理。</summary>
     private static void AddSecurityHeaders(WebApplication app)
     {
         // 统一附加安全响应头；仅允许嵌入配置好的 MediaMTX WebRTC 播放页。
         // 通过 OnStarting 写入，确保异常处理清空响应后仍会带上这些头。
         var allowAnyWebSocket = app.Configuration.GetValue("Security:AllowAnyWebSocket", false);
+        // allowedConnectSources：保存allowed Connect Sources值。
         var allowedConnectSources =
             app.Configuration.GetSection("Security:AllowedConnectSources").Get<string[]>() ?? [];
         app.Use(async (context, next) =>
         {
             context.Response.OnStarting(() =>
             {
+                // headers：保存headers值。
                 var headers = context.Response.Headers;
+                // isCameraPlaybackRedirect：保存is Camera Playback Redirect值。
                 var isCameraPlaybackRedirect =
                     context.Request.Path.StartsWithSegments("/api/rooms") &&
                     context.Request.Path.Value?.EndsWith("/camera/webrtc", StringComparison.OrdinalIgnoreCase) == true;
+                // mediaMtxOrigin：保存media Mtx Origin值。
                 var mediaMtxOrigin = GetMediaMtxOrigin(
                     app.Configuration["Camera:MediaMtxWebRtcUrl"],
                     context);
@@ -185,9 +191,12 @@ public static class RoomControlPipeline
         });
     }
 
+    /// <summary>获取Media Mtx Origin。</summary>
     private static string GetMediaMtxOrigin(string? configuredUrl, HttpContext context)
     {
+        // fallbackScheme：保存fallback Scheme值。
         var fallbackScheme = context.Request.IsHttps ? "https" : "http";
+        // url：解析后的完整资源地址。
         var url = string.IsNullOrWhiteSpace(configuredUrl)
             ? $"{fallbackScheme}://{context.Request.Host.Host}:8889"
             : configuredUrl.Trim();
@@ -197,6 +206,7 @@ public static class RoomControlPipeline
                 : "'none'";
     }
 
+    /// <summary>执行添加Origin Validation处理。</summary>
     private static void AddOriginValidation(WebApplication app)
     {
         // 浏览器会为跨站 API/Hub 请求带上 Origin。与站点不一致时直接拒绝，
@@ -205,12 +215,16 @@ public static class RoomControlPipeline
             app.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
         app.Use(async (context, next) =>
         {
+            // origin：保存origin值。
             var origin = context.Request.Headers["Origin"].ToString().TrimEnd('/');
+            // isApiOrHub：保存is Api Or Hub值。
             var isApiOrHub = context.Request.Path.StartsWithSegments("/api") ||
                 context.Request.Path.StartsWithSegments("/hubs");
             if (origin.Length > 0 && isApiOrHub)
             {
+                // expected：保存expected值。
                 var expected = $"{context.Request.Scheme}://{context.Request.Host}".TrimEnd('/');
+                // isAllowed：保存is Allowed值。
                 var isAllowed = string.Equals(origin, expected, StringComparison.OrdinalIgnoreCase) ||
                     allowedOrigins.Any(item =>
                         string.Equals(item.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase));
@@ -228,10 +242,12 @@ public static class RoomControlPipeline
         });
     }
 
+    /// <summary>执行添加Exception Handler处理。</summary>
     private static void AddExceptionHandler(WebApplication app)
     {
         app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         {
+            // exception：捕获并用于诊断的异常对象。
             var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
             var (statusCode, title) = exception switch
             {
@@ -290,10 +306,13 @@ public static class RoomControlPipeline
             return "'self' ws: wss:";
         }
 
+        // sources：保存sources值。
         var sources = new List<string> { "'self'" };
+        // host：目标主机名或 IP 地址。
         var host = context.Request.Host.Value;
         if (!string.IsNullOrWhiteSpace(host))
         {
+            // scheme：保存scheme值。
             var scheme = context.Request.IsHttps ? "wss" : "ws";
             sources.Add($"{scheme}://{host}");
         }

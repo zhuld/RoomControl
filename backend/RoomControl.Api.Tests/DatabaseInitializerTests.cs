@@ -8,13 +8,17 @@ namespace RoomControl.Api.Tests;
 /// <summary>验证数据库初始化创建当前结构并拒绝自动升级已有数据库。</summary>
 public sealed class DatabaseInitializerTests
 {
+    /// <summary>执行初始化_Upgrades Known Schema Only After Backup处理。</summary>
     [Fact]
     public async Task Initialize_UpgradesKnownSchemaOnlyAfterBackup()
     {
+        // path：文件或资源的完整路径。
         var path = CreateTempPath();
+        // backup：迁移或轮转前创建的备份。
         var backup = path + ".backup";
         try
         {
+            // options：方法或连接使用的配置选项。
             var options = CreateOptions(path);
             await using (var setup = new ControlDbContext(options))
             {
@@ -27,6 +31,7 @@ public sealed class DatabaseInitializerTests
                     ALTER TABLE "CameraRecordings" DROP COLUMN "OwnerUserId";
                     """);
             }
+            // db：新创建的 数据库上下文或当前数据库操作句柄。
             await using var db = new ControlDbContext(options);
             await Assert.ThrowsAsync<IOException>(() => DatabaseInitializer.InitializeAsync(
                 db, CancellationToken.None, _ => throw new IOException("backup failed")));
@@ -34,7 +39,9 @@ public sealed class DatabaseInitializerTests
 
             await DatabaseInitializer.InitializeAsync(db, CancellationToken.None, async _ =>
             {
+                // source：保存source值。
                 await using var source = new SqliteConnection($"Data Source={path}");
+                // destination：保存destination值。
                 await using var destination = new SqliteConnection($"Data Source={backup}");
                 await source.OpenAsync();
                 await destination.OpenAsync();
@@ -45,6 +52,7 @@ public sealed class DatabaseInitializerTests
             db.SiteSettings.Add(new SiteSettings());
             await db.SaveChangesAsync();
             Assert.Equal(7, (await db.SiteSettings.SingleAsync()).RecordingTrashRetentionDays);
+            // backupDb：保存backup Db值。
             await using var backupDb = new ControlDbContext(CreateOptions(backup));
             Assert.False(await HasTableAsync(backupDb, "TrashedRecordingSegments"));
             Assert.Equal(1, await backupDb.Rooms.CountAsync());
@@ -56,17 +64,22 @@ public sealed class DatabaseInitializerTests
         }
     }
 
+    /// <summary>执行初始化_Upgrades Recording Ownership After Backup Without Inferring Old Owners处理。</summary>
     [Fact]
     public async Task Initialize_UpgradesRecordingOwnershipAfterBackupWithoutInferringOldOwners()
     {
+        // path：文件或资源的完整路径。
         var path = CreateTempPath();
+        // backup：迁移或轮转前创建的备份。
         var backup = path + ".backup";
         try
         {
+            // options：方法或连接使用的配置选项。
             var options = CreateOptions(path);
             await using (var setup = new ControlDbContext(options))
             {
                 await setup.Database.EnsureCreatedAsync();
+                // room：新创建的 当前关联的教室。
                 var room = new Room { Name = "existing" };
                 setup.Rooms.Add(room);
                 setup.CameraRecordings.Add(new CameraRecording
@@ -87,21 +100,26 @@ public sealed class DatabaseInitializerTests
                     """);
             }
 
+            // db：新创建的 数据库上下文或当前数据库操作句柄。
             await using var db = new ControlDbContext(options);
             await Assert.ThrowsAsync<IOException>(() => DatabaseInitializer.InitializeAsync(
                 db, CancellationToken.None, _ => throw new IOException("backup failed")));
             await DatabaseInitializer.InitializeAsync(db, CancellationToken.None, async _ =>
             {
+                // source：保存source值。
                 await using var source = new SqliteConnection($"Data Source={path}");
+                // destination：保存destination值。
                 await using var destination = new SqliteConnection($"Data Source={backup}");
                 await source.OpenAsync();
                 await destination.OpenAsync();
                 source.BackupDatabase(destination);
             });
             Assert.Null((await db.CameraRecordings.SingleAsync()).OwnerUserId);
+            // trashed：保存trashed值。
             var trashed = await db.TrashedRecordingSegments.SingleAsync();
             Assert.Null(trashed.OwnerUserId);
             Assert.Null(trashed.DeletedByUserId);
+            // backupDb：保存backup Db值。
             await using var backupDb = new ControlDbContext(CreateOptions(backup));
             Assert.Equal(0, await backupDb.Database.SqlQueryRaw<int>(
                 """SELECT count(*) AS Value FROM pragma_table_info('CameraRecordings') WHERE name = 'OwnerUserId'""")
@@ -114,13 +132,17 @@ public sealed class DatabaseInitializerTests
         }
     }
 
+    /// <summary>执行初始化_Fresh Database Creates Schema处理。</summary>
     [Fact]
     public async Task Initialize_FreshDatabaseCreatesSchema()
     {
+        // path：文件或资源的完整路径。
         var path = CreateTempPath();
         try
         {
+            // options：方法或连接使用的配置选项。
             var options = CreateOptions(path);
+            // db：新创建的 数据库上下文或当前数据库操作句柄。
             await using var db = new ControlDbContext(options);
 
             await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
@@ -128,6 +150,7 @@ public sealed class DatabaseInitializerTests
             db.Rooms.Add(new Room { Name = "A101", Building = "A 栋", Floor = "1F" });
             await db.SaveChangesAsync();
 
+            // room：异步操作返回的 当前关联的教室。
             var room = await db.Rooms.SingleAsync();
             db.SiteSettings.Add(new SiteSettings { RecordingRoot = @"D:\recordings" });
             db.CameraRecordings.Add(new CameraRecording
@@ -152,22 +175,28 @@ public sealed class DatabaseInitializerTests
         }
     }
 
+    /// <summary>执行初始化_Rejects Incomplete Existing Database处理。</summary>
     [Fact]
     public async Task Initialize_RejectsIncompleteExistingDatabase()
     {
+        // path：文件或资源的完整路径。
         var path = CreateTempPath();
         try
         {
+            // options：方法或连接使用的配置选项。
             var options = CreateOptions(path);
             await using (var connection = new SqliteConnection($"Data Source={path}"))
             {
                 await connection.OpenAsync();
+                // command：待执行的命令或数据库命令。
                 await using var command = connection.CreateCommand();
                 command.CommandText = """CREATE TABLE "Rooms" ("Id" TEXT PRIMARY KEY);""";
                 await command.ExecuteNonQueryAsync();
             }
 
+            // db：新创建的 数据库上下文或当前数据库操作句柄。
             await using var db = new ControlDbContext(options);
+            // exception：捕获并用于诊断的异常对象。
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => DatabaseInitializer.InitializeAsync(db, CancellationToken.None));
 
@@ -179,12 +208,15 @@ public sealed class DatabaseInitializerTests
         }
     }
 
+    /// <summary>执行初始化_Rejects Existing Database Missing Column处理。</summary>
     [Fact]
     public async Task Initialize_RejectsExistingDatabaseMissingColumn()
     {
+        // path：文件或资源的完整路径。
         var path = CreateTempPath();
         try
         {
+            // options：方法或连接使用的配置选项。
             var options = CreateOptions(path);
             await using (var setupDb = new ControlDbContext(options))
             {
@@ -194,12 +226,15 @@ public sealed class DatabaseInitializerTests
             await using (var connection = new SqliteConnection($"Data Source={path}"))
             {
                 await connection.OpenAsync();
+                // command：待执行的命令或数据库命令。
                 await using var command = connection.CreateCommand();
                 command.CommandText = """ALTER TABLE "Users" DROP COLUMN "UiPreferencesJson";""";
                 await command.ExecuteNonQueryAsync();
             }
 
+            // db：新创建的 数据库上下文或当前数据库操作句柄。
             await using var db = new ControlDbContext(options);
+            // exception：捕获并用于诊断的异常对象。
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => DatabaseInitializer.InitializeAsync(db, CancellationToken.None));
 
@@ -212,13 +247,17 @@ public sealed class DatabaseInitializerTests
         }
     }
 
+    /// <summary>执行初始化_Assigns Unique Stamps To Legacy Users And Preserves Existing Stamps处理。</summary>
     [Fact]
     public async Task Initialize_AssignsUniqueStampsToLegacyUsersAndPreservesExistingStamps()
     {
+        // path：文件或资源的完整路径。
         var path = CreateTempPath();
         try
         {
+            // options：方法或连接使用的配置选项。
             var options = CreateOptions(path);
+            // db：新创建的 数据库上下文或当前数据库操作句柄。
             await using var db = new ControlDbContext(options);
             await db.Database.EnsureCreatedAsync();
             db.Users.AddRange(
@@ -229,6 +268,7 @@ public sealed class DatabaseInitializerTests
             db.ChangeTracker.Clear();
 
             await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
+            // stamps：保存stamps值。
             var stamps = await db.Users.AsNoTracking().ToDictionaryAsync(user => user.Username, user => user.SecurityStamp);
 
             Assert.False(string.IsNullOrWhiteSpace(stamps["legacy-one"]));
@@ -237,6 +277,7 @@ public sealed class DatabaseInitializerTests
             Assert.Equal("existing-stamp", stamps["current"]);
 
             await DatabaseInitializer.InitializeAsync(db, CancellationToken.None);
+            // repeated：保存repeated值。
             var repeated = await db.Users.AsNoTracking().ToDictionaryAsync(user => user.Username, user => user.SecurityStamp);
             Assert.Equal(stamps["legacy-one"], repeated["legacy-one"]);
             Assert.Equal(stamps["legacy-two"], repeated["legacy-two"]);
@@ -247,23 +288,28 @@ public sealed class DatabaseInitializerTests
         }
     }
 
+    /// <summary>创建Temp Path。</summary>
     private static string CreateTempPath() =>
         Path.Combine(Path.GetTempPath(), $"roomcontrol-init-{Guid.NewGuid():N}.db");
 
+    /// <summary>创建Options。</summary>
     private static DbContextOptions<ControlDbContext> CreateOptions(string path) =>
         new DbContextOptionsBuilder<ControlDbContext>()
             .UseSqlite($"Data Source={path}")
             .Options;
 
+    /// <summary>判断是否满足Has Table条件。</summary>
     private static async Task<bool> HasTableAsync(ControlDbContext db, string name) =>
         await db.Database.SqlQueryRaw<int>(
                 "SELECT COUNT(*) AS Value FROM sqlite_master WHERE type = 'table' AND name = {0}",
                 name)
             .SingleAsync() > 0;
 
+    /// <summary>执行Cleanup的具体处理。</summary>
     private static void Cleanup(string path)
     {
         SqliteConnection.ClearAllPools();
+        // file：当前循环迭代出的元素。
         foreach (var file in new[] { path, path + "-wal", path + "-shm" })
         {
             try

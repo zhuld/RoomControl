@@ -5,6 +5,7 @@ namespace RoomControl.Api.Contracts;
 /// <summary>配置文件版本；导入时只接受当前版本，避免旧程序把未知字段当作默认值。</summary>
 public static class ConfigDocumentVersion
 {
+    /// <summary>编译时常量；初始化值为 1。</summary>
     public const int Current = 1;
 }
 

@@ -6,12 +6,15 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
+/// <summary>定义Schedule Endpoints相关的 HTTP API。</summary>
 internal static class ScheduleEndpoints
 {
+    /// <summary>注册Schedule Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapScheduleEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapGet("/schedules", async (ScheduleService service, CancellationToken cancellationToken) =>
         {
+            // schedules：保存schedules值。
             var schedules = await service.GetAllAsync(cancellationToken);
             return Results.Ok(schedules.Select(schedule => new
             {
@@ -41,6 +44,7 @@ internal static class ScheduleEndpoints
             CancellationToken cancellationToken) =>
         {
             var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request, siteTimeZone);
+            // schedules：保存schedules值。
             var schedules = await service.CreateGroupAsync(
                 request.JoinMappingIds,
                 name,
@@ -49,6 +53,7 @@ internal static class ScheduleEndpoints
                 request.WeekdayMask,
                 request.LocalTime,
                 cancellationToken);
+            // groupId：group Id唯一标识。
             var groupId = schedules[0].GroupId!.Value;
             return Results.Created(
                 $"/api/schedules/groups/{groupId}",
@@ -63,6 +68,7 @@ internal static class ScheduleEndpoints
             CancellationToken cancellationToken) =>
         {
             var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request, siteTimeZone);
+            // schedules：保存schedules值。
             var schedules = await service.UpdateGroupAsync(
                 groupId,
                 request.JoinMappingIds,
@@ -117,6 +123,7 @@ internal static class ScheduleEndpoints
             ScheduleService service,
             CancellationToken cancellationToken) =>
         {
+            // targetCount：异步操作返回的 target Count数量。
             var targetCount = await service.RunGroupOnceAsync(groupId, cancellationToken);
             return Results.Accepted(value: new { groupId, targetCount });
         })
@@ -133,6 +140,7 @@ internal static class ScheduleEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // executions：保存executions值。
             var executions = await db.ScheduleExecutions.AsNoTracking()
                 .Where(item => item.ScheduleId == scheduleId)
                 .OrderByDescending(item => item.ScheduledAtUtc)
@@ -141,7 +149,7 @@ internal static class ScheduleEndpoints
             return Results.Ok(executions);
         });
 
+        // api：保存api值。
         return api;
     }
 }
-

@@ -3,13 +3,16 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
+/// <summary>定义Manual Task Endpoints相关的 HTTP API。</summary>
 internal static class ManualTaskEndpoints
 {
+    /// <summary>注册Manual Task Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapManualTaskEndpoints(this IEndpointRouteBuilder api)
     {
         // 手动任务：一个任务聚合多间教室的同名控制点，显示为总览上的一个执行按钮。
         api.MapGet("/manual-tasks", async (ManualTaskService service, CancellationToken cancellationToken) =>
         {
+            // tasks：保存tasks值。
             var tasks = await service.GetAllAsync(cancellationToken);
             return Results.Ok(tasks.Select(EndpointHelpers.ManualTaskPayload));
         });
@@ -19,6 +22,7 @@ internal static class ManualTaskEndpoints
             ManualTaskService service,
             CancellationToken cancellationToken) =>
         {
+            // task：异步操作返回的 当前待执行或正在执行的任务。
             var task = await service.CreateAsync(
                 request.JoinMappingIds,
                 request.Name,
@@ -33,6 +37,7 @@ internal static class ManualTaskEndpoints
             ManualTaskService service,
             CancellationToken cancellationToken) =>
         {
+            // task：异步操作返回的 当前待执行或正在执行的任务。
             var task = await service.UpdateAsync(
                 taskId,
                 request.JoinMappingIds,
@@ -70,7 +75,9 @@ internal static class ManualTaskEndpoints
             HttpContext context,
             CancellationToken cancellationToken) =>
         {
+            // actor：保存actor值。
             var actor = context.User.Identity?.Name ?? "anonymous";
+            // result：异步操作返回的 本次操作产生的结果。
             var result = await service.RunAsync(taskId, actor, cancellationToken);
             return Results.Ok(result);
         }).RequireAuthorization("OperatorOrAdmin");
@@ -81,11 +88,12 @@ internal static class ManualTaskEndpoints
             ManualTaskService service,
             CancellationToken cancellationToken) =>
         {
+            // executions：保存executions值。
             var executions = await service.GetExecutionsAsync(taskId, cancellationToken);
             return Results.Ok(executions);
         });
 
+        // api：保存api值。
         return api;
     }
 }
-

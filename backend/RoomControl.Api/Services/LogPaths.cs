@@ -3,8 +3,10 @@ namespace RoomControl.Api.Services;
 /// <summary>日志目录解析；生产环境由部署脚本指向数据目录，开发环境落到程序目录下的 logs。</summary>
 public static class LogPaths
 {
+    /// <summary>执行解析或确定Directory处理。</summary>
     public static string ResolveDirectory(IConfiguration configuration)
     {
+        // configured：从配置中读取的值。
         var configured = configuration["Diagnostics:LogDirectory"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -20,11 +22,13 @@ public static class LogPaths
         try
         {
             Directory.CreateDirectory(path);
+            // probe：保存probe值。
             var probe = Path.Combine(path, $".write-probe-{Guid.NewGuid():N}");
             File.WriteAllText(probe, "probe");
             File.Delete(probe);
             return true;
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return false;

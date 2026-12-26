@@ -7,14 +7,22 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public sealed class RoomControlDiagnostics
 {
+    /// <summary>保存所属实例的pulse Counter状态。</summary>
     private readonly Counter<long> _pulseCounter;
+    /// <summary>保存所属实例的join Update Counter状态。</summary>
     private readonly Counter<long> _joinUpdateCounter;
+    /// <summary>保存所属实例的connection Change Counter状态。</summary>
     private readonly Counter<long> _connectionChangeCounter;
+    /// <summary>保存所属实例的pulse Success状态。</summary>
     private long _pulseSuccess;
+    /// <summary>保存所属实例的pulse Failure状态。</summary>
     private long _pulseFailure;
+    /// <summary>保存所属实例的join Updates状态。</summary>
     private long _joinUpdates;
+    /// <summary>保存所属实例的connection Changes状态。</summary>
     private long _connectionChanges;
 
+    /// <summary>执行Room Control Diagnostics的具体处理。</summary>
     public RoomControlDiagnostics()
     {
         // 持有 Meter 实例，避免被 GC 回收导致外部采集器失去订阅。
@@ -27,6 +35,7 @@ public sealed class RoomControlDiagnostics
             "roomcontrol.connection_changes", "count", "Controller online/offline transitions");
     }
 
+    /// <summary>执行Record Pulse的具体处理。</summary>
     public void RecordPulse(bool succeeded)
     {
         if (succeeded)
@@ -41,6 +50,7 @@ public sealed class RoomControlDiagnostics
         _pulseCounter.Add(1, new KeyValuePair<string, object?>("result", succeeded ? "success" : "failure"));
     }
 
+    /// <summary>执行Record Join Updates的具体处理。</summary>
     public void RecordJoinUpdates(int count)
     {
         if (count <= 0)
@@ -52,12 +62,14 @@ public sealed class RoomControlDiagnostics
         _joinUpdateCounter.Add(count);
     }
 
+    /// <summary>执行Record Connection Change的具体处理。</summary>
     public void RecordConnectionChange()
     {
         Interlocked.Increment(ref _connectionChanges);
         _connectionChangeCounter.Add(1);
     }
 
+    /// <summary>执行Snapshot的具体处理。</summary>
     public DiagnosticsSnapshot Snapshot() =>
         new(
             Interlocked.Read(ref _pulseSuccess),
@@ -66,6 +78,8 @@ public sealed class RoomControlDiagnostics
             Interlocked.Read(ref _connectionChanges));
 }
 
+/// <summary>表示Diagnostics Snapshot相关的数据和职责。</summary>
+/// <summary>执行Diagnostics Snapshot的具体处理。</summary>
 public sealed record DiagnosticsSnapshot(
     long PulseSuccess,
     long PulseFailure,

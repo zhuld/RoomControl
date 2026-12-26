@@ -5,27 +5,35 @@ using System.Text.Json;
 
 namespace RoomControl.Tray
 {
+    /// <summary>保存Tray Settings相关的配置值。</summary>
     [DataContract]
     public sealed class TraySettings
     {
+        /// <summary>获取或设置InstallDir的当前值。</summary>
         [DataMember(Name = "installDir", Order = 0)]
         public string InstallDir { get; set; } = string.Empty;
 
+        /// <summary>获取或设置DataDir的当前值。</summary>
         [DataMember(Name = "dataDir", Order = 1)]
         public string DataDir { get; set; } = string.Empty;
 
+        /// <summary>获取或设置Port的当前值。</summary>
         [DataMember(Name = "port", Order = 2)]
         public int Port { get; set; } = TrayConstants.DefaultPort;
 
+        /// <summary>获取或设置ListenHost的当前值。</summary>
         [DataMember(Name = "listenHost", Order = 3)]
         public string ListenHost { get; set; } = TrayConstants.DefaultListenHost;
 
+        /// <summary>获取或设置AutoStartWithWindows的当前值。</summary>
         [DataMember(Name = "autoStartWithWindows", Order = 4)]
         public bool AutoStartWithWindows { get; set; }
 
+        /// <summary>获取或设置StartPlatformOnTrayLaunch的当前值。</summary>
         [DataMember(Name = "startPlatformOnTrayLaunch", Order = 5)]
         public bool StartPlatformOnTrayLaunch { get; set; } = true;
 
+        /// <summary>获取或设置RecordingRoot的当前值。</summary>
         [DataMember(Name = "recordingRoot", Order = 6)]
         public string? RecordingRoot { get; set; }
 
@@ -44,9 +52,11 @@ namespace RoomControl.Tray
             get { return Path.Combine(DataDir, TrayConstants.DatabaseFileName); }
         }
 
+        /// <summary>返回有效录像目录：优先使用显式配置，否则读取 RecordingStorage 或 Camera 配置，均无时使用数据目录下的 recordings。</summary>
         public string EffectiveRecordingRoot()
         {
             if (!string.IsNullOrWhiteSpace(RecordingRoot)) return Path.GetFullPath(RecordingRoot);
+            // configured：从配置中读取的值。
             var configured = ReadRecordingConfiguration("RecordingStorage")
                 ?? string.Empty;
             if (string.IsNullOrWhiteSpace(configured)) configured = ReadRecordingConfiguration("Camera") ?? string.Empty;
@@ -55,22 +65,30 @@ namespace RoomControl.Tray
                 : Path.GetFullPath(configured.Trim(), InstallDir);
         }
 
+        /// <summary>返回旧版录像目录，用于迁移兼容；优先读取 Camera 配置，否则使用安装目录下的 data/recordings。</summary>
         public string LegacyRecordingRoot()
         {
+            // configured：从配置中读取的值。
             var configured = ReadRecordingConfiguration("Camera");
             return string.IsNullOrWhiteSpace(configured)
                 ? Path.Combine(InstallDir, "data", "recordings")
                 : Path.GetFullPath(configured, InstallDir);
         }
 
+        /// <summary>读取Recording Configuration并返回结果。</summary>
         private string? ReadRecordingConfiguration(string section)
         {
+            // value：经判断或转换后的单个值。
             string? value = null;
+            // name：当前循环迭代出的元素。
             foreach (var name in new[] { "appsettings.json", "appsettings.Production.json" })
             {
+                // path：文件或资源的完整路径。
                 var path = Path.Combine(InstallDir, name);
                 if (!File.Exists(path)) continue;
+                // stream：流式读取或写入的资源。
                 using var stream = File.OpenRead(path);
+                // json：解析出的 JSON 文档或片段。
                 using var json = JsonDocument.Parse(stream, new JsonDocumentOptions
                 {
                     CommentHandling = JsonCommentHandling.Skip,
@@ -83,9 +101,11 @@ namespace RoomControl.Tray
             return Environment.GetEnvironmentVariable(section + "__" + (section == "Camera" ? "RecordingRoot" : "Root")) ?? value;
         }
 
+        /// <summary>尝试Get Property；失败时返回失败状态而不抛出预期外异常。</summary>
         private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
         {
             if (element.ValueKind == JsonValueKind.Object)
+                // property：当前循环迭代出的元素。
                 foreach (var property in element.EnumerateObject())
                     if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
                     {
@@ -126,11 +146,13 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>执行Clone的具体处理。</summary>
         public TraySettings Clone()
         {
             return (TraySettings)MemberwiseClone();
         }
 
+        /// <summary>规范化Normalize并更新对象状态。</summary>
         public void Normalize()
         {
             InstallDir = NormalizeDirectory(InstallDir);
@@ -147,6 +169,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>创建Default。</summary>
         public static TraySettings CreateDefault()
         {
             return new TraySettings
@@ -156,6 +179,7 @@ namespace RoomControl.Tray
             };
         }
 
+        /// <summary>规范化Directory并更新对象状态。</summary>
         private static string NormalizeDirectory(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -165,10 +189,13 @@ namespace RoomControl.Tray
 
             try
             {
+                // fullPath：规范化后的完整路径。
                 var fullPath = Path.GetFullPath(value.Trim());
+                // root：目录或查找范围的根路径。
                 var root = Path.GetPathRoot(fullPath);
                 if (!string.IsNullOrEmpty(root) && fullPath.Length <= root.Length)
                 {
+                    // root：目录或查找范围的根路径。
                     return root;
                 }
 
@@ -180,6 +207,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>获取Local Host。</summary>
         private static string GetLocalHost(string host)
         {
             if (string.Equals(host, "::", StringComparison.Ordinal)
@@ -196,6 +224,7 @@ namespace RoomControl.Tray
                 return "127.0.0.1";
             }
 
+            // host：目标主机名或 IP 地址。
             return host;
         }
     }

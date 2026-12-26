@@ -26,7 +26,7 @@ src/
 ├─ api-types.ts          # 由 docs/openapi 生成的 OpenAPI 类型（npm run gen:api）
 ├─ components/
 │  ├─ pages/             # 登录、总览、操作、配置和日志页面
-│  ├─ settings/          # 九个配置分区（见下）
+│  ├─ settings/          # 八个配置分区（见下）
 │  ├─ layout/            # 应用导航组件
 │  ├─ operate/           # 教室操作业务组件
 │  └─ ui/                # 交互原语、状态组件与品牌组件

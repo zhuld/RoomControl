@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, readCurrentUser } from './api'
 
+// afterEach 方法：执行该对象的after Each操作并更新或返回所需状态。
 afterEach(() => vi.unstubAllGlobals())
 
 describe('读取登录状态', () => {

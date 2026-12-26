@@ -8,22 +8,36 @@ using Hardcodet.Wpf.TaskbarNotification;
 
 namespace RoomControl.Tray
 {
+    /// <summary>表示Tray Application Context相关的数据和职责。</summary>
     internal sealed class TrayApplicationContext : IDisposable
     {
+        /// <summary>保存所属实例的store状态。</summary>
         private readonly TraySettingsStore _store;
+        /// <summary>保存所属实例的controller状态。</summary>
         private readonly PlatformController _controller;
+        /// <summary>保存所属实例的host状态。</summary>
         private readonly TrayHost _host;
+        /// <summary>保存所属实例的timer状态。</summary>
         private readonly DispatcherTimer _timer;
+        /// <summary>保存所属实例的activation Server状态。</summary>
         private readonly ActivationServer _activationServer;
+        /// <summary>保存所属实例的dispatcher状态。</summary>
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
+        /// <summary>保存所属实例的settings状态。</summary>
         private TraySettings _settings;
+        /// <summary>保存所属实例的last Status状态。</summary>
         private PlatformStatus _lastStatus = new PlatformStatus { State = PlatformState.Stopped };
+        /// <summary>保存所属实例的operation Running状态。</summary>
         private bool _operationRunning;
+        /// <summary>保存所属实例的refreshing Status状态。</summary>
         private bool _refreshingStatus;
+        /// <summary>保存所属实例的settings Open状态。</summary>
         private bool _settingsOpen;
+        /// <summary>保存所属实例的disposed状态。</summary>
         private bool _disposed;
 
+        /// <summary>执行Tray Application Context的具体处理。</summary>
         public TrayApplicationContext(TrayLaunchOptions options)
         {
             TrayLog.Initialize();
@@ -64,6 +78,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>释放Dispose。</summary>
         public void Dispose()
         {
             if (_disposed) return;
@@ -78,6 +93,7 @@ namespace RoomControl.Tray
             TrayIconFactory.DisposeAll();
         }
 
+        /// <summary>执行Begin Invoke的具体处理。</summary>
         private void BeginInvoke(Action action)
         {
             if (_disposed) return;
@@ -89,17 +105,20 @@ namespace RoomControl.Tray
                     _dispatcher.BeginInvoke(action);
                 }
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Warn("无法调度托盘界面操作：" + ex.Message);
             }
         }
 
+        /// <summary>处理On Timer Tick事件并执行相应副作用。</summary>
         private void OnTimerTick(object? sender, EventArgs e)
         {
             RefreshStatusAsync();
         }
 
+        /// <summary>执行刷新Status处理。</summary>
         private void RefreshStatusAsync()
         {
             if (_refreshingStatus || _disposed) return;
@@ -124,20 +143,24 @@ namespace RoomControl.Tray
                 });
         }
 
+        /// <summary>应用Status并更新当前状态。</summary>
         private void ApplyStatus(PlatformStatus status)
         {
             if (_disposed) return;
 
             _lastStatus = status;
+            // display：保存display值。
             var display = GetStatusDisplay(status);
             _host.SetIconSource(TrayIconFactory.Get(status.State));
             _host.SetTooltipText("RoomControl - " + display + "\nMediaMTX：" + status.MediaMtxStatus);
             UpdateMenuItemState();
 
+            // detail：保存detail值。
             var detail = GetDetailDisplay(status);
             _host.UpdateStatusText("状态：" + display, status.MediaMtxStatus, string.IsNullOrEmpty(detail) ? null : detail);
         }
 
+        /// <summary>获取Status Display。</summary>
         private static string GetStatusDisplay(PlatformStatus status)
         {
             switch (status.State)
@@ -157,6 +180,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>获取Detail Display。</summary>
         private string GetDetailDisplay(PlatformStatus status)
         {
             switch (status.State)
@@ -174,31 +198,42 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>更新Menu Item State。</summary>
         private void UpdateMenuItemState()
         {
+            // running：保存running值。
             var running = _lastStatus.IsRunning;
             _host.UpdateMenuState(running, _operationRunning, _settings.AutoStartWithWindows);
         }
 
+        /// <summary>处理On Open Clicked事件并执行相应副作用。</summary>
         public void OnOpenClicked() => _controller.OpenBrowser();
 
+        /// <summary>处理On Start Clicked事件并执行相应副作用。</summary>
         public void OnStartClicked() => StartPlatform(false);
 
+        /// <summary>处理On Stop Clicked事件并执行相应副作用。</summary>
         public void OnStopClicked() => RunOperation("正在停止平台...", PlatformState.Stopped, _controller.Stop, false);
 
+        /// <summary>处理On Restart Clicked事件并执行相应副作用。</summary>
         public void OnRestartClicked() => RunOperation("正在重启平台...", PlatformState.Starting, _controller.Restart, false);
 
+        /// <summary>处理On Settings Clicked事件并执行相应副作用。</summary>
         public void OnSettingsClicked() => ShowSettings();
 
+        /// <summary>处理On Logs Clicked事件并执行相应副作用。</summary>
         public void OnLogsClicked() => _controller.OpenLogs();
 
+        /// <summary>处理On Exit Clicked事件并执行相应副作用。</summary>
         public void OnExitClicked() => ExitApplication();
 
+        /// <summary>执行启动Platform处理。</summary>
         private void StartPlatform(bool silent)
         {
             RunOperation("正在启动平台...", PlatformState.Starting, _controller.Start, silent);
         }
 
+        /// <summary>在托盘界面调度器上执行指定操作。</summary>
         private void RunOperation(string progressText, PlatformState progressState, Func<PlatformOperationResult> operation, bool silent)
         {
             if (_operationRunning || _disposed) return;
@@ -246,6 +281,7 @@ namespace RoomControl.Tray
                 });
         }
 
+        /// <summary>打开设置窗口。</summary>
         private async void ShowSettings()
         {
             if (_disposed || _operationRunning || _settingsOpen) return;
@@ -257,22 +293,27 @@ namespace RoomControl.Tray
                 {
                     try
                     {
+                        // currentStatus：current Status状态值。
                         var currentStatus = _controller.GetStatus();
                         if (currentStatus.IsRunning)
                         {
                             _lastStatus = currentStatus;
                         }
                     }
+                    // ex：当前捕获并用于诊断的异常对象。
                     catch (Exception ex)
                     {
                         TrayLog.Warn("打开设置前刷新平台状态失败：" + ex.Message);
                     }
                 }
 
+                // before：保存before值。
                 var before = _settings.Clone();
+                // window：保存window值。
                 var window = new SettingsWindow(_settings.Clone(), _store.ConfigPath);
                 if (window.ShowDialog() != true) return;
 
+                // migrateStorage：保存migrate Storage值。
                 var migrateStorage = !string.IsNullOrWhiteSpace(before.DataDir)
                     && (before.IsConfigured || File.Exists(before.DatabasePath))
                     && StorageMigration.IsRequired(before, window.Settings);
@@ -282,6 +323,7 @@ namespace RoomControl.Tray
                     return;
                 }
 
+                // changedForRunningProcess：保存changed For Running Process值。
                 var changedForRunningProcess = _lastStatus.IsRunning
                     && (!string.Equals(before.InstallDir, window.Settings.InstallDir, StringComparison.OrdinalIgnoreCase)
                         || !string.Equals(before.DataDir, window.Settings.DataDir, StringComparison.OrdinalIgnoreCase)
@@ -289,6 +331,7 @@ namespace RoomControl.Tray
                         || before.Port != window.Settings.Port
                         || !string.Equals(before.ListenHost, window.Settings.ListenHost, StringComparison.OrdinalIgnoreCase));
 
+                // restart：保存布尔控制状态。
                 var restart = false;
                 if (changedForRunningProcess)
                 {
@@ -298,6 +341,7 @@ namespace RoomControl.Tray
 
                 if (changedForRunningProcess && _lastStatus.IsRunning)
                 {
+                    // stopResult：保存操作结果。
                     var stopResult = _controller.Stop();
                     if (!stopResult.Success)
                     {
@@ -329,6 +373,7 @@ namespace RoomControl.Tray
                     RefreshStatusAsync();
                 }
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("处理托盘设置失败。", ex);
@@ -340,10 +385,12 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>执行存储迁移并返回迁移是否改变数据。</summary>
         private async Task MigrateStorageAsync(TraySettings before, TraySettings after)
         {
             _operationRunning = true;
             UpdateMenuItemState();
+            // migration：保存migration值。
             var migration = new StorageMigration();
             try
             {
@@ -351,6 +398,7 @@ namespace RoomControl.Tray
                 {
                     if (_controller.IsServiceInstalled())
                         throw new InvalidOperationException("当前安装由 Windows 服务管理，请使用部署工具修改数据和录像目录。");
+                    // result：本次操作产生的结果。
                     var result = _controller.Stop();
                     if (!result.Success) throw new InvalidOperationException(result.Message);
                     _controller.VerifyStoppedForMigration();
@@ -359,6 +407,7 @@ namespace RoomControl.Tray
                         throw new IOException("无法保存新配置：" + _store.ConfigPath);
                 });
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("迁移数据失败。", ex);
@@ -366,6 +415,7 @@ namespace RoomControl.Tray
                 {
                     await Task.Run(() => migration.Rollback());
                 }
+                // rollbackError：当前捕获并用于诊断的异常对象。
                 catch (Exception rollbackError)
                 {
                     TrayLog.Error("迁移回滚失败。", rollbackError);
@@ -386,6 +436,7 @@ namespace RoomControl.Tray
             {
                 await Task.Run(() => migration.Complete(before, after));
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("清理迁移后的原文件失败。", ex);
@@ -397,6 +448,7 @@ namespace RoomControl.Tray
                     || (after.AutoStartWithWindows && !AutoStartManager.IsEnabled()))
                     ApplyAutoStart(after.AutoStartWithWindows);
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("更新开机自动启动失败。", ex);
@@ -406,10 +458,12 @@ namespace RoomControl.Tray
             StartPlatform(false);
         }
 
+        /// <summary>停止托盘及平台组件并退出应用。</summary>
         private void ExitApplication()
         {
             if (_operationRunning || _disposed) return;
 
+            // status：本次操作的状态码或状态值。
             var status = _lastStatus;
             if (_settings.IsConfigured)
             {
@@ -417,6 +471,7 @@ namespace RoomControl.Tray
                 {
                     status = _controller.GetStatus();
                 }
+                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     TrayLog.Warn("退出前刷新平台状态失败：" + ex.Message);
@@ -430,6 +485,7 @@ namespace RoomControl.Tray
                 _operationRunning = true;
                 try
                 {
+                    // result：保存异步任务及其后续完成结果。
                     var result = Task.Run(() => _controller.Stop()).GetAwaiter().GetResult();
                     if (!result.Success)
                     {
@@ -438,6 +494,7 @@ namespace RoomControl.Tray
                         return;
                     }
                 }
+                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     TrayLog.Error("退出时停止平台失败。", ex);
@@ -454,11 +511,13 @@ namespace RoomControl.Tray
             Application.Current.Shutdown();
         }
 
+        /// <summary>处理On Activated事件并执行相应副作用。</summary>
         private void OnActivated()
         {
             BeginInvoke(ShowSettings);
         }
 
+        /// <summary>显示托盘气泡通知。</summary>
         private void ShowBalloon(string title, string text, BalloonIcon icon)
         {
             if (_disposed) return;
@@ -467,12 +526,14 @@ namespace RoomControl.Tray
             {
                 _host.ShowBalloon(title, text, icon);
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Warn("显示托盘通知失败：" + ex.Message);
             }
         }
 
+        /// <summary>显示警告提示。</summary>
         private static void ShowWarning(string message) =>
             System.Windows.MessageBox.Show(
                 message,
@@ -480,6 +541,7 @@ namespace RoomControl.Tray
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
+        /// <summary>显示错误提示。</summary>
         private static void ShowError(string message) =>
             System.Windows.MessageBox.Show(
                 message,
@@ -487,6 +549,7 @@ namespace RoomControl.Tray
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
 
+        /// <summary>显示确认对话框并返回用户选择。</summary>
         private static bool ConfirmQuestion(string message) =>
             System.Windows.MessageBox.Show(
                 message,
@@ -494,6 +557,7 @@ namespace RoomControl.Tray
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question) == MessageBoxResult.Yes;
 
+        /// <summary>应用Auto Start并更新当前状态。</summary>
         private bool ApplyAutoStart(bool enabled)
         {
             if (AutoStartManager.SetEnabled(enabled, GetPreferredTrayPath())) return true;
@@ -502,10 +566,12 @@ namespace RoomControl.Tray
             return false;
         }
 
+        /// <summary>同步系统开机自启动设置。</summary>
         private void SyncAutoStart()
         {
             try
             {
+                // preferredPath：preferred Path文件或目录路径。
                 var preferredPath = GetPreferredTrayPath();
                 if (_settings.AutoStartWithWindows)
                 {
@@ -519,19 +585,23 @@ namespace RoomControl.Tray
                     AutoStartManager.SetEnabled(false);
                 }
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("同步开机自启动设置失败。", ex);
             }
         }
 
+        /// <summary>获取Preferred Tray Path。</summary>
         private string GetPreferredTrayPath()
         {
             if (!string.IsNullOrWhiteSpace(_settings.InstallDir))
             {
+                // installed：目标功能或组件的当前安装状态。
                 var installed = Path.Combine(_settings.InstallDir, TrayConstants.TrayExeFileName);
                 if (Path.IsPathRooted(installed) && File.Exists(installed))
                 {
+                    // installed：目标功能或组件的当前安装状态。
                     return installed;
                 }
             }

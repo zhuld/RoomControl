@@ -11,10 +11,13 @@ public sealed class RoomCameraConfigTests
     [InlineData("rtsp://10.0.0.10:8554/live/main")]
     [InlineData("rtsp://172.16.5.4:554/live")]
     [InlineData("rtsp://camera.example.com:554/cam/realmonitor")]
+    /// <summary>应用Rtsp_Allows Lan Cameras并更新当前状态。</summary>
     [InlineData("rtsp://192.168.1.64:554/cam/realmonitor?channel=2&subtype=1")]
+    /// <summary>应用Rtsp_Allows Lan Cameras并更新当前状态。</summary>
     [InlineData("rtsp://192.168.1.64:554/cam/realmonitor?subtype=0&channel=1")]
     public void ApplyRtsp_AllowsLanCameras(string rtspUrl)
     {
+        // room：新创建的 当前关联的教室。
         var room = new Room();
 
         RoomCameraConfig.ApplyRtsp(room, rtspUrl, "admin", "pwd", TestSecrets.Protector, string.Empty);
@@ -40,19 +43,24 @@ public sealed class RoomCameraConfigTests
     [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=0&subtype=0")]
     [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=100&subtype=0")]
     [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=1&subtype=2")]
+    /// <summary>应用Rtsp_Rejects Unsupported Or Unsafe Addresses并更新当前状态。</summary>
     [InlineData("rtsp://192.168.1.64/cam/realmonitor?channel=1&subtype=0&subtype=1")]
+    /// <summary>应用Rtsp_Rejects Unsupported Or Unsafe Addresses并更新当前状态。</summary>
     [InlineData("rtsp://192.168.1.64/other?channel=1&subtype=0")]
     public void ApplyRtsp_RejectsUnsupportedOrUnsafeAddresses(string rtspUrl)
     {
+        // room：新创建的 当前关联的教室。
         var room = new Room();
 
         Assert.Throws<ArgumentException>(() =>
             RoomCameraConfig.ApplyRtsp(room, rtspUrl, "admin", "pwd", TestSecrets.Protector, string.Empty));
     }
 
+    /// <summary>应用Rtsp_Empty Url Clears Config并更新当前状态。</summary>
     [Fact]
     public void ApplyRtsp_EmptyUrlClearsConfig()
     {
+        // room：新创建的 当前关联的教室。
         var room = new Room
         {
             CameraHost = "192.168.1.64",
@@ -69,9 +77,11 @@ public sealed class RoomCameraConfigTests
         Assert.Equal(string.Empty, room.CameraPassword);
     }
 
+    /// <summary>应用Legacy_Converts Hikvision Channel To Rtsp Url并更新当前状态。</summary>
     [Fact]
     public void ApplyLegacy_ConvertsHikvisionChannelToRtspUrl()
     {
+        // room：新创建的 当前关联的教室。
         var room = new Room();
 
         RoomCameraConfig.ApplyLegacy(

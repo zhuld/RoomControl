@@ -8,8 +8,10 @@ namespace RoomControl.Tray
     /// <summary>向已运行的托盘实例发送激活信号（显示设置窗口）。</summary>
     internal static class ActivationClient
     {
+        /// <summary>通知已运行的现有实例。</summary>
         public static void NotifyExisting()
         {
+            // attempt：循环使用的局部状态或迭代变量。
             for (var attempt = 0; attempt < 5; attempt++)
             {
                 try
@@ -26,6 +28,7 @@ namespace RoomControl.Tray
 
                     return;
                 }
+                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     if (attempt == 4)
@@ -74,6 +77,7 @@ namespace RoomControl.Tray
             _thread.Start();
         }
 
+        /// <summary>释放Dispose。</summary>
         public void Dispose()
         {
             _running = false;
@@ -94,6 +98,7 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>列出en Loop。</summary>
         private void ListenLoop()
         {
             while (_running)
@@ -124,6 +129,7 @@ namespace RoomControl.Tray
                         }
                     }
                 }
+                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     if (_running)

@@ -11,8 +11,11 @@ public sealed class JoinStatePipeline(
     ControllerStateStore stateStore,
     ILogger<JoinStatePipeline> logger) : BackgroundService
 {
+    /// <summary>编译时常量；初始化值为 500。</summary>
     private const int MaxBatchSize = 500;
+    /// <summary>保存用于Shutdown Drain Timeout的类型级状态。</summary>
     private static readonly TimeSpan ShutdownDrainTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>保存所属实例的commands状态。</summary>
     private readonly Channel<Command> _commands = Channel.CreateBounded<Command>(
         new BoundedChannelOptions(10_000)
         {
@@ -21,6 +24,7 @@ public sealed class JoinStatePipeline(
             FullMode = BoundedChannelFullMode.Wait
         });
 
+    /// <summary>执行Enqueue的具体处理。</summary>
     public ValueTask EnqueueAsync(Guid controllerId, AdapterJoinUpdate update, CancellationToken cancellationToken) =>
         _commands.Writer.WriteAsync(new UpdateCommand(controllerId, update), cancellationToken);
 
@@ -30,6 +34,7 @@ public sealed class JoinStatePipeline(
         IReadOnlyCollection<int> reportedJoinNumbers,
         CancellationToken cancellationToken)
     {
+        // completion：保存completion值。
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await _commands.Writer.WriteAsync(new ReconcileCommand(controllerId, reportedJoinNumbers, completion), cancellationToken);
         await completion.Task.WaitAsync(cancellationToken);
@@ -38,17 +43,20 @@ public sealed class JoinStatePipeline(
     /// <summary>等待所有已排队命令处理完成；主要用于测试和优雅停机。</summary>
     public async Task FlushAsync(CancellationToken cancellationToken)
     {
+        // completion：保存completion值。
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await _commands.Writer.WriteAsync(new FlushCommand(completion), cancellationToken);
         await completion.Task.WaitAsync(cancellationToken);
     }
 
+    /// <summary>执行执行Execute处理。</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
             while (await _commands.Reader.WaitToReadAsync(stoppingToken))
             {
+                // batch：保存batch值。
                 var batch = new List<Command>(MaxBatchSize);
                 while (batch.Count < MaxBatchSize && _commands.Reader.TryRead(out var command))
                 {
@@ -61,6 +69,7 @@ public sealed class JoinStatePipeline(
                     {
                         await ProcessBatchAsync(batch, stoppingToken);
                     }
+                    // exception：当前捕获并用于诊断的异常对象。
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
                         logger.LogError(exception, "处理 Join 状态管道批次失败");
@@ -74,6 +83,7 @@ public sealed class JoinStatePipeline(
         }
     }
 
+    /// <summary>执行停止Stop处理。</summary>
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         // 先停止接收新命令并排空队列，避免停机时丢失最后一批状态；
@@ -99,9 +109,12 @@ public sealed class JoinStatePipeline(
         await base.StopAsync(cancellationToken);
     }
 
+    /// <summary>执行Process Batch的具体处理。</summary>
     private async Task ProcessBatchAsync(List<Command> batch, CancellationToken cancellationToken)
     {
+        // updates：新创建的 待批量执行的数据库更新列表。
         var updates = new List<UpdateCommand>();
+        // command：当前循环迭代出的元素。
         foreach (var command in batch)
         {
             if (command is UpdateCommand update)
@@ -125,6 +138,7 @@ public sealed class JoinStatePipeline(
                             cancellationToken);
                         reconcile.Completion.TrySetResult();
                     }
+                    // exception：当前捕获并用于诊断的异常对象。
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
                         logger.LogError(exception, "纠正中控 {ControllerId} 的未上报状态失败", reconcile.ControllerId);
@@ -141,8 +155,10 @@ public sealed class JoinStatePipeline(
         await SaveUpdatesAsync(updates, cancellationToken);
     }
 
+    /// <summary>执行Fail Batch的具体处理。</summary>
     private static void FailBatch(List<Command> batch, Exception exception)
     {
+        // command：当前循环迭代出的元素。
         foreach (var command in batch)
         {
             switch (command)
@@ -157,8 +173,10 @@ public sealed class JoinStatePipeline(
         }
     }
 
+    /// <summary>保存Updates。</summary>
     private async Task SaveUpdatesAsync(List<UpdateCommand> updates, CancellationToken cancellationToken)
     {
+        // group：当前循环迭代出的元素。
         foreach (var group in updates.GroupBy(update => update.ControllerId))
         {
             try
@@ -168,6 +186,7 @@ public sealed class JoinStatePipeline(
                     group.Select(update => update.Update).ToList(),
                     cancellationToken);
             }
+            // exception：当前捕获并用于诊断的异常对象。
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 logger.LogError(exception, "批量保存中控 {ControllerId} 的 Join 状态失败", group.Key);
@@ -176,14 +195,21 @@ public sealed class JoinStatePipeline(
         }
     }
 
+    /// <summary>表示Command相关的数据和职责。</summary>
     private abstract record Command;
 
+    /// <summary>表示Update Command相关的数据和职责。</summary>
+    /// <summary>更新Command。</summary>
     private sealed record UpdateCommand(Guid ControllerId, AdapterJoinUpdate Update) : Command;
 
+    /// <summary>表示Reconcile Command相关的数据和职责。</summary>
+    /// <summary>执行Reconcile Command的具体处理。</summary>
     private sealed record ReconcileCommand(
         Guid ControllerId,
         IReadOnlyCollection<int> ReportedJoinNumbers,
         TaskCompletionSource Completion) : Command;
 
+    /// <summary>表示Flush Command相关的数据和职责。</summary>
+    /// <summary>执行Flush Command的具体处理。</summary>
     private sealed record FlushCommand(TaskCompletionSource Completion) : Command;
 }

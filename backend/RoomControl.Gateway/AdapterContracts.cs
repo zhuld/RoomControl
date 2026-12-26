@@ -16,14 +16,17 @@ public sealed record AdapterJoinUpdate(
     ushort? AnalogValue,
     string? SerialValue)
 {
+    /// <summary>执行Adapter Join Update的具体处理。</summary>
     public AdapterJoinUpdate(int joinNumber, bool value)
         : this(joinNumber, AdapterJoinKind.Digital, value, null, null)
     {
     }
 
+    /// <summary>执行Analog的具体处理。</summary>
     public static AdapterJoinUpdate Analog(int joinNumber, ushort value) =>
         new(joinNumber, AdapterJoinKind.Analog, null, value, null);
 
+    /// <summary>执行Serial的具体处理。</summary>
     public static AdapterJoinUpdate Serial(int joinNumber, string value) =>
         new(joinNumber, AdapterJoinKind.Serial, null, null, value);
 }

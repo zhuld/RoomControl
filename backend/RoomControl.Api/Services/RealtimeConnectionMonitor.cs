@@ -14,8 +14,10 @@ public sealed class RealtimeConnectionMonitor(
     /// <summary>复核间隔。</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
 
+    /// <summary>执行执行Execute处理。</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // timer：保存timer值。
         using var timer = new PeriodicTimer(Interval);
         try
         {
@@ -30,6 +32,7 @@ public sealed class RealtimeConnectionMonitor(
                 {
                     Revalidate();
                 }
+                // exception：当前捕获并用于诊断的异常对象。
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     logger.LogWarning(exception, "Failed to revalidate SignalR connections.");
@@ -41,20 +44,28 @@ public sealed class RealtimeConnectionMonitor(
         }
     }
 
+    /// <summary>执行Revalidate的具体处理。</summary>
     private void Revalidate()
     {
+        // scope：保存scope值。
         using var scope = scopeFactory.CreateScope();
+        // userService：user Service业务服务。
         var userService = scope.ServiceProvider.GetRequiredService<UserService>();
+        // sessions：保存sessions值。
         var sessions = new Dictionary<string, (bool IsValid, bool IsAdmin)>(StringComparer.Ordinal);
         connections.RemoveInvalid((username, securityStamp) =>
         {
             if (sessions.TryGetValue(username, out var cached))
             {
+                // cached：保存cached值。
                 return cached;
             }
 
+            // session：保存session值。
             var session = userService.GetActiveSession(username);
+            // valid：保存布尔控制状态。
             var valid = false;
+            // isAdmin：保存布尔控制状态。
             var isAdmin = false;
             if (session is { } active)
             {
@@ -63,8 +74,10 @@ public sealed class RealtimeConnectionMonitor(
                 isAdmin = valid && active.Role == UserRole.Admin;
             }
 
+            // result：本次操作产生的结果。
             var result = (valid, isAdmin);
             sessions[username] = result;
+            // result：本次操作产生的结果。
             return result;
         });
     }

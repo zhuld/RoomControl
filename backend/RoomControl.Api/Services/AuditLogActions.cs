@@ -74,7 +74,9 @@ public static partial class AuditLogActions
     /// <returns>可读的操作描述。</returns>
     public static string Resolve(string method, string route, string? detail)
     {
+        // key：用于查找、加密或签名的键。
         var key = $"{method} {NormalizeRoute(route)}";
+        // label：保存label值。
         var label = Labels.TryGetValue(key, out var found) ? found : key;
         return string.IsNullOrWhiteSpace(detail) ? label : $"{label} {detail}";
     }
@@ -91,6 +93,7 @@ public static partial class AuditLogActions
             return $"保存摄像头预置位 {presetId.Value}";
         }
 
+        // directionName：保存名称。
         var directionName = NormalizePtzDirection(direction);
         if (!moving.HasValue || directionName.Length == 0)
         {
@@ -101,6 +104,7 @@ public static partial class AuditLogActions
             : $"停止摄像头{directionName}";
     }
 
+    /// <summary>规范化Ptz Direction并更新对象状态。</summary>
     private static string NormalizePtzDirection(string? direction)
     {
         if (int.TryParse(direction, out var numericDirection))
@@ -131,12 +135,15 @@ public static partial class AuditLogActions
     /// <summary>旧记录保存的是「方法 + 路由」模板；读取时翻译为可读动作，新记录已直接保存为可读文案。</summary>
     public static string Localize(string action)
     {
+        // separator：保存separator值。
         var separator = action.IndexOf(' ');
         if (separator <= 0)
         {
+            // action：保存action值。
             return action;
         }
 
+        // route：保存route值。
         var route = action[(separator + 1)..];
         return route.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
             ? Resolve(action[..separator], route, null)
@@ -145,6 +152,7 @@ public static partial class AuditLogActions
 
     // 去掉路由约束后缀，动作列显示 {mappingId} 而不是 {mappingId:guid}。
     /// <summary>去掉路由约束后缀的正则表达式，动作列显示 {mappingId} 而不是 {mappingId:guid}。</summary>
+    /// <summary>执行Route Constraint的具体处理。</summary>
     [GeneratedRegex(@"\{(\w+):[^}]+\}")]
     private static partial Regex RouteConstraint();
 }

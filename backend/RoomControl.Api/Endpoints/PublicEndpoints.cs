@@ -11,6 +11,7 @@ namespace RoomControl.Api.Endpoints;
 /// <summary>登录页与探针使用的匿名端点。</summary>
 internal static class PublicEndpoints
 {
+    /// <summary>注册Public Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapPublicEndpoints(this IEndpointRouteBuilder app, string apiVersion)
     {
         // 登录页可匿名读取品牌；账号列表同样公开，但单独受限流保护。
@@ -19,6 +20,7 @@ internal static class PublicEndpoints
             SiteTimeZone siteTimeZone,
             CancellationToken cancellationToken) =>
         {
+            // settings：异步操作返回的 当前加载或待保存的设置。
             var settings = await db.SiteSettings.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
             return Results.Ok(new
@@ -59,6 +61,7 @@ internal static class PublicEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // isLocalRequest：保存请求对象。
             var isLocalRequest = context.Connection.RemoteIpAddress is { } remoteAddress &&
                 IPAddress.IsLoopback(remoteAddress);
             if ((!isLocalRequest && !context.Request.IsHttps) ||
@@ -73,6 +76,7 @@ internal static class PublicEndpoints
                 return Results.Unauthorized();
             }
 
+            // query：组合后的查询或筛选条件。
             var query = QueryHelpers.ParseQuery(request.Query ?? string.Empty);
             if (query.TryGetValue("roomControlToken", out var tokenValues))
             {
@@ -83,6 +87,7 @@ internal static class PublicEndpoints
                     return Results.Unauthorized();
                 }
 
+                // userCanPlay：保存user Can Play值。
                 var userCanPlay = await db.Users.AsNoTracking().AnyAsync(
                     user => user.Id == userId &&
                         user.IsActive &&
@@ -97,6 +102,7 @@ internal static class PublicEndpoints
                 return Results.Unauthorized();
             }
 
+            // user：保存user值。
             var user = userService.Authenticate(request.User, request.Password);
             if (user is null)
             {
@@ -116,9 +122,11 @@ internal static class PublicEndpoints
         // 保留原有 /health 语义，兼容现有安装脚本与反向代理探针。
         app.MapGet("/health", CheckReadyAsync);
 
+        // app：保存app值。
         return app;
     }
 
+    /// <summary>尝试Get Room Id；失败时返回失败状态而不抛出预期外异常。</summary>
     private static bool TryGetRoomId(string? path, out Guid roomId)
     {
         roomId = Guid.Empty;
@@ -127,6 +135,8 @@ internal static class PublicEndpoints
             Guid.TryParseExact(path.AsSpan("room-".Length), "N", out roomId);
     }
 
+    /// <summary>表示Media Mtx Auth Request相关的数据和职责。</summary>
+    /// <summary>表示Media Mtx Auth Request对应的数据。</summary>
     private sealed record MediaMtxAuthRequest(
         string? User,
         string? Password,
@@ -135,6 +145,7 @@ internal static class PublicEndpoints
         string? Protocol,
         string? Query);
 
+    /// <summary>检查Ready。</summary>
     private static async Task<IResult> CheckReadyAsync(
         ControlDbContext db,
         IConfiguration configuration,
@@ -147,7 +158,9 @@ internal static class PublicEndpoints
                 title: "Database unavailable");
         }
 
+        // minimumFreeMb：保存minimum Free Mb值。
         var minimumFreeMb = configuration.GetValue("Diagnostics:MinimumFreeDiskMegabytes", 512);
+        // dataSource：保存data Source值。
         var dataSource = db.Database.GetDbConnection().DataSource;
         if (minimumFreeMb > 0 && DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes))
         {

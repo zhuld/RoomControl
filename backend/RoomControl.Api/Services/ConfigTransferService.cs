@@ -37,16 +37,20 @@ public sealed class ConfigTransferService(
     /// <returns>可导出的配置文档。</returns>
     public async Task<ConfigDocument> ExportAsync(bool includeSecrets, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // settings：异步操作返回的 当前加载或待保存的设置。
         var settings = await db.SiteSettings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
 
+        // buildings：保存buildings值。
         var buildings = await db.Buildings.AsNoTracking()
             .Include(building => building.Floors)
             .OrderBy(building => building.SortOrder)
             .ThenBy(building => building.Name)
             .ToListAsync(cancellationToken);
 
+        // rooms：保存rooms值。
         var rooms = await db.Rooms.AsNoTracking()
             .Include(room => room.Controller)
             .ThenInclude(controller => controller!.JoinMappings)
@@ -55,6 +59,7 @@ public sealed class ConfigTransferService(
             .ThenBy(room => room.Name)
             .ToListAsync(cancellationToken);
 
+        // schedules：保存schedules值。
         var schedules = await db.Schedules.AsNoTracking()
             .Include(schedule => schedule.JoinMapping)
             .ThenInclude(mapping => mapping!.Controller)
@@ -63,6 +68,7 @@ public sealed class ConfigTransferService(
             .ThenBy(schedule => schedule.RoomName)
             .ToListAsync(cancellationToken);
 
+        // manualTasks：保存manual Tasks值。
         var manualTasks = await db.ManualTasks.AsNoTracking()
             .Include(task => task.Targets)
             .ThenInclude(target => target.JoinMapping)
@@ -146,21 +152,27 @@ public sealed class ConfigTransferService(
     public async Task<ConfigImportSummary> ReplaceAsync(ConfigDocument? document, CancellationToken cancellationToken)
         => await recordings.RunExclusiveAsync(() => ReplaceCoreAsync(document, cancellationToken), cancellationToken);
 
+    /// <summary>执行Replace Core的具体处理。</summary>
     private async Task<ConfigImportSummary> ReplaceCoreAsync(ConfigDocument? document, CancellationToken cancellationToken)
     {
+        // plan：保存plan值。
         var plan = BuildPlan(document, secretProtector, siteTimeZone);
 
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 旧任务删除后 Quartz Job 仍会按原计划触发，先记下 ID 供导入完成后清理。
         var previousScheduleIds = await db.Schedules.AsNoTracking()
             .Select(schedule => schedule.Id)
             .ToListAsync(cancellationToken);
+        // previousCameraRoomIds：保存previous Camera Room Ids值。
         var previousCameraRoomIds = await db.Rooms.AsNoTracking()
             .Where(room => room.CameraRtspUrl != string.Empty || room.CameraHost != string.Empty)
             .Select(room => room.Id)
             .ToListAsync(cancellationToken);
+        // allRoomIds：保存all Room Ids值。
         var allRoomIds = await db.Rooms.AsNoTracking().Select(room => room.Id).ToArrayAsync(cancellationToken);
         await recordings.TrashRoomsAsync(db, allRoomIds, cancellationToken);
+        // roomId：当前循环迭代出的元素。
         foreach (var roomId in previousCameraRoomIds)
         {
             await mediaMtx.RemovePathAsync(roomId, cancellationToken);
@@ -191,6 +203,7 @@ public sealed class ConfigTransferService(
             db.ManualTasks.AddRange(plan.ManualTasks);
             db.ManualTaskTargets.AddRange(plan.ManualTargets);
 
+            // settings：异步操作返回的 当前加载或待保存的设置。
             var settings = await db.SiteSettings
                 .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
             if (settings is null)
@@ -215,7 +228,9 @@ public sealed class ConfigTransferService(
         // 配置已提交；调度重建失败时保留新配置并记录日志，避免向界面返回误导性的失败。
         try
         {
+            // scheduler：保存scheduler值。
             var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+            // scheduleId：当前循环迭代出的元素。
             foreach (var scheduleId in previousScheduleIds)
             {
                 await scheduler.DeleteJob(new JobKey(scheduleId.ToString()), cancellationToken);
@@ -223,11 +238,13 @@ public sealed class ConfigTransferService(
             // 按导入后的定义重建调度；过期的一次性任务已在导入时停用，不会补发。
             await scheduleService.RestoreAsync(cancellationToken);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError(exception, "Failed to rebuild schedule jobs after configuration import.");
         }
 
+        // summary：保存summary值。
         var summary = new ConfigImportSummary(
             plan.Buildings.Count,
             plan.Rooms.Count,
@@ -243,15 +260,19 @@ public sealed class ConfigTransferService(
             summary.JoinCount,
             summary.ScheduleCount,
             summary.ManualTaskCount);
+        // summary：保存summary值。
         return summary;
     }
 
+    /// <summary>执行Export Schedules的具体处理。</summary>
     private static IReadOnlyList<ConfigSchedule> ExportSchedules(IReadOnlyList<ControlSchedule> schedules)
     {
+        // result：新创建的 本次操作产生的结果。
         var result = new List<ConfigSchedule>();
         // 同一计划任务的多间教室共享 GroupId，导出时合并回一个任务。
         foreach (var group in schedules.GroupBy(schedule => schedule.GroupId ?? schedule.Id))
         {
+            // rows：保存rows值。
             var rows = group
                 .Select(schedule => (Schedule: schedule, Target: ToTarget(schedule.JoinMapping)))
                 .Where(row => row.Target is not null)
@@ -261,6 +282,7 @@ public sealed class ConfigTransferService(
                 continue;
             }
 
+            // first：保存first值。
             var first = rows[0].Schedule;
             result.Add(new ConfigSchedule(
                 first.Name,
@@ -272,17 +294,21 @@ public sealed class ConfigTransferService(
                 rows.Select(row => row.Target!).ToList()));
         }
 
+        // result：本次操作产生的结果。
         return result;
     }
 
+    /// <summary>执行To Target的具体处理。</summary>
     private static ConfigTarget? ToTarget(JoinMapping? mapping)
     {
+        // room：当前关联的教室。
         var room = mapping?.Controller?.Room;
         return mapping is null || room is null
             ? null
             : new ConfigTarget(room.Building, room.Floor, room.Name, mapping.Name);
     }
 
+    /// <summary>执行构造Plan处理。</summary>
     private static ImportPlan BuildPlan(
         ConfigDocument? document,
         ICameraSecretProtector secretProtector,
@@ -297,27 +323,37 @@ public sealed class ConfigTransferService(
             throw new ArgumentException($"不支持的配置文件版本（{document.Version}），请使用当前版本导出的文件。");
         }
 
+        // buildings：保存buildings值。
         var buildings = new List<Building>();
+        // floors：保存floors值。
         var floors = new List<Floor>();
+        // buildingNames：保存building Names值。
         var buildingNames = new HashSet<string>(StringComparer.Ordinal);
+        // locationKeys：保存location Keys值。
         var locationKeys = new HashSet<(string Building, string Floor)>();
+        // entry：当前循环迭代出的元素。
         foreach (var entry in document.Buildings ?? [])
         {
+            // buildingName：保存名称。
             var buildingName = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxLocationNameLength, "楼栋");
             if (!buildingNames.Add(buildingName))
             {
                 throw new ArgumentException($"楼栋「{buildingName}」重复出现。");
             }
 
+            // building：保存building值。
             var building = new Building
             {
                 Name = buildingName,
                 SortOrder = entry?.SortOrder ?? buildings.Count
             };
             buildings.Add(building);
+            // floorNames：保存floor Names值。
             var floorNames = new HashSet<string>(StringComparer.Ordinal);
+            // floorEntry：当前循环迭代出的元素。
             foreach (var floorEntry in entry?.Floors ?? [])
             {
+                // floorName：保存名称。
                 var floorName = DefinitionValidation.RequiredName(floorEntry, Limits.MaxLocationNameLength, "楼层");
                 if (!floorNames.Add(floorName))
                 {
@@ -329,17 +365,26 @@ public sealed class ConfigTransferService(
             }
         }
 
+        // rooms：保存rooms值。
         var rooms = new List<Room>();
+        // controllers：保存controllers值。
         var controllers = new List<Controller>();
+        // joins：保存joins值。
         var joins = new List<JoinMapping>();
+        // mappingsByTarget：保存mappings By Target值。
         var mappingsByTarget = new Dictionary<
             (string Building, string Floor, string Room, string Join),
             (JoinMapping Mapping, string RoomName)>();
+        // roomKeys：保存room Keys值。
         var roomKeys = new HashSet<(string Building, string Floor, string Room)>();
+        // entry：当前循环迭代出的元素。
         foreach (var entry in document.Rooms ?? [])
         {
+            // roomName：保存名称。
             var roomName = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "教室");
+            // buildingName：保存名称。
             var buildingName = entry?.Building?.Trim() ?? string.Empty;
+            // floorName：保存名称。
             var floorName = entry?.Floor?.Trim() ?? string.Empty;
             if (buildingName.Length > Limits.MaxLocationNameLength || floorName.Length > Limits.MaxLocationNameLength)
             {
@@ -360,6 +405,7 @@ public sealed class ConfigTransferService(
                 throw new ArgumentException($"教室「{roomName}」在「{buildingName} · {floorName}」中重复出现。");
             }
 
+            // room：新创建的 当前关联的教室。
             var room = new Room { Name = roomName, Building = buildingName, Floor = floorName };
             if (entry?.Camera is { } cameraEntry)
             {
@@ -395,6 +441,7 @@ public sealed class ConfigTransferService(
                 continue;
             }
 
+            // adapterType：保存adapter Type值。
             var adapterType = DefinitionValidation.ValidateController(
                 controllerEntry.AdapterType,
                 controllerEntry.Host,
@@ -402,6 +449,7 @@ public sealed class ConfigTransferService(
                 controllerEntry.Ipid,
                 subject: $"教室「{roomName}」");
 
+            // controller：新创建的 当前控制器对象。
             var controller = new Controller
             {
                 RoomId = room.Id,
@@ -415,11 +463,16 @@ public sealed class ConfigTransferService(
             };
             controllers.Add(controller);
 
+            // joinNames：保存join Names值。
             var joinNames = new HashSet<string>(StringComparer.Ordinal);
+            // sendJoinNumbers：保存send Join Numbers值。
             var sendJoinNumbers = new HashSet<(JoinKind Kind, int Number)>();
+            // sortOrder：保存sort Order值。
             var sortOrder = 0;
+            // joinEntry：当前循环迭代出的元素。
             foreach (var joinEntry in controllerEntry.Joins ?? [])
             {
+                // joinName：保存名称。
                 var joinName = DefinitionValidation.ValidateJoin(
                     joinEntry?.Name,
                     joinEntry?.SendJoinNumber ?? 0,
@@ -427,6 +480,7 @@ public sealed class ConfigTransferService(
                     joinEntry?.EnableJoinNumber,
                     subject: $"教室「{roomName}」",
                     kind: joinEntry?.Kind ?? JoinKind.Digital);
+                // joinKind：保存join Kind值。
                 var joinKind = joinEntry!.Kind;
                 if (!joinNames.Add(joinName))
                 {
@@ -438,6 +492,7 @@ public sealed class ConfigTransferService(
                         $"教室「{roomName}」的 {joinKind} 发送 Join {joinEntry.SendJoinNumber} 被多个控制点重复使用。");
                 }
 
+                // mapping：保存mapping值。
                 var mapping = new JoinMapping
                 {
                     ControllerId = controller.Id,
@@ -455,11 +510,16 @@ public sealed class ConfigTransferService(
             }
         }
 
+        // now：保存now值。
         var now = DateTimeOffset.UtcNow;
+        // schedules：保存schedules值。
         var schedules = new List<ControlSchedule>();
+        // scheduleNames：保存schedule Names值。
         var scheduleNames = new HashSet<string>(StringComparer.Ordinal);
+        // entry：当前循环迭代出的元素。
         foreach (var entry in document.Schedules ?? [])
         {
+            // name：用于匹配或展示的名称。
             var name = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "定时任务");
             if (!scheduleNames.Add(name))
             {
@@ -470,6 +530,7 @@ public sealed class ConfigTransferService(
                 throw new ArgumentException($"定时任务「{name}」的类型不受支持。");
             }
 
+            // runAtUtc：run At Utc UTC 时间。
             DateTimeOffset? runAtUtc = null;
             if (entry.Kind == ScheduleKind.Once)
             {
@@ -483,12 +544,16 @@ public sealed class ConfigTransferService(
                 throw new ArgumentException($"每周任务「{name}」需要选择重复日与执行时间。");
             }
 
+            // targets：保存targets值。
             var targets = ResolveTargets(entry.Targets, mappingsByTarget, $"定时任务「{name}」");
             // 已过期的一次性任务在导入时停用，避免恢复配置后立即补发。
             var enabled = entry.Enabled && (entry.Kind != ScheduleKind.Once || runAtUtc > now);
+            // groupId：group Id唯一标识。
             var groupId = Guid.NewGuid();
+            // target：当前循环迭代出的元素。
             foreach (var target in targets)
             {
+                // schedule：新创建的 当前计划或计划项。
                 var schedule = new ControlSchedule
                 {
                     GroupId = groupId,
@@ -511,24 +576,32 @@ public sealed class ConfigTransferService(
             }
         }
 
+        // manualTasks：保存manual Tasks值。
         var manualTasks = new List<ManualTask>();
+        // manualTargets：保存manual Targets值。
         var manualTargets = new List<ManualTaskTarget>();
+        // manualTaskNames：保存manual Task Names值。
         var manualTaskNames = new HashSet<string>(StringComparer.Ordinal);
+        // entry：当前循环迭代出的元素。
         foreach (var entry in document.ManualTasks ?? [])
         {
+            // name：用于匹配或展示的名称。
             var name = DefinitionValidation.RequiredName(entry?.Name, Limits.MaxNameLength, "手动任务");
             if (!manualTaskNames.Add(name))
             {
                 throw new ArgumentException($"手动任务「{name}」重复出现。");
             }
 
+            // targets：保存targets值。
             var targets = ResolveTargets(entry?.Targets, mappingsByTarget, $"手动任务「{name}」");
+            // joinName：保存名称。
             var joinName = targets[0].Mapping.Name;
             if (targets.Any(target => !string.Equals(target.Mapping.Name, joinName, StringComparison.Ordinal)))
             {
                 throw new ArgumentException($"手动任务「{name}」的目标必须使用同名控制点。");
             }
 
+            // task：新创建的 当前待执行或正在执行的任务。
             var task = new ManualTask
             {
                 Name = name,
@@ -537,6 +610,7 @@ public sealed class ConfigTransferService(
                 SortOrder = manualTasks.Count,
             };
             manualTasks.Add(task);
+            // target：当前循环迭代出的元素。
             foreach (var target in targets)
             {
                 manualTargets.Add(new ManualTaskTarget
@@ -561,6 +635,7 @@ public sealed class ConfigTransferService(
             manualTargets);
     }
 
+    /// <summary>执行构造Settings处理。</summary>
     private static SiteSettings BuildSettings(ConfigBranding? branding)
     {
         var (displayName, subtitle, logo) = DefinitionValidation.NormalizeBranding(
@@ -586,8 +661,11 @@ public sealed class ConfigTransferService(
             throw new ArgumentException($"{owner}至少需要一个控制点。");
         }
 
+        // resolved：保存resolved值。
         var resolved = new List<(JoinMapping Mapping, string RoomName)>(targets.Count);
+        // seen：保存seen值。
         var seen = new HashSet<Guid>();
+        // target：当前循环迭代出的元素。
         foreach (var target in targets)
         {
             if (target is null)
@@ -595,6 +673,7 @@ public sealed class ConfigTransferService(
                 throw new ArgumentException($"{owner}包含无效的控制点。");
             }
 
+            // key：用于查找、加密或签名的键。
             var key = (
                 Building: target.Building?.Trim() ?? string.Empty,
                 Floor: target.Floor?.Trim() ?? string.Empty,
@@ -611,9 +690,12 @@ public sealed class ConfigTransferService(
             }
         }
 
+        // resolved：保存resolved值。
         return resolved;
     }
 
+    /// <summary>表示Import Plan相关的数据和职责。</summary>
+    /// <summary>执行Import Plan的具体处理。</summary>
     private sealed record ImportPlan(
         SiteSettings Settings,
         IReadOnlyList<Building> Buildings,

@@ -30,6 +30,7 @@ public sealed class AuditLog
     public DateTimeOffset OccurredAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>表示Audit Log Categories相关的数据和职责。</summary>
 public static class AuditLogCategories
 {
     /// <summary>认证相关的审计类别。</summary>

@@ -6,6 +6,7 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public sealed class ControllerConfigNotifier
 {
+    /// <summary>保存所属实例的signal状态。</summary>
     private readonly SemaphoreSlim _signal = new(0, 1);
 
     /// <summary>请求连接管理器重新读取配置；重复调用会合并。</summary>

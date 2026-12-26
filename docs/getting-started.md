@@ -151,7 +151,7 @@ Set-Location web
 npm run build
 ```
 
-前端目前没有单元测试，交互改动需按工作区手动回归。
+前端单元测试使用 Vitest，可在 `web` 目录运行 `npm test`；交互改动仍需按工作区手动回归。
 
 ---
 

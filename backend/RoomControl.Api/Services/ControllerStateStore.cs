@@ -39,7 +39,9 @@ public sealed class ControllerStateStore(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task SetConnectionAsync(Guid controllerId, bool isOnline, string? error, CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // controller：异步操作返回的 当前控制器对象。
         var controller = await db.Controllers
             .Include(item => item.Room)
             .SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken);
@@ -48,6 +50,7 @@ public sealed class ControllerStateStore(
             return;
         }
 
+        // wasOnline：保存was Online值。
         var wasOnline = controller.IsOnline;
         if (wasOnline != isOnline)
         {
@@ -104,7 +107,9 @@ public sealed class ControllerStateStore(
             return;
         }
 
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // controller：异步操作返回的 当前控制器对象。
         var controller = await db.Controllers.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken);
         if (controller is null)
@@ -112,7 +117,9 @@ public sealed class ControllerStateStore(
             return;
         }
 
+        // joinNumbers：保存join Numbers值。
         var joinNumbers = updates.Select(update => update.JoinNumber).Distinct().ToArray();
+        // kinds：保存kinds值。
         var kinds = updates.Select(update => (JoinKind)update.Kind).Distinct().ToArray();
         // 以控制器、信号类型、Join 编号组成的复合键更新最新快照。
         var snapshots = await db.JoinSnapshots
@@ -122,6 +129,7 @@ public sealed class ControllerStateStore(
                 joinNumbers.Contains(snapshot.JoinNumber))
             .ToDictionaryAsync(snapshot => (snapshot.Kind, snapshot.JoinNumber), cancellationToken);
 
+        // mappings：保存mappings值。
         var mappings = await db.JoinMappings.AsNoTracking()
             .Where(join =>
                 join.ControllerId == controllerId &&
@@ -130,11 +138,16 @@ public sealed class ControllerStateStore(
             .Select(join => new { join.Id, join.Name, join.Kind, join.StateJoinNumber, join.EnableJoinNumber })
             .ToArrayAsync(cancellationToken);
 
+        // room：当前关联的教室。
         Room? room = null;
+        // reportedAt：保存reported At值。
         var reportedAt = DateTimeOffset.UtcNow;
+        // update：当前循环迭代出的元素。
         foreach (var update in updates)
         {
+            // kind：保存kind值。
             var kind = (JoinKind)update.Kind;
+            // key：用于查找、加密或签名的键。
             var key = (kind, update.JoinNumber);
             if (!snapshots.TryGetValue(key, out var snapshot))
             {
@@ -148,7 +161,9 @@ public sealed class ControllerStateStore(
                 snapshots[key] = snapshot;
             }
 
+            // previousValue：保存previous Value值。
             var previousValue = ReadValue(snapshot);
+            // currentValue：保存current Value值。
             var currentValue = ReadValue(update);
             if (!Equals(previousValue, currentValue))
             {
@@ -172,8 +187,10 @@ public sealed class ControllerStateStore(
 
         await db.SaveChangesAsync(cancellationToken);
         diagnostics.RecordJoinUpdates(updates.Count);
+        // update：当前循环迭代出的元素。
         foreach (var update in updates)
         {
+            // kind：保存kind值。
             var kind = (JoinKind)update.Kind;
             await BroadcastJoinStateAsync(
                 controller.RoomId,
@@ -203,7 +220,9 @@ public sealed class ControllerStateStore(
         IReadOnlyCollection<int> reportedJoinNumbers,
         CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // controller：异步操作返回的 当前控制器对象。
         var controller = await db.Controllers.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken);
         if (controller is null)
@@ -211,10 +230,12 @@ public sealed class ControllerStateStore(
             return;
         }
 
+        // mappings：保存mappings值。
         var mappings = await db.JoinMappings.AsNoTracking()
             .Where(join => join.ControllerId == controllerId && join.Kind == JoinKind.Digital)
             .Select(join => new { join.Id, join.Name, join.StateJoinNumber, join.EnableJoinNumber })
             .ToArrayAsync(cancellationToken);
+        // stateJoinNumbers：保存state Join Numbers值。
         var stateJoinNumbers = mappings
             .Select(join => join.StateJoinNumber)
             .Where(join => join > 0)
@@ -228,6 +249,7 @@ public sealed class ControllerStateStore(
         // 回放刚结束，本次上报的 Join 已按序写入；仍为高电平且本次没有上报的才需要纠正为低电平。
         // 先按状态 Join 编号取回快照，再在内存中比较上报集合，避免把设备上报的全部编号展开成 SQL IN 参数。
         var reportedJoins = reportedJoinNumbers.ToHashSet();
+        // staleSnapshots：保存stale Snapshots值。
         var staleSnapshots = (await db.JoinSnapshots
                 .Where(snapshot =>
                     snapshot.ControllerId == controllerId &&
@@ -242,6 +264,7 @@ public sealed class ControllerStateStore(
             return;
         }
 
+        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in staleSnapshots)
         {
             snapshot.DigitalValue = false;
@@ -250,6 +273,7 @@ public sealed class ControllerStateStore(
         // 回放结束后的纠偏同样是状态变化，需要留痕。
         var room = await db.Rooms.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == controller.RoomId, cancellationToken);
+        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in staleSnapshots)
         {
             AddStateAuditLog(
@@ -264,8 +288,10 @@ public sealed class ControllerStateStore(
 
         await db.SaveChangesAsync(cancellationToken);
 
+        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in staleSnapshots)
         {
+            // mappingIds：保存mapping Ids值。
             var mappingIds = mappings
                 .Where(join => join.StateJoinNumber == snapshot.JoinNumber || join.EnableJoinNumber == snapshot.JoinNumber)
                 .Select(join => join.Id)
@@ -285,12 +311,14 @@ public sealed class ControllerStateStore(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task MarkAllOfflineAsync(CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 上次进程退出时无法可靠写离线状态，启动时将数据库残留的在线标记统一清除。
         var onlineControllers = await db.Controllers
             .Include(item => item.Room)
             .Where(item => item.IsOnline)
             .ToListAsync(cancellationToken);
+        // controller：当前循环迭代出的元素。
         foreach (var controller in onlineControllers)
         {
             controller.IsOnline = false;
@@ -303,6 +331,7 @@ public sealed class ControllerStateStore(
         var highSnapshots = await db.JoinSnapshots
             .Where(snapshot => snapshot.Kind == JoinKind.Digital && snapshot.DigitalValue)
             .ToListAsync(cancellationToken);
+        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in highSnapshots)
         {
             snapshot.DigitalValue = false;
@@ -311,6 +340,7 @@ public sealed class ControllerStateStore(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>执行添加Connection Audit Log处理。</summary>
     private static void AddConnectionAuditLog(ControlDbContext db, Controller controller, bool isOnline) =>
         db.AuditLogs.Add(new AuditLog
         {
@@ -338,6 +368,7 @@ public sealed class ControllerStateStore(
             Actor = "设备",
         });
 
+    /// <summary>执行Broadcast Join State的具体处理。</summary>
     private Task BroadcastJoinStateAsync(
         Guid roomId,
         Guid controllerId,
@@ -362,6 +393,7 @@ public sealed class ControllerStateStore(
                 version
             });
 
+    /// <summary>读取Value并返回结果。</summary>
     private static object? ReadValue(JoinSnapshot snapshot) => snapshot.Kind switch
     {
         JoinKind.Digital => snapshot.DigitalValue,
@@ -370,6 +402,7 @@ public sealed class ControllerStateStore(
         _ => throw new InvalidDataException($"Unsupported Join kind {snapshot.Kind}.")
     };
 
+    /// <summary>读取Value并返回结果。</summary>
     private static object ReadValue(AdapterJoinUpdate update) => update.Kind switch
     {
         AdapterJoinKind.Digital => update.DigitalValue
@@ -381,6 +414,7 @@ public sealed class ControllerStateStore(
         _ => throw new InvalidDataException($"Unsupported Join kind {update.Kind}.")
     };
 
+    /// <summary>将Value写入目标。</summary>
     private static void WriteValue(JoinSnapshot snapshot, AdapterJoinUpdate update)
     {
         switch (update.Kind)
@@ -402,6 +436,7 @@ public sealed class ControllerStateStore(
         }
     }
 
+    /// <summary>执行Format State Change的具体处理。</summary>
     private static string FormatStateChange(JoinKind kind, int joinNumber, object? previous, object current) =>
         kind switch
         {
@@ -412,6 +447,7 @@ public sealed class ControllerStateStore(
             _ => throw new InvalidDataException($"Unsupported Join kind {kind}.")
         };
 
+    /// <summary>执行Log Update Failure的具体处理。</summary>
     public void LogUpdateFailure(Guid controllerId, Exception exception) =>
         logger.LogError(exception, "Failed to persist CIP state update for controller {ControllerId}", controllerId);
 
@@ -428,12 +464,14 @@ public sealed class ControllerStateStore(
             await hubContext.Clients.Group($"room:{roomId}")
                 .SendAsync(method, payloadFactory(version), CancellationToken.None);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Failed to broadcast {Method} for room {RoomId}.", method, roomId);
         }
     }
 
+    /// <summary>执行Reset Enable Snapshots的具体处理。</summary>
     private static async Task ResetEnableSnapshotsAsync(
         ControlDbContext db,
         Guid controllerId,
@@ -453,12 +491,14 @@ public sealed class ControllerStateStore(
             return;
         }
 
+        // snapshots：保存snapshots值。
         var snapshots = await db.JoinSnapshots
             .Where(snapshot =>
                 snapshot.ControllerId == controllerId &&
                 snapshot.Kind == JoinKind.Digital &&
                 enableJoinNumbers.Contains(snapshot.JoinNumber))
             .ToListAsync(cancellationToken);
+        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in snapshots)
         {
             snapshot.DigitalValue = false;

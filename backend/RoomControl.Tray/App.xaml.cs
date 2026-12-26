@@ -12,6 +12,7 @@ namespace RoomControl.Tray
         /// <summary>单实例互斥体。</summary>
         private Mutex? _singleInstanceMutex;
 
+        /// <summary>处理On Startup事件并执行相应副作用。</summary>
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
@@ -32,6 +33,7 @@ namespace RoomControl.Tray
             _context = new TrayApplicationContext(options);
         }
 
+        /// <summary>处理On Exit事件并执行相应副作用。</summary>
         protected override void OnExit(ExitEventArgs e)
         {
             _context?.Dispose();

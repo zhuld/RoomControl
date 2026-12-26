@@ -6,14 +6,17 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public sealed class SiteTimeZone
 {
+    /// <summary>执行Site Time Zone的具体处理。</summary>
     private SiteTimeZone(TimeZoneInfo timeZone)
     {
         TimeZone = timeZone;
         Id = timeZone.Id;
     }
 
+    /// <summary>执行Site Time Zone的具体处理。</summary>
     public SiteTimeZone(IConfiguration configuration)
     {
+        // configured：从配置中读取的值。
         var configured = configuration["Site:TimeZoneId"];
         if (string.IsNullOrWhiteSpace(configured))
         {
@@ -32,16 +35,19 @@ public sealed class SiteTimeZone
         Id = timeZone.Id;
     }
 
+    /// <summary>获取或设置TimeZone的当前值。</summary>
     public TimeZoneInfo TimeZone { get; }
 
     /// <summary>实际生效的时区 ID，便于诊断与界面展示。</summary>
     public string Id { get; }
 
+    /// <summary>执行For Time Zone的具体处理。</summary>
     public static SiteTimeZone ForTimeZone(TimeZoneInfo timeZone) => new(timeZone);
 
     /// <summary>把界面上填写的墙上时间按站点时区转换为 UTC；不存在的 DST 时间直接拒绝。</summary>
     public DateTimeOffset ToUtc(DateTime localWallTime)
     {
+        // unspecified：保存unspecified值。
         var unspecified = DateTime.SpecifyKind(localWallTime, DateTimeKind.Unspecified);
         if (TimeZone.IsInvalidTime(unspecified))
         {

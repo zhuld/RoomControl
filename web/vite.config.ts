@@ -7,7 +7,9 @@ import { defineConfig, loadEnv } from 'vite'
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 export default defineConfig(({ mode, command }) => {
+  // envDirectory 常量：保存env Directory的当前状态或计算值。
   const envDirectory = fileURLToPath(new URL('..', import.meta.url))
+  // apiProxyTarget 常量：保存api Proxy Target的当前状态或计算值。
   const apiProxyTarget = loadEnv(mode, envDirectory, 'VITE_').VITE_API_PROXY_TARGET?.trim()
 
   if (command === 'serve' && !apiProxyTarget) {
@@ -15,6 +17,7 @@ export default defineConfig(({ mode, command }) => {
   }
 
   if (apiProxyTarget) {
+    // proxyUrl 变量：保存proxy Url的当前状态或计算值。
     let proxyUrl: URL
     try {
       proxyUrl = new URL(apiProxyTarget)

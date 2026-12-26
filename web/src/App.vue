@@ -35,106 +35,181 @@ import { useUiPreferences } from './composables/useUiPreferences'
 import {
   defaultBranding,
   workspaceMeta,
+  // AutomationTarget 类型：限定Automation Target可用的数据形状或取值。
   type AutomationTarget,
+  // Branding 类型：限定Branding可用的数据形状或取值。
   type Branding,
+  // CommandReceipt 类型：限定Command Receipt可用的数据形状或取值。
   type CommandReceipt,
+  // ControllerTrafficEntry 类型：限定Controller Traffic Entry可用的数据形状或取值。
   type ControllerTrafficEntry,
+  // CurrentUser 类型：限定Current User可用的数据形状或取值。
   type CurrentUser,
+  // JoinMapping 类型：限定Join Mapping可用的数据形状或取值。
   type JoinMapping,
+  // ManualTask 类型：限定Manual Task可用的数据形状或取值。
   type ManualTask,
+  // MediaMtxState 类型：限定Media Mtx State可用的数据形状或取值。
   type MediaMtxState,
+  // Room 类型：限定Room可用的数据形状或取值。
   type Room,
+  // RoomStateSnapshot 类型：限定Room State Snapshot可用的数据形状或取值。
   type RoomStateSnapshot,
+  // Schedule 类型：限定Schedule可用的数据形状或取值。
   type Schedule,
+  // SettingsSection 类型：限定Settings Section可用的数据形状或取值。
   type SettingsSection,
+  // Workspace 类型：限定Workspace可用的数据形状或取值。
   type Workspace,
 } from './types'
 
 // 根组件维护会话、连接、当前工作区与命令回执；页面只负责各自任务流。
 const authenticated = ref(false)
+// checkingAuth 常量：记录身份验证状态，登录流程据此决定页面与权限。
 const checkingAuth = ref(true)
+// backendStatus 常量：保存平台或实时连接的当前状态。
 const backendStatus = ref<BackendStatus>('connecting')
+// platformAddress 常量：保存浏览器主机地址，供界面展示或请求拼接。
 const platformAddress = window.location.host
+// stopBackendMonitor 变量：保存stop Backend Monitor的当前状态或计算值。
 let stopBackendMonitor: (() => void) | undefined
+// bootstrapStarted 变量：防止应用启动流程被重复执行。
 let bootstrapStarted = false
+// backendDisconnects 变量：保存backend Disconnects的当前状态或计算值。
 let backendDisconnects = 0
+// recoveryToken 变量：标识异步批次，忽略过期回调或响应。
 let recoveryToken = 0
+// startupFailed 常量：表示对应条件是否成立或功能是否启用。
 const startupFailed = ref(false)
+// startupError 常量：保存当前操作或请求的错误提示。
 const startupError = ref('')
+// busy 常量：表示对应条件是否成立或功能是否启用。
 const busy = ref(false)
+// rooms 常量：保存待展示或处理的对象集合。
 const rooms = ref<Room[]>([])
+// schedules 常量：保存待展示或处理的对象集合。
 const schedules = ref<Schedule[]>([])
+// manualTasks 常量：保存待展示或处理的对象集合。
 const manualTasks = ref<ManualTask[]>([])
+// selectedRoomId 常量：保存关联对象的唯一标识。
 const selectedRoomId = ref('')
+// preferences、loadUiPreferences 常量：分别保存解构或声明所得的字段或状态。
 const { preferences, loadUiPreferences } = useUiPreferences()
+// snapshotError 常量：保存当前操作或请求的错误提示。
 const snapshotError = ref('')
+// currentUser 常量：保存当前选中项或应用状态。
 const currentUser = ref<CurrentUser | null>(null)
+// workspace 常量：保存当前选中项或应用状态。
 const workspace = ref<Workspace>('overview')
+// settingsSection 常量：保存当前选中项或应用状态。
 const settingsSection = ref<SettingsSection>('branding')
+// settingsFocusRoomId 常量：保存关联对象的唯一标识。
 const settingsFocusRoomId = ref('')
+// automationTarget 常量：保存automation Target的响应式界面状态。
 const automationTarget = ref<AutomationTarget | null>(null)
+// branding 常量：保存branding的响应式界面状态。
 const branding = ref<Branding>({ ...defaultBranding })
+// webVersion 常量：保存web Version的当前状态或计算值。
 const webVersion = __APP_VERSION__
+// apiVersion 常量：保存api Version的响应式界面状态。
 const apiVersion = ref('…')
+// railOpen 常量：表示对应条件是否成立或功能是否启用。
 const railOpen = ref(false)
+// railCollapsed 常量：表示对应条件是否成立或功能是否启用。
 const railCollapsed = ref(false)
+// workspaceScroll 常量：保存当前选中项或应用状态。
 const workspaceScroll = ref<HTMLElement | null>(null)
+// roomJumpQuery 常量：保存用户输入的筛选条件。
 const roomJumpQuery = ref('')
+// searchInput 常量：保存search Input的响应式界面状态。
 const searchInput = ref<HTMLInputElement | null>(null)
+// automationToken 变量：标识异步批次，忽略过期回调或响应。
 let automationToken = 0
 
+// canOperate 常量：表示对应条件是否成立或功能是否启用。
 const canOperate = computed(() => currentUser.value?.role !== 'viewer')
 
+// activeWorkspace 常量：保存当前选中项或应用状态。
 const activeWorkspace = computed(() => workspaceMeta[workspace.value])
 
+// theme、density、motion、themePickerOptions、initializeAppearance、setTheme 常量：分别保存解构或声明所得的字段或状态。
 const { theme, density, motion, themePickerOptions, initializeAppearance, setTheme } = useAppearance()
 // 各工作区的页头操作统一传送到顶部栏。
 const actionSlot = ref<HTMLElement | null>(null)
+// provide 方法：执行该对象的provide操作并更新或返回所需状态。
 provide(actionSlotKey, actionSlot)
+// currentDateTime 常量：保存相关事件或状态的时间值。
 const currentDateTime = ref(new Date())
+// clockInterval 变量：保存定时器句柄，用于启动或清理。
 let clockInterval: ReturnType<typeof setInterval> | undefined
 // 定时任务在后台执行后没有推送事件；轮询计划数据以清除过期的逾期提示。
 const SCHEDULE_REFRESH_MS = 15_000
+// scheduleRefreshTimer 变量：保存定时器句柄，用于启动或清理。
 let scheduleRefreshTimer: ReturnType<typeof setInterval> | undefined
+// mediaMtxRefreshTimer 变量：保存定时器句柄，用于启动或清理。
 let mediaMtxRefreshTimer: ReturnType<typeof setInterval> | undefined
+// mediaMtxState 常量：保存media Mtx State的响应式界面状态。
 const mediaMtxState = ref<MediaMtxState>('unknown')
+// mediaMtxVersion 常量：保存media Mtx Version的响应式界面状态。
 const mediaMtxVersion = ref('未知')
+// mediaMtxRefreshing 变量：指示相应异步操作是否正在进行。
 let mediaMtxRefreshing = false
+// mediaMtxSession 变量：保存media Mtx Session的当前状态或计算值。
 let mediaMtxSession = 0
 
+// hubState 常量：保存平台或实时连接的当前状态。
 const hubState = ref<'connecting' | 'connected' | 'disconnected'>('disconnected')
+// lastHubEventAt 常量：保存相关事件或状态的时间值。
 const lastHubEventAt = ref<string | null>(null)
 // 实时事件带 epoch + version；跳号或服务端重启后按单房间快照补齐。
 const stateEpoch = ref('')
+// roomStateVersions 常量：保存room State Versions的当前状态或计算值。
 const roomStateVersions = new Map<string, number>()
+// pendingStateRefresh 常量：保存pending State Refresh的当前状态或计算值。
 const pendingStateRefresh = new Set<string>()
+// hub 变量：保存hub的当前状态或计算值。
 let hub: HubConnection | null = null
 // SignalR 自动重连放弃后由这里继续重试；令牌让旧连接的回调不再影响当前状态。
 const HUB_RETRY_MS = 5_000
+// hubRetryTimer 变量：保存定时器句柄，用于启动或清理。
 let hubRetryTimer: ReturnType<typeof setTimeout> | undefined
+// hubConnectToken 变量：标识异步批次，忽略过期回调或响应。
 let hubConnectToken = 0
 
+// receipts、loadStoredReceipts、clearReceipts、addReceipt、updateReceipt、createReceiptId 常量：分别保存解构或声明所得的字段或状态。
 const { receipts, loadStoredReceipts, clearReceipts, addReceipt, updateReceipt, createReceiptId } =
+  // useCommandReceipts 方法：执行该对象的use Command Receipts操作并更新或返回所需状态。
   useCommandReceipts()
 
 // 管理员通讯监视：只保留单个中控的最近记录，关闭面板立即退订。
 const TRAFFIC_MAX_ENTRIES = 400
+// trafficControllerId 常量：保存关联对象的唯一标识。
 const trafficControllerId = ref('')
+// trafficEntries 常量：保存待展示或处理的对象集合。
 const trafficEntries = ref<ControllerTrafficEntry[]>([])
+// trafficLoading 常量：指示相应异步操作是否正在进行。
 const trafficLoading = ref(false)
+// trafficError 常量：保存当前操作或请求的错误提示。
 const trafficError = ref('')
+// trafficRequestToken 变量：标识异步批次，忽略过期回调或响应。
 let trafficRequestToken = 0
 
+// confirmAction 常量：保存confirm Action的当前状态或计算值。
 const confirmAction = useConfirm()
 
+// configuredRoomCount 常量：保存筛选或汇总后的数量。
 const configuredRoomCount = computed(() => rooms.value.filter((room) => room.controller).length)
+// onlineRoomCount 常量：保存筛选或汇总后的数量。
 const onlineRoomCount = computed(
   () => rooms.value.filter((room) => room.controller?.isOnline).length,
 )
+// offlineRoomCount 常量：保存筛选或汇总后的数量。
 const offlineRoomCount = computed(
   () => rooms.value.filter((room) => room.controller && !room.controller.isOnline).length,
 )
+// unconfiguredRoomCount 常量：保存筛选或汇总后的数量。
 const unconfiguredRoomCount = computed(() => rooms.value.filter((room) => !room.controller).length)
+// overdueScheduleCount 常量：保存筛选或汇总后的数量。
 const overdueScheduleCount = computed(() => {
   // 同一任务覆盖多间教室时，接口会返回多条目标记录；按 GroupId 合并后计数。
   const groups = new Set<string>()
@@ -145,27 +220,33 @@ const overdueScheduleCount = computed(() => {
   }
   return groups.size
 })
+// attentionCount 常量：保存筛选或汇总后的数量。
 const attentionCount = computed(
   () => offlineRoomCount.value + unconfiguredRoomCount.value + overdueScheduleCount.value,
 )
 
+// clockDate 常量：保存相关事件或状态的时间值。
 const clockDate = computed(() =>
   currentDateTime.value.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }),
 )
+// clockTime 常量：保存相关事件或状态的时间值。
 const clockTime = computed(() => currentDateTime.value.toLocaleTimeString('zh-CN', { hour12: false }))
 
+// hubStateLabel 常量：保存平台或实时连接的当前状态。
 const hubStateLabel = computed(() => {
   if (hubState.value === 'connected') return '平台已连接'
   if (hubState.value === 'connecting') return '平台连接中'
   return '实时通道已断开'
 })
 
+// hubStateTone 常量：保存平台或实时连接的当前状态。
 const hubStateTone = computed(() => {
   if (hubState.value === 'connected') return 'success'
   if (hubState.value === 'connecting') return 'warning'
   return 'danger'
 })
 
+// lastHubEventLabel 常量：根据依赖状态实时派生last Hub Event Label。
 const lastHubEventLabel = computed(() =>
   lastHubEventAt.value
     ? new Date(lastHubEventAt.value).toLocaleTimeString('zh-CN', { hour12: false })
@@ -191,17 +272,21 @@ watch(workspace, (value) => {
 
 // 应用入口：构建基准路径（默认站点根路径）。
 const APP_ROOT = (() => {
+  // path 常量：保存path的当前状态或计算值。
   const path = new URL(import.meta.env.BASE_URL || '/', window.location.href).pathname
   return path.endsWith('/') ? path : `${path}/`
 })()
 
+// buildAddress：根据输入参数构造供后续流程使用的数据。
 function buildAddress(hash = '') {
   return `${APP_ROOT}${hash}`
 }
 
 // 地址栏只保留「入口路径 + 规范地址」；多余的路径、查询参数和非法 hash 一律重置。
 function syncAddress(hash = formatWorkspaceHash(workspace.value, settingsSection.value)) {
+  // target 常量：保存target的当前状态或计算值。
   const target = buildAddress(hash)
+  // current 常量：保存当前选中项或应用状态。
   const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
   if (current !== target) {
     window.history.replaceState(null, '', target)
@@ -210,6 +295,7 @@ function syncAddress(hash = formatWorkspaceHash(workspace.value, settingsSection
 
 // 未登录时地址栏不应保留指向工作区的路径。
 function clearAddress() {
+  // syncAddress 方法：执行该对象的sync Address操作并更新或返回所需状态。
   syncAddress('')
 }
 
@@ -217,6 +303,7 @@ function clearAddress() {
 watch([workspace, settingsSection], () => {
   if (authenticated.value) {
     preferences.settingsSection = settingsSection.value
+    // syncAddress 方法：执行该对象的sync Address操作并更新或返回所需状态。
     syncAddress()
   }
 })
@@ -224,6 +311,7 @@ watch([workspace, settingsSection], () => {
 // 非法地址不再停留在当前页，直接跳回总览首页并重置地址。
 function redirectToOverview() {
   workspace.value = 'overview'
+  // syncAddress 方法：执行该对象的sync Address操作并更新或返回所需状态。
   syncAddress()
   void nextTick(() => workspaceScroll.value?.scrollTo({ top: 0 }))
 }
@@ -232,12 +320,16 @@ function redirectToOverview() {
 // 未登录退回登录页，非法路径跳回总览首页。
 function handleHashChange() {
   if (!authenticated.value) {
+    // clearAddress 方法：执行该对象的clear Address操作并更新或返回所需状态。
     clearAddress()
     return
   }
+  // role 常量：保存role的当前状态或计算值。
   const role = currentUser.value?.role
+  // parsed 常量：保存parsed的当前状态或计算值。
   const parsed = parseWorkspaceHash(window.location.hash, role)
   if (!parsed) {
+    // redirectToOverview 方法：执行该对象的redirect To Overview操作并更新或返回所需状态。
     redirectToOverview()
     return
   }
@@ -246,6 +338,7 @@ function handleHashChange() {
   if (parsed.workspace === 'settings' && !canAccessSettingsSection(settingsSection.value, role)) {
     settingsSection.value = defaultSettingsSection(role)
   }
+  // syncAddress 方法：执行该对象的sync Address操作并更新或返回所需状态。
   syncAddress()
 }
 
@@ -272,6 +365,7 @@ watch(currentUser, (user) => {
   }
 })
 
+// navigate：处理与navigate相关的输入并更新或返回调用方所需状态。
 function navigate(target: Workspace) {
   if (!canAccessWorkspace(target, currentUser.value?.role)) return
   if (target === 'settings' || target === 'audit') settingsFocusRoomId.value = ''
@@ -282,12 +376,15 @@ function navigate(target: Workspace) {
   void nextTick(() => workspaceScroll.value?.scrollTo({ top: 0 }))
 }
 
+// openRoom：处理与open Room相关的输入并更新或返回调用方所需状态。
 function openRoom(roomId: string) {
   if (!canOperate.value) return
   selectedRoomId.value = roomId
+  // navigate 方法：执行该对象的navigate操作并更新或返回所需状态。
   navigate('operate')
 }
 
+// openSettings：处理与open Settings相关的输入并更新或返回调用方所需状态。
 function openSettings(section: SettingsSection, roomId = '') {
   if (!canAccessSettingsSection(section, currentUser.value?.role)) return
   settingsSection.value = section
@@ -296,6 +393,7 @@ function openSettings(section: SettingsSection, roomId = '') {
   void nextTick(() => workspaceScroll.value?.scrollTo({ top: 0 }))
 }
 
+// openAutomation：处理与open Automation相关的输入并更新或返回调用方所需状态。
 function openAutomation(target?: { roomId?: string; joinId?: string; scheduleId?: string }) {
   if (!canOperate.value) return
   automationToken += 1
@@ -305,18 +403,23 @@ function openAutomation(target?: { roomId?: string; joinId?: string; scheduleId?
   void nextTick(() => workspaceScroll.value?.scrollTo({ top: 0 }))
 }
 
+// scheduleCommand：处理与schedule Command相关的输入并更新或返回调用方所需状态。
 function scheduleCommand(room: Room, join: JoinMapping) {
+  // openAutomation 方法：执行该对象的open Automation操作并更新或返回所需状态。
   openAutomation({ roomId: room.id, joinId: join.id })
 }
 
+// handleAutomationChanged：响应对应事件并同步应用状态。
 function handleAutomationChanged() {
   void loadSnapshot()
 }
 
+// handleManualTasksChanged：响应对应事件并同步应用状态。
 function handleManualTasksChanged() {
   void loadManualTasks()
 }
 
+// handleSettingsSection：响应对应事件并同步应用状态。
 function handleSettingsSection(section: SettingsSection) {
   settingsSection.value = canAccessSettingsSection(section, currentUser.value?.role)
     ? section
@@ -326,39 +429,51 @@ function handleSettingsSection(section: SettingsSection) {
 
 // 顶栏搜索框不提供候选列表：按完整路径、教室名精确匹配优先，再做包含匹配。
 function jumpToRoom() {
+  // query 常量：保存用户输入的筛选条件。
   const query = roomJumpQuery.value.trim().toLocaleLowerCase()
   if (!query) return
+  // text 常量：保存text的当前状态或计算值。
   const text = (room: Room) => roomLocationLabel(room, ' / ').toLocaleLowerCase()
+  // room 常量：保存room的当前状态或计算值。
   const room =
     rooms.value.find((item) => text(item) === query) ??
     rooms.value.find((item) => item.name.toLocaleLowerCase() === query) ??
     rooms.value.find((item) => text(item).includes(query)) ??
     rooms.value.find((item) => item.name.toLocaleLowerCase().includes(query))
   if (!room) {
+    // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
     showToast(`未找到匹配「${roomJumpQuery.value.trim()}」的教室。`, true)
     return
   }
   roomJumpQuery.value = ''
+  // openRoom 方法：执行该对象的open Room操作并更新或返回所需状态。
   openRoom(room.id)
 }
 
+// showError：处理与show Error相关的输入并更新或返回调用方所需状态。
 function showError(error: unknown) {
+  // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
   showToast(toErrorMessage(error), true)
 }
 
+// showSuccess：处理与show Success相关的输入并更新或返回调用方所需状态。
 function showSuccess(message: string) {
+  // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
   showToast(message, false)
 }
 
+// loadBranding：读取所需数据并返回调用方需要的结果。
 async function loadBranding() {
   try {
     branding.value = await readJson<Branding>('/api/branding')
   } catch {
     branding.value = { ...defaultBranding }
   }
+  // applyBrandingTitle 方法：执行该对象的apply Branding Title操作并更新或返回所需状态。
   applyBrandingTitle()
 }
 
+// applyBrandingTitle：处理与apply Branding Title相关的输入并更新或返回调用方所需状态。
 function applyBrandingTitle() {
   document.title = branding.value.subtitle
     ? `${branding.value.displayName} · ${branding.value.subtitle}`
@@ -374,14 +489,18 @@ async function loadApiVersion() {
   }
 }
 
+// loadRooms：读取所需数据并返回调用方需要的结果。
 async function loadRooms() {
   rooms.value = await readJson<Room[]>('/api/rooms')
+  // rememberRoomStateVersions 方法：执行该对象的remember Room State Versions操作并更新或返回所需状态。
   rememberRoomStateVersions(rooms.value)
+  // ensureSelectedRoom 方法：执行该对象的ensure Selected Room操作并更新或返回所需状态。
   ensureSelectedRoom()
 }
 
 // 服务端随 /api/rooms 返回当前 epoch 与每个房间的最新版本。
 function rememberRoomStateVersions(list: Room[]) {
+  // epoch 常量：保存epoch的当前状态或计算值。
   const epoch = list.find((room) => room.stateEpoch)?.stateEpoch ?? ''
   if (epoch) stateEpoch.value = epoch
   for (const room of list) {
@@ -391,6 +510,7 @@ function rememberRoomStateVersions(list: Room[]) {
   }
 }
 
+// ensureSelectedRoom：校验并修正选择范围，确保仍只包含有效对象。
 function ensureSelectedRoom() {
   if (rooms.value.some((room) => room.id === selectedRoomId.value)) return
   selectedRoomId.value =
@@ -401,6 +521,7 @@ function ensureSelectedRoom() {
 // 因此按接口快照校准中控在线状态与控制点状态，保证界面最终与数据库一致。
 async function reconcileRooms() {
   if (!authenticated.value) return
+  // latest 变量：保存latest的当前状态或计算值。
   let latest: Room[]
   try {
     latest = await readJson<Room[]>('/api/rooms')
@@ -415,22 +536,30 @@ async function reconcileRooms() {
     latest.some((room) => !rooms.value.some((item) => item.id === room.id))
   ) {
     rooms.value = latest
+    // rememberRoomStateVersions 方法：执行该对象的remember Room State Versions操作并更新或返回所需状态。
     rememberRoomStateVersions(latest)
+    // ensureSelectedRoom 方法：执行该对象的ensure Selected Room操作并更新或返回所需状态。
     ensureSelectedRoom()
     return
   }
 
+  // rememberRoomStateVersions 方法：执行该对象的remember Room State Versions操作并更新或返回所需状态。
   rememberRoomStateVersions(latest)
   for (const room of rooms.value) {
+    // controller 常量：保存controller的当前状态或计算值。
     const controller = room.controller
+    // latestRoom 常量：保存latest Room的当前状态或计算值。
     const latestRoom = latest.find((item) => item.id === room.id)
+    // latestController 常量：保存latest Controller的当前状态或计算值。
     const latestController = latestRoom?.controller
     if (latestRoom) room.stateVersion = latestRoom.stateVersion
     if (!controller || !latestController) continue
     controller.isOnline = latestController.isOnline
     controller.lastError = latestController.lastError
+    // latestJoins 常量：保存latest Joins的当前状态或计算值。
     const latestJoins = new Map(latestController.joins.map((join) => [join.id, join]))
     for (const join of controller.joins) {
+      // latestJoin 常量：保存latest Join的当前状态或计算值。
       const latestJoin = latestJoins.get(join.id)
       if (!latestJoin) continue
       join.stateSnapshot = latestJoin.stateSnapshot
@@ -449,6 +578,7 @@ function trackStateEvent(room: Room, epoch: string, version: number) {
     return
   }
   stateEpoch.value = epoch
+  // known 常量：保存known的当前状态或计算值。
   const known = roomStateVersions.get(room.id)
   roomStateVersions.set(room.id, version)
   room.stateVersion = version
@@ -462,11 +592,13 @@ async function refreshRoomState(room: Room) {
   if (pendingStateRefresh.has(room.id)) return
   pendingStateRefresh.add(room.id)
   try {
+    // snapshot 常量：保存snapshot的当前状态或计算值。
     const snapshot = await readJson<RoomStateSnapshot>(`/api/rooms/${room.id}/state`)
     if (snapshot.epoch !== stateEpoch.value) {
       await reconcileRooms()
       return
     }
+    // applyRoomState 方法：执行该对象的apply Room State操作并更新或返回所需状态。
     applyRoomState(room, snapshot)
   } catch {
     // 补齐失败时保留现有数据，下一次事件或重连校准会继续尝试。
@@ -475,6 +607,7 @@ async function refreshRoomState(room: Room) {
   }
 }
 
+// applyRoomState：处理与apply Room State相关的输入并更新或返回调用方所需状态。
 function applyRoomState(room: Room, snapshot: RoomStateSnapshot) {
   roomStateVersions.set(room.id, snapshot.version)
   room.stateVersion = snapshot.version
@@ -483,6 +616,7 @@ function applyRoomState(room: Room, snapshot: RoomStateSnapshot) {
     return
   }
 
+  // controller 常量：保存controller的当前状态或计算值。
   const controller = room.controller
   if (!controller || controller.id !== snapshot.controller.id) {
     // 中控被替换或新增时控制点集合也变了，整体校准更可靠。
@@ -492,8 +626,10 @@ function applyRoomState(room: Room, snapshot: RoomStateSnapshot) {
 
   controller.isOnline = snapshot.controller.isOnline
   controller.lastError = snapshot.controller.lastError
+  // latestJoins 常量：保存latest Joins的当前状态或计算值。
   const latestJoins = new Map(snapshot.controller.joins.map((join) => [join.id, join]))
   for (const join of controller.joins) {
+    // latest 常量：保存latest的当前状态或计算值。
     const latest = latestJoins.get(join.id)
     if (!latest) continue
     join.stateSnapshot = latest.stateSnapshot
@@ -501,10 +637,12 @@ function applyRoomState(room: Room, snapshot: RoomStateSnapshot) {
   }
 }
 
+// loadSchedules：读取所需数据并返回调用方需要的结果。
 async function loadSchedules() {
   schedules.value = await readJson<Schedule[]>('/api/schedules')
 }
 
+// loadManualTasks：读取所需数据并返回调用方需要的结果。
 async function loadManualTasks() {
   manualTasks.value = await readJson<ManualTask[]>('/api/manual-tasks')
 }
@@ -513,6 +651,7 @@ async function loadManualTasks() {
 // 空闲时额外校准中控状态：断线期间没有推送，靠快照保持界面与实际连接一致。
 async function refreshSchedulesInBackground() {
   if (!authenticated.value || document.hidden) return
+  // tasks 常量：保存待展示或处理的对象集合。
   const tasks: Promise<void>[] = [loadSchedules(), loadManualTasks()]
   if (hubState.value !== 'connected') tasks.push(reconcileRooms())
   try {
@@ -522,6 +661,7 @@ async function refreshSchedulesInBackground() {
   }
 }
 
+// handleScheduleVisibilityChange：响应对应事件并同步应用状态。
 function handleScheduleVisibilityChange() {
   if (document.hidden) return
   void refreshSchedulesInBackground()
@@ -530,22 +670,29 @@ function handleScheduleVisibilityChange() {
   void reconcileRooms()
 }
 
+// refreshMediaMtxStatus：重新读取相关状态并刷新界面或缓存。
 async function refreshMediaMtxStatus() {
   if (!authenticated.value || document.hidden || mediaMtxRefreshing) return
   mediaMtxRefreshing = true
+  // session 常量：保存session的当前状态或计算值。
   const session = mediaMtxSession
   try {
+    // response 常量：保存response的当前状态或计算值。
     const response = await fetch('/health/mediamtx', { cache: 'no-store', signal: AbortSignal.timeout(5_000) })
     if (session === mediaMtxSession) {
       mediaMtxState.value = response.ok ? 'available' : response.status === 503 ? 'unavailable' : 'unknown'
     }
     if (response.ok && session === mediaMtxSession) {
       try {
+        // versionResponse 常量：保存version Response的当前状态或计算值。
         const versionResponse = await fetch('/api/mediamtx/version', {
+          // cache 字段：存放cache对应的状态、配置或业务数据。
           cache: 'no-store',
+          // signal 字段：存放signal对应的状态、配置或业务数据。
           signal: AbortSignal.timeout(5_000),
         })
         if (!versionResponse.ok) throw new Error(`HTTP ${versionResponse.status}`)
+        // data 常量：保存data的当前状态或计算值。
         const data: { version?: unknown } = await versionResponse.json()
         if (typeof data.version !== 'string' || !data.version.trim()) throw new Error('Invalid MediaMTX version')
         if (session === mediaMtxSession) mediaMtxVersion.value = data.version
@@ -574,13 +721,16 @@ watch(authenticated, (value) => {
   }
 })
 
+// loadCurrentUser：读取所需数据并返回调用方需要的结果。
 async function loadCurrentUser() {
   currentUser.value = await readCurrentUser()
 }
 
+// bootstrap：处理与bootstrap相关的输入并更新或返回调用方所需状态。
 async function bootstrap() {
   if (bootstrapStarted) return
   bootstrapStarted = true
+  // disconnectsAtStart 常量：保存disconnects At Start的当前状态或计算值。
   const disconnectsAtStart = backendDisconnects
   checkingAuth.value = true
   startupFailed.value = false
@@ -597,8 +747,10 @@ async function bootstrap() {
       try {
         await loadUiPreferences()
       } catch (error) {
+        // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
         showError(error)
       }
+      // initializeAppearance 方法：执行该对象的initialize Appearance操作并更新或返回所需状态。
       initializeAppearance(preferences)
       railCollapsed.value = preferences.railCollapsed
       selectedRoomId.value = preferences.room
@@ -606,12 +758,15 @@ async function bootstrap() {
       try {
         await loadSnapshot()
       } catch (error) {
+        // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
         showError(error)
       }
       // 地址栏带路径时以它为准：合法则进入该工作区，非法则跳回总览；
       // 没有路径时恢复账号上次访问且当前角色仍可用的工作区。
       const role = currentUser.value?.role
+      // parsedHash 常量：保存parsed Hash的当前状态或计算值。
       const parsedHash = parseWorkspaceHash(window.location.hash, role)
+      // requested 常量：保存requested的当前状态或计算值。
       const requested = window.location.hash
         ? (parsedHash?.workspace ?? 'overview')
         : canAccessWorkspace(preferences.workspace, role)
@@ -625,8 +780,10 @@ async function bootstrap() {
           ? preferences.settingsSection
           : defaultSettingsSection(role)
       }
+      // syncAddress 方法：执行该对象的sync Address操作并更新或返回所需状态。
       syncAddress()
     } else {
+      // clearAddress 方法：执行该对象的clear Address操作并更新或返回所需状态。
       clearAddress()
     }
   } catch (error) {
@@ -643,10 +800,13 @@ async function bootstrap() {
   }
 }
 
+// restoreAfterReconnect：处理与restore After Reconnect相关的输入并更新或返回调用方所需状态。
 async function restoreAfterReconnect() {
   if (!authenticated.value) return
+  // token 常量：标识异步批次，忽略过期回调或响应。
   const token = ++recoveryToken
   try {
+    // user 常量：保存user的当前状态或计算值。
     const user = await readCurrentUser()
     if (token !== recoveryToken || !authenticated.value) return
     if (!user) {
@@ -661,6 +821,7 @@ async function restoreAfterReconnect() {
   }
 }
 
+// loadSnapshot：读取所需数据并返回调用方需要的结果。
 async function loadSnapshot() {
   try {
     await Promise.all([loadRooms(), loadSchedules(), loadManualTasks()])
@@ -677,19 +838,25 @@ async function handleAuthenticated(user: CurrentUser) {
   try {
     await loadUiPreferences()
   } catch (error) {
+    // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
     showError(error)
   }
+  // initializeAppearance 方法：执行该对象的initialize Appearance操作并更新或返回所需状态。
   initializeAppearance(preferences)
   railCollapsed.value = preferences.railCollapsed
   selectedRoomId.value = preferences.room
   authenticated.value = true
+  // dismissToasts 方法：执行该对象的dismiss Toasts操作并更新或返回所需状态。
   dismissToasts()
   try {
     await loadSnapshot()
   } catch (error) {
+    // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
     showError(error)
   }
+  // clearReceipts 方法：执行该对象的clear Receipts操作并更新或返回所需状态。
   clearReceipts()
+  // resetTraffic 方法：执行该对象的reset Traffic操作并更新或返回所需状态。
   resetTraffic()
   workspace.value = canAccessWorkspace(preferences.workspace, user.role)
     ? preferences.workspace
@@ -707,8 +874,11 @@ async function handleAuthenticated(user: CurrentUser) {
 async function logout() {
   if (
     !(await confirmAction('退出后需要重新登录才能继续操作，确定退出登录吗？', {
+      // title 字段：存放title对应的状态、配置或业务数据。
       title: '退出登录',
+      // actionLabel 字段：存放action Label对应的状态、配置或业务数据。
       actionLabel: '确认退出',
+      // tone 字段：存放tone对应的状态、配置或业务数据。
       tone: 'danger',
     }))
   ) {
@@ -718,15 +888,18 @@ async function logout() {
   try {
     await request('/api/auth/logout', { method: 'POST' })
   } catch (error) {
+    // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
     showError(error)
   } finally {
     await clearSession()
   }
 }
 
+// clearSession：清空相应状态、选择或提示。
 async function clearSession() {
   recoveryToken += 1
   hubConnectToken += 1
+  // clearHubRetry 方法：执行该对象的clear Hub Retry操作并更新或返回所需状态。
   clearHubRetry()
   await hub?.stop()
   hub = null
@@ -739,28 +912,37 @@ async function clearSession() {
   manualTasks.value = []
   snapshotError.value = ''
   workspace.value = 'overview'
+  // clearAddress 方法：执行该对象的clear Address操作并更新或返回所需状态。
   clearAddress()
+  // clearReceipts 方法：执行该对象的clear Receipts操作并更新或返回所需状态。
   clearReceipts()
+  // resetTraffic 方法：执行该对象的reset Traffic操作并更新或返回所需状态。
   resetTraffic()
+  // dismissToasts 方法：执行该对象的dismiss Toasts操作并更新或返回所需状态。
   dismissToasts()
 }
 
+// refreshData：重新读取相关状态并刷新界面或缓存。
 async function refreshData() {
   busy.value = true
   try {
     await loadSnapshot()
+    // showSuccess 方法：执行该对象的show Success操作并更新或返回所需状态。
     showSuccess('状态已刷新')
   } catch (error) {
+    // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
     showError(error)
   } finally {
     busy.value = false
   }
 }
 
+// handleRoomsChanged：响应对应事件并同步应用状态。
 async function handleRoomsChanged() {
   try {
     await loadSnapshot()
   } catch (error) {
+    // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
     showError(error)
   }
 }
@@ -771,68 +953,105 @@ async function handleConfigImported() {
   await handleRoomsChanged()
 }
 
+// handleBrandingSaved：响应对应事件并同步应用状态。
 function handleBrandingSaved(saved: Branding) {
   branding.value = saved
+  // applyBrandingTitle 方法：执行该对象的apply Branding Title操作并更新或返回所需状态。
   applyBrandingTitle()
 }
 
+// handleSettingsNotify：响应对应事件并同步应用状态。
 function handleSettingsNotify(payload: { message: string; isError: boolean }) {
+  // showToast 方法：执行该对象的show Toast操作并更新或返回所需状态。
   showToast(payload.message, payload.isError)
 }
 
+// sendDigitalPulse：处理与send Digital Pulse相关的输入并更新或返回调用方所需状态。
 async function sendDigitalPulse(room: Room, join: JoinMapping) {
   // 控制点开启确认弹窗时先征得确认；关闭则直接下发指令。
   if (join.showConfirmationPopup !== false) {
+    // confirmed 常量：保存confirmed的当前状态或计算值。
     const confirmed = await confirmAction(`确认向「${room.name}」发送「${join.name}」指令？`, {
+      // title 字段：存放title对应的状态、配置或业务数据。
       title: '确认发送指令',
+      // actionLabel 字段：存放action Label对应的状态、配置或业务数据。
       actionLabel: '确认发送',
     })
     if (!confirmed) return
   }
 
+  // receipt 常量：保存receipt的当前状态或计算值。
   const receipt: CommandReceipt = {
+    // id 字段：存放关联对象的唯一标识。
     id: createReceiptId(),
+    // at 字段：存放相关事件或状态的时间。
     at: new Date().toISOString(),
+    // roomId 字段：存放关联对象的唯一标识。
     roomId: room.id,
+    // roomName 字段：存放room Name对应的状态、配置或业务数据。
     roomName: room.name,
+    // joinId 字段：存放关联对象的唯一标识。
     joinId: join.id,
+    // joinName 字段：存放join Name对应的状态、配置或业务数据。
     joinName: join.name,
+    // status 字段：存放status对应的状态、配置或业务数据。
     status: 'sending',
+    // message 字段：存放操作失败信息或提示文本。
     message: null,
   }
+  // addReceipt 方法：执行该对象的add Receipt操作并更新或返回所需状态。
   addReceipt(receipt)
 
   try {
     await request(`/api/joins/${join.id}/pulse`, { method: 'POST' })
+    // updateReceipt 方法：执行该对象的update Receipt操作并更新或返回所需状态。
     updateReceipt(receipt.id, { status: 'sent', at: new Date().toISOString() })
+    // showSuccess 方法：执行该对象的show Success操作并更新或返回所需状态。
     showSuccess(`已发送：${join.name}`)
   } catch (error) {
+    // message 常量：保存当前操作或请求的错误提示。
     const message = toErrorMessage(error)
+    // updateReceipt 方法：执行该对象的update Receipt操作并更新或返回所需状态。
     updateReceipt(receipt.id, { status: 'failed', message, at: new Date().toISOString() })
+    // showError 方法：执行该对象的show Error操作并更新或返回所需状态。
     showError(error)
   }
 }
 
+// applyJoinUpdate：处理与apply Join Update相关的输入并更新或返回调用方所需状态。
 function applyJoinUpdate(event: {
+  // controllerId 字段：存放关联对象的唯一标识。
   controllerId: string
+  // roomId 字段：存放关联对象的唯一标识。
   roomId?: string
+  // joinNumber 字段：存放join Number对应的状态、配置或业务数据。
   joinNumber: number
+  // value 字段：存放value对应的状态、配置或业务数据。
   value: boolean
+  // lastReportedAtUtc 字段：存放last Reported At Utc对应的状态、配置或业务数据。
   lastReportedAtUtc: string
+  // epoch 字段：存放epoch对应的状态、配置或业务数据。
   epoch?: string
+  // version 字段：存放version对应的状态、配置或业务数据。
   version?: number
 }) {
   // 一个上报 Join 可能同时被映射为状态 Join 和使能 Join。
   lastHubEventAt.value = event.lastReportedAtUtc || new Date().toISOString()
+  // room 常量：保存room的当前状态或计算值。
   const room = rooms.value.find((item) =>
     event.roomId ? item.id === event.roomId : item.controller?.id === event.controllerId,
   )
   if (!room) return
+  // trackStateEvent 方法：执行该对象的track State Event操作并更新或返回所需状态。
   trackStateEvent(room, event.epoch ?? '', event.version ?? 0)
+  // controller 常量：保存controller的当前状态或计算值。
   const controller = room.controller
   if (!controller || controller.id !== event.controllerId) return
+  // snapshot 常量：保存snapshot的当前状态或计算值。
   const snapshot = {
+    // digitalValue 字段：存放digital Value对应的状态、配置或业务数据。
     digitalValue: event.value,
+    // lastReportedAtUtc 字段：存放last Reported At Utc对应的状态、配置或业务数据。
     lastReportedAtUtc: event.lastReportedAtUtc,
   }
   for (const join of controller.joins) {
@@ -841,8 +1060,10 @@ function applyJoinUpdate(event: {
   }
 }
 
+// clearHubRetry：清空相应状态、选择或提示。
 function clearHubRetry() {
   if (hubRetryTimer !== undefined) {
+    // clearTimeout 方法：执行该对象的clear Timeout操作并更新或返回所需状态。
     clearTimeout(hubRetryTimer)
     hubRetryTimer = undefined
   }
@@ -851,6 +1072,7 @@ function clearHubRetry() {
 // 快照与实时推送可能交错到达；按全局序号合并，保证顺序一致且不重复。
 function mergeTraffic(entries: ControllerTrafficEntry[]) {
   if (!entries.length) return
+  // map 常量：按对象键保存查找或聚合状态。
   const map = new Map<number, ControllerTrafficEntry>()
   for (const entry of trafficEntries.value) map.set(entry.sequence, entry)
   for (const entry of entries) {
@@ -861,19 +1083,25 @@ function mergeTraffic(entries: ControllerTrafficEntry[]) {
     .slice(-TRAFFIC_MAX_ENTRIES)
 }
 
+// receiveTraffic：处理与receive Traffic相关的输入并更新或返回调用方所需状态。
 function receiveTraffic(entry: ControllerTrafficEntry) {
   if (entry.controllerId !== trafficControllerId.value) return
   lastHubEventAt.value = entry.timestampUtc || new Date().toISOString()
+  // mergeTraffic 方法：执行该对象的merge Traffic操作并更新或返回所需状态。
   mergeTraffic([entry])
 }
 
+// loadRecentTraffic：读取所需数据并返回调用方需要的结果。
 async function loadRecentTraffic(controllerId: string) {
+  // token 常量：标识异步批次，忽略过期回调或响应。
   const token = (trafficRequestToken += 1)
   trafficLoading.value = true
   try {
+    // recent 常量：保存recent的当前状态或计算值。
     const recent = await readJson<ControllerTrafficEntry[]>(`/api/controllers/${controllerId}/traffic`)
     if (token !== trafficRequestToken || trafficControllerId.value !== controllerId) return
     trafficError.value = ''
+    // mergeTraffic 方法：执行该对象的merge Traffic操作并更新或返回所需状态。
     mergeTraffic(recent)
   } catch (error) {
     if (token === trafficRequestToken && trafficControllerId.value === controllerId) {
@@ -884,7 +1112,9 @@ async function loadRecentTraffic(controllerId: string) {
   }
 }
 
+// subscribeTraffic：处理与subscribe Traffic相关的输入并更新或返回调用方所需状态。
 async function subscribeTraffic(connection: HubConnection) {
+  // controllerId 常量：保存关联对象的唯一标识。
   const controllerId = trafficControllerId.value
   if (!controllerId) return
   try {
@@ -896,6 +1126,7 @@ async function subscribeTraffic(connection: HubConnection) {
 
 // 连接（重新）建立后必须先清空旧序号再回填缓存，服务端重启时序号会从头开始。
 async function refreshTraffic(connection: HubConnection) {
+  // controllerId 常量：保存关联对象的唯一标识。
   const controllerId = trafficControllerId.value
   if (!controllerId) return
   trafficEntries.value = []
@@ -910,6 +1141,7 @@ async function setTrafficTarget(controllerId: string) {
     return
   }
 
+  // previous 常量：保存previous的当前状态或计算值。
   const previous = trafficControllerId.value
   trafficControllerId.value = controllerId
   trafficRequestToken += 1
@@ -917,7 +1149,9 @@ async function setTrafficTarget(controllerId: string) {
   trafficError.value = ''
   trafficLoading.value = false
 
+  // connection 常量：保存connection的当前状态或计算值。
   const connection = hub
+  // connected 常量：保存connected的当前状态或计算值。
   const connected = connection !== null && hubState.value === 'connected'
   if (previous && connection && connected) {
     try {
@@ -933,6 +1167,7 @@ async function setTrafficTarget(controllerId: string) {
   await loadRecentTraffic(controllerId)
 }
 
+// resetTraffic：处理与reset Traffic相关的输入并更新或返回调用方所需状态。
 function resetTraffic() {
   trafficRequestToken += 1
   trafficControllerId.value = ''
@@ -950,9 +1185,13 @@ function scheduleHubReconnect() {
   }, HUB_RETRY_MS)
 }
 
+// connectToRoomHub：处理与connect To Room Hub相关的输入并更新或返回调用方所需状态。
 async function connectToRoomHub(roomIds: string[]) {
+  // token 常量：标识异步批次，忽略过期回调或响应。
   const token = (hubConnectToken += 1)
+  // clearHubRetry 方法：执行该对象的clear Hub Retry操作并更新或返回所需状态。
   clearHubRetry()
+  // previous 常量：保存previous的当前状态或计算值。
   const previous = hub
   hub = null
   await previous?.stop()
@@ -969,19 +1208,28 @@ async function connectToRoomHub(roomIds: string[]) {
   connection.on(
     'controllerStatusChanged',
     (event: {
+      // controllerId 字段：存放关联对象的唯一标识。
       controllerId: string
+      // roomId 字段：存放关联对象的唯一标识。
       roomId?: string
+      // isOnline 字段：表示对应条件是否成立或功能是否启用。
       isOnline: boolean
+      // lastError 字段：存放操作失败信息或提示文本。
       lastError: string | null
+      // epoch 字段：存放epoch对应的状态、配置或业务数据。
       epoch?: string
+      // version 字段：存放version对应的状态、配置或业务数据。
       version?: number
     }) => {
       lastHubEventAt.value = new Date().toISOString()
+      // room 常量：保存room的当前状态或计算值。
       const room = rooms.value.find((item) =>
         event.roomId ? item.id === event.roomId : item.controller?.id === event.controllerId,
       )
       if (!room) return
+      // trackStateEvent 方法：执行该对象的track State Event操作并更新或返回所需状态。
       trackStateEvent(room, event.epoch ?? '', event.version ?? 0)
+      // controller 常量：保存controller的当前状态或计算值。
       const controller = room.controller
       if (controller?.id === event.controllerId) {
         if (event.isOnline && !controller.isOnline) {
@@ -1010,6 +1258,7 @@ async function connectToRoomHub(roomIds: string[]) {
   connection.onclose(() => {
     if (token !== hubConnectToken) return
     hubState.value = 'disconnected'
+    // scheduleHubReconnect 方法：执行该对象的schedule Hub Reconnect操作并更新或返回所需状态。
     scheduleHubReconnect()
   })
 
@@ -1036,6 +1285,7 @@ async function connectToRoomHub(roomIds: string[]) {
   } catch {
     if (token === hubConnectToken) hubState.value = 'disconnected'
     await connection.stop().catch(() => undefined)
+    // scheduleHubReconnect 方法：执行该对象的schedule Hub Reconnect操作并更新或返回所需状态。
     scheduleHubReconnect()
   }
 }
@@ -1046,9 +1296,12 @@ watch(
 )
 
 onMounted(() => {
+  // initializeAppearance 方法：执行该对象的initialize Appearance操作并更新或返回所需状态。
   initializeAppearance()
+  // loadStoredReceipts 方法：执行该对象的load Stored Receipts操作并更新或返回所需状态。
   loadStoredReceipts()
   stopBackendMonitor = monitorBackend((status) => {
+    // previous 常量：保存previous的当前状态或计算值。
     const previous = backendStatus.value
     backendStatus.value = status
     if (status === 'disconnected') {
@@ -1074,6 +1327,7 @@ onBeforeUnmount(() => {
   if (clockInterval !== undefined) clearInterval(clockInterval)
   if (scheduleRefreshTimer !== undefined) clearInterval(scheduleRefreshTimer)
   if (mediaMtxRefreshTimer !== undefined) clearInterval(mediaMtxRefreshTimer)
+  // clearHubRetry 方法：执行该对象的clear Hub Retry操作并更新或返回所需状态。
   clearHubRetry()
   document.removeEventListener('visibilitychange', handleScheduleVisibilityChange)
   window.removeEventListener('keydown', handleGlobalKeydown)

@@ -17,7 +17,9 @@ public sealed class AuditLogRetentionService(
     /// <summary>未保存过设置时返回默认值；0 表示永久保留。</summary>
     public async Task<int> GetRetentionDaysAsync(CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        // settings：异步操作返回的 当前加载或待保存的设置。
         var settings = await db.SiteSettings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
         return settings?.LogRetentionDays ?? SiteSettings.DefaultLogRetentionDays;
@@ -31,7 +33,9 @@ public sealed class AuditLogRetentionService(
             throw new ArgumentException($"日志保留天数需在 0–{MaxRetentionDays} 天之间，0 表示永久保留。");
         }
 
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        // settings：异步操作返回的 当前加载或待保存的设置。
         var settings = await db.SiteSettings
             .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
         if (settings is null)
@@ -47,13 +51,16 @@ public sealed class AuditLogRetentionService(
     /// <summary>删除早于保留天数的记录并返回删除条数；永久保留时不做清理。</summary>
     public async Task<int> PurgeExpiredAsync(CancellationToken cancellationToken)
     {
+        // retentionDays：保存retention Days值。
         var retentionDays = await GetRetentionDaysAsync(cancellationToken);
         if (retentionDays <= 0)
         {
             return 0;
         }
 
+        // cutoff：保存cutoff值。
         var cutoff = timeProvider.GetUtcNow().AddDays(-retentionDays);
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await db.AuditLogs
             .Where(log => log.OccurredAtUtc < cutoff)

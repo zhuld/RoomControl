@@ -16,7 +16,9 @@ public sealed class AuditLogCategoryTests
     [InlineData("/api/rooms/abc/camera/ptz", AuditLogCategories.Camera)]
     [InlineData("/api/rooms/abc/camera/ptz/presets/1", AuditLogCategories.Camera)]
     [InlineData("/api/rooms/abc/camera/ptz/presets/1/recall", AuditLogCategories.Camera)]
+    /// <summary>执行解析或确定s Category From Path处理。</summary>
     [InlineData("/api/auth/login", AuditLogCategories.Authentication)]
+    /// <summary>执行解析或确定s Category From Path处理。</summary>
     [InlineData("/api/rooms/abc", AuditLogCategories.Configuration)]
     public void ResolvesCategoryFromPath(string path, string expected)
     {

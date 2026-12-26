@@ -19,6 +19,7 @@ namespace RoomControl.Tray
                     return key != null && key.GetValue(TrayConstants.AutoStartRegistryValueName) != null;
                 }
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("读取开机自启动设置失败。", ex);
@@ -43,6 +44,7 @@ namespace RoomControl.Tray
 
                     if (enabled)
                     {
+                        // executable：保存executable值。
                         var executable = string.IsNullOrWhiteSpace(trayExecutablePath)
                             ? Process.GetCurrentProcess().MainModule?.FileName
                             : trayExecutablePath;
@@ -61,6 +63,7 @@ namespace RoomControl.Tray
 
                 return true;
             }
+            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("更新开机自启动设置失败。", ex);

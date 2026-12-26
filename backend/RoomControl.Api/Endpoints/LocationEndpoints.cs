@@ -6,12 +6,15 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
+/// <summary>定义Location Endpoints相关的 HTTP API。</summary>
 internal static class LocationEndpoints
 {
+    /// <summary>注册Location Endpoints相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapLocationEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapGet("/buildings", async (ControlDbContext db, CancellationToken cancellationToken) =>
         {
+            // buildings：保存buildings值。
             var buildings = await db.Buildings.AsNoTracking()
                 .Include(building => building.Floors)
                 .OrderBy(building => building.SortOrder)
@@ -33,6 +36,7 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // name：用于匹配或展示的名称。
             var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼栋");
             if (request.FloorCount is < 0 or > Limits.MaxAutoFloors)
             {
@@ -44,9 +48,11 @@ internal static class LocationEndpoints
                 throw new ConflictException($"楼栋「{name}」已存在。");
             }
 
+            // nextSortOrder：保存next Sort Order值。
             var nextSortOrder = await db.Buildings.AnyAsync(cancellationToken)
                 ? await db.Buildings.MaxAsync(building => building.SortOrder, cancellationToken) + 1
                 : 0;
+            // building：保存building值。
             var building = new Building { Name = name, SortOrder = nextSortOrder };
             if (request.FloorCount > 0)
             {
@@ -57,8 +63,10 @@ internal static class LocationEndpoints
                         floorName => floorName.EndsWith("楼") || floorName.EndsWith("层")
                             || floorName.EndsWith("F") || floorName.EndsWith("f"),
                         cancellationToken);
+                // floorSuffix：保存floor Suffix值。
                 var floorSuffix = FloorNaming.InferSuffix(floorNameSample);
 
+                // floorNumber：循环使用的局部状态或迭代变量。
                 for (var floorNumber = 1; floorNumber <= request.FloorCount; floorNumber++)
                 {
                     building.Floors.Add(new Floor { Name = $"{floorNumber}{floorSuffix}" });
@@ -76,7 +84,9 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // name：用于匹配或展示的名称。
             var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼栋");
+            // building：保存building值。
             var building = await db.Buildings.SingleOrDefaultAsync(item => item.Id == buildingId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼栋不存在，可能已被删除。");
             if (building.Name == name)
@@ -88,7 +98,9 @@ internal static class LocationEndpoints
                 throw new ConflictException($"楼栋「{name}」已存在。");
             }
 
+            // rooms：保存rooms值。
             var rooms = await db.Rooms.Where(room => room.Building == building.Name).ToListAsync(cancellationToken);
+            // room：当前循环迭代出的元素。
             foreach (var room in rooms)
             {
                 room.Building = name;
@@ -104,9 +116,11 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // building：保存building值。
             var building = await db.Buildings.Include(item => item.Floors)
                 .SingleOrDefaultAsync(item => item.Id == buildingId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼栋不存在，可能已被删除。");
+            // roomCount：异步操作返回的 room Count数量。
             var roomCount = await db.Rooms.CountAsync(room => room.Building == building.Name, cancellationToken);
             if (roomCount > 0)
             {
@@ -123,6 +137,7 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // buildings：保存buildings值。
             var buildings = await db.Buildings
                 .Where(building => request.BuildingIds.Contains(building.Id))
                 .ToListAsync(cancellationToken);
@@ -132,7 +147,9 @@ internal static class LocationEndpoints
                 throw new ArgumentException("楼栋排序列表必须包含全部楼栋且不得重复。");
             }
 
+            // buildingById：building By Id唯一标识。
             var buildingById = buildings.ToDictionary(building => building.Id);
+            // index：循环使用的局部状态或迭代变量。
             for (var index = 0; index < request.BuildingIds.Count; index++)
             {
                 buildingById[request.BuildingIds[index]].SortOrder = index;
@@ -148,7 +165,9 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // name：用于匹配或展示的名称。
             var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼层");
+            // building：保存building值。
             var building = await db.Buildings.SingleOrDefaultAsync(item => item.Id == buildingId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼栋不存在，可能已被删除。");
             if (await db.Floors.AnyAsync(
@@ -158,6 +177,7 @@ internal static class LocationEndpoints
                 throw new ConflictException($"楼栋「{building.Name}」下已存在楼层「{name}」。");
             }
 
+            // floor：保存floor值。
             var floor = new Floor { BuildingId = buildingId, Name = name };
             db.Floors.Add(floor);
             await db.SaveChangesAsync(cancellationToken);
@@ -170,7 +190,9 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // name：用于匹配或展示的名称。
             var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼层");
+            // floor：保存floor值。
             var floor = await db.Floors.Include(item => item.Building)
                 .SingleOrDefaultAsync(item => item.Id == floorId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼层不存在，可能已被删除。");
@@ -185,9 +207,11 @@ internal static class LocationEndpoints
                 throw new ConflictException($"楼栋「{floor.Building.Name}」下已存在楼层「{name}」。");
             }
 
+            // rooms：保存rooms值。
             var rooms = await db.Rooms
                 .Where(room => room.Building == floor.Building.Name && room.Floor == floor.Name)
                 .ToListAsync(cancellationToken);
+            // room：当前循环迭代出的元素。
             foreach (var room in rooms)
             {
                 room.Floor = name;
@@ -203,9 +227,11 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            // floor：保存floor值。
             var floor = await db.Floors.Include(item => item.Building)
                 .SingleOrDefaultAsync(item => item.Id == floorId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼层不存在，可能已被删除。");
+            // roomCount：异步操作返回的 room Count数量。
             var roomCount = await db.Rooms.CountAsync(
                 room => room.Building == floor.Building.Name && room.Floor == floor.Name,
                 cancellationToken);
@@ -219,7 +245,7 @@ internal static class LocationEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
+        // api：保存api值。
         return api;
     }
 }
-

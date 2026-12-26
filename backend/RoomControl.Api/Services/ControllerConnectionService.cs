@@ -45,7 +45,9 @@ public sealed class ControllerConnectionService(
         bool enforceEnableJoin,
         CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // mapping：保存mapping值。
         var mapping = await db.JoinMappings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
             ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
@@ -63,6 +65,7 @@ public sealed class ControllerConnectionService(
         // 配置了使能 Join 时只有高电平才允许手动操作；未上报按低电平处理，直接拒绝。
         if (enforceEnableJoin && mapping.EnableJoinNumber > 0)
         {
+            // isEnabled：保存is Enabled值。
             var isEnabled = await db.JoinSnapshots.AsNoTracking()
                 .AnyAsync(snapshot =>
                     snapshot.ControllerId == mapping.ControllerId &&
@@ -81,6 +84,7 @@ public sealed class ControllerConnectionService(
             await gateway.SendDigitalPulseAsync(mapping.ControllerId, mapping.SendJoinNumber, cancellationToken);
             diagnostics.RecordPulse(succeeded: true);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (
             exception is ControllerNotConnectedException or IOException or SocketException or ObjectDisposedException)
         {
@@ -109,6 +113,7 @@ public sealed class ControllerConnectionService(
                 controllerId, joinNumber, value, cancellationToken),
             cancellationToken);
 
+    /// <summary>执行执行Execute处理。</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         WireGatewayEvents(stoppingToken);
@@ -128,6 +133,7 @@ public sealed class ControllerConnectionService(
         {
             return;
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogError(exception, "Failed to reset persisted controller states during startup.");
@@ -147,6 +153,7 @@ public sealed class ControllerConnectionService(
                 {
                     break;
                 }
+                // exception：当前捕获并用于诊断的异常对象。
                 catch (Exception exception)
                 {
                     logger.LogError(exception, "Failed to reconcile controller connections.");
@@ -157,7 +164,9 @@ public sealed class ControllerConnectionService(
                     break;
                 }
 
+                // fallback：保存异步任务及其后续完成结果。
                 var fallback = Task.Delay(FallbackReconcileInterval, stoppingToken);
+                // completed：保存completed值。
                 var completed = await Task.WhenAny(signalTask, fallback);
                 if (completed == signalTask)
                 {
@@ -188,6 +197,7 @@ public sealed class ControllerConnectionService(
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
             }
+            // exception：当前捕获并用于诊断的异常对象。
             catch (Exception exception)
             {
                 stateStore.LogUpdateFailure(controllerId, exception);
@@ -203,6 +213,7 @@ public sealed class ControllerConnectionService(
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
             }
+            // exception：当前捕获并用于诊断的异常对象。
             catch (Exception exception)
             {
                 stateStore.LogUpdateFailure(controllerId, exception);
@@ -234,19 +245,27 @@ public sealed class ControllerConnectionService(
             return true;
         }
 
+        // completion：保存completion值。
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // startedRegistration：保存started Registration值。
         using var startedRegistration = applicationLifetime.ApplicationStarted.Register(
+            // state：保存state值。
             static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
             completion);
+        // stoppingRegistration：保存stopping Registration值。
         using var stoppingRegistration = stoppingToken.Register(
+            // state：保存state值。
             static state => ((TaskCompletionSource<bool>)state!).TrySetResult(false),
             completion);
         return await completion.Task;
     }
 
+    /// <summary>执行Reconcile Workers的具体处理。</summary>
     private async Task ReconcileWorkersAsync(CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // controllers：保存controllers值。
         var controllers = await db.Controllers.AsNoTracking()
             .Where(item => item.Enabled)
             .Select(item => new
@@ -260,6 +279,7 @@ public sealed class ControllerConnectionService(
             })
             .ToListAsync(cancellationToken);
 
+        // endpoints：保存endpoints值。
         var endpoints = controllers
             .Select(item => new ControllerEndpoint(
                 item.Id,
@@ -272,13 +292,16 @@ public sealed class ControllerConnectionService(
         await gateway.ApplyAsync(endpoints, cancellationToken);
     }
 
+    /// <summary>发送Mapped Join并处理远端响应。</summary>
     private async Task SendMappedJoinAsync(
         Guid mappingId,
         JoinKind expectedKind,
         Func<Guid, int, Task> send,
         CancellationToken cancellationToken)
     {
+        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        // mapping：保存mapping值。
         var mapping = await db.JoinMappings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
             ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
@@ -298,6 +321,7 @@ public sealed class ControllerConnectionService(
         {
             await send(mapping.ControllerId, mapping.SendJoinNumber);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (
             exception is ControllerNotConnectedException or IOException or SocketException or ObjectDisposedException)
         {
@@ -307,12 +331,14 @@ public sealed class ControllerConnectionService(
         }
     }
 
+    /// <summary>设置Connection Safely。</summary>
     private async Task SetConnectionSafelyAsync(Guid controllerId, bool isOnline, string? error)
     {
         try
         {
             await stateStore.SetConnectionAsync(controllerId, isOnline, error, CancellationToken.None);
         }
+        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogError(exception, "Failed to persist connection state for controller {ControllerId}.", controllerId);

@@ -17,9 +17,11 @@ public static class AuditLogDaySummary
         TimeSpan offset,
         CancellationToken cancellationToken)
     {
+        // counts：保存counts值。
         var counts = new Dictionary<DateOnly, int>();
         await foreach (var timestamp in occurredAtUtc.WithCancellation(cancellationToken))
         {
+            // date：保存date值。
             var date = DateOnly.FromDateTime(timestamp.ToOffset(offset).DateTime);
             counts[date] = counts.GetValueOrDefault(date) + 1;
         }

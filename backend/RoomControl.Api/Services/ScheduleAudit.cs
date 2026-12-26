@@ -25,18 +25,23 @@ internal static class ScheduleAudit
         ControlSchedule schedule,
         CancellationToken cancellationToken)
     {
+        // groupId：group Id唯一标识。
         var groupId = schedule.GroupId ?? schedule.Id;
+        // group：保存group值。
         var group = await db.Schedules.AsNoTracking()
             .WhereGroup(groupId)
             .Select(item => new { item.Id, item.RoomName })
             .ToListAsync(cancellationToken);
 
+        // leaderId：leader Id唯一标识。
         var leaderId = group.Count == 0 ? schedule.Id : group.Min(item => item.Id);
+        // roomNames：保存room Names值。
         var roomNames = group
             .Select(item => item.RoomName)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
+        // scope：保存scope值。
         var scope = roomNames.Length switch
         {
             0 => "教室（名称未知）",

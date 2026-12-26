@@ -9,18 +9,27 @@ using RoomControl.Api.Services;
 namespace RoomControl.Api.Tests;
 
 /// <summary>验证配置导出内容完整、导入整体替换配置，并保留账号与操作日志。</summary>
+/// <summary>验证Config Transfer Tests相关行为及约束。</summary>
+/// <summary>验证Config Transfer Tests对应的测试场景及约束。</summary>
+/// <summary>验证Config Transfer Tests相关行为及约束。</summary>
+/// <summary>验证Config Transfer Tests对应的测试场景及约束。</summary>
 [Collection(QuartzCollection.Name)]
 public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
 {
+    /// <summary>执行Export Then Import Replaces Configuration And Keeps Users And Logs的具体处理。</summary>
     [Fact]
     public async Task ExportThenImportReplacesConfigurationAndKeepsUsersAndLogs()
     {
+        // connection：新创建的 已建立或待关闭的连接。
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
 
+        // services：保存services值。
         var services = new ServiceCollection();
         services.AddDbContextFactory<ControlDbContext>(options => options.UseSqlite(connection));
+        // provider：保存provider值。
         using var provider = services.BuildServiceProvider();
+        // contextFactory：保存context Factory值。
         var contextFactory = provider.GetRequiredService<IDbContextFactory<ControlDbContext>>();
 
         await using (var db = await contextFactory.CreateDbContextAsync())
@@ -35,13 +44,17 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
                 Actor = "tester"
             });
 
+            // building：保存building值。
             var building = new Building { Name = "A 栋" };
             building.Floors.Add(new Floor { Name = "1F" });
             db.Buildings.Add(building);
 
+            // roomName：当前循环迭代出的元素。
             foreach (var roomName in new[] { "A101", "A102" })
             {
+                // room：新创建的 当前关联的教室。
                 var room = new Room { Name = roomName, Building = "A 栋", Floor = "1F" };
+                // controller：新创建的 当前控制器对象。
                 var controller = new Controller
                 {
                     Room = room,
@@ -72,9 +85,11 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             }
 
             await db.SaveChangesAsync();
+            // mappingIds：保存mapping Ids值。
             var mappingIds = await db.JoinMappings.OrderBy(item => item.Name)
                 .Select(item => item.Id)
                 .ToListAsync();
+            // manualTask：保存manual Task值。
             var manualTask = new ManualTask { Name = "一键开机", JoinName = "开机", SortOrder = 0 };
             manualTask.Targets.Add(new ManualTaskTarget
             {
@@ -92,7 +107,9 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             await db.SaveChangesAsync();
         }
 
+        // scheduleService：schedule Service业务服务。
         var scheduleService = quartz.CreateService(contextFactory);
+        // transfer：保存transfer值。
         var transfer = quartz.CreateConfigTransferService(contextFactory, scheduleService);
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
@@ -116,6 +133,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         Assert.Equal("主楼站点", document.Branding?.DisplayName);
         Assert.Equal(2, document.Rooms!.Count);
         Assert.All(document.Rooms, room => Assert.Single(room.Controller!.Joins!));
+        // cameraRoom：保存camera Room值。
         var cameraRoom = document.Rooms!.Single(room => room.Name == "A101");
         Assert.Equal("192.168.1.64", cameraRoom.Camera?.Host);
         Assert.Equal(8000, cameraRoom.Camera?.Port);
@@ -133,7 +151,9 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             db.Rooms.Add(new Room { Name = "临时教室", Building = "A 栋", Floor = "1F" });
+            // oldRoom：保存old Room值。
             var oldRoom = await db.Rooms.SingleAsync(room => room.Name == "A101");
+            // recording：新创建的 当前录像对象。
             var recording = new CameraRecording
             {
                 RoomId = oldRoom.Id, Actor = "admin", Status = CameraRecordingStatus.Completed,
@@ -142,6 +162,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             db.CameraRecordings.Add(recording);
             db.CameraRecordingSegments.Add(new CameraRecordingSegment
                 { RecordingId = recording.Id, FileName = "video.mp4", SizeBytes = 2 });
+            // settings：异步操作返回的 当前加载或待保存的设置。
             var settings = await db.SiteSettings.SingleAsync();
             settings.DisplayName = "被覆盖的名称";
             db.AuditLogs.Add(new AuditLog
@@ -165,6 +186,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             await db.CameraRecordings.ExecuteUpdateAsync(
                 setters => setters.SetProperty(item => item.Status, CameraRecordingStatus.Completed));
         }
+        // summary：保存summary值。
         var summary = await transfer.ReplaceAsync(document, CancellationToken.None);
         Assert.Equal(2, summary.RoomCount);
         Assert.Equal(2, summary.ControllerCount);
@@ -174,6 +196,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
 
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
+            // rooms：保存rooms值。
             var rooms = await db.Rooms.Include(room => room.Controller)
                 .ThenInclude(controller => controller!.JoinMappings)
                 .OrderBy(room => room.Name)
@@ -192,11 +215,13 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             Assert.Equal("Camera#2024", TestSecrets.Protector.Unprotect(rooms[0].CameraPassword));
             Assert.Equal(string.Empty, rooms[1].CameraHost);
 
+            // schedules：保存schedules值。
             var schedules = await db.Schedules.ToListAsync();
             Assert.Equal(2, schedules.Count);
             Assert.All(schedules, schedule => Assert.Equal("工作日开机", schedule.Name));
             Assert.Single(schedules.Select(schedule => schedule.GroupId).Distinct());
 
+            // manualTask：保存manual Task值。
             var manualTask = await db.ManualTasks.Include(task => task.Targets).SingleAsync();
             Assert.Equal("一键开机", manualTask.Name);
             Assert.Equal(2, manualTask.Targets.Count);
@@ -205,35 +230,44 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             // 账号与操作日志不参与导入，导入前后的记录都保留。
             Assert.Equal("operator", (await db.Users.SingleAsync()).Username);
             Assert.Equal(2, await db.AuditLogs.CountAsync());
+            // trashed：保存trashed值。
             var trashed = await db.TrashedRecordingSegments.SingleAsync();
             Assert.Equal("A101", trashed.RoomName);
             Assert.Equal("video.mp4", trashed.FileName);
         }
     }
 
+    /// <summary>执行Import Rejects Unknown Control Point Without Changing Data的具体处理。</summary>
     [Fact]
     public async Task ImportRejectsUnknownControlPointWithoutChangingData()
     {
+        // connection：新创建的 已建立或待关闭的连接。
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
 
+        // services：保存services值。
         var services = new ServiceCollection();
         services.AddDbContextFactory<ControlDbContext>(options => options.UseSqlite(connection));
+        // provider：保存provider值。
         using var provider = services.BuildServiceProvider();
+        // contextFactory：保存context Factory值。
         var contextFactory = provider.GetRequiredService<IDbContextFactory<ControlDbContext>>();
 
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             await db.Database.EnsureCreatedAsync();
+            // room：新创建的 当前关联的教室。
             var room = new Room { Name = "A101", Building = "A 栋", Floor = "1F" };
             room.Controller = new Controller { Room = room, Host = "10.0.0.1" };
             db.Rooms.Add(room);
             await db.SaveChangesAsync();
         }
 
+        // transfer：保存transfer值。
         var transfer = quartz.CreateConfigTransferService(
             contextFactory,
             quartz.CreateService(contextFactory));
+        // document：新创建的 已解析的结构化文档。
         var document = new ConfigDocument(
             ConfigDocumentVersion.Current,
             DateTimeOffset.UtcNow,
@@ -252,6 +286,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             ],
             []);
 
+        // error：异步操作返回的 本次捕获或需报告的错误。
         var error = await Assert.ThrowsAsync<ArgumentException>(
             () => transfer.ReplaceAsync(document, CancellationToken.None));
 
@@ -264,13 +299,16 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         }
     }
 
+    /// <summary>执行Import Rejects Unsupported Document Version的具体处理。</summary>
     [Fact]
     public async Task ImportRejectsUnsupportedDocumentVersion()
     {
+        // transfer：保存transfer值。
         var transfer = quartz.CreateConfigTransferService(
             new StubDbContextFactory(),
             quartz.CreateService(new StubDbContextFactory()));
 
+        // document：新创建的 已解析的结构化文档。
         var document = new ConfigDocument(
             99,
             DateTimeOffset.UtcNow,
@@ -284,11 +322,14 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             () => transfer.ReplaceAsync(document, CancellationToken.None));
     }
 
+    /// <summary>创建并配置Stub Db Context Factory所需的实例。</summary>
     private sealed class StubDbContextFactory : IDbContextFactory<ControlDbContext>
     {
+        /// <summary>创建Db Context。</summary>
         public ControlDbContext CreateDbContext() =>
             throw new InvalidOperationException("版本校验应先于数据库访问。");
 
+        /// <summary>创建Db Context。</summary>
         public Task<ControlDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("版本校验应先于数据库访问。");
     }
