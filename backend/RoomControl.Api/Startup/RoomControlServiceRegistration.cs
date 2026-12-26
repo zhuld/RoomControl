@@ -63,7 +63,7 @@ public static class RoomControlServiceRegistration
             }
         });
 
-        // 构建期 OpenAPI 生成会加载本程序集并执行到这里；为它提供可写临时目录与内存数据库，
+        // 构建期 OpenAPI 生成会加载本程序集并执行到这里；为它提供内存数据库，
         // 避免依赖部署配置，同时不改变正常启动的严格校验。
         var isOpenApiGeneration = IsOpenApiDocumentGeneration();
         if (isOpenApiGeneration)
@@ -74,7 +74,6 @@ public static class RoomControlServiceRegistration
                 ["ConnectionStrings:RoomControl"] = "Data Source=:memory:",
                 ["SingleInstance:Enabled"] = "false",
                 ["Diagnostics:LogDirectory"] = Path.Combine(workspace, "logs"),
-                ["DataProtection:KeysPath"] = Path.Combine(workspace, "keys"),
                 ["Authentication:AdminUser"] = "openapi-generation",
                 ["Authentication:AdminPassword"] = "openapi-generation",
                 ["Authentication:AllowInsecureHttp"] = "true",
@@ -89,11 +88,17 @@ public static class RoomControlServiceRegistration
         // 单实例约束：同一 SQLite 文件只允许一个 API 进程，避免定时任务与设备连接重复执行。
         builder.Services.AddSingleton(SingleInstanceLock.Acquire(builder.Configuration));
 
-        // Cookie 与摄像头密码都依赖 Data Protection；密钥环必须持久化到可写目录，否则重启会丢失会话和密文。
-        var dataProtectionKeys = StartupConfigurationValidator.PrepareKeysDirectory(builder.Configuration);
-        builder.Services.AddDataProtection()
-            .SetApplicationName("RoomControl")
-            .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeys));
+        // 文档生成不处理实际会话或密文；正常运行时密钥环必须持久化。
+        var dataProtection = builder.Services.AddDataProtection().SetApplicationName("RoomControl");
+        if (isOpenApiGeneration)
+        {
+            dataProtection.UseEphemeralDataProtectionProvider();
+        }
+        else
+        {
+            var dataProtectionKeys = StartupConfigurationValidator.PrepareKeysDirectory(builder.Configuration);
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeys));
+        }
 
         var connectionString = builder.Configuration.GetConnectionString("RoomControl")!;
         var knownForwardedProxies = StartupConfigurationValidator.ResolveKnownProxies(builder.Configuration);

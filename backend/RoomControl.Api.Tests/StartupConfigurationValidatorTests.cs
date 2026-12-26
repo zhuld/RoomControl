@@ -148,10 +148,19 @@ public sealed class StartupConfigurationValidatorTests
     [Fact]
     public void ResolveKeysDirectory_UsesConfiguredPath()
     {
-        var expected = Path.Combine(Path.GetTempPath(), "roomcontrol-keys");
+        var expected = Path.Combine(AppContext.BaseDirectory, "roomcontrol-keys");
         var configuration = BuildConfiguration(("DataProtection:KeysPath", expected));
 
         Assert.Equal(Path.GetFullPath(expected), StartupConfigurationValidator.ResolveKeysDirectory(configuration));
+    }
+
+    [Fact]
+    public void ResolveKeysDirectory_RejectsPathOutsideBaseDirectory()
+    {
+        var outside = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "roomcontrol-keys"));
+        var configuration = BuildConfiguration(("DataProtection:KeysPath", outside));
+
+        Assert.Throws<InvalidOperationException>(() => StartupConfigurationValidator.ResolveKeysDirectory(configuration));
     }
 
     private static IConfiguration BuildConfiguration(params (string Key, string Value)[] values) =>
