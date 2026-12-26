@@ -1,10 +1,14 @@
+using System.Net;
 using System.Net.Sockets;
 
 namespace RoomControl.Gateway;
 
 /// <summary>通过 TCP CIP Raw 与 Crestron 中控交互，并按完整帧解析 Join 更新。</summary>
-public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControllerAdapter
+public sealed class CrestronCipAdapter : IControllerAdapter
 {
+    private readonly ControllerEndpoint controller;
+    private readonly Func<string, CancellationToken, Task<IPAddress[]>> resolveAddresses;
+    private readonly Func<TcpClient, IPAddress[], int, CancellationToken, Task> connect;
     private readonly TcpClient _client = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private NetworkStream? _stream;
@@ -14,6 +18,21 @@ public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControl
     public event Func<AdapterTrafficFrame, Task>? TrafficRecorded;
     private readonly HashSet<int> reportedJoinNumbers = [];
     private readonly Lock reportedLock = new();
+
+    public CrestronCipAdapter(ControllerEndpoint controller)
+        : this(controller, Dns.GetHostAddressesAsync, ConnectToAddressesAsync)
+    {
+    }
+
+    internal CrestronCipAdapter(
+        ControllerEndpoint controller,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolveAddresses,
+        Func<TcpClient, IPAddress[], int, CancellationToken, Task> connect)
+    {
+        this.controller = controller;
+        this.resolveAddresses = resolveAddresses;
+        this.connect = connect;
+    }
 
     /// <summary>建立 TCP 连接，完成设备查询/注册握手，并请求首次状态回放。</summary>
     public async Task ConnectAsync(CancellationToken cancellationToken)
@@ -25,10 +44,17 @@ public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControl
 
         try
         {
-            await _client.ConnectAsync(controller.Host, controller.Port, cancellationToken);
+            var addresses = await resolveAddresses(controller.Host, cancellationToken);
+            var allowedAddresses = addresses.Where(address => !ControllerAddressPolicy.IsBlocked(address)).ToArray();
+            if (allowedAddresses.Length == 0)
+            {
+                throw new ControllerConfigurationException("中控主机未解析到允许的 IPv4 地址。");
+            }
+
+            await connect(_client, allowedAddresses, controller.Port, cancellationToken);
             _stream = _client.GetStream();
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is not (OperationCanceledException or ControllerConfigurationException))
         {
             throw new IOException($"无法连接中控 {controller.Host}:{controller.Port}。", exception);
         }
@@ -56,6 +82,10 @@ public sealed class CrestronCipAdapter(ControllerEndpoint controller) : IControl
 
         await RequestStateAsync(cancellationToken);
     }
+
+    private static async Task ConnectToAddressesAsync(
+        TcpClient client, IPAddress[] addresses, int port, CancellationToken cancellationToken) =>
+        await client.ConnectAsync(addresses, port, cancellationToken);
 
     /// <summary>持续读取报文直到连接结束：应答心跳、转发 Join 更新，并在回放结束时上报本次窗口。</summary>
     public async Task RunAsync(CancellationToken cancellationToken)

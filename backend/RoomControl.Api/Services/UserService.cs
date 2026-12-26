@@ -14,8 +14,10 @@ public sealed class UserService
     public const string SecurityStampClaimType = "security_stamp";
 
     private const int Iterations = 210_000;
-    private static readonly byte[] PlaceholderSalt = RandomNumberGenerator.GetBytes(16);
-    private static readonly byte[] PlaceholderHash = RandomNumberGenerator.GetBytes(32);
+    // 固定占位盐与哈希：不存在用户时仍执行相同 KDF，且每次进程重启值不变，
+    // 避免因盐不同导致的任何可测时序差异。
+    private static readonly byte[] PlaceholderSalt = new byte[16];
+    private static readonly byte[] PlaceholderHash = new byte[32];
     private readonly ControlDbContext _db;
     private readonly RealtimeConnectionRegistry? _connections;
 

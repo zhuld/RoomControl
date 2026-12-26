@@ -15,7 +15,15 @@ public sealed class CrestronCipAdapterTests
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var serverTask = RunRawSimulatorAsync(listener, timeout.Token);
-        await using var adapter = new CrestronCipAdapter(CreateController(port));
+        var allowedAddress = IPAddress.Parse("192.168.10.20");
+        await using var adapter = new CrestronCipAdapter(
+            CreateController(port),
+            (_, _) => Task.FromResult(new[] { IPAddress.Loopback, allowedAddress, IPAddress.IPv6Loopback }),
+            async (client, addresses, targetPort, cancellationToken) =>
+            {
+                Assert.Equal(new[] { allowedAddress }, addresses);
+                await client.ConnectAsync(IPAddress.Loopback, targetPort, cancellationToken);
+            });
         var receivedUpdate = new TaskCompletionSource<AdapterJoinUpdate>(TaskCreationOptions.RunContinuationsAsynchronously);
         var refreshCompleted = new TaskCompletionSource<IReadOnlyCollection<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
         adapter.JoinUpdated += update =>
@@ -58,6 +66,36 @@ public sealed class CrestronCipAdapterTests
         var error = await Assert.ThrowsAsync<ControllerConfigurationException>(
             () => adapter.ConnectAsync(CancellationToken.None));
         Assert.Contains("仅支持 CIP Raw", error.Message);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("169.254.169.254")]
+    [InlineData("0.1.2.3")]
+    [InlineData("224.0.0.1")]
+    [InlineData("::1")]
+    public async Task ConnectAsync_RejectsBlockedResolvedAddresses(string address)
+    {
+        var connected = false;
+        await using var adapter = new CrestronCipAdapter(
+            CreateController(41794) with { Host = "controller.example" },
+            (_, _) => Task.FromResult(new[] { IPAddress.Parse(address) }),
+            (_, _, _, _) =>
+            {
+                connected = true;
+                return Task.CompletedTask;
+            });
+
+        await Assert.ThrowsAsync<ControllerConfigurationException>(() => adapter.ConnectAsync(CancellationToken.None));
+        Assert.False(connected);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_RejectsLocalhost()
+    {
+        await using var adapter = new CrestronCipAdapter(CreateController(41794) with { Host = "localhost" });
+
+        await Assert.ThrowsAsync<ControllerConfigurationException>(() => adapter.ConnectAsync(CancellationToken.None));
     }
 
     private static ControllerEndpoint CreateController(int port) => new(

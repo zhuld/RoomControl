@@ -152,8 +152,27 @@ public sealed class MediaMtxProcessService(
             $"MediaMTX Control API did not become available within {StartupTimeout.TotalSeconds} seconds.");
     }
 
-    private static string ResolvePath(string? configuredPath, string defaultPath) =>
-        string.IsNullOrWhiteSpace(configuredPath) ? defaultPath : configuredPath;
+    private static string ResolvePath(string? configuredPath, string defaultPath)
+    {
+        if (string.IsNullOrWhiteSpace(configuredPath))
+        {
+            return defaultPath;
+        }
+        return ResolveUnderBaseDirectory(configuredPath.Trim(), "MediaMTX 路径");
+    }
+
+    private static string ResolveUnderBaseDirectory(string configured, string label)
+    {
+        var fullPath = Path.GetFullPath(configured.Trim());
+        var baseDirectory = AppContext.BaseDirectory;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!fullPath.StartsWith(baseDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison)
+            && !string.Equals(fullPath, baseDirectory, comparison))
+        {
+            throw new InvalidOperationException($"{label}必须位于应用程序目录下，禁止指向上级或其他盘符：{configured}");
+        }
+        return fullPath;
+    }
 
     private void OnOutputReceived(object sender, DataReceivedEventArgs eventArgs)
     {

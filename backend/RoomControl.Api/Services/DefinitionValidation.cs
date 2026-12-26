@@ -1,5 +1,7 @@
+using System.Net;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
+using RoomControl.Gateway;
 
 namespace RoomControl.Api.Services;
 
@@ -89,6 +91,11 @@ internal static class DefinitionValidation
                 $"{prefix}中控端口需在 1–{Limits.MaxTcpPort} 之间，IPID 需在 0–{Limits.MaxIpid} 之间。");
         }
 
+        if (IPAddress.TryParse(trimmedHost, out var hostAddress) && ControllerAddressPolicy.IsBlocked(hostAddress))
+        {
+            throw new ArgumentException($"{prefix}中控主机地址不能指向本机、链路本地、多播或云元数据地址。");
+        }
+
         return adapterType;
     }
 
@@ -127,4 +134,5 @@ internal static class DefinitionValidation
 
         return trimmed;
     }
+
 }

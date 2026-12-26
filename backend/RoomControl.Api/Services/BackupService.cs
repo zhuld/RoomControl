@@ -26,7 +26,7 @@ public sealed class BackupService(
         var configured = configuration["Backup:Directory"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return Path.GetFullPath(configured.Trim());
+            return ResolveUnderBaseDirectory(configured.Trim(), "备份目录");
         }
 
         var connectionString = configuration.GetConnectionString("RoomControl");
@@ -38,6 +38,19 @@ public sealed class BackupService(
             ? AppContext.BaseDirectory
             : Path.GetDirectoryName(Path.GetFullPath(dataSource))!;
         return Path.Combine(baseDirectory, "backups");
+    }
+
+    private string ResolveUnderBaseDirectory(string configured, string label)
+    {
+        var fullPath = Path.GetFullPath(configured.Trim());
+        var baseDirectory = AppContext.BaseDirectory;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!fullPath.StartsWith(baseDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison)
+            && !string.Equals(fullPath, baseDirectory, comparison))
+        {
+            throw new ArgumentException($"{label}必须位于应用程序目录下，禁止指向上级或其他盘符：{configured}");
+        }
+        return fullPath;
     }
 
     public async Task<BackupInfo> CreateAsync(CancellationToken cancellationToken)
