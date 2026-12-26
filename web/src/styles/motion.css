@@ -1,5 +1,5 @@
 /*
- * 动效层：跨页面复用的关键帧、错峰与弹层离场。
+ * 动效层：跨页面复用的关键帧、错峰与 Vue 过渡。
  * 入场只做透明度与短位移，离场更短；不依赖宽高变化，避免触发重排。
  */
 
@@ -262,21 +262,25 @@
 }
 
 /* 日期弹层与选择器保持同一套展开/收起手感。 */
-.date-popover-enter-active {
-  transition: opacity var(--motion-enter), transform var(--motion-enter);
-}
-
-.date-popover-enter-from {
+.date-popover-enter-from,
+.select-popover-enter-from {
   opacity: 0;
   transform: scale(0.97) translateY(-4px);
 }
 
-.date-popover-leave-active {
+.date-popover-enter-active,
+.select-popover-enter-active {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
+.date-popover-leave-active,
+.select-popover-leave-active {
   pointer-events: none;
   transition: opacity var(--motion-exit), transform var(--motion-exit);
 }
 
-.date-popover-leave-to {
+.date-popover-leave-to,
+.select-popover-leave-to {
   opacity: 0;
   transform: scale(0.98) translateY(-2px);
 }
@@ -328,4 +332,106 @@
 .operate-rail-leave-to {
   opacity: 0;
   transform: translateX(4px);
+}
+
+/* 切换过渡：只定义入场，离场立即移除，切换导航不会被动画拖慢。 */
+.swap-enter-active {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
+.swap-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.overview-panel-enter-active,
+.overview-panel-leave-active {
+  overflow: hidden;
+  transition: height var(--motion-base), opacity var(--motion-base);
+}
+
+.overview-panel-enter-from,
+.overview-panel-leave-to {
+  height: 0;
+  opacity: 0;
+}
+
+/* 操作回执：新回执从顶部滑入，离场项脱离文档流避免整栏跳动。 */
+.receipt-enter-active,
+.receipt-move {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
+.receipt-enter-from {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.receipt-leave-to {
+  opacity: 0;
+}
+
+.receipt-leave-active {
+  position: absolute;
+  right: 0;
+  left: 0;
+  transition: opacity var(--motion-exit), transform var(--motion-exit);
+}
+
+/* 通讯报文只做入场：高频到达时若补间离场，滚动位置会持续抖动。 */
+.traffic-enter-active {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
+.traffic-enter-from {
+  opacity: 0;
+  transform: translateY(3px);
+}
+
+/* 提示栈：离场项绝对定位，其余条目用 -move 补位。 */
+.toast-enter-active,
+.toast-move {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
+.toast-enter-from {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.toast-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+.toast-leave-active {
+  position: absolute;
+  width: 100%;
+  transition: opacity var(--motion-exit), transform var(--motion-exit);
+}
+
+/* 教室树节点展开/收起仅过渡位移与透明度，避免逐行重排。 */
+.room-tree .room-tree-node-move {
+  transition: transform var(--motion-base);
+}
+
+.room-tree .room-tree-node-enter-active,
+.room-tree .room-tree-node-leave-active {
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+
+.room-tree-node-enter-from,
+.room-tree-node-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* 离场行按记录的矩形脱离文档流，避免面板收缩时闪现滚动条。 */
+.room-tree .room-tree-node-leave-active {
+  position: fixed;
+  top: var(--room-tree-node-top, 0);
+  left: var(--room-tree-node-left, 0);
+  width: var(--room-tree-node-w, auto);
+  height: var(--room-tree-node-h, auto);
+  pointer-events: none;
 }

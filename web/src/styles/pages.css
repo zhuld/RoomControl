@@ -304,18 +304,6 @@
   interpolate-size: allow-keywords;
 }
 
-.overview-panel-enter-active,
-.overview-panel-leave-active {
-  overflow: hidden;
-  transition: height var(--motion-base), opacity var(--motion-base);
-}
-
-.overview-panel-enter-from,
-.overview-panel-leave-to {
-  height: 0;
-  opacity: 0;
-}
-
 /* 折叠的面板把对应轨道收到 0fr，其余轨道随之变宽；轨道数不变，宽度变化才能插值。 */
 .overview-grid[data-collapsed~='attention'] {
   --overview-col-1: 0fr;
@@ -823,34 +811,6 @@
    层级标题可折叠，教室沿用 .room-item 的选中样式。 */
 .room-tree {
   position: relative;
-}
-
-/* 展开/收起：只过渡位移与透明度（合成层动画），不逐行改高度，
-   避免每帧重排与文字被裁切造成的卡顿。 */
-.room-tree .room-tree-node-move {
-  transition: transform var(--motion-base);
-}
-
-.room-tree .room-tree-node-enter-active,
-.room-tree .room-tree-node-leave-active {
-  transition: opacity var(--motion-fast), transform var(--motion-fast);
-}
-
-.room-tree-node-enter-from,
-.room-tree-node-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-
-/* 离场行固定在原视口位置淡出：fixed 不占文档流，也不扩大滚动容器的滚动区域，
-   面板高度随内容收缩时不会因此闪现滚动条。位置取自 @before-leave 记录的矩形。 */
-.room-tree .room-tree-node-leave-active {
-  position: fixed;
-  top: var(--room-tree-node-top, 0);
-  left: var(--room-tree-node-left, 0);
-  width: var(--room-tree-node-w, auto);
-  height: var(--room-tree-node-h, auto);
-  pointer-events: none;
 }
 
 /* 收起动画期间（列表本来就没有滚动条时）隐藏滚动条样式：
