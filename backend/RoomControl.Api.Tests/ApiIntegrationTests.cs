@@ -53,7 +53,8 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         SetEnvironment("ConnectionStrings__RoomControl", $"Data Source={Path.Combine(_root, "roomcontrol.db")}");
         SetEnvironment("Authentication__AdminUser", "admin");
         SetEnvironment("Authentication__AdminPassword", AdminPassword);
-        SetEnvironment("DataProtection__KeysPath", Path.Combine(_root, "keys"));
+        SetEnvironment("DataProtection__KeysPath", Path.Combine(
+            AppContext.BaseDirectory, "roomcontrol-api-test-keys", Path.GetFileName(_root)));
         SetEnvironment("Security__AllowedOrigins__0", "http://allowed.example");
         SetEnvironment("Diagnostics__LogDirectory", Path.Combine(_root, "logs"));
         SetEnvironment("Camera__MediaMtxWebRtcUrl", "http://mediamtx.test:8889");
@@ -816,14 +817,21 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         // roomId：当前教室的唯一标识。
         var roomId = createdRoom.RootElement.GetProperty("id").GetGuid();
 
-        // createdController：保存created Controller值。
-        using var createdController = JsonDocument.Parse(
-            await (await client.PostAsJsonAsync(
-                $"/api/rooms/{roomId}/controller",
-                new { adapterType = "crestron-cip", host = "127.0.0.1", port = 41794, ipid = 3 }))
-                .Content.ReadAsStringAsync());
-        // controllerId：controller Id唯一标识。
-        var controllerId = createdController.RootElement.GetProperty("id").GetGuid();
+        var contextFactory = factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        Guid controllerId;
+        await using (var db = await contextFactory.CreateDbContextAsync())
+        {
+            var controller = new RoomControl.Api.Models.Controller
+            {
+                RoomId = roomId,
+                Name = "disabled-test-controller",
+                Host = "127.0.0.1",
+                Enabled = false
+            };
+            db.Controllers.Add(controller);
+            await db.SaveChangesAsync();
+            controllerId = controller.Id;
+        }
 
         // snapshot：保存snapshot值。
         using var snapshot = JsonDocument.Parse(

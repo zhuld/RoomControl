@@ -17,7 +17,7 @@ public sealed class BackupServiceTests
     public async Task CreateAsync_WritesConsistentSnapshotAndPrunesOldFiles()
     {
         // root：目录或查找范围的根路径。
-        var root = Path.Combine(Path.GetTempPath(), $"roomcontrol-backup-{Guid.NewGuid():N}");
+        var root = Path.Combine(AppContext.BaseDirectory, $"roomcontrol-backup-{Guid.NewGuid():N}");
         // databasePath：database Path文件或目录路径。
         var databasePath = Path.Combine(root, "roomcontrol.db");
         // backupDirectory：保存backup Directory值。

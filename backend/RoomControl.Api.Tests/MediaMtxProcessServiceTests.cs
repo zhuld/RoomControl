@@ -58,8 +58,8 @@ public sealed class MediaMtxProcessServiceTests
         var service = new MediaMtxProcessService(
             CreateConfiguration(
                 ("Camera:MediaMtx:Enabled", "true"),
-                ("Camera:MediaMtx:ExecutablePath", Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))),
-                ("Camera:MediaMtx:ConfigPath", Path.Combine(Path.GetTempPath(), "mediamtx.yml"))),
+                ("Camera:MediaMtx:ExecutablePath", Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"))),
+                ("Camera:MediaMtx:ConfigPath", Path.Combine(AppContext.BaseDirectory, "mediamtx.yml"))),
             services.GetRequiredService<IHttpClientFactory>(),
             new TestEnvironment(),
             NullLogger<MediaMtxProcessService>.Instance);

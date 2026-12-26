@@ -12,7 +12,6 @@ public sealed class IsapiPtzClientTests
 {
     /// <summary>保存用于Capabilities的类型级状态。</summary>
     private const string Capabilities = """
-        // xmlns：保存xmlns值。
         <PTZChanelCap xmlns="http://www.hikvision.com/ver20/XMLSchema">
           <ContinuousPanTiltSpace><XRange><Min>-100</Min><Max>100</Max></XRange></ContinuousPanTiltSpace>
         </PTZChanelCap>
