@@ -1,6 +1,10 @@
 using System.Diagnostics;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
+using RoomControl.Api.Integrations;
 using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
@@ -42,17 +46,7 @@ internal static class DiagnosticsEndpoints
                 : null;
 
             // uptimeSeconds：保存uptime Seconds值。
-            long uptimeSeconds = 0;
-            try
-            {
-                // process：保存process值。
-                using var process = Process.GetCurrentProcess();
-                uptimeSeconds = Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
-            }
-            catch (Exception)
-            {
-                // 个别受限环境不允许读取进程启动时间；诊断接口降级为 0，不影响其它字段。
-            }
+            var uptimeSeconds = GetUptimeSeconds();
 
             return Results.Ok(new
             {
@@ -72,7 +66,173 @@ internal static class DiagnosticsEndpoints
             });
         }).RequireAuthorization("AdminOnly");
 
+        api.MapGet("/system/status", async (
+            HttpContext context,
+            ControlDbContext db,
+            IConfiguration configuration,
+            IHttpClientFactory httpClientFactory,
+            MediaMtxClient mediaMtx,
+            CancellationToken cancellationToken) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var apiVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+            var uptimeSeconds = GetUptimeSeconds();
+
+            // dataSource：保存data Source值。
+            var dataSource = db.Database.GetDbConnection().DataSource;
+            // databaseConnected：保存database Connected值。
+            var databaseConnected = await db.Database.CanConnectAsync(cancellationToken);
+            // databaseSize：保存database Size值。
+            long? databaseSize = null;
+            if (databaseConnected &&
+                !string.IsNullOrWhiteSpace(dataSource) &&
+                !string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(dataSource))
+            {
+                databaseSize = new FileInfo(dataSource).Length;
+            }
+
+            // freeDiskBytes：保存free Disk Bytes值。
+            long? freeDiskBytes = DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes) ? freeBytes : null;
+            // onlineControllers/totalControllers：保存online Controllers/total Controllers值。
+            int? onlineControllers = null;
+            int? totalControllers = null;
+            if (databaseConnected)
+            {
+                totalControllers = await db.Controllers.CountAsync(cancellationToken);
+                onlineControllers = await db.Controllers.CountAsync(
+                    item => item.IsOnline,
+                    cancellationToken);
+            }
+
+            var mediaRemote = string.Equals(
+                configuration["MediaHost:Mode"],
+                "Remote",
+                StringComparison.OrdinalIgnoreCase);
+            var media = mediaRemote
+                ? await ProbeRemoteServiceAsync(
+                    httpClientFactory,
+                    "media-host",
+                    "internal/media/v1/status",
+                    "Remote",
+                    "无法连接独立媒体服务。",
+                    cancellationToken)
+                : ServiceStatus("InProcess", "ok", apiVersion, uptimeSeconds, null);
+
+            var gatewayRemote = string.Equals(
+                configuration["ControllerGateway:Mode"],
+                "Remote",
+                StringComparison.OrdinalIgnoreCase);
+            var controllerGateway = gatewayRemote
+                ? await ProbeRemoteServiceAsync(
+                    httpClientFactory,
+                    "ControllerGateway",
+                    "internal/v1/status",
+                    "Remote",
+                    "无法连接独立 CIP 网关。",
+                    cancellationToken)
+                : ServiceStatus("InProcess", "ok", apiVersion, uptimeSeconds, null);
+
+            // mediaMtxAvailable：保存media Mtx Available值。
+            var mediaMtxAvailable = await mediaMtx.IsAvailableAsync(cancellationToken);
+            // mediaMtxVersion：保存media Mtx Version值。
+            string? mediaMtxVersion = null;
+            if (mediaMtxAvailable)
+            {
+                try
+                {
+                    mediaMtxVersion = await mediaMtx.GetVersionAsync(cancellationToken);
+                }
+                catch (CameraUnavailableException)
+                {
+                    // 控制 API 可用但版本查询失败时仍标记运行中，仅版本显示未知。
+                }
+            }
+
+            return Results.Ok(new SystemStatusResponse(
+                new SystemApiStatus(apiVersion, uptimeSeconds, LogPaths.ResolveDirectory(configuration)),
+                new SystemDatabaseStatus(
+                    databaseConnected ? "ok" : "unavailable",
+                    databaseSize,
+                    freeDiskBytes),
+                media,
+                controllerGateway,
+                new SystemMediaMtxStatus(
+                    mediaMtxAvailable ? "available" : "unavailable",
+                    mediaMtxVersion,
+                    configuration.GetValue("Camera:MediaMtx:Enabled", true)),
+                new SystemControllerStatus(onlineControllers, totalControllers)));
+        })
+            .Produces<SystemStatusResponse>()
+            .RequireAuthorization("AdminOnly");
+
         // api：保存api值。
         return api;
     }
+
+    private static SystemServiceStatus ServiceStatus(
+        string mode,
+        string status,
+        string? version,
+        long? uptimeSeconds,
+        string? detail) =>
+        new(mode, status, version, uptimeSeconds, detail);
+
+    private static async Task<SystemServiceStatus> ProbeRemoteServiceAsync(
+        IHttpClientFactory httpClientFactory,
+        string clientName,
+        string path,
+        string mode,
+        string failureDetail,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            using var client = httpClientFactory.CreateClient(clientName);
+            using var response = await client.GetAsync(path, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+            }
+
+            // remoteStatus：保存remote Status值。
+            var remoteStatus = await response.Content.ReadFromJsonAsync<RemoteModuleStatus>(timeout.Token);
+            return ServiceStatus(
+                mode,
+                "ok",
+                remoteStatus?.Version,
+                remoteStatus?.UptimeSeconds,
+                null);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+        }
+        catch (HttpRequestException)
+        {
+            return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+        }
+        catch (JsonException)
+        {
+            return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+        }
+    }
+
+    private static long GetUptimeSeconds()
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            return Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
+        }
+        catch (Exception)
+        {
+            // 个别受限环境不允许读取进程启动时间；诊断接口降级为 0，不影响其它字段。
+            return 0;
+        }
+    }
+
+    private sealed record RemoteModuleStatus(string? Version, long? UptimeSeconds);
 }

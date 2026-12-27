@@ -2409,6 +2409,61 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Contains("\"logDirectory\"", json);
     }
 
+    /// <summary>执行System Status Endpoint_Requires Admin And Returns Module Versions的具体处理。</summary>
+    [Fact]
+    public async Task SystemStatusEndpoint_RequiresAdminAndReturnsModuleVersions()
+    {
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync("/api/system/status")).StatusCode);
+
+        using var admin = await LoginAsync();
+        using var response = await admin.GetAsync("/api/system/status");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = body.RootElement;
+        var api = root.GetProperty("api");
+        var apiVersion = api.GetProperty("version").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(apiVersion));
+        Assert.True(api.GetProperty("uptimeSeconds").GetInt64() >= 0);
+        Assert.False(string.IsNullOrWhiteSpace(api.GetProperty("logDirectory").GetString()));
+        Assert.Equal("ok", root.GetProperty("database").GetProperty("status").GetString());
+        Assert.Equal("InProcess", root.GetProperty("media").GetProperty("mode").GetString());
+        Assert.Equal("ok", root.GetProperty("media").GetProperty("status").GetString());
+        Assert.Equal(apiVersion, root.GetProperty("media").GetProperty("version").GetString());
+        Assert.Equal("InProcess", root.GetProperty("controllerGateway").GetProperty("mode").GetString());
+        Assert.Equal("ok", root.GetProperty("controllerGateway").GetProperty("status").GetString());
+        Assert.Equal("available", root.GetProperty("mediaMtx").GetProperty("status").GetString());
+        Assert.Equal("v1.22.1", root.GetProperty("mediaMtx").GetProperty("version").GetString());
+        Assert.True(root.GetProperty("controllers").TryGetProperty("online", out _));
+        Assert.True(root.GetProperty("controllers").TryGetProperty("total", out _));
+    }
+
+    /// <summary>执行System Status Endpoint_When Media Mtx Fails_Reports Unavailable的具体处理。</summary>
+    [Fact]
+    public async Task SystemStatusEndpoint_WhenMediaMtxFails_ReportsUnavailable()
+    {
+        factory.MediaMtxHealthStatus = HttpStatusCode.ServiceUnavailable;
+        try
+        {
+            using var admin = await LoginAsync();
+            using var response = await admin.GetAsync("/api/system/status");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var mediaMtx = body.RootElement.GetProperty("mediaMtx");
+            Assert.Equal("unavailable", mediaMtx.GetProperty("status").GetString());
+            Assert.Equal(JsonValueKind.Null, mediaMtx.GetProperty("version").ValueKind);
+        }
+        finally
+        {
+            factory.MediaMtxHealthStatus = HttpStatusCode.OK;
+        }
+    }
+
     /// <summary>执行Backup Endpoints_Require Admin And Create Backup的具体处理。</summary>
     [Fact]
     public async Task BackupEndpoints_RequireAdminAndCreateBackup()

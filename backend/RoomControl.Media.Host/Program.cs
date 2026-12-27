@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
@@ -5,6 +6,7 @@ using RoomControl.Api.Integrations;
 using RoomControl.Api.Services;
 using RoomControl.Media.Host;
 
+var mediaHostVersion = typeof(MediaHostMarker).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 var builder = WebApplication.CreateBuilder(args);
 var listen = MediaTransportSecurity.ValidateEndpoint(
     builder.Configuration["MediaHost:ListenUrl"] ?? "http://127.0.0.1:5092", "MediaHost:ListenUrl");
@@ -80,6 +82,12 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new MediaHostError(exception.Message));
     }
 });
+
+app.MapGet("/internal/media/v1/status", () => Results.Ok(new
+{
+    version = mediaHostVersion,
+    uptimeSeconds = GetUptimeSeconds()
+}));
 
 app.MapPost("/internal/media/v1/command", async (
     MediaHostCommand command, IMediaService media, MediaOperationCoordinator coordinator, CancellationToken cancellationToken) =>
@@ -193,6 +201,19 @@ app.MapGet("/internal/media/v1/backup", async (
 });
 
 await app.RunAsync();
+
+static long GetUptimeSeconds()
+{
+    try
+    {
+        using var process = Process.GetCurrentProcess();
+        return Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
+    }
+    catch (Exception)
+    {
+        return 0;
+    }
+}
 
 static Task<MediaDownload> OpenFileAsync(
     IMediaService media, string operation, Guid roomId, Guid recordingId, Guid segmentId, CancellationToken cancellationToken) =>

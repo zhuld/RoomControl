@@ -3111,6 +3111,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SystemStatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backups": {
         parameters: {
             query?: never;
@@ -3464,6 +3499,46 @@ export interface components {
         };
         SetSerialJoinRequest: {
             value: string;
+        };
+        SystemApiStatus: {
+            version: string;
+            /** Format: int64 */
+            uptimeSeconds: number | string;
+            logDirectory: string;
+        };
+        SystemControllerStatus: {
+            /** Format: int32 */
+            online: null | number | string;
+            /** Format: int32 */
+            total: null | number | string;
+        };
+        SystemDatabaseStatus: {
+            status: string;
+            /** Format: int64 */
+            sizeBytes: null | number | string;
+            /** Format: int64 */
+            freeDiskBytes: null | number | string;
+        };
+        SystemMediaMtxStatus: {
+            status: string;
+            version: null | string;
+            managed: boolean;
+        };
+        SystemServiceStatus: {
+            mode: string;
+            status: string;
+            version: null | string;
+            /** Format: int64 */
+            uptimeSeconds: null | number | string;
+            detail: null | string;
+        };
+        SystemStatusResponse: {
+            api: components["schemas"]["SystemApiStatus"];
+            database: components["schemas"]["SystemDatabaseStatus"];
+            media: components["schemas"]["SystemServiceStatus"];
+            controllerGateway: components["schemas"]["SystemServiceStatus"];
+            mediaMtx: components["schemas"]["SystemMediaMtxStatus"];
+            controllers: components["schemas"]["SystemControllerStatus"];
         };
         TrashedRecordingSegmentResponse: {
             /** Format: uuid */

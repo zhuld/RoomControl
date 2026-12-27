@@ -2,6 +2,7 @@ extern alias mediahost;
 
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -63,10 +64,19 @@ public sealed class MediaHostIntegrationTests
             using var unauthorized = host.CreateClient();
             Assert.Equal(HttpStatusCode.Unauthorized,
                 (await unauthorized.PostAsJsonAsync("/internal/media/v1/command", new MediaHostCommand("get-retention"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await unauthorized.GetAsync("/internal/media/v1/status")).StatusCode);
             Assert.Throws<InvalidOperationException>(() => SingleInstanceLock.AcquireDatabase(connectionString));
 
             using var http = host.CreateClient();
             http.DefaultRequestHeaders.Add(MediaTransportSecurity.HeaderName, settings["MediaHost__SharedKey"]);
+            using (var statusResponse = await http.GetAsync("/internal/media/v1/status"))
+            {
+                Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
+                using var statusBody = JsonDocument.Parse(await statusResponse.Content.ReadAsStringAsync());
+                Assert.False(string.IsNullOrWhiteSpace(statusBody.RootElement.GetProperty("version").GetString()));
+                Assert.True(statusBody.RootElement.GetProperty("uptimeSeconds").GetInt64() >= 0);
+            }
             using var coordinator = new MediaOperationCoordinator();
             var remote = new RemoteMediaService(http, coordinator);
             var items = await remote.ListAsync(null, null, null, null, null,

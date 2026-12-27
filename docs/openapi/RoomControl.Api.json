@@ -2470,6 +2470,25 @@
         }
       }
     },
+    "/api/system/status": {
+      "get": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backups": {
       "post": {
         "tags": [
@@ -3708,6 +3727,180 @@
         "properties": {
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "SystemApiStatus": {
+        "required": [
+          "version",
+          "uptimeSeconds",
+          "logDirectory"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "uptimeSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "logDirectory": {
+            "type": "string"
+          }
+        }
+      },
+      "SystemControllerStatus": {
+        "required": [
+          "online",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "online": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "SystemDatabaseStatus": {
+        "required": [
+          "status",
+          "sizeBytes",
+          "freeDiskBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "freeDiskBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "SystemMediaMtxStatus": {
+        "required": [
+          "status",
+          "version",
+          "managed"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "managed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SystemServiceStatus": {
+        "required": [
+          "mode",
+          "status",
+          "version",
+          "uptimeSeconds",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "uptimeSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SystemStatusResponse": {
+        "required": [
+          "api",
+          "database",
+          "media",
+          "controllerGateway",
+          "mediaMtx",
+          "controllers"
+        ],
+        "type": "object",
+        "properties": {
+          "api": {
+            "$ref": "#/components/schemas/SystemApiStatus"
+          },
+          "database": {
+            "$ref": "#/components/schemas/SystemDatabaseStatus"
+          },
+          "media": {
+            "$ref": "#/components/schemas/SystemServiceStatus"
+          },
+          "controllerGateway": {
+            "$ref": "#/components/schemas/SystemServiceStatus"
+          },
+          "mediaMtx": {
+            "$ref": "#/components/schemas/SystemMediaMtxStatus"
+          },
+          "controllers": {
+            "$ref": "#/components/schemas/SystemControllerStatus"
           }
         }
       },

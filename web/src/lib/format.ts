@@ -32,6 +32,27 @@ export function formatClock(value: string | Date | null | undefined): string {
   return date ? date.toLocaleTimeString('zh-CN', { hour12: false }) : '—'
 }
 
+// formatBytes：把字节数格式化为易读的大小文本。
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+}
+
+// formatUptime：把运行时长秒数格式化为天/小时/分钟。
+export function formatUptime(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return '—'
+  const totalSeconds = Math.floor(seconds)
+  if (totalSeconds < 60) return `${totalSeconds} 秒`
+  const totalMinutes = Math.floor(totalSeconds / 60)
+  if (totalMinutes < 60) return `${totalMinutes} 分钟`
+  const totalHours = Math.floor(totalMinutes / 60)
+  if (totalHours < 24) return `${totalHours} 小时 ${totalMinutes % 60} 分钟`
+  return `${Math.floor(totalHours / 24)} 天 ${totalHours % 24} 小时`
+}
+
 // 相对时间同时支持过去与未来，用于计划执行时间与回执。
 export function formatRelative(value: string | Date | null | undefined, now = Date.now()): string {
   // date 常量：保存相关事件或状态的时间值。

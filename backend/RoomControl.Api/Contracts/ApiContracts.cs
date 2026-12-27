@@ -188,3 +188,43 @@ public sealed record AuditLogCategoryCountResponse(string Category, int Count);
 public sealed record AuditLogCountsResponse(
     int Total,
     IReadOnlyList<AuditLogCategoryCountResponse> Categories);
+
+/// <summary>系统各服务模块的运行状态与版本；供设置页状态子页面展示。</summary>
+public sealed record SystemStatusResponse(
+    SystemApiStatus Api,
+    SystemDatabaseStatus Database,
+    SystemServiceStatus Media,
+    SystemServiceStatus ControllerGateway,
+    SystemMediaMtxStatus MediaMtx,
+    SystemControllerStatus Controllers);
+
+/// <summary>API 进程自身的版本、运行时长与日志目录。</summary>
+public sealed record SystemApiStatus(
+    string Version,
+    long UptimeSeconds,
+    string LogDirectory);
+
+/// <summary>核心数据库连通性与文件所在磁盘空间。</summary>
+public sealed record SystemDatabaseStatus(
+    string Status,
+    long? SizeBytes,
+    long? FreeDiskBytes);
+
+/// <summary>独立或进程内服务模块的状态、模式与版本。</summary>
+public sealed record SystemServiceStatus(
+    string Mode,
+    string Status,
+    string? Version,
+    long? UptimeSeconds,
+    string? Detail);
+
+/// <summary>MediaMTX 控制接口的可用性、版本与是否由本服务托管。</summary>
+public sealed record SystemMediaMtxStatus(
+    string Status,
+    string? Version,
+    bool Managed);
+
+/// <summary>中控在线数量；数据库不可用时为 null。</summary>
+public sealed record SystemControllerStatus(
+    int? Online,
+    int? Total);

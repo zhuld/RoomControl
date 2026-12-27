@@ -45,6 +45,36 @@ export type UserRole = (typeof userRoles)[number]['value']
 // SettingsSection 类型：限定Settings Section可用的数据形状或取值。
 export type SettingsSection = (typeof settingsSections)[number]['value']
 
+// SystemServiceStatus 接口：约束独立或进程内服务模块的状态、模式与版本。
+export interface SystemServiceStatus {
+  // mode 字段：InProcess 表示随 API 进程运行，Remote 表示独立进程。
+  mode: string
+  // status 字段：ok 表示可用，unavailable 表示不可用。
+  status: string
+  // version 字段：服务版本号；不可用时为 null。
+  version: string | null
+  // uptimeSeconds 字段：服务进程运行时长；不可用时为 null。
+  uptimeSeconds: number | null
+  // detail 字段：不可用时的补充说明。
+  detail: string | null
+}
+
+// SystemStatus 接口：约束设置页状态子页面展示的服务模块状态与版本。
+export interface SystemStatus {
+  // api 字段：API 进程版本、运行时长与日志目录。
+  api: { version: string; uptimeSeconds: number; logDirectory: string }
+  // database 字段：核心数据库连通性与文件所在磁盘空间。
+  database: { status: string; sizeBytes: number | null; freeDiskBytes: number | null }
+  // media 字段：媒体服务状态。
+  media: SystemServiceStatus
+  // controllerGateway 字段：CIP 网关状态。
+  controllerGateway: SystemServiceStatus
+  // mediaMtx 字段：MediaMTX 控制接口的可用性、版本与是否由本服务托管。
+  mediaMtx: { status: MediaMtxState; version: string | null; managed: boolean }
+  // controllers 字段：中控在线数量；数据库不可用时为 null。
+  controllers: { online: number | null; total: number | null }
+}
+
 // 从操作台或总览跳转定时任务时携带的上下文，token 用于重复触发同一目标。
 export interface AutomationTarget {
   // token 字段：存放token对应的状态、配置或业务数据。
@@ -252,6 +282,18 @@ export const settingsSections = [
     icon: 'palette',
     // description 字段：存放description对应的状态、配置或业务数据。
     description: '调整主题、显示密度与界面偏好；自动保存到当前账号，管理员、操作员和观看员均可修改。',
+  },
+  {
+    // value 字段：存放value对应的状态、配置或业务数据。
+    value: 'status',
+    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    eyebrow: '运行状态',
+    // title 字段：存放title对应的状态、配置或业务数据。
+    title: '服务状态',
+    // icon 字段：存放icon对应的状态、配置或业务数据。
+    icon: 'activity',
+    // description 字段：存放description对应的状态、配置或业务数据。
+    description: '查看 Web、API、数据库、媒体服务、CIP 网关与 MediaMTX 的运行状态和版本号。',
   },
 ] as const
 

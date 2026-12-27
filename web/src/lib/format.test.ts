@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { formatRelative, isOverdue, localDayBounds } from './format'
+import { formatBytes, formatRelative, formatUptime, isOverdue, localDayBounds } from './format'
 
 // now 常量：保存now的当前状态或计算值。
 const now = new Date('2026-12-11T08:00:00Z').getTime()
@@ -58,5 +58,18 @@ describe('isOverdue', () => {
     expect(isOverdue(new Date(now - 61_000), now)).toBe(true)
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(isOverdue(null, now)).toBe(false)
+  })
+})
+
+describe('service status formatting', () => {
+  it('formats byte sizes and uptime durations', () => {
+    expect(formatBytes(512)).toBe('512 B')
+    expect(formatBytes(1536)).toBe('1.5 KB')
+    expect(formatBytes(2 * 1024 * 1024)).toBe('2.0 MB')
+    expect(formatBytes(null)).toBe('—')
+    expect(formatUptime(42)).toBe('42 秒')
+    expect(formatUptime(3 * 3600 + 5 * 60)).toBe('3 小时 5 分钟')
+    expect(formatUptime(2 * 86_400 + 3600)).toBe('2 天 1 小时')
+    expect(formatUptime(null)).toBe('—')
   })
 })

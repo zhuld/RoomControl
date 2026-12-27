@@ -22,6 +22,15 @@ describe('workspace hash parsing', () => {
     expect(parseWorkspaceHash('#settings', 'admin')).toEqual({ workspace: 'settings', section: null })
   })
 
+  it('keeps service status available only to administrators', () => {
+    expect(parseWorkspaceHash('#settings/status', 'admin')).toEqual({
+      workspace: 'settings',
+      section: 'status',
+    })
+    expect(parseWorkspaceHash('#settings/status', 'operator')).toBeNull()
+    expect(parseWorkspaceHash('#settings/status', 'viewer')).toBeNull()
+  })
+
   it('rejects unknown or unauthorized addresses', () => {
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(parseWorkspaceHash('', 'admin')).toBeNull()

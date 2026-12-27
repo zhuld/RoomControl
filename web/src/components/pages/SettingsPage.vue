@@ -42,6 +42,7 @@ import ControllersSection from '../settings/ControllersSection.vue'
 import LocationsSection from '../settings/LocationsSection.vue'
 import ManualTasksSection from '../settings/ManualTasksSection.vue'
 import RoomsSection from '../settings/RoomsSection.vue'
+import StatusSection from '../settings/StatusSection.vue'
 import UsersSection from '../settings/UsersSection.vue'
 import StatusPill from '../ui/StatusPill.vue'
 import UiIcon from '../ui/UiIcon.vue'
@@ -146,6 +147,8 @@ const buildings = ref<BuildingOption[]>([])
 const controllerTypes = ref<ControllerTypeOption[]>([])
 // 中控分区的选中教室由外壳持有，切换分区后仍保留上次选择；跳转时由 jumpTo 指定目标。
 const controllersRoomId = ref('')
+// 状态分区加载后把健康摘要回写到导航步骤。
+const statusSummary = ref({ done: true, summary: '服务运行状态' })
 
 // totalFloorCount 常量：保存筛选或汇总后的数量。
 const totalFloorCount = computed(() =>
@@ -238,6 +241,10 @@ const setupSteps = computed<SetupStep[]>(() => {
       summary: `主题：${currentThemeLabel.value}`,
       // done 字段：存放done对应的状态、配置或业务数据。
       done: currentThemeLabel.value !== null && currentThemeLabel.value !== undefined,
+    },
+    status: {
+      summary: statusSummary.value.summary,
+      done: statusSummary.value.done,
     },
   }
 
@@ -427,6 +434,11 @@ function handleConfigImported() {
   void loadSetupData()
 }
 
+function stepStateTitle(step: SetupStep) {
+  if (step.value === 'status') return step.done ? '全部模块正常' : '存在异常模块'
+  return step.done ? '已完成配置' : '待补齐'
+}
+
 // jumpTo：处理与jump To相关的输入并更新或返回调用方所需状态。
 function jumpTo(section: SettingsSection, roomId?: string) {
   if (roomId && props.rooms.some((room) => room.id === roomId)) {
@@ -462,9 +474,9 @@ function jumpTo(section: SettingsSection, roomId?: string) {
             <strong>{{ step.title }}</strong>
             <span>{{ step.summary }}</span>
           </span>
-          <span class="setup-step-state" :class="{ 'is-pending': !step.done }" :title="step.done ? '已完成配置' : '待补齐'">
+          <span class="setup-step-state" :class="{ 'is-pending': !step.done }" :title="stepStateTitle(step)">
             <UiIcon :name="step.done ? 'check' : 'alert'" :size="12" />
-            <span class="sr-only">{{ step.done ? '已完成配置' : '待补齐' }}</span>
+            <span class="sr-only">{{ stepStateTitle(step) }}</span>
           </span>
         </button>
       </nav>
@@ -546,6 +558,8 @@ function jumpTo(section: SettingsSection, roomId?: string) {
               <ControllersSection v-if="activeSection === 'controllers'" v-model="controllersRoomId" :rooms="rooms"
                 :controller-types="controllerTypes" @rooms-changed="emit('roomsChanged')"
                 @notify="emit('notify', $event)" @navigate="jumpTo" @select-room="emit('selectRoom', $event)" />
+
+              <StatusSection v-if="activeSection === 'status'" @summary="statusSummary = $event" />
             </div>
           </Transition>
         </section>

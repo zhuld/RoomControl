@@ -208,6 +208,7 @@
 | POST | `/api/config/import` | admin | 导入配置文件并整体替换现有配置 |
 | GET | `/api/openapi/v1.json` | admin | 从端点元数据生成的 OpenAPI 契约 |
 | GET | `/api/diagnostics` | admin | 运行诊断：在线中控、脉冲计数、迁移与磁盘 |
+| GET | `/api/system/status` | admin | 各服务模块的运行状态与版本号 |
 | POST | `/api/backups` | admin | 立即生成数据库一致性备份 |
 | GET | `/api/backups` | admin | 列出已有数据库备份 |
 | WebSocket | `/hubs/control` | 已登录 | SignalR 实时状态推送 |
@@ -248,13 +249,57 @@
 
 同时通过 `System.Diagnostics.Metrics` 暴露 `roomcontrol.pulses`、`roomcontrol.join_updates`、`roomcontrol.connection_changes` 三个指标，便于外部采集器订阅。
 
+### `GET /api/system/status`
+
+仅 `admin`。设置页「服务状态」子页面展示各服务模块的状态、版本号与关键运行信息；响应不缓存。独立媒体服务或独立 CIP 网关不可达时仍返回 `200`，对应模块标记为 `unavailable`，不会导致整个接口失败。Web 前端版本由页面构建期注入，不在此接口返回。
+
+```json
+{
+  "api": {
+    "version": "1.7.0",
+    "uptimeSeconds": 3600,
+    "logDirectory": "C:\\ProgramData\\RoomControl\\logs"
+  },
+  "database": {
+    "status": "ok",
+    "sizeBytes": 245760,
+    "freeDiskBytes": 53687091200
+  },
+  "media": {
+    "mode": "InProcess",
+    "status": "ok",
+    "version": "1.7.0",
+    "uptimeSeconds": 3600,
+    "detail": null
+  },
+  "controllerGateway": {
+    "mode": "Remote",
+    "status": "ok",
+    "version": "1.0.0",
+    "uptimeSeconds": 120,
+    "detail": null
+  },
+  "mediaMtx": {
+    "status": "available",
+    "version": "v1.22.1",
+    "managed": true
+  },
+  "controllers": {
+    "online": 2,
+    "total": 3
+  }
+}
+```
+
+`media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`；进程内模式版本号与 API 相同，独立进程模式通过内部状态端点获取版本与运行时长。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
+
 ### `POST /api/backups`、`GET /api/backups`
 
 仅 `admin`。`POST` 立即为核心数据库和已初始化的独立媒体数据库分别使用 SQLite `VACUUM INTO` 生成一致性快照，并返回核心库快照 `{ fileName, sizeBytes, createdAtUtc }`；`GET` 按时间倒序列出两类数据库快照，媒体库文件名以 `roomcontrol-media-` 开头。默认写入 `<数据目录>\backups`（可通过 `Backup:Directory` 覆盖），每类保留 `Backup:RetentionCount`（默认 14）份。录像视频文件与 Data Protection 密钥不包含在数据库快照内。调度器每天凌晨 2 点（站点时区）自动执行一次。
 
 ### `GET /api/version`
 
-匿名。返回后端版本号，取自 [RoomControl.Api.csproj](../backend/RoomControl.Api/RoomControl.Api.csproj) 的 `<Version>`；前端状态栏结合 `web/package.json` 的 `version` 一起展示 Web 与 API 版本。
+匿名。返回后端版本号，取自 [RoomControl.Api.csproj](../backend/RoomControl.Api/RoomControl.Api.csproj) 的 `<Version>`。设置页「服务状态」通过 `GET /api/system/status` 统一展示 Web、API 与各服务模块版本；该端点保留给安装脚本与外部检查使用。
 
 ```json
 { "version": "1.2.0" }

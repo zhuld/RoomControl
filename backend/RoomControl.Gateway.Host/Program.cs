@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using RoomControl.Gateway;
 
+var gatewayVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 var builder = WebApplication.CreateBuilder(args);
 var sharedKey = builder.Configuration["Gateway:SharedKey"];
 if (string.IsNullOrWhiteSpace(sharedKey) || Encoding.UTF8.GetByteCount(sharedKey) < 32)
@@ -93,6 +95,7 @@ app.MapPost("/internal/v1/controllers/{controllerId:guid}/refresh", async (
     await gateway.RequestStateRefreshAsync(controllerId, cancellationToken);
     return Results.Accepted();
 });
+app.MapGet("/internal/v1/status", () => Results.Ok(new { version = gatewayVersion, uptimeSeconds = GetUptimeSeconds() }));
 app.MapGet("/internal/v1/snapshot", () => Results.Ok(journal.GetSnapshot()));
 app.MapGet("/internal/v1/events", (long after) => Results.Ok(journal.GetEvents(after)));
 app.MapGet("/internal/v1/controllers/{controllerId:guid}/connected", (Guid controllerId) =>
@@ -117,6 +120,19 @@ app.MapPost("/internal/v1/controllers/{controllerId:guid}/serial", async (
         () => gateway.SendSerialAsync(controllerId, command.JoinNumber, command.Value, cancellationToken)));
 
 await app.RunAsync();
+
+static long GetUptimeSeconds()
+{
+    try
+    {
+        using var process = Process.GetCurrentProcess();
+        return Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
+    }
+    catch (Exception)
+    {
+        return 0;
+    }
+}
 
 static async Task<IResult> SendCommandAsync(Func<Task> send)
 {

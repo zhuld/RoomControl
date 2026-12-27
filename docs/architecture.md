@@ -11,7 +11,7 @@ RoomControl 默认采用模块化单体架构，面向单站点内网部署；�
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                   网页控制台 (Vue 3 + TypeScript)            │
-│  控制台（状态查看、脉冲发送、手动任务） │ 配置（8 步接入流程）  │
+│  控制台（状态查看、脉冲发送、手动任务） │ 配置（9 步接入流程）  │
 └──────────────────────┬──────────────────────────────────────┘
                        │ HTTP / SignalR (WS)
 ┌──────────────────────▼──────────────────────────────────────┐
@@ -191,6 +191,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 ### 诊断
 
 - `GET /api/diagnostics`：在线中控数、脉冲计数、迁移状态、磁盘空间；旧版 `cameras` 计数字段保留兼容。
+- `GET /api/system/status`：设置页「服务状态」使用的模块状态与版本汇总（API、数据库、媒体服务、CIP 网关、MediaMTX、中控设备），独立进程模式通过内部状态端点探测。
 - `System.Diagnostics.Metrics`：`roomcontrol.pulses`、`roomcontrol.join_updates`、`roomcontrol.connection_changes`。
 - Serilog 结构化日志：控制台 + `<数据目录>\logs\api-YYYYMMDD.log`，按天/20 MB 滚动，保留 14 天。
 

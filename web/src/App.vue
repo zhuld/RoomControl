@@ -109,10 +109,6 @@ const settingsFocusRoomId = ref('')
 const automationTarget = ref<AutomationTarget | null>(null)
 // branding 常量：保存branding的响应式界面状态。
 const branding = ref<Branding>({ ...defaultBranding })
-// webVersion 常量：保存web Version的当前状态或计算值。
-const webVersion = __APP_VERSION__
-// apiVersion 常量：保存api Version的响应式界面状态。
-const apiVersion = ref('…')
 // railOpen 常量：表示对应条件是否成立或功能是否启用。
 const railOpen = ref(false)
 // railCollapsed 常量：表示对应条件是否成立或功能是否启用。
@@ -150,8 +146,6 @@ let scheduleRefreshTimer: ReturnType<typeof setInterval> | undefined
 let mediaMtxRefreshTimer: ReturnType<typeof setInterval> | undefined
 // mediaMtxState 常量：保存media Mtx State的响应式界面状态。
 const mediaMtxState = ref<MediaMtxState>('unknown')
-// mediaMtxVersion 常量：保存media Mtx Version的响应式界面状态。
-const mediaMtxVersion = ref('未知')
 // mediaMtxRefreshing 变量：指示相应异步操作是否正在进行。
 let mediaMtxRefreshing = false
 // mediaMtxSession 变量：保存media Mtx Session的当前状态或计算值。
@@ -480,15 +474,6 @@ function applyBrandingTitle() {
     : branding.value.displayName
 }
 
-// API 版本与前端版本独立维护，失败时保留占位符，不影响主流程。
-async function loadApiVersion() {
-  try {
-    apiVersion.value = (await readJson<{ version: string }>('/api/version')).version
-  } catch {
-    apiVersion.value = '未知'
-  }
-}
-
 // loadRooms：读取所需数据并返回调用方需要的结果。
 async function loadRooms() {
   rooms.value = await readJson<Room[]>('/api/rooms')
@@ -682,30 +667,9 @@ async function refreshMediaMtxStatus() {
     if (session === mediaMtxSession) {
       mediaMtxState.value = response.ok ? 'available' : response.status === 503 ? 'unavailable' : 'unknown'
     }
-    if (response.ok && session === mediaMtxSession) {
-      try {
-        // versionResponse 常量：保存version Response的当前状态或计算值。
-        const versionResponse = await fetch('/api/mediamtx/version', {
-          // cache 字段：存放cache对应的状态、配置或业务数据。
-          cache: 'no-store',
-          // signal 字段：存放signal对应的状态、配置或业务数据。
-          signal: AbortSignal.timeout(5_000),
-        })
-        if (!versionResponse.ok) throw new Error(`HTTP ${versionResponse.status}`)
-        // data 常量：保存data的当前状态或计算值。
-        const data: { version?: unknown } = await versionResponse.json()
-        if (typeof data.version !== 'string' || !data.version.trim()) throw new Error('Invalid MediaMTX version')
-        if (session === mediaMtxSession) mediaMtxVersion.value = data.version
-      } catch {
-        if (session === mediaMtxSession) mediaMtxVersion.value = '未知'
-      }
-    } else if (session === mediaMtxSession) {
-      mediaMtxVersion.value = '未知'
-    }
   } catch {
     if (session === mediaMtxSession) {
       mediaMtxState.value = 'unknown'
-      mediaMtxVersion.value = '未知'
     }
   } finally {
     mediaMtxRefreshing = false
@@ -717,7 +681,6 @@ watch(authenticated, (value) => {
   if (value) void refreshMediaMtxStatus()
   else {
     mediaMtxState.value = 'unknown'
-    mediaMtxVersion.value = '未知'
   }
 })
 
@@ -740,7 +703,6 @@ async function bootstrap() {
     window.history.replaceState(null, '', buildAddress('#overview'))
   }
   await loadBranding()
-  await loadApiVersion()
   try {
     await loadCurrentUser()
     if (currentUser.value) {
@@ -1473,7 +1435,6 @@ onBeforeUnmount(() => {
         <span class="statusbar-spacer"></span>
         <span class="statusbar-item">{{ currentUser?.username ?? '未登录' }}</span>
         <span class="statusbar-item">{{ branding.displayName }}</span>
-        <span class="statusbar-item">Web v{{ webVersion }} / API v{{ apiVersion }} / MediaMTX {{ mediaMtxVersion }}</span>
       </footer>
     </div>
 
