@@ -8,9 +8,16 @@
     <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
     <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)\..\..\docs\openapi</OpenApiDocumentsDirectory>
     <OpenApiGenerateDocumentsOptions>--document-name v1</OpenApiGenerateDocumentsOptions>
+    <!-- 状态页展示的模块版本来自各自宿主项目；进程内模式没有加载宿主程序集，构建时读取并嵌入。 -->
+    <GatewayHostVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj')), '&lt;Version&gt;([^&lt;]+)&lt;/Version&gt;').Groups[1].Value)</GatewayHostVersion>
+    <MediaHostVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../RoomControl.Media.Host/RoomControl.Media.Host.csproj')), '&lt;Version&gt;([^&lt;]+)&lt;/Version&gt;').Groups[1].Value)</MediaHostVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RoomControl.Gateway\RoomControl.Gateway.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="GatewayHostVersion" Value="$(GatewayHostVersion)" />
+    <AssemblyMetadata Include="MediaHostVersion" Value="$(MediaHostVersion)" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />

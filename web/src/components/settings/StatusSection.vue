@@ -275,6 +275,6 @@ onBeforeUnmount(() => {
       </article>
     </div>
 
-    <p v-if="lastUpdatedLabel" class="form-note">最后更新：{{ lastUpdatedLabel }}</p>
+    <span v-if="lastUpdatedLabel" class="form-note">最后更新：{{ lastUpdatedLabel }}</span>
   </div>
 </template>

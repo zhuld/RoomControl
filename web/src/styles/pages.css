@@ -2169,7 +2169,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
-  animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
+  transform-origin: center top;
+  animation: status-card-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
 
 .status-card.is-success {

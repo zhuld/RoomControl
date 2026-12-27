@@ -115,9 +115,10 @@ internal static class DiagnosticsEndpoints
                     "media-host",
                     "internal/media/v1/status",
                     "Remote",
+                    HostVersions.Media,
                     "无法连接独立媒体服务。",
                     cancellationToken)
-                : ServiceStatus("InProcess", "ok", apiVersion, uptimeSeconds, null);
+                : ServiceStatus("InProcess", "ok", HostVersions.Media, uptimeSeconds, null);
 
             var gatewayRemote = string.Equals(
                 configuration["ControllerGateway:Mode"],
@@ -129,9 +130,10 @@ internal static class DiagnosticsEndpoints
                     "ControllerGateway",
                     "internal/v1/status",
                     "Remote",
+                    HostVersions.Gateway,
                     "无法连接独立 CIP 网关。",
                     cancellationToken)
-                : ServiceStatus("InProcess", "ok", apiVersion, uptimeSeconds, null);
+                : ServiceStatus("InProcess", "ok", HostVersions.Gateway, uptimeSeconds, null);
 
             // mediaMtxAvailable：保存media Mtx Available值。
             var mediaMtxAvailable = await mediaMtx.IsAvailableAsync(cancellationToken);
@@ -183,6 +185,7 @@ internal static class DiagnosticsEndpoints
         string clientName,
         string path,
         string mode,
+        string fallbackVersion,
         string failureDetail,
         CancellationToken cancellationToken)
     {
@@ -199,10 +202,13 @@ internal static class DiagnosticsEndpoints
 
             // remoteStatus：保存remote Status值。
             var remoteStatus = await response.Content.ReadFromJsonAsync<RemoteModuleStatus>(timeout.Token);
+            var version = string.IsNullOrWhiteSpace(remoteStatus?.Version)
+                ? fallbackVersion
+                : remoteStatus!.Version;
             return ServiceStatus(
                 mode,
                 "ok",
-                remoteStatus?.Version,
+                version,
                 remoteStatus?.UptimeSeconds,
                 null);
         }

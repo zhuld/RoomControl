@@ -2433,9 +2433,10 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal("ok", root.GetProperty("database").GetProperty("status").GetString());
         Assert.Equal("InProcess", root.GetProperty("media").GetProperty("mode").GetString());
         Assert.Equal("ok", root.GetProperty("media").GetProperty("status").GetString());
-        Assert.Equal(apiVersion, root.GetProperty("media").GetProperty("version").GetString());
+        Assert.Equal(HostVersions.Media, root.GetProperty("media").GetProperty("version").GetString());
         Assert.Equal("InProcess", root.GetProperty("controllerGateway").GetProperty("mode").GetString());
         Assert.Equal("ok", root.GetProperty("controllerGateway").GetProperty("status").GetString());
+        Assert.Equal(HostVersions.Gateway, root.GetProperty("controllerGateway").GetProperty("version").GetString());
         Assert.Equal("available", root.GetProperty("mediaMtx").GetProperty("status").GetString());
         Assert.Equal("v1.22.1", root.GetProperty("mediaMtx").GetProperty("version").GetString());
         Assert.True(root.GetProperty("controllers").TryGetProperty("online", out _));
