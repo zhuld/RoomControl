@@ -10,7 +10,7 @@ internal static class MediaCatalogEndpoints
 {
     public static void MapMediaCatalogEndpoints(this WebApplication app)
     {
-        if (!string.Equals(app.Configuration["MediaHost:Mode"], "Remote", StringComparison.OrdinalIgnoreCase))
+        if (!MediaHostConfiguration.IsRemote(app.Configuration))
             return;
 
         var key = MediaTransportSecurity.ValidateKey(app.Configuration["MediaHost:SharedKey"], "MediaHost:SharedKey");

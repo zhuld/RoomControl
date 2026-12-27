@@ -23,7 +23,7 @@
 
 ## 1. 维护方式
 
-- 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated` 创建核心库，并由启动流程创建独立媒体库。媒体库默认位于核心数据库同目录，文件名为 `roomcontrol.media.db`，可通过 `ConnectionStrings:Media` 覆盖。
+- 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated` 创建核心库，并由启动或部署初始化流程创建独立媒体库。媒体库默认位于核心数据库同目录，文件名为 `roomcontrol.media.db`，可通过 `ConnectionStrings:Media` 覆盖。媒体库默认由独立 `RoomControl.Media.Host` 进程独占写入；设置 `MediaHost:Mode=InProcess` 时改由 API 进程写入。
 - 已有数据库会校验表和列。仅对已知的录像回收站及录像归属旧结构，启动时先创建 SQLite 一致性备份，再以事务升级；备份或升级失败则拒绝启动。旧录像和回收站记录的账号 ID 不作推断，仅管理员可处理。其他未知结构仍明确报错。
 - 启动时将旧核心库内的录像会话、分段、回收站和回收站保留设置一次性复制到媒体库，并校验记录数后提交迁移标记。旧库中的三张录像表暂时保留为只读回滚来源；运行时的新媒体操作只写媒体库，禁止双写。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
@@ -326,7 +326,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 - **追加写**：`AuditLogs` 与执行记录只插入、不修改，仅由保留策略或所属任务删除时清理。
 - **备份**：核心库与已初始化的媒体库分别通过 SQLite `VACUUM INTO` 生成一致性快照（避免直接复制 WAL 文件），默认目录 `<数据目录>\backups`，各保留 `Backup:RetentionCount` 份；每天凌晨 2 点（站点时区）自动执行，管理员也可调用 `POST /api/backups`。视频文件和 Data Protection 密钥不包含在数据库快照中，必须单独纳入备份。
 - **录像回收站**：媒体库 `TrashedRecordingSegments` 不引用教室或录像会话外键，教室删除后仍保留名称快照和文件。文件留在原录像目录，清理时仅删除不再被其他记录引用的文件。
-- **存储回滚**：停止 API 后执行 `RoomControl.Api.exe --rollback-media-storage`（Linux 使用 `dotnet RoomControl.Api.dll --rollback-media-storage`），将当前媒体数据事务性回写核心库并清空媒体库迁移标记；完成后才能恢复上一版程序。命令失败时不得部署旧版。
+- **存储回滚**：停止 API 与独立媒体服务并把 `MediaHost:Mode` 切换为 `InProcess` 后执行 `RoomControl.Api.exe --rollback-media-storage`（Linux 使用 `dotnet RoomControl.Api.dll --rollback-media-storage`），将当前媒体数据事务性回写核心库并清空媒体库迁移标记；完成后才能恢复上一版程序。命令失败时不得部署旧版。
 
 ## 10. 变更须知
 

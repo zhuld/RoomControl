@@ -37,6 +37,50 @@ public sealed class StorageMigrationTests : IDisposable
         Assert.Equal("config", File.ReadAllText(Path.Combine(after.DataDir, "mediamtx.yml")));
     }
 
+    /// <summary>执行移动s Media Database And Updates Media Recording Roots处理。</summary>
+    [Fact]
+    public void MovesMediaDatabaseAndUpdatesMediaRecordingRoots()
+    {
+        var before = Settings("old-data", "old-recordings");
+        var after = Settings("new-data", "new-recordings");
+        CreateDatabase(before, before.RecordingRoot!);
+        CreateMediaDatabase(before, before.RecordingRoot!);
+        var migration = new StorageMigration();
+
+        migration.Prepare(before, after);
+
+        Assert.True(File.Exists(after.MediaDatabasePath));
+        Assert.Equal(after.RecordingRoot, ReadRoot(after.MediaDatabasePath, "CameraRecordings"));
+        Assert.Equal(after.RecordingRoot, ReadRoot(after.MediaDatabasePath, "TrashedRecordingSegments"));
+        migration.Rollback();
+        Assert.True(File.Exists(before.MediaDatabasePath));
+        Assert.False(File.Exists(after.MediaDatabasePath));
+
+        migration = new StorageMigration();
+        migration.Prepare(before, after);
+        migration.Complete(before, after);
+        Assert.True(File.Exists(after.MediaDatabasePath));
+        Assert.False(File.Exists(before.MediaDatabasePath));
+        Assert.Equal(after.RecordingRoot, ReadRoot(after.MediaDatabasePath, "CameraRecordings"));
+    }
+
+    /// <summary>执行回滚Restores Media Database When Only Recording Directory Changes处理。</summary>
+    [Fact]
+    public void RollbackRestoresMediaDatabaseWhenOnlyRecordingDirectoryChanges()
+    {
+        var before = Settings("data", "old-recordings");
+        var after = Settings("data", "new-recordings");
+        CreateDatabase(before, before.RecordingRoot!);
+        CreateMediaDatabase(before, before.RecordingRoot!);
+        var migration = new StorageMigration();
+
+        migration.Prepare(before, after);
+        Assert.Equal(after.RecordingRoot, ReadRoot(before.MediaDatabasePath, "CameraRecordings"));
+        migration.Rollback();
+
+        Assert.Equal(before.RecordingRoot, ReadRoot(before.MediaDatabasePath, "CameraRecordings"));
+    }
+
     /// <summary>回滚Restores Database When Only Recording Directory Changes。</summary>
     [Fact]
     public void RollbackRestoresDatabaseWhenOnlyRecordingDirectoryChanges()
@@ -160,6 +204,23 @@ public sealed class StorageMigrationTests : IDisposable
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = settings.DatabasePath, Pooling = false }.ToString());
         db.Open();
         // command：待执行的命令或数据库命令。
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE CameraRecordings (StorageRoot TEXT);
+            CREATE TABLE TrashedRecordingSegments (StorageRoot TEXT);
+            INSERT INTO CameraRecordings VALUES ($root);
+            INSERT INTO TrashedRecordingSegments VALUES ($root);
+            """;
+        command.Parameters.AddWithValue("$root", root);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>创建媒体数据库。</summary>
+    private static void CreateMediaDatabase(TraySettings settings, string root)
+    {
+        Directory.CreateDirectory(settings.DataDir);
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = settings.MediaDatabasePath, Pooling = false }.ToString());
+        db.Open();
         using var command = db.CreateCommand();
         command.CommandText = """
             CREATE TABLE CameraRecordings (StorageRoot TEXT);

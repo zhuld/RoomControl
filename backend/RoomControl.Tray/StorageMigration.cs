@@ -15,6 +15,10 @@ namespace RoomControl.Tray
         private string? _databaseBackup;
         /// <summary>保存所属实例的installed Database状态。</summary>
         private string? _installedDatabase;
+        /// <summary>保存媒体数据库迁移前备份路径。</summary>
+        private string? _mediaDatabaseBackup;
+        /// <summary>保存已替换的媒体数据库路径。</summary>
+        private string? _installedMediaDatabase;
 
         /// <summary>判断是否满足Is Required条件。</summary>
         public static bool IsRequired(TraySettings before, TraySettings after) =>
@@ -38,8 +42,12 @@ namespace RoomControl.Tray
             if (dataChanged)
                 // suffix：当前循环迭代出的元素。
                 foreach (var suffix in new[] { "", "-wal", "-shm" })
+                {
                     if (File.Exists(after.DatabasePath + suffix))
                         throw new IOException("新数据目录中已存在数据库文件，无法覆盖：" + after.DatabasePath + suffix);
+                    if (File.Exists(after.MediaDatabasePath + suffix))
+                        throw new IOException("新数据目录中已存在媒体数据库文件，无法覆盖：" + after.MediaDatabasePath + suffix);
+                }
             if (dataChanged && (ContainsPath(before.DataDir, after.DataDir) || ContainsPath(after.DataDir, before.DataDir)))
                 throw new IOException("新旧数据目录不能互相包含。");
             if (recordingChanged && (ContainsPath(oldRecording, newRecording) || ContainsPath(newRecording, oldRecording)))
@@ -75,22 +83,24 @@ namespace RoomControl.Tray
             // stagingDatabase：保存staging Database值。
             var stagingDatabase = Path.Combine(after.DataDir, ".roomcontrol-migration-" + Guid.NewGuid().ToString("N") + ".db");
             _createdFiles.Add(stagingDatabase);
-            using (var source = OpenDatabase(before.DatabasePath))
-            using (var target = OpenDatabase(stagingDatabase, true))
-            {
-                source.BackupDatabase(target);
-                // checkpoint：保存checkpoint值。
-                using var checkpoint = source.CreateCommand();
-                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
-                // reader：保存reader值。
-                using var reader = checkpoint.ExecuteReader();
-                if (reader.Read() && reader.GetInt32(0) != 0)
-                    throw new IOException("数据库仍被其他进程使用，无法迁移。");
-            }
+            BackupDatabase(before.DatabasePath, stagingDatabase);
 
             if (recordingChanged || !SamePath(before.InstallDir, after.InstallDir))
                 UpdateRecordingPaths(stagingDatabase, oldRecording, newRecording, before.LegacyRecordingRoot(),
                     !SamePath(before.InstallDir, after.InstallDir));
+
+            // 媒体数据库与核心数据库分开存放，移动数据目录或录像目录时需要同步迁移。
+            string? stagingMediaDatabase = null;
+            if (File.Exists(before.MediaDatabasePath))
+            {
+                stagingMediaDatabase = Path.Combine(
+                    after.DataDir, ".roomcontrol-media-migration-" + Guid.NewGuid().ToString("N") + ".db");
+                _createdFiles.Add(stagingMediaDatabase);
+                BackupDatabase(before.MediaDatabasePath, stagingMediaDatabase);
+                if (recordingChanged || !SamePath(before.InstallDir, after.InstallDir))
+                    UpdateRecordingPaths(stagingMediaDatabase, oldRecording, newRecording, before.LegacyRecordingRoot(),
+                        !SamePath(before.InstallDir, after.InstallDir));
+            }
 
             // copy：当前循环迭代出的元素。
             foreach (var copy in _copies)
@@ -117,6 +127,24 @@ namespace RoomControl.Tray
                 _createdFiles.Remove(stagingDatabase);
                 _installedDatabase = before.DatabasePath;
             }
+
+            if (stagingMediaDatabase != null)
+            {
+                if (dataChanged)
+                {
+                    File.Move(stagingMediaDatabase, after.MediaDatabasePath);
+                    _createdFiles.Remove(stagingMediaDatabase);
+                    _createdFiles.Add(after.MediaDatabasePath);
+                }
+                else
+                {
+                    _mediaDatabaseBackup = Path.Combine(
+                        before.DataDir, ".roomcontrol-media-before-migration-" + Guid.NewGuid().ToString("N") + ".db");
+                    File.Replace(stagingMediaDatabase, before.MediaDatabasePath, _mediaDatabaseBackup);
+                    _createdFiles.Remove(stagingMediaDatabase);
+                    _installedMediaDatabase = before.MediaDatabasePath;
+                }
+            }
         }
 
         /// <summary>回滚迁移阶段已进行的文件或数据库变更。</summary>
@@ -127,6 +155,11 @@ namespace RoomControl.Tray
                 File.Replace(_databaseBackup, _installedDatabase, null);
                 _databaseBackup = null;
             }
+            if (_mediaDatabaseBackup != null && _installedMediaDatabase != null)
+            {
+                File.Replace(_mediaDatabaseBackup, _installedMediaDatabase, null);
+                _mediaDatabaseBackup = null;
+            }
             // file：当前循环迭代出的元素。
             foreach (var file in _createdFiles)
                 if (File.Exists(file)) File.Delete(file);
@@ -136,6 +169,7 @@ namespace RoomControl.Tray
         public void Complete(TraySettings before, TraySettings after)
         {
             if (_databaseBackup != null) File.Delete(_databaseBackup);
+            if (_mediaDatabaseBackup != null) File.Delete(_mediaDatabaseBackup);
             // copy：当前循环迭代出的元素。
             foreach (var copy in _copies)
                 File.Delete(copy.Source);
@@ -145,6 +179,10 @@ namespace RoomControl.Tray
                 // suffix：当前循环迭代出的元素。
                 foreach (var suffix in new[] { "-wal", "-shm" })
                     if (File.Exists(before.DatabasePath + suffix)) File.Delete(before.DatabasePath + suffix);
+                if (File.Exists(before.MediaDatabasePath))
+                    File.Delete(before.MediaDatabasePath);
+                foreach (var suffix in new[] { "-wal", "-shm" })
+                    if (File.Exists(before.MediaDatabasePath + suffix)) File.Delete(before.MediaDatabasePath + suffix);
             }
         }
 
@@ -170,6 +208,21 @@ namespace RoomControl.Tray
         private void AddFileIfExists(string source, string destination)
         {
             if (File.Exists(source)) _copies.Add((source, destination));
+        }
+
+        /// <summary>将数据库一致性备份到目标文件。</summary>
+        private static void BackupDatabase(string sourcePath, string destinationPath)
+        {
+            using var source = OpenDatabase(sourcePath);
+            using var target = OpenDatabase(destinationPath, true);
+            source.BackupDatabase(target);
+            // checkpoint：保存checkpoint值。
+            using var checkpoint = source.CreateCommand();
+            checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+            // reader：保存reader值。
+            using var reader = checkpoint.ExecuteReader();
+            if (reader.Read() && reader.GetInt32(0) != 0)
+                throw new IOException("数据库仍被其他进程使用，无法迁移。");
         }
 
         /// <summary>打开Database。</summary>

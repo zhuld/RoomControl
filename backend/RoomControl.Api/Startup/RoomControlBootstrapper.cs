@@ -50,7 +50,8 @@ public static class RoomControlBootstrapper
                 migratedPasswords);
         }
 
-        if (!string.Equals(app.Configuration["MediaHost:Mode"], "Remote", StringComparison.OrdinalIgnoreCase))
+        var remoteMedia = MediaHostConfiguration.IsRemote(app.Configuration);
+        if (!remoteMedia)
         {
             var mediaDb = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
             await mediaDb.Database.EnsureCreatedAsync(CancellationToken.None);
@@ -61,8 +62,18 @@ public static class RoomControlBootstrapper
         // 启动时先按保留策略清理一次，避免停机期间积累的过期日志继续留在库中。
         await scope.ServiceProvider.GetRequiredService<AuditLogRetentionService>()
             .PurgeExpiredAsync(CancellationToken.None);
-        await scope.ServiceProvider.GetRequiredService<IMediaService>()
-            .PurgeExpiredTrashAsync(CancellationToken.None);
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<IMediaService>()
+                .PurgeExpiredTrashAsync(CancellationToken.None);
+        }
+        // 独立媒体服务随系统服务并发启动，尚未就绪时跳过本次清理，由定时任务继续处理。
+        catch (MediaUnavailableException exception) when (remoteMedia)
+        {
+            app.Logger.LogWarning(
+                exception,
+                "Skipped startup recording trash cleanup because the media service is not ready.");
+        }
         await scope.ServiceProvider.GetRequiredService<ScheduleService>()
             .RestoreAsync(CancellationToken.None);
 

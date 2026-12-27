@@ -2170,11 +2170,12 @@
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
   transform-origin: center top;
+  box-shadow: var(--shadow-md);
   animation: status-card-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
 }
-
-.status-card.is-success {
-  border-color: var(--success);
+.status-card:hover {
+  transform: translateY(calc(var(--space-1) * -1));
+  transition: transform var(--motion-base);
 }
 
 .status-card.is-warning {

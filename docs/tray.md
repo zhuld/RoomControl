@@ -30,6 +30,7 @@ X:\RoomControl\Program\
 - 在公共开始菜单创建 `RoomControl\RoomControl 管理器` 快捷方式；
 - 写入托盘程序目录下的 `RoomControl.Tray.json`；安装目录、数据目录和端口以本次部署参数为准，升级时保留开机自启动与“托盘启动时自动启动平台”偏好。
 - 启动平台时把 `DataProtection__KeysPath` 指向 `<数据目录>\keys`，用于持久化 Cookie 与摄像头密码的加密密钥；该目录需与数据库一起备份。
+- 默认启用独立媒体服务时，托盘按 `<程序目录>\mediahost` 内的生产配置后台启动 `RoomControl.Media.Host.dll` 并等待其存活检查，再启动 API；停止平台时一并终止两个进程，并把日志写入 `<数据目录>\logs\media-out.log` / `media-error.log`。
 - 将 MediaMTX 配置保存在 `<数据目录>\mediamtx.yml`；API 进程树负责其启动和停止，升级不会覆盖用户配置。
 
 安装进程以管理员身份运行，因此不会直接启动托盘程序，避免通知区域出现提权实例。安装完成后从开始菜单启动即可；托盘程序会识别安装脚本已经启动的平台进程。
@@ -45,8 +46,8 @@ X:\RoomControl\Program\
 | 状态 | 显示运行中、已停止、健康检查失败或未配置；运行时附带进程 PID |
 | MediaMTX | 显示控制接口运行中、不可用或状态未知 |
 | 打开管理界面 | 在默认浏览器打开 `http://127.0.0.1:<端口>` |
-| 启动平台 | 启动当前安装目录中的 API |
-| 停止平台 | 终止当前安装目录对应的 API 进程树 |
+| 启动平台 | 启动当前安装目录中的独立媒体服务（默认启用）与 API |
+| 停止平台 | 终止当前安装目录对应的 API 与独立媒体服务进程树 |
 | 重启平台 | 先停止再启动 |
 | 开机自动启动 | 切换当前用户登录时是否自动运行托盘程序 |
 | 设置... | 修改安装目录、数据目录、录像目录、端口和监听地址 |
@@ -71,7 +72,7 @@ API 启动时等待 MediaMTX Control API 就绪；MediaMTX 启动失败会使 AP
 | 开机时自动启动托盘程序 | 关闭 | 写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
 | 托盘启动时自动启动平台 | 开启 | 托盘启动后若平台未运行则自动启动 |
 
-修改目录时，设置窗口会提示保存后需要重启平台。修改数据目录或录像目录时，托盘先停止平台，再迁移数据库、密钥、备份、日志、MediaMTX 配置和受影响的录像，并更新数据库中的录像及回收站路径；保存配置后删除已迁移的原文件并启动平台。正在录制的录像会因停止平台而中断。目标文件已存在、目录互相包含或迁移失败时不会覆盖目标；配置不会生效，请检查提示后重试。迁移完成后如果原文件清理失败，托盘会提示手动清理。建议迁移前备份数据。
+修改目录时，设置窗口会提示保存后需要重启平台。修改数据目录或录像目录时，托盘先停止平台，再迁移数据库、媒体数据库、密钥、备份、日志、MediaMTX 配置和受影响的录像，并更新核心库与媒体库中的录像及回收站路径；保存配置后删除已迁移的原文件并启动平台。正在录制的录像会因停止平台而中断。目标文件已存在、目录互相包含或迁移失败时不会覆盖目标；配置不会生效，请检查提示后重试。迁移完成后如果原文件清理失败，托盘会提示手动清理。建议迁移前备份数据。
 
 只修改安装目录或监听设置时，如果平台正在运行，托盘会提示是否立即重启：选择“是”会先用旧配置停止平台，再应用新配置并启动；选择“否”会停止平台，让新配置在下次启动时生效。
 
@@ -113,6 +114,7 @@ Windows 服务部署时，托盘仅提供状态监控，不会用托盘配置启
 
 - 托盘只管理命令行中引用了当前安装目录 `RoomControl.Api.dll` 或 `RoomControl.Api.exe` 的进程，避免误停机器上的其他 `dotnet` 进程。
 - 启动 API 时设置 `ASPNETCORE_ENVIRONMENT=Production`、`ConnectionStrings__RoomControl`、`DataProtection__KeysPath` 和 `ASPNETCORE_URLS`；管理员用户名由安装脚本写入的生产配置提供，录像目录非空时另设置 `RecordingStorage__Root`。
+- 启动独立媒体服务时设置 `ASPNETCORE_ENVIRONMENT=Production`、`ConnectionStrings__Media`（指向当前数据目录的 `roomcontrol.media.db`）、`MediaHost__CoreEndpoint`（当前 API 的回环地址），录像目录非空时同样设置 `RecordingStorage__Root`；共享密钥与监听地址来自 `mediahost\appsettings.Production.json`。
 - API 结构化日志写入 `<数据目录>\logs\api-YYYYMMDD.log`（按天或 20 MB 滚动，保留 14 天）；控制台输出仍由托盘追加到 `api-out.log` 与 `api-error.log`。
 - 托盘自身日志位于 `%LocalAppData%\RoomControl\logs\tray.log`，超过 1 MB 时轮转为 `tray.log.1`。
 

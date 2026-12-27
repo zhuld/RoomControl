@@ -76,6 +76,7 @@ public static class RoomControlServiceRegistration
             {
                 ["ConnectionStrings:RoomControl"] = "Data Source=:memory:",
                 ["ConnectionStrings:Media"] = "Data Source=:memory:",
+                ["MediaHost:Mode"] = MediaHostConfiguration.InProcess,
                 ["SingleInstance:Enabled"] = "false",
                 ["Diagnostics:LogDirectory"] = Path.Combine(workspace, "logs"),
                 ["Authentication:AdminUser"] = "openapi-generation",
@@ -88,20 +89,11 @@ public static class RoomControlServiceRegistration
         // 配置错误在启动阶段直接失败，避免部署完成后才在首个请求上暴露。
         StartupConfigurationValidator.Validate(builder.Configuration, builder.Environment);
         StartupConfigurationValidator.ValidateControllerGateway(builder.Configuration);
-        var mediaMode = builder.Configuration["MediaHost:Mode"];
-        var remoteMedia = string.Equals(mediaMode, "Remote", StringComparison.OrdinalIgnoreCase);
-        if (!remoteMedia && !string.IsNullOrWhiteSpace(mediaMode) &&
-            !string.Equals(mediaMode, "InProcess", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("MediaHost:Mode 仅支持 InProcess 或 Remote。");
-        Uri? mediaEndpoint = null;
-        string? mediaKey = null;
-        if (remoteMedia)
-        {
-            mediaEndpoint = MediaTransportSecurity.ValidateEndpoint(builder.Configuration["MediaHost:Endpoint"],
-                "MediaHost:Endpoint");
-            mediaKey = MediaTransportSecurity.ValidateKey(builder.Configuration["MediaHost:SharedKey"],
-                "MediaHost:SharedKey");
-        }
+        // 媒体读写默认由独立 RoomControl.Media.Host 进程承担；仅显式配置 InProcess 时回退到 API 进程内。
+        MediaHostConfiguration.Validate(builder.Configuration);
+        var remoteMedia = MediaHostConfiguration.IsRemote(builder.Configuration);
+        Uri? mediaEndpoint = remoteMedia ? MediaHostConfiguration.ResolveEndpoint(builder.Configuration) : null;
+        string? mediaKey = remoteMedia ? MediaHostConfiguration.ResolveKey(builder.Configuration) : null;
         // siteTimeZone：保存site Time Zone值。
         var siteTimeZone = new SiteTimeZone(builder.Configuration);
 

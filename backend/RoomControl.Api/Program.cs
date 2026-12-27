@@ -52,7 +52,7 @@ if (rollbackMediaStorageRequested)
 {
     try
     {
-        if (string.Equals(app.Configuration["MediaHost:Mode"], "Remote", StringComparison.OrdinalIgnoreCase))
+        if (MediaHostConfiguration.IsRemote(app.Configuration))
             throw new InvalidOperationException("请先停止媒体服务并切换到进程内模式，再执行媒体存储回滚。");
         await using var scope = app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<MediaStorageRollbackService>()

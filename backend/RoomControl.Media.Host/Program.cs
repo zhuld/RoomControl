@@ -7,7 +7,13 @@ using RoomControl.Api.Services;
 using RoomControl.Media.Host;
 
 var mediaHostVersion = typeof(MediaHostMarker).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    // 服务模式下工作目录是系统目录，固定从程序所在目录读取 appsettings 与配置。
+    ContentRootPath = AppContext.BaseDirectory
+});
+builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Media");
 var listen = MediaTransportSecurity.ValidateEndpoint(
     builder.Configuration["MediaHost:ListenUrl"] ?? "http://127.0.0.1:5092", "MediaHost:ListenUrl");
 var core = MediaTransportSecurity.ValidateEndpoint(builder.Configuration["MediaHost:CoreEndpoint"],
@@ -22,7 +28,6 @@ if (string.IsNullOrWhiteSpace(sqlite.DataSource) || sqlite.DataSource == ":memor
     throw new InvalidOperationException("媒体服务必须使用已经迁移的持久化 SQLite 数据库文件。");
 
 builder.WebHost.UseUrls(listen.ToString());
-builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Media");
 builder.Configuration["ConnectionStrings:RoomControl"] = connection;
 builder.Services.AddSingleton(_ => SingleInstanceLock.AcquireDatabase(connection));
 builder.Services.AddDbContextFactory<MediaDbContext>(options => options.UseSqlite(connection));

@@ -34,6 +34,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 | `-AllowInsecureHttp` | 允许非回环 HTTP（明文传输，仅限可信内网） | `-AllowInsecureHttp` |
 | `-InstallAsService` | 将 API 注册为 Windows 服务，随系统启动 | `-InstallAsService` |
 | `-ServiceName` | 自定义服务名称 | `-ServiceName "RoomControl"` |
+| `-MediaMode` | 媒体服务模式：`Remote`（默认，独立媒体服务进程）或 `InProcess` | `-MediaMode InProcess` |
+| `-MediaHostListenUrl` | 独立媒体服务监听地址（仅 `Remote` 模式，HTTP 时须为 loopback） | `-MediaHostListenUrl "http://127.0.0.1:5092"` |
 | `-ListenUrl` | API 监听地址 | `-ListenUrl "http://127.0.0.1:5000"` |
 | `-TimeZoneId` | 站点时区 ID | `-TimeZoneId "China Standard Time"` |
 | `-RequireHttps` | 强制 Cookie 始终带 Secure | `-RequireHttps` |
@@ -51,15 +53,29 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 安装时从 `backend\RoomControl.Api\mediamtx` 复制 MediaMTX 文件到安装目录的 `mediamtx` 子目录，不会联网下载；源目录必须包含版本为 1.22.1 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。
 - 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
-- 在程序目录生成 `appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）。
+- 在程序目录生成 `appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）；独立媒体服务的生产配置写入 `mediahost\appsettings.Production.json`，并生成或沿用 API 与媒体服务共用的随机共享密钥。
+- 媒体数据库 `<数据目录>\roomcontrol.media.db` 在首次安装（或升级前缺失）时由一次性初始化进程创建并完成旧录像迁移；进入平台运行时后只由媒体服务写入。
 
 ### 服务模式
 
-使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。
+使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。默认还会创建并启动独立媒体服务 `RoomControl.Media`（服务名为 `<ServiceName>.Media`），API 服务依赖它先启动；`-RemoveService` 会同时删除两个服务。
 
 ```powershell
 .\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"
 ```
+
+### 独立媒体服务（默认启用）
+
+媒体数据库写入与录像文件读写默认由独立的 `RoomControl.Media.Host` 进程承担，避免录像 IO 与 SQLite 写入阻塞主 API 进程。安装和离线发布包会把媒体服务发布到 `<程序目录>\mediahost`，并自动完成以下配置：
+
+- API 的 `appsettings.Production.json` 包含 `MediaHost:Mode=Remote`、`MediaHost:Endpoint` 与 `MediaHost:SharedKey`。
+- `mediahost\appsettings.Production.json` 包含 `MediaHost:ListenUrl`（默认 `http://127.0.0.1:5092`）、`MediaHost:CoreEndpoint`（回访 API 的回环地址）、相同的共享密钥、`ConnectionStrings:Media` 以及摄像头和录像根目录设置。
+- 内部接口只接受带 `X-RoomControl-Media-Key` 请求头的请求，并且 HTTP 时仅允许 loopback 来源；跨主机部署必须使用 HTTPS 并妥善保管共享密钥。
+- 服务模式下两个服务使用同一服务账户；数据目录（含媒体数据库）与默认录像目录的 ACL 会同时授予该账户。
+
+启动/停止脚本与托盘程序在非服务模式下会同时启停独立媒体服务；托盘修改数据目录或录像目录时也会迁移媒体数据库并更新其中的录像路径。Windows 服务部署下不使用托盘启动平台进程，请使用 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1` 或服务管理器控制两个服务。
+
+如需回退到媒体服务随 API 进程内运行（例如排障或无法开放本地端口的环境），安装时传入 `-MediaMode InProcess`，或手工把 API 配置的 `MediaHost:Mode` 改为 `InProcess` 并停止/卸载媒体服务后重启 API。切换前请确认没有录像正在进行；回退到旧版本程序前仍需按「升级与回滚」执行媒体存储回滚。
 
 ### 可选：独立 CIP 网关进程（第一阶段）
 
@@ -86,7 +102,7 @@ dotnet .\RoomControl.Api.dll
 
 在 Linux systemd 部署时，给两个服务分别配置权限为 `0600` 的 EnvironmentFile，并配置相同的 `Gateway__SharedKey`；API 文件还需配置 `ControllerGateway__Mode=Remote`、`ControllerGateway__Endpoint=http://127.0.0.1:5091` 和相同的 `ControllerGateway__SharedKey`。网关默认只监听 `127.0.0.1:5091`，可用 `Gateway__ListenUrl` 覆盖。跨主机部署不能使用 HTTP；必须分别配置 API 与网关的 HTTPS 证书、使用 `https://` 地址并限制防火墙来源。不要把内部网关端口暴露给浏览器或非可信网络。
 
-API 以服务方式运行时，网关也必须由独立的 Windows Service/systemd 单元负责启动、健康检查和重启；启用远程模式前确认两者服务账号都能访问设备网络。网关停止时 API 不会将指令静默当作成功，控制接口会失败；控制脉冲不会因网络故障自动重试，超时结果应按“未知”处理并核验设备实际状态。Windows 安装器当前只安装/管理 API 服务，不会自动注册网关 Windows Service；需要独立进程的 Windows 部署应在生产启用前配置并演练网关服务的启动、停止、升级及回滚。升级前请先停止自行注册的 Gateway Service，升级完成后再启动；普通交互进程由部署脚本按安装路径停止。
+API 以服务方式运行时，网关也必须由独立的 Windows Service/systemd 单元负责启动、健康检查和重启；启用远程模式前确认两者服务账号都能访问设备网络。网关停止时 API 不会将指令静默当作成功，控制接口会失败；控制脉冲不会因网络故障自动重试，超时结果应按“未知”处理并核验设备实际状态。Windows 安装器当前只安装/管理 API 服务与默认独立媒体服务，不会自动注册网关 Windows Service；需要独立进程的 Windows 部署应在生产启用前配置并演练网关服务的启动、停止、升级及回滚。升级前请先停止自行注册的 Gateway Service，升级完成后再启动；普通交互进程由部署脚本按安装路径停止。
 
 ### MediaMTX 摄像头中转
 
@@ -189,6 +205,9 @@ dotnet publish backend/RoomControl.Api/RoomControl.Api.csproj \
 dotnet publish backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj \
   -c Release -r linux-x64 --self-contained false \
   -o artifacts/RoomControl-linux-x64/gateway
+dotnet publish backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj \
+  -c Release -r linux-x64 --self-contained false \
+  -o artifacts/RoomControl-linux-x64/mediahost
 ```
 
 目标机需安装 .NET 10 ASP.NET Core 运行时。将发布目录放到 `/opt/roomcontrol`，并创建独立服务账号及可写数据目录：
@@ -215,11 +234,68 @@ Authentication__AdminUser=admin
 Authentication__AdminPassword=replace-with-a-strong-password
 Authentication__RequireHttps=true
 Site__TimeZoneId=Asia/Shanghai
+# 媒体服务默认使用独立进程；密钥请使用随机值并妥善保管，与媒体服务配置一致。
+MediaHost__Mode=Remote
+MediaHost__Endpoint=http://127.0.0.1:5092
+MediaHost__SharedKey=replace-with-a-random-secret-at-least-32-bytes
 # 可选：切换到同机 RoomControl.Gateway.Host；密钥请使用随机值并妥善保管。
 ControllerGateway__Mode=Remote
 ControllerGateway__Endpoint=http://127.0.0.1:5091
 ControllerGateway__SharedKey=replace-with-a-random-secret-at-least-32-bytes
 ```
+
+为独立媒体服务单独创建权限为 `0600` 的 `/etc/roomcontrol/mediahost.env`：
+
+```ini
+ASPNETCORE_ENVIRONMENT=Production
+MediaHost__ListenUrl=http://127.0.0.1:5092
+MediaHost__CoreEndpoint=http://127.0.0.1:5000
+MediaHost__SharedKey=replace-with-the-same-random-secret-at-least-32-bytes
+ConnectionStrings__Media=Data Source=/var/lib/roomcontrol/roomcontrol.media.db
+Camera__MediaMtxApiUrl=http://127.0.0.1:9997
+RecordingStorage__Root=/var/lib/roomcontrol/recordings
+```
+
+首次启用前需先初始化媒体数据库：停止 API 与媒体服务后以进程内模式运行一次初始化：
+
+```bash
+sudo -u roomcontrol env \
+  MediaHost__Mode=InProcess \
+  ConnectionStrings__RoomControl='Data Source=/var/lib/roomcontrol/roomcontrol.db' \
+  ConnectionStrings__Media='Data Source=/var/lib/roomcontrol/roomcontrol.media.db' \
+  DataProtection__KeysPath=/var/lib/roomcontrol/keys \
+  Authentication__AdminUser=admin \
+  /usr/bin/dotnet /opt/roomcontrol/RoomControl.Api.dll --init-database
+```
+
+创建 `/etc/systemd/system/roomcontrol-media.service`：
+
+```ini
+[Unit]
+Description=RoomControl Media Host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=roomcontrol
+Group=roomcontrol
+WorkingDirectory=/opt/roomcontrol/mediahost
+EnvironmentFile=/etc/roomcontrol/mediahost.env
+ExecStart=/usr/bin/dotnet /opt/roomcontrol/mediahost/RoomControl.Media.Host.dll
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/roomcontrol
+
+[Install]
+WantedBy=multi-user.target
+```
+
+使 API 服务依赖媒体服务，`roomcontrol.service` 的 `[Unit]` 中增加 `After=roomcontrol-media.service` 与 `Wants=roomcontrol-media.service`。无需独立进程时可在 API 环境文件中改为 `MediaHost__Mode=InProcess` 并停用媒体服务。
 
 为网关单独创建权限为 `0600` 的 `/etc/roomcontrol/gateway.env`，其中只放网关所需密钥和监听地址：
 
@@ -291,6 +367,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now roomcontrol
 sudo systemctl status roomcontrol
 journalctl -u roomcontrol -f
+
+sudo chmod 0600 /etc/roomcontrol/mediahost.env
+sudo systemctl enable --now roomcontrol-media
+sudo systemctl status roomcontrol-media
 
 # 仅在 API 配置了 ControllerGateway:Mode=Remote 时也启用网关：
 sudo chmod 0600 /etc/roomcontrol/gateway.env
@@ -369,11 +449,11 @@ Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并
 
 ### 升级与回滚
 
-升级时再次运行安装脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码。初始管理员密码只在数据库首次创建管理员时生效。
+升级时再次运行安装脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码；已配置的媒体服务共享密钥也会沿用，脚本会同时更新 API 与 `mediahost` 的配置文件。初始管理员密码只在数据库首次创建管理员时生效。
 
-首次启用媒体存储分离时，API 会把旧核心库中的录像会话、分段、回收站和保留设置复制到媒体库，并校验数量；旧表暂时保留只读，以供回滚。升级前请备份两个数据库、全部录像目录和 Data Protection 密钥。
+首次启用媒体存储分离时，API 会把旧核心库中的录像会话、分段、回收站和保留设置复制到媒体库，并校验数量；旧表暂时保留只读，以供回滚。升级到默认启用独立媒体服务的版本时，部署脚本会在旧媒体数据库缺失时先以进程内模式完成这次迁移。升级前请备份两个数据库、全部录像目录和 Data Protection 密钥。
 
-若需回滚到不支持媒体库的旧版，先停止 API 服务，然后使用当前版本的程序执行数据回滚命令；命令成功后再恢复上一版程序文件：
+若需回滚到不支持媒体库的旧版，先停止 API 服务与独立媒体服务，并将 API 配置切换为 `MediaHost:Mode=InProcess`（或删除/停用媒体服务），然后使用当前版本的程序执行数据回滚命令；命令成功后再恢复上一版程序文件：
 
 ```powershell
 .\RoomControl.Api.exe --rollback-media-storage
@@ -383,7 +463,7 @@ Linux 使用 `dotnet RoomControl.Api.dll --rollback-media-storage`。命令会�
 
 升级前脚本会：
 
-1. 停止旧进程/服务。
+1. 停止旧进程/服务（包括独立媒体服务）。
 2. 把当前安装文件完整复制到 `安装目录\previous`（复制完成后写入 `backup-complete.txt` 标记）。
 3. 生成 `Rollback-RoomControl.ps1`。
 

@@ -15,6 +15,7 @@ RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指
 | API / 后台服务 | .NET 10、ASP.NET Core (Minimal API)、EF Core、Quartz.NET、SignalR | REST 接口、定时任务调度、实时状态推送、配置与权限管理 |
 | 网页控制台 | Vue 3、TypeScript、Vite | 单页应用，分为「控制台」与「配置」两大部分 |
 | 托盘管理器 | .NET 10 WPF | 通知区域常驻，启停平台、维护端口与本机设置 |
+| 媒体服务 | .NET 10（`RoomControl.Media.Host`） | 独立进程承载媒体数据库写入与录像文件读写，默认启用 |
 | 数据库 | SQLite (WAL 模式) | 核心业务库与媒体库独立存储，无需单独安装数据库服务 |
 
 ### 状态链路
@@ -24,6 +25,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 ```
 
 - 网关默认在 API 进程内运行；可选的 `RoomControl.Gateway.Host` 独立服务通过版本化事件游标和状态快照跨进程通信，不访问 API 数据库。远程模式必须配置服务间密钥。
+- 媒体数据库写入与录像文件读写默认由独立的 `RoomControl.Media.Host` 进程承担，API 通过带共享密钥的内部接口访问；设置 `MediaHost:Mode=InProcess` 可回退到 API 进程内（开发环境默认）。
 - 每次推送带 `epoch` 与每个教室单调递增的 `version`；客户端发现版本跳号时用 `GET /api/rooms/{roomId}/state` 补齐，服务端重启导致 `epoch` 变化时用 `GET /api/rooms` 整体校准。
 - 中控断开后状态会标记离线，界面保留最近一次状态及时间。
 
@@ -80,6 +82,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 - 按提示选择安装盘符，首次安装时设置管理员用户名和至少 12 位密码。
 - 默认程序、数据和录像分别位于所选盘符的 `RoomControl\Program`、`RoomControl\Data` 和 `RoomControl\Recordings`。
+- 媒体读写默认由独立媒体服务进程（`mediahost` 子目录）承担，API 与媒体服务通过回环内部接口和随机共享密钥通信；需要回退到 API 进程内时传入 `-MediaMode InProcess`。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 
 如需由 Windows 服务托管 API（随系统自动启动、崩溃自动重启）：
@@ -128,6 +131,7 @@ RoomControl/
 │   │   └── Program.cs             # 应用入口
 │   ├── RoomControl.Gateway/       # CIP 协议适配与网关抽象
 │   ├── RoomControl.Gateway.Host/  # 可选独立 CIP 网关服务进程
+│   ├── RoomControl.Media.Host/    # 独立媒体服务进程（默认启用）
 │   └── RoomControl.Tray/          # WPF 托盘管理器
 ├── web/                           # 前端 (Vue 3 + TypeScript + Vite)
 │   ├── src/

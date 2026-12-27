@@ -45,6 +45,7 @@ RoomControl 默认采用模块化单体架构，面向单站点内网部署；�
 |---|---|---|
 | API / 后台 | .NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR、Serilog | REST 接口、定时调度、实时推送、结构化日志 |
 | CIP 网关 | .NET 10 Worker / ASP.NET Core Minimal API | 可选独立进程持有 CIP 设备连接；API 仍负责数据库和业务状态 |
+| 媒体服务 | .NET 10 ASP.NET Core Minimal API（`RoomControl.Media.Host`） | 默认独立进程持有媒体数据库写入与录像文件读写；API 通过带共享密钥的内部 HTTP 接口访问 |
 | 前端 | Vue 3、TypeScript、Vite | 单页应用，控制台与配置两大部分 |
 | 托盘管理器 | .NET 10 WPF（仅 Windows） | 通知区域常驻，启停平台、维护本机设置 |
 | 数据库 | SQLite (WAL 模式) | 核心库与媒体库独立文件，无需单独安装数据库服务 |
@@ -99,8 +100,8 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 ### 存储选型
 
-- **SQLite (WAL 模式)**：核心业务和媒体分别拥有数据库文件，无需单独安装数据库服务，适合单站点内网。当前媒体库与 API 同进程运行，后续再迁移为独立 Host。
-- **数据库初始化**：首次启动通过 EF Core `EnsureCreated` 创建结构；已知录像回收站及归属旧结构在一致性备份后事务升级，其他结构不匹配时明确报错。
+- **SQLite (WAL 模式)**：核心业务和媒体分别拥有数据库文件，无需单独安装数据库服务，适合单站点内网。媒体库默认由独立 `RoomControl.Media.Host` 进程独占写入与读写录像文件；仅在显式设置 `MediaHost:Mode=InProcess` 时随 API 进程运行。
+- **数据库初始化**：首次启动通过 EF Core `EnsureCreated` 创建结构；已知录像回收站及归属旧结构在一致性备份后事务升级，其他结构不匹配时明确报错。媒体库在安装或首次启动时创建，独立媒体服务启动前要求媒体库已带迁移标记。
 
 ### 核心数据库表
 
@@ -125,7 +126,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 新录像和媒体元数据的唯一运行时写入者为媒体数据存储，默认文件为核心数据库同目录的 `roomcontrol.media.db`，也可通过 `ConnectionStrings:Media` 独立指定。媒体库包含录像、分段、回收站、回收站设置和迁移标记；`RoomId` 是跨库关联标识，不建立核心库外键或跨库事务。
 
-录像和回收站下载通过媒体接口提供内容流，API 不再依赖媒体文件的本机路径；预览索引仍由媒体侧生成。目前该接口仍在 API 进程内执行，跨进程 Range 转发及独立 Media Host 尚未实现。
+录像和回收站下载通过媒体接口提供内容流，API 不再依赖媒体文件的本机路径；预览索引仍由媒体侧生成。媒体接口默认由独立 `RoomControl.Media.Host` 进程承载：API 通过 `/internal/media/v1/*` 调用命令、Range 文件转发、媒体库 `VACUUM INTO` 备份与状态探测；媒体服务反向通过 API 的 `/internal/media/v1/rooms` 获取教室与摄像头凭据。两侧使用 `X-RoomControl-Media-Key` 共享密钥（至少 32 字节），HTTP 时仅允许 loopback，跨主机必须使用 HTTPS。媒体服务停止或不可达时，`GET /api/system/status` 将媒体模块标记为不可用，其余功能继续工作。
 
 ### 关系与删除行为
 
@@ -207,7 +208,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 | 决策 | 理由 |
 |---|---|
 | CIP 网关先独立、其余暂不拆分 | 连接生命周期与数据库/身份职责边界清楚；可验证跨进程故障和部署成本，同时保留默认单进程回退 |
-| 媒体库先独立于核心数据库、暂不独立进程 | 录像数据不再依赖核心 SQLite 事务和外键；先验证迁移与回滚，再承担服务间通信和独立部署风险 |
+| 媒体服务默认独立进程 | 录像文件读写与媒体 SQLite 写入从主 API 进程隔离，避免大文件 IO 阻塞控制与实时推送；保留 `MediaHost:Mode=InProcess` 作为回退 |
 | SQLite 而非客户端数据库 | 单站点内网，无需单独安装数据库服务，部署简单 |
 | Minimal API 而非控制器 | 轻量、高性能，适合中小型 API 表面 |
 | SignalR 增量推送而非轮询 | 实时性更好，减少带宽和服务器负载 |

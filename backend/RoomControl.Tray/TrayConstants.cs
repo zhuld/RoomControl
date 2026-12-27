@@ -29,6 +29,20 @@ namespace RoomControl.Tray
         public const string TrayExeFileName = "RoomControl.Tray.exe";
         /// <summary>编译时常量；初始化值为 "roomcontrol.db"。</summary>
         public const string DatabaseFileName = "roomcontrol.db";
+        /// <summary>编译时常量；初始化值为 "roomcontrol.media.db"。</summary>
+        public const string MediaDatabaseFileName = "roomcontrol.media.db";
+        /// <summary>编译时常量；初始化值为 "mediahost"。</summary>
+        public const string MediaHostDirectoryName = "mediahost";
+        /// <summary>编译时常量；初始化值为 "RoomControl.Media.Host.dll"。</summary>
+        public const string MediaHostDllFileName = "RoomControl.Media.Host.dll";
+        /// <summary>编译时常量；初始化值为 "RoomControl.Media.Host.exe"。</summary>
+        public const string MediaHostExeFileName = "RoomControl.Media.Host.exe";
+        /// <summary>编译时常量；初始化值为 "http://127.0.0.1:5092"。</summary>
+        public const string DefaultMediaHostListenUrl = "http://127.0.0.1:5092";
+        /// <summary>编译时常量；初始化值为 "media-out.log"。</summary>
+        public const string MediaHostOutLogFileName = "media-out.log";
+        /// <summary>编译时常量；初始化值为 "media-error.log"。</summary>
+        public const string MediaHostErrorLogFileName = "media-error.log";
         /// <summary>编译时常量；初始化值为 "Start-RoomControl.ps1"。</summary>
         public const string StartScriptFileName = "Start-RoomControl.ps1";
         /// <summary>编译时常量；初始化值为 "api-out.log"。</summary>

@@ -15,6 +15,11 @@
     [switch]$RemoveService,
     # -ServiceName 是注册、删除 Windows 服务时使用的服务名。
     [string]$ServiceName = "RoomControl",
+    # -MediaMode 指定媒体服务模式：Remote（默认）由独立媒体服务进程读写媒体数据库与录像，InProcess 回退到 API 进程内。
+    [ValidateSet("Remote", "InProcess")]
+    [string]$MediaMode = "Remote",
+    # -MediaHostListenUrl 指定独立媒体服务监听地址；仅 Remote 模式使用，HTTP 时只能使用 loopback 地址。
+    [string]$MediaHostListenUrl = "http://127.0.0.1:5092",
     # -TimeZoneId 指定生产站点的 Windows 时区 ID；空值沿用现有配置或应用默认值。
     [string]$TimeZoneId = "",
     # 反向代理终止 TLS 时强制会话 Cookie 带 Secure，并补充浏览器实际访问的来源。
@@ -53,6 +58,8 @@ RoomControl 源码安装脚本
   -InstallAsService     将 API 注册为 Windows 服务
   -RemoveService        停止并删除 Windows 服务，不改动程序和数据文件
   -ServiceName <名称>   Windows 服务名称（默认：RoomControl）
+  -MediaMode <模式>     媒体服务模式：Remote（默认，独立媒体服务进程）或 InProcess
+  -MediaHostListenUrl <URL> 独立媒体服务监听地址（默认：http://127.0.0.1:5092）
   -TimeZoneId <ID>      站点时区，例如 China Standard Time
   -RequireHttps         强制会话 Cookie 使用 Secure
   -AllowInsecureHttp    允许非回环 HTTP 明文传输凭据
@@ -81,6 +88,7 @@ $repositoryRoot = $PSScriptRoot
 # $apiProject 和 $trayProject 分别保存 API 与托盘程序的 .NET 项目文件路径。
 $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api.csproj"
 $gatewayProject = Join-Path $repositoryRoot "backend\RoomControl.Gateway.Host\RoomControl.Gateway.Host.csproj"
+$mediaHostProject = Join-Path $repositoryRoot "backend\RoomControl.Media.Host\RoomControl.Media.Host.csproj"
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 # $webDirectory 是前端项目目录；$deployScript 是负责安装文件与应用配置的部署脚本。
 $webDirectory = Join-Path $repositoryRoot "web"
@@ -99,7 +107,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
 if (-not (Test-Path $apiProject) -or -not (Test-Path $gatewayProject) -or
-    -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
+    -not (Test-Path $mediaHostProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
     -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements) -or -not (Test-Path $installPathsScript)) {
     throw "请从项目根目录运行 install.ps1。"
 }
@@ -202,6 +210,13 @@ try {
     & dotnet publish $gatewayProject -c Release -o $gatewayPublishDirectory
     if ($LASTEXITCODE -ne 0) { throw "独立 CIP 网关发布失败。" }
 
+    # 独立媒体服务默认启用，负责媒体数据库与录像读写，部署脚本会配置并托管该进程。
+    Write-Host "正在发布独立媒体服务..."
+    $mediaHostPublishDirectory = Join-Path $publishDirectory "mediahost"
+    New-Item -ItemType Directory -Force -Path $mediaHostPublishDirectory | Out-Null
+    & dotnet publish $mediaHostProject -c Release -o $mediaHostPublishDirectory
+    if ($LASTEXITCODE -ne 0) { throw "独立媒体服务发布失败。" }
+
     # 托盘程序与 API 部署在同一目录，供开始菜单快捷方式和托盘发现平台进程使用。
     Write-Host "正在发布托盘管理器..."
     & dotnet publish $trayProject -c Release -o $publishDirectory
@@ -232,6 +247,8 @@ try {
         ListenUrl       = $ListenUrl
         InstallAsService = $InstallAsService
         ServiceName     = $ServiceName
+        MediaMode       = $MediaMode
+        MediaHostListenUrl = $MediaHostListenUrl
         TimeZoneId      = $TimeZoneId
         AllowedOrigins  = $AllowedOrigins
         ServiceAccount  = $ServiceAccount

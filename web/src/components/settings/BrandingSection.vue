@@ -248,8 +248,8 @@ async function saveTrashRetention() {
     return
   }
   if (trashRetentionDays.value !== null && days < trashRetentionDays.value &&
-      !(await confirmAction('缩短保留时间后，回收站中已有录像可能在下次清理时永久删除。确定继续？',
-        { title: '修改录像保留时间', actionLabel: '确认保存', tone: 'danger' }))) return
+    !(await confirmAction('缩短保留时间后，回收站中已有录像可能在下次清理时永久删除。确定继续？',
+      { title: '修改录像保留时间', actionLabel: '确认保存', tone: 'danger' }))) return
   trashRetentionError.value = ''
   await run(async () => {
     // saved 常量：保存saved的当前状态或计算值。
@@ -402,8 +402,7 @@ async function confirmImport() {
   <div class="panel-body stack">
     <form class="branding-grid" @submit.prevent="saveBranding">
       <div class="logo-preview">
-        <BrandLogo :logo-data-url="brandingForm.logoDataUrl"
-          :label="brandingForm.displayName || 'RoomControl'" />
+        <BrandLogo :logo-data-url="brandingForm.logoDataUrl" :label="brandingForm.displayName || 'RoomControl'" />
         <div class="logo-actions">
           <label class="btn btn-outline btn-sm">
             上传 Logo
@@ -446,10 +445,11 @@ async function confirmImport() {
       <form class="retention-form" @submit.prevent="saveTrashRetention">
         <label class="field">
           保留天数
-          <input name="trashRetentionDays" v-model.number="trashRetentionInput" class="input" type="number"
-            min="1" max="3650" step="1" />
+          <input name="trashRetentionDays" v-model.number="trashRetentionInput" class="input" type="number" min="1"
+            max="3650" step="1" />
         </label>
-        <button class="btn btn-primary" :disabled="busy || trashRetentionDays === null || trashRetentionInput === trashRetentionDays">
+        <button class="btn btn-primary"
+          :disabled="busy || trashRetentionDays === null || trashRetentionInput === trashRetentionDays">
           保存录像设置
         </button>
       </form>
@@ -536,18 +536,6 @@ async function confirmImport() {
         </div>
         <p v-if="importing" class="form-note">正在导入配置，请稍候…</p>
         <p v-if="configTransferError" class="form-note is-error">{{ configTransferError }}</p>
-      </div>
-    </div>
-    
-    <hr class="divider" />
-    <h3>OpenAPI 文档</h3>
-    <p class="panel-sub">通过 OpenAPI 文档了解系统提供的接口及使用方法。</p>
-    <div class="stack">
-      <div class="form-actions is-start">
-        <a class="btn btn-quiet btn-sm" href="/api/openapi/v1.json" target="_blank" rel="noopener noreferrer">
-          查看 OpenAPI 文档
-          <UiIcon name="external" :size="14" />
-        </a>
       </div>
     </div>
   </div>

@@ -19,6 +19,7 @@ $repositoryRoot = $PSScriptRoot
 # $apiProject 与 $trayProject 分别标识需要发布的 API 和托盘 .NET 项目。
 $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api.csproj"
 $gatewayProject = Join-Path $repositoryRoot "backend\RoomControl.Gateway.Host\RoomControl.Gateway.Host.csproj"
+$mediaHostProject = Join-Path $repositoryRoot "backend\RoomControl.Media.Host\RoomControl.Media.Host.csproj"
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 # $webDirectory、$deployScript 与 $installPathsScript 分别定位前端、部署逻辑及路径解析脚本。
 $webDirectory = Join-Path $repositoryRoot "web"
@@ -31,7 +32,7 @@ $buildRequirements = Join-Path $repositoryRoot "scripts\BuildRequirements.ps1"
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
 if (-not (Test-Path $apiProject) -or -not (Test-Path $gatewayProject) -or
-    -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
+    -not (Test-Path $mediaHostProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
     -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements) -or -not (Test-Path $installPathsScript)) {
     throw "请从项目根目录运行 publish.ps1。"
 }
@@ -108,6 +109,13 @@ try {
     New-Item -ItemType Directory -Force -Path $gatewayPublishDirectory | Out-Null
     & dotnet publish $gatewayProject -c Release -r $Runtime --self-contained false -o $gatewayPublishDirectory
     if ($LASTEXITCODE -ne 0) { throw "独立 CIP 网关发布失败。" }
+
+    # 独立媒体服务默认启用，负责媒体数据库与录像读写，随发布包放在 mediahost 子目录。
+    Write-Host "正在发布独立媒体服务..."
+    $mediaHostPublishDirectory = Join-Path $stagingDirectory "mediahost"
+    New-Item -ItemType Directory -Force -Path $mediaHostPublishDirectory | Out-Null
+    & dotnet publish $mediaHostProject -c Release -r $Runtime --self-contained false -o $mediaHostPublishDirectory
+    if ($LASTEXITCODE -ne 0) { throw "独立媒体服务发布失败。" }
 
     # 托盘管理器面向 .NET 10-windows，随 Windows 桌面运行时部署。
     Write-Host "正在发布托盘管理器..."

@@ -52,6 +52,60 @@ namespace RoomControl.Tray
             get { return Path.Combine(DataDir, TrayConstants.DatabaseFileName); }
         }
 
+        public string MediaDatabasePath
+        {
+            get { return Path.Combine(DataDir, TrayConstants.MediaDatabaseFileName); }
+        }
+
+        public string MediaHostDirectory
+        {
+            get { return Path.Combine(InstallDir, TrayConstants.MediaHostDirectoryName); }
+        }
+
+        public string MediaHostDllPath
+        {
+            get { return Path.Combine(MediaHostDirectory, TrayConstants.MediaHostDllFileName); }
+        }
+
+        public string MediaHostExecutablePath
+        {
+            get { return Path.Combine(MediaHostDirectory, TrayConstants.MediaHostExeFileName); }
+        }
+
+        /// <summary>API 配置未显式切换为 InProcess 时，媒体读写由独立媒体服务进程承担。</summary>
+        public bool UsesRemoteMediaHost
+        {
+            get
+            {
+                var mode = ReadConfigurationValue(InstallDir, "MediaHost", "Mode", "MediaHost__Mode");
+                return !string.Equals(mode?.Trim(), "InProcess", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>独立媒体服务的监听地址，来自其生产配置或环境变量。</summary>
+        public string MediaHostListenUrl
+        {
+            get
+            {
+                var configured = ReadConfigurationValue(
+                    MediaHostDirectory, "MediaHost", "ListenUrl", "MediaHost__ListenUrl");
+                return string.IsNullOrWhiteSpace(configured)
+                    ? TrayConstants.DefaultMediaHostListenUrl
+                    : configured.Trim().TrimEnd('/');
+            }
+        }
+
+        public string MediaHostHealthUrl
+        {
+            get { return MediaHostListenUrl + "/health/live"; }
+        }
+
+        /// <summary>独立媒体服务回访 API 的地址；HTTP 时必须是 loopback 地址。</summary>
+        public string MediaHostCoreEndpoint
+        {
+            get { return "http://" + GetLocalHost(ListenHost) + ":" + Port; }
+        }
+
         /// <summary>返回有效录像目录：优先使用显式配置，否则读取 RecordingStorage 或 Camera 配置，均无时使用数据目录下的 recordings。</summary>
         public string EffectiveRecordingRoot()
         {
@@ -78,27 +132,45 @@ namespace RoomControl.Tray
         /// <summary>读取Recording Configuration并返回结果。</summary>
         private string? ReadRecordingConfiguration(string section)
         {
-            // value：经判断或转换后的单个值。
-            string? value = null;
-            // name：当前循环迭代出的元素。
-            foreach (var name in new[] { "appsettings.json", "appsettings.Production.json" })
+            var name = section == "Camera" ? "RecordingRoot" : "Root";
+            return ReadConfigurationValue(InstallDir, section, name, section + "__" + name);
+        }
+
+        /// <summary>按 appsettings 文件顺序读取配置项，环境变量优先。</summary>
+        private static string? ReadConfigurationValue(
+            string directory, string section, string name, string environmentVariable)
+        {
+            var environment = Environment.GetEnvironmentVariable(environmentVariable);
+            if (environment != null)
             {
-                // path：文件或资源的完整路径。
-                var path = Path.Combine(InstallDir, name);
-                if (!File.Exists(path)) continue;
-                // stream：流式读取或写入的资源。
-                using var stream = File.OpenRead(path);
-                // json：解析出的 JSON 文档或片段。
-                using var json = JsonDocument.Parse(stream, new JsonDocumentOptions
-                {
-                    CommentHandling = JsonCommentHandling.Skip,
-                    AllowTrailingCommas = true
-                });
-                if (TryGetProperty(json.RootElement, section, out var group)
-                    && TryGetProperty(group, section == "Camera" ? "RecordingRoot" : "Root", out var entry))
-                    value = entry.ValueKind == JsonValueKind.Null ? null : entry.GetString();
+                return environment;
             }
-            return Environment.GetEnvironmentVariable(section + "__" + (section == "Camera" ? "RecordingRoot" : "Root")) ?? value;
+
+            string? value = null;
+            foreach (var fileName in new[] { "appsettings.json", "appsettings.Production.json" })
+            {
+                var path = Path.Combine(directory, fileName);
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    using var stream = File.OpenRead(path);
+                    using var json = JsonDocument.Parse(stream, new JsonDocumentOptions
+                    {
+                        CommentHandling = JsonCommentHandling.Skip,
+                        AllowTrailingCommas = true
+                    });
+                    if (TryGetProperty(json.RootElement, section, out var group) &&
+                        TryGetProperty(group, name, out var entry))
+                    {
+                        value = entry.ValueKind == JsonValueKind.Null ? null : entry.GetString();
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    // 配置文件不可读或无法解析时忽略该文件，避免托盘界面因配置错误崩溃。
+                }
+            }
+            return value;
         }
 
         /// <summary>尝试Get Property；失败时返回失败状态而不抛出预期外异常。</summary>

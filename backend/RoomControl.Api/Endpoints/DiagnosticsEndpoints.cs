@@ -105,10 +105,7 @@ internal static class DiagnosticsEndpoints
                     cancellationToken);
             }
 
-            var mediaRemote = string.Equals(
-                configuration["MediaHost:Mode"],
-                "Remote",
-                StringComparison.OrdinalIgnoreCase);
+            var mediaRemote = MediaHostConfiguration.IsRemote(configuration);
             var media = mediaRemote
                 ? await ProbeRemoteServiceAsync(
                     httpClientFactory,
