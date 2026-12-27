@@ -32,6 +32,12 @@ var initializeDatabaseOnly = args.Any(argument =>
 
 var builder = WebApplication.CreateBuilder(
     resetAdminPasswordRequested || rollbackMediaStorageRequested ? [] : args);
+if (initializeDatabaseOnly)
+{
+    // 一次性数据库初始化不属于运行期服务，强制进程内创建核心库与媒体库，不依赖独立宿主或共享密钥。
+    builder.Configuration["MediaHost:Mode"] = MediaHostConfiguration.InProcess;
+    builder.Configuration["ControllerGateway:Mode"] = ControllerGatewayConfiguration.InProcess;
+}
 RoomControlRuntime runtime;
 try
 {

@@ -61,29 +61,47 @@ VITE_API_PROXY_TARGET=http://localhost:5000
 
 ---
 
-## 3. 启动后端（API）
+## 3. 启动后端（API、独立媒体服务、独立 CIP 网关）
+
+开发环境同样使用独立进程：API 默认通过 `http://127.0.0.1:5092` 调用 `RoomControl.Media.Host`、通过 `http://127.0.0.1:5091` 调用 `RoomControl.Gateway.Host`。开发配置 [appsettings.Development.json](../backend/RoomControl.Api/appsettings.Development.json) 与两个宿主项目的 `Properties\launchSettings.json` 已包含匹配的回环地址和固定开发密钥（仅 Development 使用）。
 
 ### 使用 VS Code
 
 1. 安装 VS Code 的 **C# Dev Kit** 扩展。
 2. 在仓库根目录打开工作区。
 3. 首次调试前，在仓库根目录执行 `.\scripts\Get-MediaMtx.ps1 -DestinationDirectory .\backend\RoomControl.Api`，下载并校验 Windows x64 版 MediaMTX。
-4. 打开“运行和调试”，选择 **RoomControl API (LAN)** 或 **RoomControl Full Stack (LAN)**。
-5. 首次运行前端前，需先在 `web` 目录执行 `npm ci`。
+4. 首次运行需初始化开发数据库（创建核心库 `roomcontrol.db` 与媒体库 `roomcontrol.media.db`，管理员账号来自 `.env`）：
 
-API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库首次启动时自动创建。
+   ```powershell
+   dotnet run --project backend\RoomControl.Api -- --init-database
+   ```
+
+5. 打开“运行和调试”，选择 **RoomControl Backend (LAN)**（API + 媒体服务 + CIP 网关）或 **RoomControl Full Stack (LAN)**（再加前端）。三个后端进程各自有独立调试会话，可分别在 API、媒体服务和网关中断点。
+6. 首次运行前端前，需先在 `web` 目录执行 `npm ci`。
+
+API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库文件位于 `backend\RoomControl.Api` 目录。媒体服务默认监听 `5092` 并使用同一目录下的 `roomcontrol.media.db`；CIP 网关默认监听 `5091`。
 API 调试启动时会自动启动项目目录中的 MediaMTX，正常停止 API 时会同步停止。下载的文件不纳入 Git；可在 `backend\RoomControl.Api\mediamtx\mediamtx.yml` 调整本机设置。
+
+> 若只单独调试 API 而不启动媒体服务或网关，API 仍可启动，但对应模块会显示不可用（录像/中控操作不可用）；请在启动复合配置或单独启动两个宿主项目后使用。
 
 ### 使用命令行
 
 ```powershell
-$env:Authentication__AdminUser = "admin"
-$env:Authentication__AdminPassword = "请替换为至少12位的本地密码"
-Set-Location backend\RoomControl.Api
-dotnet run --urls http://localhost:5000
+# 1. 首次运行：初始化核心库与媒体库（管理员账号来自仓库根目录 .env）
+dotnet run --project backend\RoomControl.Api -- --init-database
+
+# 2. 启动独立媒体服务（单独终端）
+dotnet run --project backend\RoomControl.Media.Host
+
+# 3. 启动独立 CIP 网关（单独终端）
+dotnet run --project backend\RoomControl.Gateway.Host
+
+# 4. 启动 API（单独终端）
+dotnet run --project backend\RoomControl.Api --urls http://localhost:5000
 ```
 
-首次启动时，应用会直接创建 `roomcontrol.db` 及全部表结构。
+各宿主项目的默认启动配置（`launchSettings.json`）会自动注入监听地址、共享密钥与媒体数据库路径；如需使用 `InProcess` 调试，可将 `appsettings.Development.json` 中对应 `Mode` 改为 `InProcess` 并避免启动对应宿主进程。也可以约定新的开发密钥覆盖（API 与宿主两边必须一致）：
+`MediaHost__SharedKey` / `ControllerGateway__SharedKey`、宿主侧 `MediaHost__SharedKey` / `Gateway__SharedKey`。
 
 ---
 
@@ -129,7 +147,7 @@ New-NetFirewallRule -DisplayName "RoomControl Dev API 5000" -Direction Inbound `
   -Protocol TCP -LocalPort 5000 -Action Allow -Profile Domain,Private -RemoteAddress LocalSubnet
 ```
 
-2. 在“运行和调试”中选择 **RoomControl Full Stack (LAN)**：后端改为监听 `http://0.0.0.0:5000`，前端以 `npm run dev:host` 监听 `0.0.0.0:5173`。
+2. 在“运行和调试”中选择 **RoomControl Full Stack (LAN)**：API 改为监听 `http://0.0.0.0:5000`，并同时启动监听本机 `5091`/`5092` 的独立网关与媒体服务；前端以 `npm run dev:host` 监听 `0.0.0.0:5173`。
 3. 查看 Vite 输出的 `Network:` 地址，在另一台电脑打开 `http://<开发机IP>:5173`。
 4. 页面请求由 Vite 代理转发到本机 `http://localhost:5000`，代理已开启 `xfwd`，登录限流和操作日志仍按真实客户端 IP 统计。
 
@@ -159,7 +177,9 @@ npm run build
 
 | 问题 | 可能原因 | 解决办法 |
 |---|---|---|
-| `dotnet run` 报错端口被占用 | 5000 端口已被其他进程占用 | 改用其他端口，如 `dotnet run --urls http://localhost:5001` |
+| `dotnet run` 报错端口被占用 | 5000/5091/5092 端口已被其他进程占用 | 结束占用进程，或调整对应监听地址/端口 |
+| 状态页显示媒体服务或 CIP 网关不可用 | 对应宿主项目未启动或密钥/地址不一致 | 使用 **RoomControl Backend (LAN)** 复合配置，或单独运行两个宿主项目；确认 Development 密钥一致 |
+| 独立媒体服务启动失败提示媒体数据库尚未迁移 | 尚未执行首次数据库初始化 | 运行 `dotnet run --project backend\RoomControl.Api -- --init-database`（会同时创建媒体库） |
 | MediaMTX 文件不存在或启动失败 | 未下载、配置无效或端口被占用 | 运行上述下载命令，检查 API 日志及 9997、8889、8189 等端口 |
 | 前端无法连接 API | Vite 代理未正确配置或 API 未启动 | 确认 API 正在运行，前端 `npm run dev` 已启动 |
 | 数据库初始化失败 | 数据库文件被锁定或权限不足 | 关闭占用数据库的进程，确保对数据目录有写入权限 |

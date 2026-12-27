@@ -24,8 +24,8 @@ RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指
 CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页
 ```
 
-- CIP 网关默认由独立的 `RoomControl.Gateway.Host` 进程承载，通过版本化事件游标和状态快照与 API 跨进程通信，不访问 API 数据库；设置 `ControllerGateway:Mode=InProcess` 可回退到 API 进程内（开发环境默认）。
-- 媒体数据库写入与录像文件读写默认由独立的 `RoomControl.Media.Host` 进程承担，API 通过带共享密钥的内部接口访问；设置 `MediaHost:Mode=InProcess` 可回退到 API 进程内（开发环境默认）。
+- CIP 网关默认由独立的 `RoomControl.Gateway.Host` 进程承载，通过版本化事件游标和状态快照与 API 跨进程通信，不访问 API 数据库；设置 `ControllerGateway:Mode=InProcess` 可回退到 API 进程内。
+- 媒体数据库写入与录像文件读写默认由独立的 `RoomControl.Media.Host` 进程承担，API 通过带共享密钥的内部接口访问；设置 `MediaHost:Mode=InProcess` 可回退到 API 进程内。
 - 每次推送带 `epoch` 与每个教室单调递增的 `version`；客户端发现版本跳号时用 `GET /api/rooms/{roomId}/state` 补齐，服务端重启导致 `epoch` 变化时用 `GET /api/rooms` 整体校准。
 - 中控断开后状态会标记离线，界面保留最近一次状态及时间。
 
@@ -48,20 +48,32 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 1. 将仓库根目录的 `.env.example` 复制为 `.env`，并将管理员密码替换为至少 12 个字符的本地强密码。
 2. 安装 VS Code 的 C# Dev Kit 扩展，并在仓库根目录打开工作区。
 3. 首次调试前，在仓库根目录执行 `.\scripts\Get-MediaMtx.ps1 -DestinationDirectory .\backend\RoomControl.Api` 下载 MediaMTX。
-4. 打开“运行和调试”，选择 **RoomControl Full Stack (LAN)** 启动前后端；首次运行前端需先在 `web` 目录执行 `npm ci`。API 会同步启动和停止 MediaMTX。
+4. 首次运行需初始化开发数据库（同时创建核心库与媒体库）：
 
-API 默认监听 `http://localhost:5000`；前端 Vite 监听 `0.0.0.0:5173` 并代理 API 与 SignalR 请求到本机。
+   ```powershell
+   dotnet run --project backend\RoomControl.Api -- --init-database
+   ```
+
+5. 打开“运行和调试”，选择 **RoomControl Backend (LAN)**（仅后端）或 **RoomControl Full Stack (LAN)**（含前端）；首次运行前端需先在 `web` 目录执行 `npm ci`。
+
+调试时媒体服务（`RoomControl.Media.Host`，默认 `5092`）与 CIP 网关（`RoomControl.Gateway.Host`，默认 `5091`）作为独立进程启动，可分别设置断点；Development 配置中的回环地址与固定开发密钥已与各宿主启动配置匹配。API 默认监听 `http://localhost:5000`；前端 Vite 监听 `0.0.0.0:5173` 并代理 API 与 SignalR 请求到本机。API 会同步启动和停止 MediaMTX。
 
 #### 命令行启动
 
 ```powershell
-# 1. 启动后端
-$env:Authentication__AdminUser = "admin"
-$env:Authentication__AdminPassword = "请替换为至少12位的本地密码"
-Set-Location backend\RoomControl.Api
-dotnet run --urls http://localhost:5000
+# 0. 首次运行：初始化核心库与媒体库（管理员账号来自仓库根目录 .env）
+dotnet run --project backend\RoomControl.Api -- --init-database
 
-# 2. 另开 PowerShell 启动网页
+# 1. 启动独立媒体服务（单独终端）
+dotnet run --project backend\RoomControl.Media.Host
+
+# 2. 启动独立 CIP 网关（单独终端）
+dotnet run --project backend\RoomControl.Gateway.Host
+
+# 3. 启动 API（单独终端）
+dotnet run --project backend\RoomControl.Api --urls http://localhost:5000
+
+# 4. 启动网页（单独终端）
 Set-Location web
 npm install
 npm run dev

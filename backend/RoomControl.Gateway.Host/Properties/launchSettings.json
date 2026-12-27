@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "RoomControl.Gateway.Host": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Gateway__ListenUrl": "http://127.0.0.1:5091",
+        "Gateway__SharedKey": "roomcontrol-development-controller-gateway-key-0123456789"
+      }
+    }
+  }
+}

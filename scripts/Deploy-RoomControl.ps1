@@ -679,6 +679,7 @@ if (-not $hasExistingDatabase -or $initializeMediaDatabase) {
     $env:ConnectionStrings__RoomControl = "Data Source=$databasePath"
     $env:ConnectionStrings__Media = $mediaConnectionString
     $env:MediaHost__Mode = "InProcess"
+    $env:ControllerGateway__Mode = "InProcess"
     $env:DataProtection__KeysPath = Join-Path $DataDir "keys"
     $env:Diagnostics__LogDirectory = Join-Path $DataDir "logs"
     $env:Authentication__AdminUser = $adminUsername
@@ -701,6 +702,7 @@ if (-not $hasExistingDatabase -or $initializeMediaDatabase) {
         Pop-Location
         Remove-Item Env:\Authentication__AdminPassword -ErrorAction SilentlyContinue
         Remove-Item Env:\MediaHost__Mode -ErrorAction SilentlyContinue
+        Remove-Item Env:\ControllerGateway__Mode -ErrorAction SilentlyContinue
         Remove-Item Env:\ConnectionStrings__Media -ErrorAction SilentlyContinue
     }
 }
