@@ -679,7 +679,7 @@
 | GET / PUT | `/api/camera/recordings/trash/settings` | 读取或设置 `retentionDays`（1–3650，默认 7） |
 | GET | `/api/camera/recordings/trash/{trashId}` | 下载回收站文件 |
 | POST | `/api/camera/recordings/trash/{trashId}/restore` | 恢复文件；原教室不存在时返回 `409` |
-| DELETE | `/api/camera/recordings/trash/{trashId}` | 永久删除文件 |
+| DELETE | `/api/camera/recordings/trash/{trashId}` | 永久删除文件和记录；文件或目录已不存在时仍删除记录 |
 
 保留天数对已有条目动态生效；清理在启动时及每日 03:10（站点时区）运行。删除教室或导入配置时，已完成录像进入回收站；存在正在录像的会话时返回 `409`。
 

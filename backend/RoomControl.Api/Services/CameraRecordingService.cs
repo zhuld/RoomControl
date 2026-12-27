@@ -676,9 +676,18 @@ public sealed class CameraRecordingService(
                 SegmentPath(GetSessionDirectory(segment.StorageRoot, segment.DirectoryName), segment.FileName), path, comparison));
         if (!shared)
         {
-            if (!File.Exists(path))
+            var fileMissing = !File.Exists(path);
+            if (fileMissing)
                 logger.LogWarning("Trashed recording segment {SegmentId} is already missing from disk.", id);
-            File.Delete(path);
+            try
+            {
+                File.Delete(path);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                if (!fileMissing)
+                    logger.LogWarning("Trashed recording segment {SegmentId} is already missing from disk.", id);
+            }
         }
         db.TrashedRecordingSegments.Remove(item);
         await db.SaveChangesAsync(CancellationToken.None);

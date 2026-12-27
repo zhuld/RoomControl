@@ -14,6 +14,40 @@ namespace RoomControl.Api.Tests;
 [Collection(ApiIntegrationCollection.Name)]
 public sealed class RecordingTrashClearTests(RoomControlApiFactory factory) : IClassFixture<RoomControlApiFactory>
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task DeleteTrash_RemovesRecordWhenFileOrDirectoryIsMissing(bool clearAll, bool missingDirectory)
+    {
+        using var admin = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync("/api/auth/login",
+            new { username = "admin", password = RoomControlApiFactory.AdminPassword })).StatusCode);
+
+        var directoryName = Guid.NewGuid().ToString("N");
+        if (!missingDirectory)
+            Directory.CreateDirectory(Path.Combine(factory.RecordingDirectory, directoryName));
+        var item = new TrashedRecordingSegment
+        {
+            DirectoryName = directoryName,
+            StorageRoot = factory.RecordingDirectory,
+            FileName = "missing.mp4"
+        };
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            db.TrashedRecordingSegments.Add(item);
+            await db.SaveChangesAsync();
+        }
+
+        var url = clearAll ? "/api/camera/recordings/trash" : $"/api/camera/recordings/trash/{item.Id}";
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(url)).StatusCode);
+
+        await using var verify = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+            .CreateDbContextAsync();
+        Assert.False(await verify.TrashedRecordingSegments.AnyAsync(entry => entry.Id == item.Id));
+    }
+
     /// <summary>执行Clear Trash_Requires Admin And Preserves Files Still Referenced By Recordings的具体处理。</summary>
     [Fact]
     public async Task ClearTrash_RequiresAdminAndPreservesFilesStillReferencedByRecordings()
