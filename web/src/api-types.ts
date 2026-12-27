@@ -3146,6 +3146,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/modules/{moduleId}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    moduleId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SystemModuleControlRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SystemModuleControlResponse"];
+                    };
+                };
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SystemModuleControlResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backups": {
         parameters: {
             query?: never;
@@ -3523,6 +3573,15 @@ export interface components {
             status: string;
             version: null | string;
             managed: boolean;
+        };
+        SystemModuleControlRequest: {
+            action: null | string;
+        };
+        SystemModuleControlResponse: {
+            module: string;
+            action: string;
+            message: string;
+            pending: boolean;
         };
         SystemServiceStatus: {
             mode: string;

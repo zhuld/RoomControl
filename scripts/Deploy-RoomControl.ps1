@@ -953,6 +953,11 @@ if ($InstallAsService) {
         Backup            = [ordered]@{ Directory = (Join-Path $DataDir "backups"); RetentionCount = 14 }
         Site              = [ordered]@{ TimeZoneId = $siteTimeZone }
         Camera            = $cameraSettings
+        ModuleControl     = [ordered]@{
+            ApiServiceName     = $ServiceName
+            MediaServiceName   = $mediaServiceName
+            GatewayServiceName = $gatewayServiceName
+        }
     }
     if ($null -ne $currentSettings -and $null -ne $currentSettings.PSObject.Properties['RecordingStorage']) {
         # 沿用现有 RecordingStorage 配置，避免服务部署清除站点自定义录像路径。
@@ -1282,6 +1287,32 @@ if ($InstallAsService) {
     $restoreServiceOnFailure = $true
     & sc.exe description $ServiceName "RoomControl 教室集中控制平台" | Out-Null
     & sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
+    if ($serviceAccountSid -ne 'S-1-5-18') {
+        # 状态页启停模块需要服务账户对同套服务具备查询与启停权限；仅追加所需权限。
+        # $controllableServiceNames 是状态页允许控制的服务集合。
+        $controllableServiceNames = @($ServiceName)
+        if ($mediaRemote) { $controllableServiceNames += $mediaServiceName }
+        if ($gatewayRemote) { $controllableServiceNames += $gatewayServiceName }
+        foreach ($targetService in $controllableServiceNames) {
+            # $targetSddlLines 是 sc.exe 返回的安全描述符文本行。
+            $targetSddlLines = @(& sc.exe sdshow $targetService)
+            if ($LASTEXITCODE -ne 0) {
+                throw "无法读取 Windows 服务 $targetService 的安全描述符。"
+            }
+            $targetSddl = $targetSddlLines | Where-Object { $_ -match '^D:' } | Select-Object -First 1
+            if ([string]::IsNullOrWhiteSpace($targetSddl)) {
+                throw "无法解析 Windows 服务 $targetService 的安全描述符。"
+            }
+            # 权限位：CC 查询配置、LC 查询状态、SW 枚举依赖、RP 启动、WP 停止、DT 暂停/继续、LO 询问状态。
+            $targetAce = "(A;;CCLCSWRPWPDTLO;;;$serviceAccountSid)"
+            if ($targetSddl -notlike "*$targetAce*") {
+                & sc.exe sdset $targetService ($targetSddl + $targetAce) | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "无法为服务账户授予 Windows 服务 $targetService 的启停权限。"
+                }
+            }
+        }
+    }
     Start-Service -Name $ServiceName
     (Get-Service -Name $ServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
     $restoreServiceOnFailure = $false

@@ -2489,6 +2489,55 @@
         }
       }
     },
+    "/api/system/modules/{moduleId}/control": {
+      "post": {
+        "tags": [
+          "RoomControl.Api"
+        ],
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemModuleControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemModuleControlResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemModuleControlResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backups": {
       "post": {
         "tags": [
@@ -3830,6 +3879,43 @@
             ]
           },
           "managed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SystemModuleControlRequest": {
+        "required": [
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SystemModuleControlResponse": {
+        "required": [
+          "module",
+          "action",
+          "message",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pending": {
             "type": "boolean"
           }
         }

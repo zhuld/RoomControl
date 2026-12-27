@@ -23,6 +23,8 @@ jobs:
         run: dotnet build backend/RoomControl.Api.Tests/RoomControl.Api.Tests.csproj -c Release --no-restore
       - name: Build standalone gateway
         run: dotnet build backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj -c Release
+      - name: Build standalone media host
+        run: dotnet build backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj -c Release
       - name: Test
         run: >
           dotnet test backend/RoomControl.Api.Tests/RoomControl.Api.Tests.csproj
@@ -41,6 +43,52 @@ jobs:
         run: >
           dotnet list backend/RoomControl.Api/RoomControl.Api.csproj
           package --vulnerable --include-transitive
+
+  windows:
+    name: Windows tray build and PowerShell script tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build tray
+        run: dotnet build backend/RoomControl.Tray/RoomControl.Tray.csproj -c Release
+      - name: Validate PowerShell scripts
+        shell: pwsh
+        run: |
+          $files = @(
+            Get-ChildItem scripts -Filter *.ps1 -File
+            Get-ChildItem scripts/tests -Filter *.ps1 -File
+            Get-Item install.ps1, publish.ps1
+          )
+          $hasErrors = $false
+          foreach ($file in $files) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $file.FullName,
+              [ref]$tokens,
+              [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $hasErrors = $true
+              foreach ($parseError in $parseErrors) {
+                Write-Host "ERROR $($file.Name): $($parseError.Message)"
+              }
+            }
+          }
+          if ($hasErrors) { exit 1 }
+          Write-Host "Validated $($files.Count) PowerShell scripts."
+      - name: Run PowerShell script tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testFiles = @(Get-ChildItem scripts/tests -Filter *.Tests.ps1 -File | Sort-Object Name)
+          if ($testFiles.Count -eq 0) { throw 'No PowerShell test scripts found.' }
+          foreach ($testFile in $testFiles) {
+            Write-Host "Running $($testFile.Name)"
+            & $testFile.FullName
+          }
 
   frontend:
     name: Frontend build and audit

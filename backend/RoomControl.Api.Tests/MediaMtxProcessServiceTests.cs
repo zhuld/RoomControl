@@ -91,6 +91,23 @@ public sealed class MediaMtxProcessServiceTests
         Assert.Equal(Path.Combine(root, "mediamtx", executableName), error.FileName);
     }
 
+    /// <summary>关闭进程管理时拒绝手动启停或重启 MediaMTX。</summary>
+    [Fact]
+    public async Task ManagedControl_WhenDisabled_RejectsLifecycleChanges()
+    {
+        using var services = new ServiceCollection().AddHttpClient().BuildServiceProvider();
+        var service = new MediaMtxProcessService(
+            CreateConfiguration(("Camera:MediaMtx:Enabled", "false")),
+            services.GetRequiredService<IHttpClientFactory>(),
+            new TestEnvironment(),
+            NullLogger<MediaMtxProcessService>.Instance);
+
+        Assert.False(service.IsManaged);
+        await Assert.ThrowsAsync<ConflictException>(() => service.StartManagedAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<ConflictException>(() => service.StopManagedAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<ConflictException>(() => service.RestartManagedAsync(CancellationToken.None));
+    }
+
     /// <summary>创建Configuration。</summary>
     private static IConfiguration CreateConfiguration(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder()

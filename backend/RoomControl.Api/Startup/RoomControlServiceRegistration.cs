@@ -179,6 +179,9 @@ public static class RoomControlServiceRegistration
         AddRateLimiting(builder);
         builder.Services.AddSingleton<MediaMtxProcessService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<MediaMtxProcessService>());
+        builder.Services.AddSingleton<ITrayCommandClient, TrayCommandClient>();
+        builder.Services.AddSingleton<IModuleHostController, ModuleHostController>();
+        builder.Services.AddSingleton<ModuleControlService>();
         AddBackgroundServices(builder, siteTimeZone, remoteMedia);
 
         builder.Services.AddAuthorization(options =>

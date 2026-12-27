@@ -269,6 +269,8 @@ public static class RoomControlPipeline
                     (StatusCodes.Status503ServiceUnavailable, "Camera unavailable"),
                 MediaUnavailableException =>
                     (StatusCodes.Status503ServiceUnavailable, "Media unavailable"),
+                ModuleControlException =>
+                    (StatusCodes.Status503ServiceUnavailable, "Service unavailable"),
                 ConflictException => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
                 // 乐观并发令牌不匹配说明其他请求已先更新同一资源。
                 DbUpdateConcurrencyException =>

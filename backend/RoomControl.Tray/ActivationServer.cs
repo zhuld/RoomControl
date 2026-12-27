@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Pipes;
+using System.Text;
 using System.Threading;
 
 namespace RoomControl.Tray
@@ -49,6 +50,8 @@ namespace RoomControl.Tray
     {
         /// <summary>激活时的回调委托。</summary>
         private readonly Action _onActivate;
+            /// <summary>扩展命令处理器；返回非空文本时写回调用方，返回 null 表示不响应。</summary>
+            private readonly Func<string, string?>? _commandHandler;
         /// <summary>管道操作的同步锁。</summary>
         private readonly object _syncRoot = new object();
         /// <summary>监听线程。</summary>
@@ -64,6 +67,13 @@ namespace RoomControl.Tray
         {
             _onActivate = onActivate;
         }
+
+            /// <summary>创建支持命令响应的管道服务端；处理器返回 null 时按旧版激活协议不写回。</summary>
+            public ActivationServer(Func<string, string?> commandHandler)
+            {
+                _onActivate = () => { };
+                _commandHandler = commandHandler;
+            }
 
         /// <summary>启动监听线程。</summary>
         public void Start()
@@ -107,7 +117,7 @@ namespace RoomControl.Tray
                 {
                     using (var pipe = new NamedPipeServerStream(
                         TrayConstants.ActivatePipeName,
-                        PipeDirection.In,
+                        PipeDirection.InOut,
                         1,
                         PipeTransmissionMode.Byte,
                         PipeOptions.None))
@@ -118,12 +128,33 @@ namespace RoomControl.Tray
                         }
 
                         pipe.WaitForConnection();
-                        using (var reader = new StreamReader(pipe))
+                        string? command;
+                        using (var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, leaveOpen: true))
                         {
-                            reader.ReadLine();
+                            command = reader.ReadLine();
                         }
 
-                        if (_running)
+                        if (_commandHandler != null)
+                        {
+                            var response = string.IsNullOrWhiteSpace(command) ? null : _commandHandler(command.Trim());
+                            if (response != null)
+                            {
+                                try
+                                {
+                                    using (var writer = new StreamWriter(
+                                        pipe, new UTF8Encoding(false), 1024, leaveOpen: true))
+                                    {
+                                        writer.WriteLine(response);
+                                        writer.Flush();
+                                    }
+                                }
+                                // 旧版激活客户端只写不读，写回失败不影响托盘。
+                                catch (IOException)
+                                {
+                                }
+                            }
+                        }
+                        else if (_running)
                         {
                             _onActivate();
                         }

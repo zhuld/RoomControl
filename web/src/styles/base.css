@@ -354,6 +354,8 @@ a:hover {
   left: 10px;
   top: 50%;
   transform: translateY(-50%);
+  /* 输入框的毛玻璃背景会建立层叠上下文并盖住图标，需要抬高层级。 */
+  z-index: 1;
   color: var(--text-faint);
   pointer-events: none;
 }

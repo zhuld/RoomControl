@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { readJson, toErrorMessage } from '../../api'
+import { ApiError, readJson, request, toErrorMessage } from '../../api'
+import { confirmAction } from '../../lib/confirm'
 import { formatBytes, formatDateTime, formatUptime } from '../../lib/format'
+import {
+  moduleActionConfirmation,
+  moduleControls,
+  moduleToggleButton,
+  type ModuleAction,
+  type ModuleControlState,
+  type ModuleToggleButton,
+} from '../../lib/status'
+import { showToast } from '../../lib/toast'
 import type { FeedbackTone, SystemServiceStatus, SystemStatus } from '../../types'
 import StatusPill from '../ui/StatusPill.vue'
 import UiIcon from '../ui/UiIcon.vue'
@@ -17,7 +27,7 @@ interface StatusMetaLine {
   value: string
 }
 
-interface StatusModuleCard {
+interface StatusModuleCard extends ModuleControlState {
   id: string
   label: string
   icon: string
@@ -26,6 +36,7 @@ interface StatusModuleCard {
   version: string | null
   meta: StatusMetaLine[]
   monitored: boolean
+  toggle: ModuleToggleButton
 }
 
 const emit = defineEmits<{
@@ -36,9 +47,14 @@ const status = ref<SystemStatus | null>(null)
 const loading = ref(false)
 const loadError = ref('')
 const lastUpdatedAt = ref<Date | null>(null)
+const busyModuleId = ref<string | null>(null)
+const recovering = ref(false)
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 let requestToken = 0
 let inFlight = false
+let unmounted = false
+
+const busy = computed(() => busyModuleId.value !== null || recovering.value)
 
 function formattedVersion(version: string | null | undefined): string | null {
   const value = version?.trim()
@@ -46,7 +62,12 @@ function formattedVersion(version: string | null | undefined): string | null {
   return /^v/i.test(value) ? value : `v${value}`
 }
 
-function serviceCard(id: string, label: string, icon: string, item: SystemServiceStatus): StatusModuleCard {
+function serviceCard(
+  id: string,
+  label: string,
+  icon: string,
+  item: SystemServiceStatus,
+): Omit<StatusModuleCard, keyof ModuleControlState | 'toggle'> {
   const available = item.status === 'ok'
   const meta: StatusMetaLine[] = [
     { label: '运行方式', value: item.mode === 'Remote' ? '独立进程' : '进程内（随 API 运行）' },
@@ -86,7 +107,7 @@ const modules = computed<StatusModuleCard[]>(() => {
   const data = status.value
   if (!data) return []
   const databaseOk = data.database.status === 'ok'
-  return [
+  const cards: Omit<StatusModuleCard, 'toggle'>[] = [
     {
       id: 'web',
       label: 'Web 前端',
@@ -96,6 +117,7 @@ const modules = computed<StatusModuleCard[]>(() => {
       version: formattedVersion(webVersion),
       meta: [{ label: '来源', value: '当前浏览器页面' }],
       monitored: true,
+      ...moduleControls('web', true, data),
     },
     {
       id: 'api',
@@ -108,6 +130,7 @@ const modules = computed<StatusModuleCard[]>(() => {
         { label: '运行时长', value: formatUptime(data.api.uptimeSeconds) }
       ],
       monitored: true,
+      ...moduleControls('api', true, data),
     },
     {
       id: 'database',
@@ -121,9 +144,16 @@ const modules = computed<StatusModuleCard[]>(() => {
         { label: '磁盘剩余', value: formatBytes(data.database.freeDiskBytes) },
       ],
       monitored: true,
+      ...moduleControls('database', databaseOk, data),
     },
-    serviceCard('media', '媒体服务', 'video', data.media),
-    serviceCard('controller-gateway', 'CIP 网关', 'connection', data.controllerGateway),
+    {
+      ...serviceCard('media', '媒体服务', 'video', data.media),
+      ...moduleControls('media', data.media.status === 'ok', data),
+    },
+    {
+      ...serviceCard('controller-gateway', 'CIP 网关', 'connection', data.controllerGateway),
+      ...moduleControls('controller-gateway', data.controllerGateway.status === 'ok', data),
+    },
     {
       id: 'mediamtx',
       label: 'MediaMTX',
@@ -138,6 +168,7 @@ const modules = computed<StatusModuleCard[]>(() => {
       version: formattedVersion(data.mediaMtx.version),
       meta: [{ label: '运行方式', value: data.mediaMtx.managed ? '由本服务托管' : '外部实例' }],
       monitored: true,
+      ...moduleControls('mediamtx', data.mediaMtx.status === 'available', data),
     },
     {
       id: 'controllers',
@@ -156,8 +187,13 @@ const modules = computed<StatusModuleCard[]>(() => {
         },
       ],
       monitored: false,
+      ...moduleControls('controllers', false, data),
     },
   ]
+  return cards.map((card) => ({
+    ...card,
+    toggle: moduleToggleButton(card.id, card.label, card),
+  }))
 })
 
 const issues = computed(() => modules.value.filter((item) => item.monitored && item.tone !== 'success'))
@@ -186,24 +222,92 @@ watch(
 )
 
 async function loadStatus(silent = false) {
+  if (recovering.value) return
   if (inFlight && silent) return
   inFlight = true
   if (!silent) loading.value = true
   const token = ++requestToken
   try {
     const data = await readJson<SystemStatus>('/api/system/status')
-    if (token !== requestToken) return
+    if (unmounted || token !== requestToken) return
     status.value = data
     loadError.value = ''
     lastUpdatedAt.value = new Date()
   } catch (error) {
-    if (token !== requestToken) return
+    if (unmounted || token !== requestToken) return
     loadError.value = toErrorMessage(error)
   } finally {
     if (token === requestToken) {
       inFlight = false
       loading.value = false
     }
+  }
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function waitForApiRecovery() {
+  recovering.value = true
+  loadError.value = ''
+  try {
+    for (let attempt = 0; attempt < 60 && !unmounted; attempt += 1) {
+      await sleep(1500)
+      try {
+        const data = await readJson<SystemStatus>('/api/system/status')
+        if (unmounted) return
+        status.value = data
+        loadError.value = ''
+        lastUpdatedAt.value = new Date()
+        showToast('API 服务已恢复运行。', false)
+        return
+      } catch {
+        // 服务重启期间连接失败属于预期情况，继续等待下一次探测。
+      }
+    }
+    if (!unmounted) {
+      showToast('API 服务重启后未能恢复连接，请检查托盘管理器或 Windows 服务。', true)
+    }
+  } finally {
+    recovering.value = false
+  }
+}
+
+async function controlModule(item: StatusModuleCard, action: ModuleAction) {
+  if (!item.controllable || busy.value) return
+  const confirmation = moduleActionConfirmation(item.id, item.label, action, item.canStop)
+  if (confirmation && !(await confirmAction(confirmation, { actionLabel: '确认执行' }))) return
+
+  busyModuleId.value = item.id
+  try {
+    const response = await request(`/api/system/modules/${item.id}/control`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+      signal: AbortSignal.timeout(50_000),
+    })
+    const result = (await response.json().catch(() => null)) as { message?: string } | null
+    showToast(result?.message?.trim() || '操作已完成。', false)
+    if (item.id === 'api' && action === 'restart') {
+      await waitForApiRecovery()
+      return
+    }
+    if (item.id === 'api' && action === 'stop') {
+      await sleep(1200)
+      return
+    }
+    await sleep(300)
+    await loadStatus()
+  } catch (error) {
+    if (item.id === 'api' && action === 'restart' && !(error instanceof ApiError)) {
+      // 响应可能在进程重启瞬间丢失，转入等待恢复流程。
+      await waitForApiRecovery()
+      return
+    }
+    showToast(toErrorMessage(error), true)
+    if (item.id !== 'api') await loadStatus(true)
+  } finally {
+    busyModuleId.value = null
   }
 }
 
@@ -220,6 +324,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   requestToken += 1
   window.clearInterval(refreshTimer)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -237,10 +342,18 @@ onBeforeUnmount(() => {
       </div>
       <div class="status-toolbar-actions">
         <StatusPill :tone="summaryTone" :label="summaryText" dot />
-        <button type="button" class="btn btn-quiet btn-sm" :disabled="loading" @click="loadStatus()">
+        <button type="button" class="btn btn-quiet btn-sm" :disabled="loading || busy" @click="loadStatus()">
           <UiIcon name="refresh" :size="14" />
           {{ loading ? '刷新中…' : '刷新' }}
         </button>
+      </div>
+    </div>
+
+    <div v-if="recovering" class="banner is-info" role="status">
+      <UiIcon name="refresh" :size="16" />
+      <div>
+        <strong>API 服务正在重启</strong>
+        <p>正在等待服务恢复，完成后会自动刷新状态。</p>
       </div>
     </div>
 
@@ -272,6 +385,29 @@ onBeforeUnmount(() => {
             <dd :title="line.value">{{ line.value }}</dd>
           </div>
         </dl>
+        <div v-if="item.controllable" class="status-card-actions">
+          <button
+            type="button"
+            class="btn btn-quiet btn-sm"
+            :disabled="busy || !item.toggle.enabled"
+            :title="item.toggle.title"
+            @click="controlModule(item, item.toggle.action)"
+          >
+            <UiIcon :name="item.toggle.icon" :size="12" />
+            {{ item.toggle.label }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-quiet btn-sm"
+            :disabled="busy || !item.canRestart"
+            :title="item.canRestart ? `重启${item.label}` : '当前不可重启'"
+            @click="controlModule(item, 'restart')"
+          >
+            <UiIcon name="refresh" :size="12" />
+            重启
+          </button>
+        </div>
+        <p v-if="item.hint" class="status-card-hint">{{ item.hint }}</p>
       </article>
     </div>
 

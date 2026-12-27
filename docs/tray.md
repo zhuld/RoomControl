@@ -110,6 +110,15 @@ Windows 服务部署时，托盘仅提供状态监控，不会用托盘配置启
 
 使用默认录像目录的新安装会将该目录写入 `recordingRoot`；升级时保留原设置，并为缺少该字段且仍使用默认目录的配置补全。配置中的 `recordingRoot` 为空时，设置窗口显示部署配置中的录像目录，没有部署配置时显示数据目录下的 `recordings`。保存设置后该路径用于新录像。
 
+## 状态页模块控制
+
+设置页「服务状态」中的停止、启动与重启按钮通过托盘命名管道（`RoomControl.Tray.Activate`）委托本程序执行，命令格式为 `module <api|media|controller-gateway> <start|stop|restart>`：
+
+- `api`：只启动、停止或重启 API 进程，独立媒体服务与 CIP 网关保持运行；重启后 API 会重新连接它们。
+- `media` / `controller-gateway`：只启动、停止或重启对应的独立宿主进程；进程内模式返回错误，不执行操作。
+- 托盘正在执行其他操作时返回忙提示；执行结果写回调用方并刷新托盘状态。
+- 服务部署（`InstallAsService`）时不由托盘控制模块，API 直接操作对应的 Windows 服务；服务名通过 `appsettings.Production.json` 的 `ModuleControl` 配置提供。
+
 ## 进程与日志
 
 - 托盘只管理命令行中引用了当前安装目录 `RoomControl.Api.dll` 或 `RoomControl.Api.exe` 的进程，避免误停机器上的其他 `dotnet` 进程。

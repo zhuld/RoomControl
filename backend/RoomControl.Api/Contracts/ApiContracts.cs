@@ -228,3 +228,13 @@ public sealed record SystemMediaMtxStatus(
 public sealed record SystemControllerStatus(
     int? Online,
     int? Total);
+
+/// <summary>控制状态页模块的启停或重启操作；Action 支持 start、stop、restart。</summary>
+public sealed record SystemModuleControlRequest(string? Action);
+
+/// <summary>模块控制结果；Pending 为 true 表示服务即将中断，需要稍后重新读取状态。</summary>
+public sealed record SystemModuleControlResponse(
+    string Module,
+    string Action,
+    string Message,
+    bool Pending);

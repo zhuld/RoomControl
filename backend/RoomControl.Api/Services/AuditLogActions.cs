@@ -60,6 +60,7 @@ public static partial class AuditLogActions
         ["PUT /api/manual-tasks/order"] = "调整手动任务顺序",
         ["POST /api/manual-tasks/{taskId}/run"] = "执行手动任务",
         ["POST /api/config/import"] = "导入配置",
+        ["POST /api/system/modules/{moduleId}/control"] = "控制服务模块",
     };
 
     /// <summary>将路由中的参数占位符规范化为 <c>{参数名}</c> 形式。</summary>

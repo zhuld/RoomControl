@@ -78,6 +78,8 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     public HttpStatusCode MediaMtxHealthStatus { get; set; } = HttpStatusCode.OK;
     /// <summary>获取或设置MediaMtxPathGetStatus的当前值。</summary>
     public HttpStatusCode? MediaMtxPathGetStatus { get; set; }
+    /// <summary>模拟托盘管道的命令记录与响应。</summary>
+    public FakeTrayCommandClient TrayCommand { get; } = new();
 
     /// <summary>执行配置Web Host处理。</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -86,6 +88,8 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IStartupFilter>(new MediaMtxAuthLoopbackTestStartupFilter());
+            services.RemoveAll<ITrayCommandClient>();
+            services.AddSingleton<ITrayCommandClient>(TrayCommand);
             // reconciliation：待移除的录像状态核对后台服务注册项。
             var reconciliation = services.Single(item =>
                 item.ServiceType == typeof(IHostedService) &&
@@ -151,6 +155,29 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     {
         _previousEnvironment[name] = Environment.GetEnvironmentVariable(name);
         Environment.SetEnvironmentVariable(name, value);
+    }
+
+    /// <summary>模拟托盘命名管道客户端，记录 API 发出的模块控制命令。</summary>
+    public sealed class FakeTrayCommandClient : ITrayCommandClient
+    {
+        /// <summary>已发送的命令列表。</summary>
+        public List<string> Commands { get; } = [];
+        /// <summary>管道返回的单行响应。</summary>
+        public string Response { get; set; } = "ok:操作已执行。";
+        /// <summary>可选异常，用于模拟无法连接托盘。</summary>
+        public Exception? Error { get; set; }
+
+        /// <summary>记录命令并返回预设响应。</summary>
+        public Task<string?> SendAsync(string command, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            Commands.Add(command);
+            if (Error is not null)
+            {
+                throw Error;
+            }
+
+            return Task.FromResult<string?>(Response);
+        }
     }
 
     /// <summary>表示Media Mtx Stub Handler相关的数据和职责。</summary>
@@ -2465,6 +2492,89 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         finally
         {
             factory.MediaMtxHealthStatus = HttpStatusCode.OK;
+        }
+    }
+
+    /// <summary>状态页模块控制需要管理员权限并转发到托盘命令。</summary>
+    [Fact]
+    public async Task SystemModuleControlEndpoint_ApiRestart_SendsTrayCommandAndReturnsAccepted()
+    {
+        factory.TrayCommand.Commands.Clear();
+        factory.TrayCommand.Response = "ok:API 服务正在重启。";
+        factory.TrayCommand.Error = null;
+        try
+        {
+            using var anonymous = factory.CreateClient();
+            var anonymousResponse = await anonymous.PostAsJsonAsync(
+                "/api/system/modules/api/control", new { action = "restart" });
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
+
+            using var admin = await LoginAsync();
+            using var response = await admin.PostAsJsonAsync(
+                "/api/system/modules/api/control", new { action = "restart" });
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal("api", body.RootElement.GetProperty("module").GetString());
+            Assert.Equal("restart", body.RootElement.GetProperty("action").GetString());
+            Assert.True(body.RootElement.GetProperty("pending").GetBoolean());
+            Assert.Contains("module api restart", factory.TrayCommand.Commands);
+        }
+        finally
+        {
+            factory.TrayCommand.Response = "ok:操作已执行。";
+            factory.TrayCommand.Error = null;
+        }
+    }
+
+    /// <summary>模块控制拒绝未知模块、非法操作与进程内模块。</summary>
+    [Fact]
+    public async Task SystemModuleControlEndpoint_ValidatesModuleAndMode()
+    {
+        using var admin = await LoginAsync();
+
+        using var unknownModule = await admin.PostAsJsonAsync(
+            "/api/system/modules/unknown/control", new { action = "start" });
+        Assert.Equal(HttpStatusCode.NotFound, unknownModule.StatusCode);
+
+        using var invalidAction = await admin.PostAsJsonAsync(
+            "/api/system/modules/api/control", new { action = "pause" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidAction.StatusCode);
+
+        foreach (var moduleId in new[] { "media", "controller-gateway" })
+        {
+            using var response = await admin.PostAsJsonAsync(
+                $"/api/system/modules/{moduleId}/control", new { action = "restart" });
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Contains("进程内模式", body.RootElement.GetProperty("detail").GetString());
+        }
+
+        using var mediaMtx = await admin.PostAsJsonAsync(
+            "/api/system/modules/mediamtx/control", new { action = "restart" });
+        Assert.Equal(HttpStatusCode.Conflict, mediaMtx.StatusCode);
+    }
+
+    /// <summary>托盘返回失败时模块控制返回 503 并保留中文原因。</summary>
+    [Fact]
+    public async Task SystemModuleControlEndpoint_WhenTrayFails_ReturnsServiceUnavailable()
+    {
+        factory.TrayCommand.Commands.Clear();
+        factory.TrayCommand.Response = "error:启动失败：端口被占用。";
+        factory.TrayCommand.Error = null;
+        try
+        {
+            using var admin = await LoginAsync();
+            using var response = await admin.PostAsJsonAsync(
+                "/api/system/modules/api/control", new { action = "restart" });
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Contains("端口被占用", body.RootElement.GetProperty("detail").GetString());
+        }
+        finally
+        {
+            factory.TrayCommand.Response = "ok:操作已执行。";
+            factory.TrayCommand.Error = null;
         }
     }
 

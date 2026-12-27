@@ -20,21 +20,170 @@ public sealed class MediaMtxProcessService(
         @"(?i)(rtsps?://)[^/\s@]+@",
         RegexOptions.Compiled);
 
+    /// <summary>串行化进程启动、停止与重启操作。</summary>
+    private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     /// <summary>保存所属实例的process状态。</summary>
     private Process? _process;
     /// <summary>保存所属实例的stopping状态。</summary>
     private bool _stopping;
 
+    /// <summary>指示 MediaMTX 是否由本服务托管启动；关闭进程管理时视为外部实例。</summary>
+    public bool IsManaged => configuration.GetValue("Camera:MediaMtx:Enabled", true);
+
+    /// <summary>指示当前托管的 MediaMTX 进程是否仍在运行。</summary>
+    public bool IsRunning => IsProcessAlive(_process);
+
     /// <summary>执行启动Start处理。</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        if (!configuration.GetValue("Camera:MediaMtx:Enabled", true))
+        if (!IsManaged)
         {
             logger.LogInformation(
                 "MediaMTX process management is disabled; external MediaMTX output is not captured by RoomControl.");
             return;
         }
 
+        await _lifecycleLock.WaitAsync(cancellationToken);
+        try
+        {
+            await StartCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    /// <summary>启动托管的 MediaMTX 进程；外部实例或已在运行时抛出状态冲突。</summary>
+    public async Task StartManagedAsync(CancellationToken cancellationToken)
+    {
+        EnsureManaged();
+        await _lifecycleLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (IsProcessAlive(_process))
+            {
+                throw new ConflictException("MediaMTX 已在运行。");
+            }
+
+            _process?.Dispose();
+            _process = null;
+            await StartCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    /// <summary>停止托管的 MediaMTX 进程；外部实例或未运行时抛出状态冲突。</summary>
+    public async Task StopManagedAsync(CancellationToken cancellationToken)
+    {
+        EnsureManaged();
+        await _lifecycleLock.WaitAsync(cancellationToken);
+        try
+        {
+            var process = _process;
+            _process = null;
+            if (process is null || !IsProcessAlive(process))
+            {
+                process?.Dispose();
+                throw new ConflictException("MediaMTX 当前未运行。");
+            }
+
+            _stopping = true;
+            StopProcess(process);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    /// <summary>重启托管的 MediaMTX 进程；未托管时抛出状态冲突。</summary>
+    public async Task RestartManagedAsync(CancellationToken cancellationToken)
+    {
+        EnsureManaged();
+        await _lifecycleLock.WaitAsync(cancellationToken);
+        try
+        {
+            var process = _process;
+            _process = null;
+            if (process is not null)
+            {
+                _stopping = true;
+                if (IsProcessAlive(process))
+                {
+                    StopProcess(process);
+                }
+                else
+                {
+                    process.Dispose();
+                }
+            }
+
+            await StartCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    /// <summary>执行停止Stop处理。</summary>
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await _lifecycleLock.WaitAsync(CancellationToken.None);
+        try
+        {
+            _stopping = true;
+            var process = _process;
+            _process = null;
+            if (process is not null)
+            {
+                try
+                {
+                    StopProcess(process);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(exception, "停止 MediaMTX 进程失败。");
+                }
+            }
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    private void EnsureManaged()
+    {
+        if (!IsManaged)
+        {
+            throw new ConflictException("MediaMTX 当前由外部实例提供，无法由本服务控制。");
+        }
+    }
+
+    private static bool IsProcessAlive(Process? process)
+    {
+        if (process is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return !process.HasExited;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private async Task StartCoreAsync(CancellationToken cancellationToken)
+    {
         // mediaMtxDirectory：保存media Mtx Directory值。
         var mediaMtxDirectory = Path.Combine(
             environment.IsDevelopment() ? environment.ContentRootPath : AppContext.BaseDirectory,
@@ -81,6 +230,7 @@ public sealed class MediaMtxProcessService(
             throw new InvalidOperationException("Failed to start MediaMTX.");
         }
 
+        _stopping = false;
         _process = process;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -102,20 +252,6 @@ public sealed class MediaMtxProcessService(
                 StopProcess(process);
             }
         }
-    }
-
-    /// <summary>执行停止Stop处理。</summary>
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        _stopping = true;
-        // process：保存process值。
-        var process = _process;
-        _process = null;
-        if (process is not null)
-        {
-            StopProcess(process);
-        }
-        return Task.CompletedTask;
     }
 
     /// <summary>执行Wait For Control Api的具体处理。</summary>

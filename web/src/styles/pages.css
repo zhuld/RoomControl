@@ -2251,6 +2251,25 @@
   overflow-wrap: anywhere;
 }
 
+.status-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.status-card-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.status-card-hint {
+  margin: 0;
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .form-actions.is-start {
   justify-content: flex-start;
 }

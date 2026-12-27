@@ -209,6 +209,7 @@
 | GET | `/api/openapi/v1.json` | admin | 从端点元数据生成的 OpenAPI 契约 |
 | GET | `/api/diagnostics` | admin | 运行诊断：在线中控、脉冲计数、迁移与磁盘 |
 | GET | `/api/system/status` | admin | 各服务模块的运行状态与版本号 |
+| POST | `/api/system/modules/{moduleId}/control` | admin | 停止、启动或重启服务模块 |
 | POST | `/api/backups` | admin | 立即生成数据库一致性备份 |
 | GET | `/api/backups` | admin | 列出已有数据库备份 |
 | WebSocket | `/hubs/control` | 已登录 | SignalR 实时状态推送 |
@@ -292,6 +293,19 @@
 ```
 
 `media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`（两者默认均为 `Remote`）；进程内模式也使用对应宿主项目版本（构建时分别读取 [RoomControl.Media.Host.csproj](../backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj) 与 [RoomControl.Gateway.Host.csproj](../backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj) 的 `<Version>` 并嵌入 API 程序集），独立进程模式通过内部状态端点获取版本与运行时长。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
+
+### `POST /api/system/modules/{moduleId}/control`
+
+仅 `admin`。对状态页中的模块执行 `start`、`stop` 或 `restart`，请求体为 `{ "action": "restart" }`。支持的模块：
+
+| moduleId | 控制方式 | 说明 |
+|---|---|---|
+| `api` | 托盘命名管道（托盘部署）或 Windows 服务（服务部署） | 仅支持 `stop`、`restart`；`start` 返回 `409`。通过托盘时只重启 API 进程，媒体服务与 CIP 网关保持运行 |
+| `media` | 托盘命名管道或 Windows 服务 | 仅独立进程模式可控制；`InProcess` 时返回 `409` |
+| `controller-gateway` | 托盘命名管道或 Windows 服务 | 仅独立进程模式可控制；`InProcess` 时返回 `409` |
+| `mediamtx` | API 托管的子进程 | 仅 `Camera:MediaMtx:Enabled=true` 时可控制；外部实例返回 `409` |
+
+操作完成返回 `200` 和 `{ "module": "media", "action": "restart", "message": "媒体服务已重启。", "pending": false }`；`api` 的停止或重启已受理但进程即将中断，返回 `202` 且 `pending` 为 `true`。当前状态冲突（未运行、已在运行、进程内模式）返回 `409`；托盘或 Windows 服务控制失败返回 `503`。服务部署时 Service 账户需要对 `RoomControl`、`RoomControl.Media`、`RoomControl.Gateway` 三个服务的查询与启停权限，安装脚本会自动授予；服务名可通过 `ModuleControl:ApiServiceName`、`ModuleControl:MediaServiceName`、`ModuleControl:GatewayServiceName` 覆盖。
 
 ### `POST /api/backups`、`GET /api/backups`
 

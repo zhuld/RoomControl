@@ -72,6 +72,8 @@ namespace RoomControl.Tray
 
         /// <summary>保存所属实例的sync Root状态。</summary>
         private readonly object _syncRoot = new object();
+        /// <summary>串行化托盘发起的平台与模块控制操作。</summary>
+        private readonly object _operationSync = new object();
         /// <summary>保存所属实例的recent Error状态。</summary>
         private readonly StringBuilder _recentError = new StringBuilder();
         /// <summary>独立媒体服务进程运行状态。</summary>
@@ -178,53 +180,246 @@ namespace RoomControl.Tray
         /// <summary>执行启动Start处理。</summary>
         public PlatformOperationResult Start()
         {
-            // settings：当前加载或待保存的设置。
-            var settings = Settings;
-            // validation：保存validation值。
-            var validation = ValidateForStart(settings);
-            if (validation != null)
+            lock (_operationSync)
             {
-                return PlatformOperationResult.Fail(validation);
-            }
+                // settings：当前加载或待保存的设置。
+                var settings = Settings;
+                // validation：保存validation值。
+                var validation = ValidateForStart(settings);
+                if (validation != null)
+                {
+                    return PlatformOperationResult.Fail(validation);
+                }
 
-            // existing：保存existing值。
-            var existing = FindRunningProcess(settings);
-            if (existing != null)
+                // existing：保存existing值。
+                var existing = FindRunningProcess(settings);
+                if (existing != null)
+                {
+                    // 安装脚本或开机启动可能刚拉起 API，给它一点时间完成监听和数据库初始化。
+                    var existingDeadline = DateTime.UtcNow.AddSeconds(15);
+                    while (DateTime.UtcNow < existingDeadline)
+                    {
+                        if (CheckHealth(settings))
+                        {
+                            var companionStartError = EnsureRemoteCompanionsStarted(settings);
+                            if (companionStartError != null)
+                            {
+                                return PlatformOperationResult.Fail(companionStartError);
+                            }
+
+                            return PlatformOperationResult.Ok("平台已经在运行。");
+                        }
+
+                        Thread.Sleep(500);
+                    }
+
+                    return PlatformOperationResult.Fail("检测到 RoomControl 进程（PID " + existing.ProcessId + "），但健康检查未通过。请先停止后再启动，或查看日志。");
+                }
+
+                if (IsPortInUse(settings.Port))
+                {
+                    return PlatformOperationResult.Fail("端口 " + settings.Port + " 已被占用，请更换端口或停止占用该端口的程序。");
+                }
+
+                // 先启动独立媒体服务与 CIP 网关并等待存活检查，避免 API 启动阶段访问媒体数据或初始化网关失败。
+                var hostsError = EnsureRemoteCompanionsStarted(settings);
+                if (hostsError != null)
+                {
+                    StopRemoteCompanionsIfRunning(settings);
+                    return PlatformOperationResult.Fail(hostsError);
+                }
+
+                return StartApiProcess(settings, stopCompanionsOnFailure: true, "平台已启动。");
+            }
+        }
+
+        /// <summary>仅启动 API 进程，不启动或停止独立媒体服务与 CIP 网关。</summary>
+        public PlatformOperationResult StartApi()
+        {
+            lock (_operationSync)
             {
-                // 安装脚本或开机启动可能刚拉起 API，给它一点时间完成监听和数据库初始化。
-                var existingDeadline = DateTime.UtcNow.AddSeconds(15);
-                while (DateTime.UtcNow < existingDeadline)
+                var settings = Settings;
+                var validation = ValidateForStart(settings);
+                if (validation != null)
+                {
+                    return PlatformOperationResult.Fail(validation);
+                }
+
+                var existing = FindRunningProcess(settings);
+                if (existing != null)
                 {
                     if (CheckHealth(settings))
                     {
-                        var companionStartError = EnsureRemoteCompanionsStarted(settings);
-                        if (companionStartError != null)
-                        {
-                            return PlatformOperationResult.Fail(companionStartError);
-                        }
-
-                        return PlatformOperationResult.Ok("平台已经在运行。");
+                        return PlatformOperationResult.Ok("API 服务已在运行。");
                     }
 
-                    Thread.Sleep(500);
+                    return PlatformOperationResult.Fail("检测到 RoomControl 进程（PID " + existing.ProcessId + "），但健康检查未通过。请先停止后再启动，或查看日志。");
                 }
 
-                return PlatformOperationResult.Fail("检测到 RoomControl 进程（PID " + existing.ProcessId + "），但健康检查未通过。请先停止后再启动，或查看日志。");
-            }
+                if (IsPortInUse(settings.Port))
+                {
+                    return PlatformOperationResult.Fail("端口 " + settings.Port + " 已被占用，请更换端口或停止占用该端口的程序。");
+                }
 
-            if (IsPortInUse(settings.Port))
+                return StartApiProcess(settings, stopCompanionsOnFailure: false, "API 服务已启动。");
+            }
+        }
+
+        /// <summary>仅停止 API 进程，保留独立媒体服务与 CIP 网关。</summary>
+        public PlatformOperationResult StopApi()
+        {
+            lock (_operationSync)
             {
-                return PlatformOperationResult.Fail("端口 " + settings.Port + " 已被占用，请更换端口或停止占用该端口的程序。");
-            }
+                var settings = Settings;
+                var processId = FindApiProcessId(settings);
+                if (!processId.HasValue)
+                {
+                    return PlatformOperationResult.Ok("API 服务当前未运行。");
+                }
 
-            // 先启动独立媒体服务与 CIP 网关并等待存活检查，避免 API 启动阶段访问媒体数据或初始化网关失败。
-            var hostsError = EnsureRemoteCompanionsStarted(settings);
-            if (hostsError != null)
+                try
+                {
+                    var apiError = TerminateProcessTree(processId.Value);
+                    if (apiError != null)
+                    {
+                        return PlatformOperationResult.Fail(apiError);
+                    }
+
+                    TrayLog.Info("RoomControl API 已停止，PID=" + processId.Value + "。");
+                    return PlatformOperationResult.Ok("API 服务已停止。");
+                }
+                // ex：当前捕获并用于诊断的异常对象。
+                catch (Exception ex)
+                {
+                    TrayLog.Error("停止 RoomControl API 失败。", ex);
+                    return PlatformOperationResult.Fail("停止失败：" + ex.Message);
+                }
+            }
+        }
+
+        /// <summary>仅重启 API 进程，保留独立媒体服务与 CIP 网关。</summary>
+        public PlatformOperationResult RestartApi()
+        {
+            lock (_operationSync)
             {
-                StopRemoteCompanionsIfRunning(settings);
-                return PlatformOperationResult.Fail(hostsError);
-            }
+                var stopResult = StopApi();
+                if (!stopResult.Success)
+                {
+                    return stopResult;
+                }
 
+                // 等待监听端口释放，避免刚停止就启动时出现端口占用。
+                Thread.Sleep(800);
+                return StartApi();
+            }
+        }
+
+        /// <summary>启动独立媒体服务。</summary>
+        public PlatformOperationResult StartMediaHost()
+        {
+            lock (_operationSync)
+            {
+                var settings = Settings;
+                var validation = ValidateForStart(settings);
+                if (validation != null)
+                {
+                    return PlatformOperationResult.Fail(validation);
+                }
+
+                return StartCompanionHost(
+                    settings,
+                    _mediaHost,
+                    settings.MediaHostDllPath,
+                    settings.MediaHostDirectory,
+                    settings.MediaHostHealthUrl,
+                    BuildMediaHostEnvironment(settings),
+                    "媒体服务");
+            }
+        }
+
+        /// <summary>停止独立媒体服务。</summary>
+        public PlatformOperationResult StopMediaHost()
+        {
+            lock (_operationSync)
+            {
+                var settings = Settings;
+                return StopCompanionHost(
+                    settings, _mediaHost, settings.MediaHostDllPath, settings.MediaHostHealthUrl, "媒体服务");
+            }
+        }
+
+        /// <summary>重启独立媒体服务。</summary>
+        public PlatformOperationResult RestartMediaHost()
+        {
+            lock (_operationSync)
+            {
+                var stopResult = StopMediaHost();
+                if (!stopResult.Success)
+                {
+                    return stopResult;
+                }
+
+                Thread.Sleep(800);
+                return StartMediaHost();
+            }
+        }
+
+        /// <summary>启动独立 CIP 网关。</summary>
+        public PlatformOperationResult StartControllerGateway()
+        {
+            lock (_operationSync)
+            {
+                var settings = Settings;
+                var validation = ValidateForStart(settings);
+                if (validation != null)
+                {
+                    return PlatformOperationResult.Fail(validation);
+                }
+
+                return StartCompanionHost(
+                    settings,
+                    _gatewayHost,
+                    settings.GatewayDllPath,
+                    settings.GatewayDirectory,
+                    settings.GatewayHealthUrl,
+                    new Dictionary<string, string>(),
+                    "CIP 网关");
+            }
+        }
+
+        /// <summary>停止独立 CIP 网关。</summary>
+        public PlatformOperationResult StopControllerGateway()
+        {
+            lock (_operationSync)
+            {
+                var settings = Settings;
+                return StopCompanionHost(
+                    settings, _gatewayHost, settings.GatewayDllPath, settings.GatewayHealthUrl, "CIP 网关");
+            }
+        }
+
+        /// <summary>重启独立 CIP 网关。</summary>
+        public PlatformOperationResult RestartControllerGateway()
+        {
+            lock (_operationSync)
+            {
+                var stopResult = StopControllerGateway();
+                if (!stopResult.Success)
+                {
+                    return stopResult;
+                }
+
+                Thread.Sleep(800);
+                return StartControllerGateway();
+            }
+        }
+
+        /// <summary>启动 API 进程并等待健康检查通过。</summary>
+        private PlatformOperationResult StartApiProcess(
+            TraySettings settings,
+            bool stopCompanionsOnFailure,
+            string successMessage)
+        {
             // process：保存process值。
             Process process;
             try
@@ -280,7 +475,8 @@ namespace RoomControl.Tray
             {
                 TrayLog.Error("启动 RoomControl 失败。", ex);
                 DisposeLogWriters();
-                StopRemoteCompanionsIfRunning(settings);
+                if (stopCompanionsOnFailure)
+                    StopRemoteCompanionsIfRunning(settings);
                 return PlatformOperationResult.Fail("启动失败：" + ex.Message);
             }
 
@@ -315,7 +511,8 @@ namespace RoomControl.Tray
                         _process = null;
                     }
 
-                    StopRemoteCompanionsIfRunning(settings);
+                    if (stopCompanionsOnFailure)
+                        StopRemoteCompanionsIfRunning(settings);
 
                     // detail：保存detail值。
                     var detail = string.IsNullOrWhiteSpace(errorTail)
@@ -341,23 +538,140 @@ namespace RoomControl.Tray
                         // 忽略重复释放。
                     }
 
-                    return PlatformOperationResult.Fail("平台进程已退出（代码 " + exitCode + "）。" + detail);
+                    return PlatformOperationResult.Fail("API 进程已退出（代码 " + exitCode + "）。" + detail);
                 }
 
                 if (CheckHealth(settings))
                 {
                     TrayLog.Info("RoomControl 已启动，PID=" + process.Id + "。");
-                    return PlatformOperationResult.Ok("平台已启动。");
+                    return PlatformOperationResult.Ok(successMessage);
                 }
 
                 Thread.Sleep(500);
             }
 
-            return PlatformOperationResult.Fail("平台启动超时。请查看日志：" + settings.LogDirectory);
+            return PlatformOperationResult.Fail("API 启动超时。请查看日志：" + settings.LogDirectory);
+        }
+
+        /// <summary>查找运行中的 API 进程；优先返回托盘启动并跟踪的进程。</summary>
+        private int? FindApiProcessId(TraySettings settings)
+        {
+            var processInfo = FindRunningProcess(settings);
+            if (processInfo != null)
+            {
+                return processInfo.ProcessId;
+            }
+
+            Process? tracked;
+            lock (_syncRoot)
+            {
+                tracked = _process;
+            }
+
+            if (tracked != null)
+            {
+                try
+                {
+                    if (!tracked.HasExited)
+                    {
+                        return tracked.Id;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // 进程已退出。
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>启动独立宿主进程并等待健康检查；已在运行时返回成功。</summary>
+        private PlatformOperationResult StartCompanionHost(
+            TraySettings settings,
+            CompanionHost host,
+            string dllPath,
+            string workingDirectory,
+            string healthUrl,
+            IReadOnlyDictionary<string, string> environment,
+            string displayName)
+        {
+            var remote = ReferenceEquals(host, _mediaHost) ? settings.UsesRemoteMediaHost : settings.UsesRemoteControllerGateway;
+            if (!remote)
+            {
+                return PlatformOperationResult.Fail(displayName + "当前为进程内模式，无法单独控制。");
+            }
+
+            var existing = FindCompanionHostProcess(dllPath, host.DisplayName);
+            if (existing != null && CheckHostHealth(healthUrl))
+            {
+                return PlatformOperationResult.Ok(displayName + "已在运行。");
+            }
+
+            var error = EnsureCompanionHostStarted(settings, host, dllPath, workingDirectory, healthUrl, environment);
+            return error == null
+                ? PlatformOperationResult.Ok(displayName + "已启动。")
+                : PlatformOperationResult.Fail(error);
+        }
+
+        /// <summary>停止独立宿主进程；未运行时仍按成功返回。</summary>
+        private PlatformOperationResult StopCompanionHost(
+            TraySettings settings,
+            CompanionHost host,
+            string dllPath,
+            string healthUrl,
+            string displayName)
+        {
+            var remote = ReferenceEquals(host, _mediaHost) ? settings.UsesRemoteMediaHost : settings.UsesRemoteControllerGateway;
+            if (!remote)
+            {
+                return PlatformOperationResult.Fail(displayName + "当前为进程内模式，无法单独控制。");
+            }
+
+            var info = FindCompanionHostProcess(dllPath, host.DisplayName);
+            if (info == null)
+            {
+                StopCompanionHostIfRunning(settings, host, dllPath);
+                return PlatformOperationResult.Ok(displayName + "当前未运行。");
+            }
+
+            var error = TerminateProcessTree(info.ProcessId);
+            if (error != null)
+            {
+                return PlatformOperationResult.Fail(error);
+            }
+
+            StopCompanionHostIfRunning(settings, host, dllPath);
+            TrayLog.Info("RoomControl " + displayName + "已停止，PID=" + info.ProcessId + "。");
+            return PlatformOperationResult.Ok(displayName + "已停止。");
+        }
+
+        /// <summary>构造独立媒体服务启动所需的环境变量。</summary>
+        private static Dictionary<string, string> BuildMediaHostEnvironment(TraySettings settings)
+        {
+            var mediaEnvironment = new Dictionary<string, string>
+            {
+                ["ConnectionStrings__Media"] = "Data Source=" + settings.MediaDatabasePath,
+                ["MediaHost__CoreEndpoint"] = settings.MediaHostCoreEndpoint
+            };
+            if (!string.IsNullOrWhiteSpace(settings.RecordingRoot))
+            {
+                mediaEnvironment["RecordingStorage__Root"] = settings.RecordingRoot;
+            }
+
+            return mediaEnvironment;
         }
 
         /// <summary>执行停止Stop处理。</summary>
         public PlatformOperationResult Stop()
+        {
+            lock (_operationSync)
+            {
+                return StopCore();
+            }
+        }
+
+        private PlatformOperationResult StopCore()
         {
             // settings：当前加载或待保存的设置。
             var settings = Settings;
@@ -529,17 +843,20 @@ namespace RoomControl.Tray
         /// <summary>执行重启Restart处理。</summary>
         public PlatformOperationResult Restart()
         {
-            // stopResult：保存操作结果。
-            var stopResult = Stop();
-            if (!stopResult.Success)
+            lock (_operationSync)
             {
                 // stopResult：保存操作结果。
-                return stopResult;
-            }
+                var stopResult = Stop();
+                if (!stopResult.Success)
+                {
+                    // stopResult：保存操作结果。
+                    return stopResult;
+                }
 
-            // 等待监听端口释放，避免刚停止就启动时出现端口占用。
-            Thread.Sleep(800);
-            return Start();
+                // 等待监听端口释放，避免刚停止就启动时出现端口占用。
+                Thread.Sleep(800);
+                return Start();
+            }
         }
 
         /// <summary>打开Browser。</summary>
@@ -681,18 +998,8 @@ namespace RoomControl.Tray
             if (settings.UsesRemoteMediaHost)
             {
                 // 先启动独立媒体服务并等待存活检查，避免 API 启动阶段访问媒体数据失败。
-                var mediaEnvironment = new Dictionary<string, string>
-                {
-                    ["ConnectionStrings__Media"] = "Data Source=" + settings.MediaDatabasePath,
-                    ["MediaHost__CoreEndpoint"] = settings.MediaHostCoreEndpoint
-                };
-                if (!string.IsNullOrWhiteSpace(settings.RecordingRoot))
-                {
-                    mediaEnvironment["RecordingStorage__Root"] = settings.RecordingRoot;
-                }
-
                 var mediaError = EnsureCompanionHostStarted(settings, _mediaHost, settings.MediaHostDllPath,
-                    settings.MediaHostDirectory, settings.MediaHostHealthUrl, mediaEnvironment);
+                    settings.MediaHostDirectory, settings.MediaHostHealthUrl, BuildMediaHostEnvironment(settings));
                 if (mediaError != null)
                 {
                     return mediaError;

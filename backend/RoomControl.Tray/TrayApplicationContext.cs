@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -52,7 +53,7 @@ namespace RoomControl.Tray
             _host = new TrayHost(this);
             _host.Show();
 
-            _activationServer = new ActivationServer(OnActivated);
+            _activationServer = new ActivationServer(HandlePipeCommand);
             _activationServer.Start();
 
             SyncAutoStart();
@@ -515,6 +516,133 @@ namespace RoomControl.Tray
         private void OnActivated()
         {
             BeginInvoke(ShowSettings);
+        }
+
+        /// <summary>处理托盘命名管道命令：显示设置或控制单个服务模块。</summary>
+        private string? HandlePipeCommand(string command)
+        {
+            if (string.Equals(command, "show-settings", StringComparison.OrdinalIgnoreCase))
+            {
+                BeginInvoke(ShowSettings);
+                return null;
+            }
+
+            if (!command.StartsWith("module ", StringComparison.OrdinalIgnoreCase))
+            {
+                return "error:未知的托盘命令。";
+            }
+
+            // parts：module、模块标识与操作名。
+            var parts = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 3)
+            {
+                return "error:托盘命令格式无效。";
+            }
+
+            var module = parts[1].ToLowerInvariant();
+            var action = parts[2].ToLowerInvariant();
+            var operation = ResolveModuleOperation(module, action);
+            if (operation == null)
+            {
+                return "error:不支持的模块或操作。";
+            }
+
+            if (!TryBeginExternalOperation())
+            {
+                return "busy:托盘正在执行其他操作，请稍后再试。";
+            }
+
+            if (module == "api" && (action == "stop" || action == "restart"))
+            {
+                // 先回复 API 再执行停止，避免调用方进程被终止时请求无响应。
+                Task.Run(() =>
+                {
+                    Thread.Sleep(600);
+                    RunExternalOperation(operation);
+                });
+                return "ok:" + (action == "restart" ? "API 服务正在重启。" : "API 服务正在停止。");
+            }
+
+            var result = RunExternalOperation(operation);
+            return result.Success ? "ok:" + result.Message : "error:" + result.Message;
+        }
+
+        /// <summary>按模块与操作名查找托盘控制方法。</summary>
+        private Func<PlatformOperationResult>? ResolveModuleOperation(string module, string action) =>
+            (module, action) switch
+            {
+                ("api", "start") => _controller.StartApi,
+                ("api", "stop") => _controller.StopApi,
+                ("api", "restart") => _controller.RestartApi,
+                ("media", "start") => _controller.StartMediaHost,
+                ("media", "stop") => _controller.StopMediaHost,
+                ("media", "restart") => _controller.RestartMediaHost,
+                ("controller-gateway", "start") => _controller.StartControllerGateway,
+                ("controller-gateway", "stop") => _controller.StopControllerGateway,
+                ("controller-gateway", "restart") => _controller.RestartControllerGateway,
+                _ => null
+            };
+
+        /// <summary>执行模块控制操作并结束托盘忙碌状态。</summary>
+        private PlatformOperationResult RunExternalOperation(Func<PlatformOperationResult> operation)
+        {
+            PlatformOperationResult result;
+            try
+            {
+                result = operation();
+                if (result.Success)
+                {
+                    TrayLog.Info(result.Message);
+                }
+                else
+                {
+                    TrayLog.Warn(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                TrayLog.Error("执行模块控制命令失败。", ex);
+                result = PlatformOperationResult.Fail(ex.Message);
+            }
+            finally
+            {
+                EndExternalOperation();
+            }
+
+            return result;
+        }
+
+        /// <summary>在托盘界面线程上占用操作互斥标记。</summary>
+        private bool TryBeginExternalOperation()
+        {
+            var started = false;
+            try
+            {
+                _dispatcher.Invoke(() =>
+                {
+                    if (_operationRunning || _disposed) return;
+                    _operationRunning = true;
+                    UpdateMenuItemState();
+                    started = true;
+                });
+            }
+            catch (Exception ex)
+            {
+                TrayLog.Warn("无法调度托盘模块操作：" + ex.Message);
+            }
+
+            return started;
+        }
+
+        /// <summary>释放托盘操作互斥标记并刷新状态。</summary>
+        private void EndExternalOperation()
+        {
+            BeginInvoke(() =>
+            {
+                _operationRunning = false;
+                UpdateMenuItemState();
+                RefreshStatusAsync();
+            });
         }
 
         /// <summary>显示托盘气泡通知。</summary>

@@ -72,6 +72,7 @@ internal static class DiagnosticsEndpoints
             IConfiguration configuration,
             IHttpClientFactory httpClientFactory,
             MediaMtxClient mediaMtx,
+            MediaMtxProcessService mediaMtxProcess,
             CancellationToken cancellationToken) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -156,15 +157,45 @@ internal static class DiagnosticsEndpoints
                 new SystemMediaMtxStatus(
                     mediaMtxAvailable ? "available" : "unavailable",
                     mediaMtxVersion,
-                    configuration.GetValue("Camera:MediaMtx:Enabled", true)),
+                    mediaMtxProcess.IsManaged),
                 new SystemControllerStatus(onlineControllers, totalControllers)));
         })
             .Produces<SystemStatusResponse>()
             .RequireAuthorization("AdminOnly");
 
+        api.MapPost("/system/modules/{moduleId}/control", async (
+            string moduleId,
+            SystemModuleControlRequest request,
+            ModuleControlService moduleControl,
+            CancellationToken cancellationToken) =>
+        {
+            var action = ParseModuleControlAction(request.Action);
+            var result = await moduleControl.ControlAsync(moduleId, action, cancellationToken);
+            var response = new SystemModuleControlResponse(
+                moduleId,
+                action.ToString().ToLowerInvariant(),
+                result.Message,
+                result.Pending);
+            return result.Pending
+                ? Results.Accepted(value: response)
+                : Results.Ok(response);
+        })
+            .Produces<SystemModuleControlResponse>(StatusCodes.Status200OK)
+            .Produces<SystemModuleControlResponse>(StatusCodes.Status202Accepted)
+            .RequireAuthorization("AdminOnly");
+
         // api：保存api值。
         return api;
     }
+
+    private static ModuleControlAction ParseModuleControlAction(string? action) =>
+        action?.Trim().ToLowerInvariant() switch
+        {
+            "start" => ModuleControlAction.Start,
+            "stop" => ModuleControlAction.Stop,
+            "restart" => ModuleControlAction.Restart,
+            _ => throw new ArgumentException("模块控制操作只支持 start、stop、restart。")
+        };
 
     private static SystemServiceStatus ServiceStatus(
         string mode,

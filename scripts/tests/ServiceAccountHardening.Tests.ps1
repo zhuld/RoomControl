@@ -20,8 +20,13 @@ Assert-Contains $deployText 'NT AUTHORITY\LocalService' "Deploy script must defa
 Assert-Contains $deployText 'AllowPrivilegedServiceAccount' "Deploy script must support explicit LocalSystem opt-in"
 Assert-Contains $deployText '-not $AllowPrivilegedServiceAccount' "Deploy script must reject LocalSystem by default"
 Assert-Contains $deployText '$null -eq $serviceAccountSid' "Deploy script must reject unsupported custom accounts"
+Assert-Contains $deployText '& icacls.exe $installPath /inheritance:r /grant:r' "Deploy script must restrict install directory ACL"
+Assert-Contains $deployText '& icacls.exe $installPath /grant:r "$($grantTarget):(OI)(CI)RX" /C' "Service account must only receive read/execute access to program directory"
 Assert-Contains $installText 'NT AUTHORITY\LocalService' "Source install script must default to LocalService"
 Assert-Contains $installText 'AllowPrivilegedServiceAccount' "Source install script must forward privileged-account opt-in"
+Assert-Contains $deployText 'ModuleControl     = [ordered]@{' "Service deployment must persist module control service names"
+Assert-Contains $deployText 'CCLCSWRPWPDTLO' "Service account must receive limited service start/stop rights for status page controls"
+Assert-Contains $deployText '& sc.exe sdset $targetService ($targetSddl + $targetAce)' "Deploy script must append the service control ACE to each module service"
 
 $mappingStart = $deployText.IndexOf('$serviceAccountSid = switch ($serviceAccountName.ToLowerInvariant()) {')
 $privilegedGateStart = $deployText.IndexOf('    if ($serviceAccountName.ToLowerInvariant() -in @(', $mappingStart)
