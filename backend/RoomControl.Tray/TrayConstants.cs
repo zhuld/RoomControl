@@ -43,6 +43,18 @@ namespace RoomControl.Tray
         public const string MediaHostOutLogFileName = "media-out.log";
         /// <summary>编译时常量；初始化值为 "media-error.log"。</summary>
         public const string MediaHostErrorLogFileName = "media-error.log";
+        /// <summary>编译时常量；初始化值为 "http://127.0.0.1:5091"。</summary>
+        public const string DefaultGatewayListenUrl = "http://127.0.0.1:5091";
+        /// <summary>编译时常量；初始化值为 "gateway"。</summary>
+        public const string GatewayDirectoryName = "gateway";
+        /// <summary>编译时常量；初始化值为 "RoomControl.Gateway.Host.dll"。</summary>
+        public const string GatewayDllFileName = "RoomControl.Gateway.Host.dll";
+        /// <summary>编译时常量；初始化值为 "RoomControl.Gateway.Host.exe"。</summary>
+        public const string GatewayExeFileName = "RoomControl.Gateway.Host.exe";
+        /// <summary>编译时常量；初始化值为 "gateway-out.log"。</summary>
+        public const string GatewayOutLogFileName = "gateway-out.log";
+        /// <summary>编译时常量；初始化值为 "gateway-error.log"。</summary>
+        public const string GatewayErrorLogFileName = "gateway-error.log";
         /// <summary>编译时常量；初始化值为 "Start-RoomControl.ps1"。</summary>
         public const string StartScriptFileName = "Start-RoomControl.ps1";
         /// <summary>编译时常量；初始化值为 "api-out.log"。</summary>

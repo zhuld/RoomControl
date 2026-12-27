@@ -20,6 +20,11 @@
     [string]$MediaMode = "Remote",
     # -MediaHostListenUrl 指定独立媒体服务监听地址；仅 Remote 模式使用，HTTP 时只能使用 loopback 地址。
     [string]$MediaHostListenUrl = "http://127.0.0.1:5092",
+    # -GatewayMode 指定 CIP 网关模式：Remote（默认）由独立网关进程持有设备连接，InProcess 回退到 API 进程内。
+    [ValidateSet("Remote", "InProcess")]
+    [string]$GatewayMode = "Remote",
+    # -GatewayListenUrl 指定独立 CIP 网关监听地址；仅 Remote 模式使用，HTTP 时只能使用 loopback 地址。
+    [string]$GatewayListenUrl = "http://127.0.0.1:5091",
     # 站点时区（Windows 时区 ID，例如 China Standard Time）；仅服务模式写入 appsettings.Production.json。
     [string]$TimeZoneId = "",
     # 强制会话 Cookie 仅经 HTTPS 传输；反向代理终止 TLS 时建议开启。
@@ -59,6 +64,8 @@ RoomControl 离线安装脚本
   -ServiceName <名称>    Windows 服务名称（默认：RoomControl）
   -MediaMode <模式>      媒体服务模式：Remote（默认，独立媒体服务进程）或 InProcess
   -MediaHostListenUrl <URL> 独立媒体服务监听地址（默认：http://127.0.0.1:5092）
+  -GatewayMode <模式>    CIP 网关模式：Remote（默认，独立网关进程）或 InProcess
+  -GatewayListenUrl <URL> 独立 CIP 网关监听地址（默认：http://127.0.0.1:5091）
   -TimeZoneId <ID>       站点时区，例如 China Standard Time
   -RequireHttps          强制会话 Cookie 使用 Secure
   -AllowInsecureHttp     允许非回环 HTTP 明文传输凭据
@@ -88,10 +95,12 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 if ($RemoveService) {
     # $existingService 是按所请求名称查找的现有服务对象；不存在时无需执行删除操作。
     $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-    # $mediaServiceName 是独立媒体服务名称，与主服务一一对应。
+    # $mediaServiceName 与 $gatewayServiceName 分别是独立媒体服务与独立 CIP 网关服务名称。
     $mediaServiceName = "$ServiceName.Media"
+    $gatewayServiceName = "$ServiceName.Gateway"
     $existingMediaService = Get-Service -Name $mediaServiceName -ErrorAction SilentlyContinue
-    if ($null -eq $existingService -and $null -eq $existingMediaService) {
+    $existingGatewayService = Get-Service -Name $gatewayServiceName -ErrorAction SilentlyContinue
+    if ($null -eq $existingService -and $null -eq $existingMediaService -and $null -eq $existingGatewayService) {
         Write-Host "未找到名为 $ServiceName 的 Windows 服务。"
         return
     }
@@ -113,12 +122,22 @@ if ($RemoveService) {
         if ($LASTEXITCODE -ne 0) { throw "无法删除 Windows 服务 $mediaServiceName。" }
         Write-Host "已停止并删除 Windows 服务：$mediaServiceName。"
     }
+    if ($null -ne $existingGatewayService) {
+        if ($existingGatewayService.Status -ne "Stopped") {
+            Stop-Service -Name $gatewayServiceName -Force
+            $existingGatewayService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+        }
+        & sc.exe delete $gatewayServiceName | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "无法删除 Windows 服务 $gatewayServiceName。" }
+        Write-Host "已停止并删除 Windows 服务：$gatewayServiceName。"
+    }
     Write-Host "安装文件与数据保持不变。"
     return
 }
 
-# $mediaServiceName 是独立媒体服务在 SCM 中的服务名称。
+# $mediaServiceName 与 $gatewayServiceName 分别是独立媒体服务与独立 CIP 网关在 SCM 中的服务名称。
 $mediaServiceName = "$ServiceName.Media"
+$gatewayServiceName = "$ServiceName.Gateway"
 
 . (Join-Path $PSScriptRoot "InstallPaths.ps1")
 # $paths 是路径解析器返回的三个有效部署路径；以这些规范化结果更新参数变量供下文使用。
@@ -174,6 +193,50 @@ if ($AllowInsecureHttp -and -not $isHttpListener) {
     throw "-AllowInsecureHttp 仅适用于 HTTP 监听地址。"
 }
 
+# 校验独立宿主服务（媒体服务/网关）的监听地址：HTTP(S) 基地址，HTTP 时只允许 loopback。
+function Resolve-RoomControlHostListenUrl {
+    param(
+        [string]$Url,
+        [string]$ParameterName)
+    # $uri 接收 TryCreate 成功后的地址对象。
+    $uri = $null
+    if (-not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$uri) -or
+        ($uri.Scheme -ne "http" -and $uri.Scheme -ne "https") -or
+        -not [string]::IsNullOrEmpty($uri.UserInfo) -or
+        -not [string]::IsNullOrEmpty($uri.Query) -or
+        -not [string]::IsNullOrEmpty($uri.Fragment) -or
+        $uri.AbsolutePath -ne "/") {
+        throw "$ParameterName 必须是有效的 HTTP(S) 基地址：$Url"
+    }
+    if ($uri.Scheme -eq "http") {
+        $isLoopback = $uri.Host -ieq "localhost"
+        if (-not $isLoopback) {
+            $uriAddress = $null
+            if ([System.Net.IPAddress]::TryParse($uri.Host.Trim('[', ']'), [ref]$uriAddress) -and
+                [System.Net.IPAddress]::IsLoopback($uriAddress)) {
+                $isLoopback = $true
+            }
+        }
+        if (-not $isLoopback) {
+            throw "$ParameterName 使用 HTTP 时只能监听 loopback 地址；跨主机必须使用 HTTPS：$Url"
+        }
+    }
+    return $uri.GetLeftPart([UriPartial]::Authority)
+}
+
+# 生成 32 字节随机 Base64 共享密钥，用于 API 与独立宿主进程之间的内部接口鉴权。
+function New-RoomControlRandomKey {
+    $keyBytes = New-Object byte[] 32
+    $keyGenerator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $keyGenerator.GetBytes($keyBytes)
+    }
+    finally {
+        $keyGenerator.Dispose()
+    }
+    return [Convert]::ToBase64String($keyBytes)
+}
+
 # $knownProxyValues 展开逗号分隔或数组形式的代理输入并去除空白项。
 $knownProxyValues = @(
     $KnownProxies |
@@ -196,38 +259,16 @@ $sourcePath = (Resolve-Path -LiteralPath $SourceDirectory).Path
 if (-not (Test-Path -LiteralPath (Join-Path $sourcePath "RoomControl.Api.dll"))) {
     throw "发布文件目录缺少 RoomControl.Api.dll：$sourcePath"
 }
-# $mediaRemote 标识本次部署是否启用独立媒体服务进程；默认启用。
+# $mediaRemote 与 $gatewayRemote 分别标识本次部署是否启用独立媒体服务与独立 CIP 网关；默认均启用。
 $mediaRemote = $MediaMode -eq "Remote"
+$gatewayRemote = $GatewayMode -eq "Remote"
 # $mediaHostCoreEndpoint 是独立媒体服务回访 API 的地址，仅在远程模式下使用。
 $mediaHostCoreEndpoint = $null
 if ($mediaRemote) {
     if (-not (Test-Path -LiteralPath (Join-Path $sourcePath "mediahost\RoomControl.Media.Host.dll"))) {
         throw "发布文件目录缺少独立媒体服务 mediahost\RoomControl.Media.Host.dll：$sourcePath"
     }
-    # 校验独立媒体服务监听地址；HTTP 时只允许 loopback 地址。
-    $mediaHostUri = $null
-    if (-not [Uri]::TryCreate($MediaHostListenUrl, [UriKind]::Absolute, [ref]$mediaHostUri) -or
-        ($mediaHostUri.Scheme -ne "http" -and $mediaHostUri.Scheme -ne "https") -or
-        -not [string]::IsNullOrEmpty($mediaHostUri.UserInfo) -or
-        -not [string]::IsNullOrEmpty($mediaHostUri.Query) -or
-        -not [string]::IsNullOrEmpty($mediaHostUri.Fragment) -or
-        $mediaHostUri.AbsolutePath -ne "/") {
-        throw "-MediaHostListenUrl 必须是有效的 HTTP(S) 基地址：$MediaHostListenUrl"
-    }
-    if ($mediaHostUri.Scheme -eq "http") {
-        $mediaHostUriIsLoopback = $mediaHostUri.Host -ieq "localhost"
-        if (-not $mediaHostUriIsLoopback) {
-            $mediaHostUriAddress = $null
-            if ([System.Net.IPAddress]::TryParse($mediaHostUri.Host.Trim('[', ']'), [ref]$mediaHostUriAddress) -and
-                [System.Net.IPAddress]::IsLoopback($mediaHostUriAddress)) {
-                $mediaHostUriIsLoopback = $true
-            }
-        }
-        if (-not $mediaHostUriIsLoopback) {
-            throw "独立媒体服务使用 HTTP 时只能监听 loopback 地址；跨主机必须使用 HTTPS：$MediaHostListenUrl"
-        }
-    }
-    $MediaHostListenUrl = $mediaHostUri.GetLeftPart([UriPartial]::Authority)
+    $MediaHostListenUrl = Resolve-RoomControlHostListenUrl -Url $MediaHostListenUrl -ParameterName "-MediaHostListenUrl"
 
     # 独立媒体服务通过回环 HTTP 或 HTTPS 回访 API；通配监听地址映射为本机回环。
     if ($listenIsLoopback -or $listenHost -in @("0.0.0.0", "*", "+")) {
@@ -243,6 +284,12 @@ if ($mediaRemote) {
         throw "独立媒体服务通过 HTTP 连接 API 时只能使用回环地址。请将 -ListenUrl 改为通配地址（例如 http://0.0.0.0:5000）或回环地址，或使用 -MediaMode InProcess：$ListenUrl"
     }
     $mediaHostCoreEndpoint = "${listenScheme}://${coreHostAddress}:${listenPort}"
+}
+if ($gatewayRemote) {
+    if (-not (Test-Path -LiteralPath (Join-Path $sourcePath "gateway\RoomControl.Gateway.Host.dll"))) {
+        throw "发布文件目录缺少独立 CIP 网关 gateway\RoomControl.Gateway.Host.dll：$sourcePath"
+    }
+    $GatewayListenUrl = Resolve-RoomControlHostListenUrl -Url $GatewayListenUrl -ParameterName "-GatewayListenUrl"
 }
 # $mediaMtxDirectory 指向发布源中必须存在的 MediaMTX 资产目录。
 $mediaMtxDirectory = Join-Path $sourcePath "mediamtx"
@@ -266,9 +313,23 @@ if ($LASTEXITCODE -ne 0 -or -not ($runtimeList -match 'Microsoft\.AspNetCore\.Ap
 # 部署一旦停止或新建了服务，后续任一步骤失败都要把服务重新拉起来，避免中断后平台一直停着。
 $restoreServiceOnFailure = $false
 $restoreMediaServiceOnFailure = $false
+$restoreGatewayServiceOnFailure = $false
 trap {
     # $deploymentError 保存触发 trap 的原始错误，完成必要的服务恢复后再抛出。
     $deploymentError = $_
+    if ($restoreGatewayServiceOnFailure) {
+        # $interruptedGatewayService 是失败时查询到的独立网关服务状态；仅对已停止的服务尝试恢复。
+        $interruptedGatewayService = Get-Service -Name $gatewayServiceName -ErrorAction SilentlyContinue
+        if ($null -ne $interruptedGatewayService -and $interruptedGatewayService.Status -eq "Stopped") {
+            try {
+                Start-Service -Name $gatewayServiceName -ErrorAction Stop
+                Write-Warning "部署中断，已重新启动 Windows 服务 $gatewayServiceName。"
+            }
+            catch {
+                Write-Warning "部署中断且无法重新启动 Windows 服务 $gatewayServiceName，请手动执行：Start-Service $gatewayServiceName"
+            }
+        }
+    }
     if ($restoreMediaServiceOnFailure) {
         # $interruptedMediaService 是失败时查询到的独立媒体服务状态；仅对已停止的服务尝试恢复。
         $interruptedMediaService = Get-Service -Name $mediaServiceName -ErrorAction SilentlyContinue
@@ -435,8 +496,11 @@ if (@($requiredMediaMtxAuthSettings | Where-Object { $mediaMtxConfiguration -not
 $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 # $existingMediaService 是独立媒体服务对象；升级后同样按需恢复。
 $existingMediaService = Get-Service -Name $mediaServiceName -ErrorAction SilentlyContinue
+# $existingGatewayService 是独立 CIP 网关服务对象；升级后同样按需恢复。
+$existingGatewayService = Get-Service -Name $gatewayServiceName -ErrorAction SilentlyContinue
 $restartExistingService = $false
 $restartExistingMediaService = $false
+$restartExistingGatewayService = $false
 if ($null -ne $existingService) {
     if ($existingService.Status -ne "Stopped") {
         Stop-Service -Name $ServiceName -Force
@@ -461,10 +525,27 @@ if ($null -ne $existingMediaService) {
         $restoreMediaServiceOnFailure = $true
     }
 }
+if ($null -ne $existingGatewayService) {
+    if ($existingGatewayService.Status -ne "Stopped") {
+        Stop-Service -Name $gatewayServiceName -Force
+        $existingGatewayService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+        $restartExistingGatewayService = -not $InstallAsService
+        $restoreGatewayServiceOnFailure = $true
+    }
+    elseif (-not $InstallAsService) {
+        $restartExistingGatewayService = $true
+        $restoreGatewayServiceOnFailure = $true
+    }
+}
 if (-not $mediaRemote) {
     # 切回进程内模式时不再恢复独立媒体服务。
     $restartExistingMediaService = $false
     $restoreMediaServiceOnFailure = $false
+}
+if (-not $gatewayRemote) {
+    # 切回进程内模式时不再恢复独立 CIP 网关。
+    $restartExistingGatewayService = $false
+    $restoreGatewayServiceOnFailure = $false
 }
 # $apiDllPath 用于判断现有目录是否包含可升级的 API，并触发备份。
 $apiDllPath = Join-Path $installPath "RoomControl.Api.dll"
@@ -785,15 +866,7 @@ if ($null -ne $currentSettings -and
 }
 if ($mediaRemote -and ([string]::IsNullOrWhiteSpace($mediaHostSharedKey) -or
         [System.Text.Encoding]::UTF8.GetByteCount($mediaHostSharedKey) -lt 32)) {
-    $mediaHostKeyBytes = New-Object byte[] 32
-    $mediaHostKeyGenerator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    try {
-        $mediaHostKeyGenerator.GetBytes($mediaHostKeyBytes)
-    }
-    finally {
-        $mediaHostKeyGenerator.Dispose()
-    }
-    $mediaHostSharedKey = [Convert]::ToBase64String($mediaHostKeyBytes)
+    $mediaHostSharedKey = New-RoomControlRandomKey
 }
 # $mediaHostSettings 写入 API 生产配置的 MediaHost 段；远程模式带 API 访问媒体服务的地址与共享密钥。
 $mediaHostSettings = if ($mediaRemote) {
@@ -801,6 +874,29 @@ $mediaHostSettings = if ($mediaRemote) {
         Mode      = "Remote"
         Endpoint  = $MediaHostListenUrl
         SharedKey = $mediaHostSharedKey
+    }
+}
+else {
+    [ordered]@{ Mode = "InProcess" }
+}
+# 独立 CIP 网关共享密钥：升级时沿用已有有效密钥，否则生成 32 字节随机值。
+$gatewaySharedKey = $null
+if ($null -ne $currentSettings -and
+    $null -ne $currentSettings.PSObject.Properties['ControllerGateway'] -and
+    $null -ne $currentSettings.ControllerGateway -and
+    $null -ne $currentSettings.ControllerGateway.PSObject.Properties['SharedKey']) {
+    $gatewaySharedKey = [string]$currentSettings.ControllerGateway.SharedKey
+}
+if ($gatewayRemote -and ([string]::IsNullOrWhiteSpace($gatewaySharedKey) -or
+        [System.Text.Encoding]::UTF8.GetByteCount($gatewaySharedKey) -lt 32)) {
+    $gatewaySharedKey = New-RoomControlRandomKey
+}
+# $gatewaySettings 写入 API 生产配置的 ControllerGateway 段；远程模式带 API 访问网关的地址与共享密钥。
+$gatewaySettings = if ($gatewayRemote) {
+    [ordered]@{
+        Mode      = "Remote"
+        Endpoint  = $GatewayListenUrl
+        SharedKey = $gatewaySharedKey
     }
 }
 else {
@@ -829,6 +925,7 @@ if ($InstallAsService) {
             Media       = $mediaConnectionString
         }
         MediaHost         = $mediaHostSettings
+        ControllerGateway = $gatewaySettings
         Authentication    = [ordered]@{
             AdminUser = $adminUsername
             AdminPassword = ""
@@ -899,6 +996,7 @@ else {
     $productionSettings.ForwardedHeaders = $forwardedHeadersSettings
     $productionSettings.Camera = $cameraSettings
     $productionSettings.MediaHost = $mediaHostSettings
+    $productionSettings.ControllerGateway = $gatewaySettings
 }
 # 写入完整生产设置；服务模式使用上方新建的配置对象，控制台模式保留已有未管理字段。
 [System.IO.File]::WriteAllText(
@@ -925,12 +1023,29 @@ if ($mediaRemote) {
         (New-Object System.Text.UTF8Encoding($false)))
 }
 
+if ($gatewayRemote) {
+    # 独立 CIP 网关配置与 API 分离存放，仅包含监听地址与共享密钥；网关不访问数据库。
+    $gatewaySettingsPath = Join-Path $installPath "gateway\appsettings.Production.json"
+    $gatewayHostProductionSettings = [ordered]@{
+        Gateway = [ordered]@{
+            ListenUrl = $GatewayListenUrl
+            SharedKey = $gatewaySharedKey
+        }
+    }
+    [System.IO.File]::WriteAllText(
+        $gatewaySettingsPath,
+        ($gatewayHostProductionSettings | ConvertTo-Json -Depth 4),
+        (New-Object System.Text.UTF8Encoding($false)))
+}
+
 # 生成回滚脚本：恢复上一次安装文件并重启服务；数据库结构不随文件回滚。
 # $rollbackScript 是回滚脚本目标路径；$quotedServiceName 是已转义为单引号字符串安全形式的服务名。
 $rollbackScript = Join-Path $InstallDir "Rollback-RoomControl.ps1"
 $quotedServiceName = $ServiceName.Replace("'", "''")
 # $quotedMediaServiceName 是独立媒体服务名的单引号转义形式，供生成的脚本内嵌。
 $quotedMediaServiceName = $mediaServiceName.Replace("'", "''")
+# $quotedGatewayServiceName 是独立 CIP 网关服务名的单引号转义形式，供生成的脚本内嵌。
+$quotedGatewayServiceName = $gatewayServiceName.Replace("'", "''")
 # $rollbackContent 保存待写入回滚脚本的源代码文本。
 $rollbackContent = @"
 # `$ErrorActionPreference 确保回滚任一步骤失败时停止执行。
@@ -943,6 +1058,7 @@ if (-not (Test-Path -LiteralPath `$marker)) { throw "没有完整的升级备份
 # `$service 是安装脚本要恢复的 Windows 服务对象；服务名由生成脚本时转义后内嵌。
 `$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
 `$mediaService = Get-Service -Name '$quotedMediaServiceName' -ErrorAction SilentlyContinue
+`$gatewayService = Get-Service -Name '$quotedGatewayServiceName' -ErrorAction SilentlyContinue
 if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
     Stop-Service -Name '$quotedServiceName' -Force
     `$service.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
@@ -950,6 +1066,10 @@ if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
 if (`$null -ne `$mediaService -and `$mediaService.Status -ne "Stopped") {
     Stop-Service -Name '$quotedMediaServiceName' -Force
     `$mediaService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+}
+if (`$null -ne `$gatewayService -and `$gatewayService.Status -ne "Stopped") {
+    Stop-Service -Name '$quotedGatewayServiceName' -Force
+    `$gatewayService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
 }
 Get-CimInstance Win32_Process | Where-Object {
     # `$_ 是当前 Windows 进程对象；仅匹配本安装目录下的 API、媒体服务或托盘进程。
@@ -984,6 +1104,9 @@ Copy-Item -Path (Join-Path `$previous "*") -Destination `$installDir -Recurse -F
 # 备份只能回滚一次，避免覆盖之后的正常升级。
 Remove-Item -LiteralPath `$marker -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path `$installDir "backup-complete.txt") -Force -ErrorAction SilentlyContinue
+if (`$null -ne `$gatewayService -and (Test-Path -LiteralPath (Join-Path `$installDir "gateway\RoomControl.Gateway.Host.exe"))) {
+    Start-Service -Name '$quotedGatewayServiceName'
+}
 if (`$null -ne `$mediaService -and (Test-Path -LiteralPath (Join-Path `$installDir "mediahost\RoomControl.Media.Host.exe"))) {
     Start-Service -Name '$quotedMediaServiceName'
 }
@@ -1003,9 +1126,14 @@ if ($InstallAsService) {
     if ($mediaRemote -and -not (Test-Path -LiteralPath $mediaHostServiceExe)) {
         throw "服务模式需要 RoomControl.Media.Host.exe，但安装目录中不存在：$mediaHostServiceExe"
     }
+    # $gatewayHostServiceExe 是独立 CIP 网关宿主可执行文件；远程模式必须随包发布。
+    $gatewayHostServiceExe = Join-Path $InstallDir "gateway\RoomControl.Gateway.Host.exe"
+    if ($gatewayRemote -and -not (Test-Path -LiteralPath $gatewayHostServiceExe)) {
+        throw "服务模式需要 RoomControl.Gateway.Host.exe，但安装目录中不存在：$gatewayHostServiceExe"
+    }
     # 同名服务存在时先删除再重建，确保 binPath 与启动参数跟随本次部署。
-    # $serviceToRecreate 逐项表示需要删除重建的 API 与独立媒体服务。
-    foreach ($serviceToRecreate in @($ServiceName, $mediaServiceName)) {
+    # $serviceToRecreate 逐项表示需要删除重建的 API、独立媒体服务与独立 CIP 网关。
+    foreach ($serviceToRecreate in @($ServiceName, $mediaServiceName, $gatewayServiceName)) {
         $existing = Get-Service -Name $serviceToRecreate -ErrorAction SilentlyContinue
         if ($null -eq $existing) { continue }
         if ($existing.Status -ne "Stopped") {
@@ -1024,6 +1152,10 @@ if ($InstallAsService) {
     if (-not $mediaRemote) {
         # 切回进程内模式后，旧的独立媒体服务已经删除，无需在失败时恢复。
         $restoreMediaServiceOnFailure = $false
+    }
+    if (-not $gatewayRemote) {
+        # 切回进程内模式后，旧的独立 CIP 网关已经删除，无需在失败时恢复。
+        $restoreGatewayServiceOnFailure = $false
     }
     # $serviceBinPath 是 SCM 启动命令行；$serviceAccountName 是规范化后的账户名。
     $serviceBinPath = '"' + $serviceExe + '" --urls "' + $ListenUrl + '"'
@@ -1089,6 +1221,28 @@ if ($InstallAsService) {
         (Get-Service -Name $mediaServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
         $restoreMediaServiceOnFailure = $false
     }
+    if ($gatewayRemote) {
+        # 独立 CIP 网关先创建并启动；网关不访问数据库，仅持有中控设备连接。
+        # $gatewayServiceBinPath 是网关服务的 SCM 启动命令行，监听地址来自其生产配置。
+        $gatewayServiceBinPath = '"' + $gatewayHostServiceExe + '"'
+        # $gatewayCreateArguments 是传给 sc.exe create 的网关服务参数数组。
+        $gatewayCreateArguments = @(
+            'create', $gatewayServiceName,
+            'binPath=', $gatewayServiceBinPath,
+            'start=', 'auto',
+            'DisplayName=', 'RoomControl CIP 网关')
+        if ($serviceAccountSid -ne 'S-1-5-18') {
+            $gatewayCreateArguments += @('obj=', $serviceAccountName)
+        }
+        & sc.exe @gatewayCreateArguments | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $gatewayServiceName 失败。" }
+        $restoreGatewayServiceOnFailure = $true
+        & sc.exe description $gatewayServiceName "RoomControl 中控 CIP 网关服务" | Out-Null
+        & sc.exe failure $gatewayServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
+        Start-Service -Name $gatewayServiceName
+        (Get-Service -Name $gatewayServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+        $restoreGatewayServiceOnFailure = $false
+    }
     # $createArguments 是传给 sc.exe create 的参数数组，后续可按需追加服务账户对象名。
     $createArguments = @(
         'create', $ServiceName,
@@ -1098,9 +1252,12 @@ if ($InstallAsService) {
     if ($serviceAccountSid -ne 'S-1-5-18') {
         $createArguments += @('obj=', $serviceAccountName)
     }
-    if ($mediaRemote) {
-        # SCM 依赖确保开机时先拉起媒体服务再启动 API。
-        $createArguments += @('depend=', $mediaServiceName)
+    # SCM 依赖确保开机时先拉起独立媒体服务与 CIP 网关，再启动 API。
+    $serviceDependencies = @()
+    if ($mediaRemote) { $serviceDependencies += $mediaServiceName }
+    if ($gatewayRemote) { $serviceDependencies += $gatewayServiceName }
+    if ($serviceDependencies.Count -gt 0) {
+        $createArguments += @('depend=', ($serviceDependencies -join '/'))
     }
     & sc.exe @createArguments | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $ServiceName 失败。" }
@@ -1112,7 +1269,12 @@ if ($InstallAsService) {
     $restoreServiceOnFailure = $false
 }
 else {
-    # 普通升级也恢复此前由服务托管的后端；先启动媒体服务再启动 API。
+    # 普通升级也恢复此前由服务托管的后端；先启动独立网关与媒体服务再启动 API。
+    if ($restartExistingGatewayService -and $gatewayRemote) {
+        Start-Service -Name $gatewayServiceName
+        (Get-Service -Name $gatewayServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+        $restoreGatewayServiceOnFailure = $false
+    }
     if ($restartExistingMediaService -and $mediaRemote) {
         Start-Service -Name $mediaServiceName
         (Get-Service -Name $mediaServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
@@ -1141,15 +1303,31 @@ if (Test-Path -LiteralPath `$mediaHostDll) {
 }
 "@
 }
+# $gatewayStartLines 是控制台模式下后台启动独立 CIP 网关的脚本片段；进程内模式为空。
+$gatewayStartLines = ""
+if ($gatewayRemote) {
+    $gatewayStartLines = @"
+# 独立 CIP 网关以隐藏窗口后台启动，读取 gateway\appsettings.Production.json 中的监听与共享密钥配置。
+`$gatewayDll = Join-Path `$PSScriptRoot "gateway\RoomControl.Gateway.Host.dll"
+if (Test-Path -LiteralPath `$gatewayDll) {
+    Start-Process -FilePath "dotnet" -ArgumentList @("`$gatewayDll") -WorkingDirectory (Join-Path `$PSScriptRoot "gateway") -WindowStyle Hidden
+}
+"@
+}
 # 生成不含明文密码的重启脚本；数据库已有管理员时，空密码不会重置该账号。
 # $startScriptContent 保存生成启动脚本的代码文本。
 $startScriptContent = @"
 # `$ErrorActionPreference 确保启动脚本遇到错误时停止，而不是继续启动半配置的应用。
 `$ErrorActionPreference = "Stop"
-# `$service 是同名 Windows 服务对象；`$mediaService 是独立媒体服务对象。服务存在时由 SCM 负责启动并提前退出脚本。
+# `$service 是同名 Windows 服务对象；`$mediaService 与 `$gatewayService 是独立媒体服务/网关对象。服务存在时由 SCM 负责启动并提前退出脚本。
 `$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
 `$mediaService = Get-Service -Name '$quotedMediaServiceName' -ErrorAction SilentlyContinue
+`$gatewayService = Get-Service -Name '$quotedGatewayServiceName' -ErrorAction SilentlyContinue
 if (`$null -ne `$service) {
+    if (`$null -ne `$gatewayService -and `$gatewayService.Status -ne "Running") {
+        Start-Service -Name '$quotedGatewayServiceName'
+        `$gatewayService.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+    }
     if (`$null -ne `$mediaService -and `$mediaService.Status -ne "Running") {
         Start-Service -Name '$quotedMediaServiceName'
         `$mediaService.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
@@ -1173,6 +1351,7 @@ if (`$null -ne `$service) {
 `$env:ASPNETCORE_URLS = '$quotedListenUrl'
 `$env:Camera__MediaMtx__ConfigPath = '$quotedDataDir\mediamtx.yml'
 $mediaHostStartLines
+$gatewayStartLines
 Set-Location -LiteralPath "`$PSScriptRoot"
 & dotnet "`$PSScriptRoot\RoomControl.Api.dll"
 "@
@@ -1184,14 +1363,20 @@ $stopScript = Join-Path $InstallDir "Stop-RoomControl.ps1"
 $stopScriptContent = @"
 # `$ErrorActionPreference 确保停止脚本遇到错误时停止。
 `$ErrorActionPreference = "Stop"
-# `$service 与 `$mediaService 是同名服务查询结果；服务存在时通过 SCM 停止并等待退出。
+# `$service 与 `$mediaService、`$gatewayService 是同名服务查询结果；服务存在时通过 SCM 停止并等待退出。
 `$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
 `$mediaService = Get-Service -Name '$quotedMediaServiceName' -ErrorAction SilentlyContinue
-if (`$null -ne `$service -or `$null -ne `$mediaService) {
+`$gatewayService = Get-Service -Name '$quotedGatewayServiceName' -ErrorAction SilentlyContinue
+if (`$null -ne `$service -or `$null -ne `$mediaService -or `$null -ne `$gatewayService) {
     if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
         Stop-Service -Name '$quotedServiceName' -Force
         `$service.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
         Write-Host "RoomControl Windows 服务已停止。"
+    }
+    if (`$null -ne `$gatewayService -and `$gatewayService.Status -ne "Stopped") {
+        Stop-Service -Name '$quotedGatewayServiceName' -Force
+        `$gatewayService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+        Write-Host "RoomControl CIP 网关服务已停止。"
     }
     if (`$null -ne `$mediaService -and `$mediaService.Status -ne "Stopped") {
         Stop-Service -Name '$quotedMediaServiceName' -Force
@@ -1200,10 +1385,11 @@ if (`$null -ne `$service -or `$null -ne `$mediaService) {
     }
     exit 0
 }
-# `$installPath 是已解析的本安装 API DLL 路径；`$mediaHostPath 是独立媒体服务 DLL 路径。
+# `$installPath 是已解析的本安装 API DLL 路径；`$mediaHostPath 与 `$gatewayHostPath 是独立宿主 DLL 路径。
 `$installPath = (Resolve-Path -LiteralPath "`$PSScriptRoot\RoomControl.Api.dll").Path
 `$mediaHostPath = Join-Path `$PSScriptRoot "mediahost\RoomControl.Media.Host.dll"
-# 按应用或媒体服务 DLL 路径匹配，避免误停机器上的其他 dotnet 进程。
+`$gatewayHostPath = Join-Path `$PSScriptRoot "gateway\RoomControl.Gateway.Host.dll"
+# 按应用或独立宿主 DLL 路径匹配，避免误停机器上的其他 dotnet 进程。
 `$apiProcesses = @(Get-CimInstance Win32_Process | Where-Object {
     `$_.Name -eq "dotnet.exe" -and `$_.CommandLine -like "*`$installPath*"
 })
@@ -1211,11 +1397,15 @@ if (`$null -ne `$service -or `$null -ne `$mediaService) {
     (`$_.Name -eq "dotnet.exe" -and `$_.CommandLine -like "*`$mediaHostPath*") -or
     (`$_.Name -eq "RoomControl.Media.Host.exe" -and `$_.CommandLine -like "*`$PSScriptRoot*")
 })
-if (`$apiProcesses.Count -eq 0 -and `$mediaProcesses.Count -eq 0) {
+`$gatewayProcesses = @(Get-CimInstance Win32_Process | Where-Object {
+    (`$_.Name -eq "dotnet.exe" -and `$_.CommandLine -like "*`$gatewayHostPath*") -or
+    (`$_.Name -eq "RoomControl.Gateway.Host.exe" -and `$_.CommandLine -like "*`$PSScriptRoot*")
+})
+if (`$apiProcesses.Count -eq 0 -and `$mediaProcesses.Count -eq 0 -and `$gatewayProcesses.Count -eq 0) {
     Write-Host "RoomControl 当前未运行。"
     exit 0
 }
-foreach (`$process in @(`$apiProcesses + `$mediaProcesses)) {
+foreach (`$process in @(`$apiProcesses + `$gatewayProcesses + `$mediaProcesses)) {
     & (Join-Path `$env:SystemRoot "System32\taskkill.exe") /PID `$process.ProcessId /T /F | Out-Null
     if (`$LASTEXITCODE -ne 0 -and (Get-Process -Id `$process.ProcessId -ErrorAction SilentlyContinue)) {
         throw "无法停止 RoomControl 进程（PID `$(`$process.ProcessId)）及其子进程。"
@@ -1235,10 +1425,19 @@ if ($mediaRemote) {
 else {
     Write-Host "媒体服务模式：InProcess（随 API 进程运行）"
 }
+if ($gatewayRemote) {
+    Write-Host "CIP 网关模式：Remote（独立进程，监听：$GatewayListenUrl）"
+}
+else {
+    Write-Host "CIP 网关模式：InProcess（随 API 进程运行）"
+}
 if ($InstallAsService) {
     Write-Host "Windows 服务：$ServiceName（运行账户 $serviceAccountName，随系统自动启动）"
     if ($mediaRemote) {
         Write-Host "媒体服务：$mediaServiceName（运行账户 $serviceAccountName，随系统自动启动）"
+    }
+    if ($gatewayRemote) {
+        Write-Host "CIP 网关服务：$gatewayServiceName（运行账户 $serviceAccountName，随系统自动启动）"
     }
 }
 Write-Host "启动命令：powershell -ExecutionPolicy Bypass -File `"$startScript`""

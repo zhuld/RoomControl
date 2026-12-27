@@ -6,7 +6,7 @@
 
 ## 1. 整体架构
 
-RoomControl 默认采用模块化单体架构，面向单站点内网部署；同时提供**可选的独立 CIP 网关进程**作为第一阶段服务化边界。跨平台 ASP.NET Core API 与网关可运行于 Windows 或 Linux；WPF 托盘管理器仅支持 Windows。
+RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程中，媒体读写与 CIP 设备连接默认分别由独立的 `RoomControl.Media.Host` 与 `RoomControl.Gateway.Host` 进程承载（也支持配置 `InProcess` 回退）。跨平台 ASP.NET Core API 与独立服务可运行于 Windows 或 Linux；WPF 托盘管理器仅支持 Windows。
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -24,13 +24,13 @@ RoomControl 默认采用模块化单体架构，面向单站点内网部署；�
 │  │  Quartz.NET 定时任务调度                                 │ │
 │  └───────────────────────────────────────────────────────┘ │
 │  ┌─────────────────────────┐ ┌──────────────────────────┐ │
-│  │ 核心 EF Core + SQLite   │ │ 媒体 EF Core + SQLite     │ │
-│  │ 用户、配置、任务、审计  │ │ 录像、分段、回收站        │ │
+│  │ 核心 EF Core + SQLite   │ │ 媒体接口（默认独立进程）   │ │
+│  │ 用户、配置、任务、审计  │ │ 媒体 EF Core + SQLite     │ │
 │  └─────────────────────────┘ └──────────────────────────┘ │
 └──────────────────────┬──────────────────────────────────────┘
-                       │ 内部 HTTP + 共享密钥（可选独立部署）
+                       │ 内部 HTTP + 共享密钥（默认独立进程）
 ┌──────────────────────▼──────────────────────────────────────┐
-│          RoomControl.Gateway.Host（可选独立进程）              │
+│          RoomControl.Gateway.Host（默认独立进程）              │
 │     CIP 长连接、重连、命令转发、版本化事件游标与状态快照        │
 └──────────────────────┬──────────────────────────────────────┘
                        │ TCP (CIP Raw)
@@ -44,7 +44,7 @@ RoomControl 默认采用模块化单体架构，面向单站点内网部署；�
 | 层 | 技术 | 职责 |
 |---|---|---|
 | API / 后台 | .NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR、Serilog | REST 接口、定时调度、实时推送、结构化日志 |
-| CIP 网关 | .NET 10 Worker / ASP.NET Core Minimal API | 可选独立进程持有 CIP 设备连接；API 仍负责数据库和业务状态 |
+| CIP 网关 | .NET 10 Worker / ASP.NET Core Minimal API（`RoomControl.Gateway.Host`） | 默认独立进程持有 CIP 设备连接；API 仍负责数据库和业务状态 |
 | 媒体服务 | .NET 10 ASP.NET Core Minimal API（`RoomControl.Media.Host`） | 默认独立进程持有媒体数据库写入与录像文件读写；API 通过带共享密钥的内部 HTTP 接口访问 |
 | 前端 | Vue 3、TypeScript、Vite | 单页应用，控制台与配置两大部分 |
 | 托盘管理器 | .NET 10 WPF（仅 Windows） | 通知区域常驻，启停平台、维护本机设置 |
@@ -61,8 +61,8 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 ### 各环节说明
 
 1. **中控设备**：通过 TCP CIP Raw 协议上报 Join 状态，接收脉冲指令。
-2. **设备网关**：实现 `IControllerGateway` 接口，负责连接建立、注册、心跳、Join 指令发送、状态解析。默认在 API 进程内运行；设置 `ControllerGateway:Mode=Remote` 后由 `RoomControl.Gateway.Host` 进程承载，数据库仍只由 API 访问。
-   - API 与网关使用带共享密钥的内部 HTTP API；非 TLS HTTP 只允许 loopback。跨主机通信必须配置 HTTPS。
+2. **设备网关**：实现 `IControllerGateway` 接口，负责连接建立、注册、心跳、Join 指令发送、状态解析。默认由 `RoomControl.Gateway.Host` 独立进程承载，设置 `ControllerGateway:Mode=InProcess` 可回退到 API 进程内；数据库仍只由 API 访问。
+   - API 与网关使用带共享密钥的内部 HTTP API（`X-RoomControl-Gateway-Key`）；非 TLS HTTP 只允许 loopback。跨主机通信必须配置 HTTPS。
    - Join、连接、流量和活动事件携带单调序号，客户端断线后从事件游标续读；事件窗口溢出或 API 重启时下发当前连接/状态快照，并请求在线设备重新回放状态。
    - 控制命令无自动重试；调用超时会返回结果未知的 `503`，调用方应根据设备实际状态核验，避免重复脉冲。
 3. **后端状态存储**：`JoinSnapshots` 表保存每个 (控制器, 信号类型, Join 编号) 的最近一次值；`Controllers` 表保存中控在线状态。
@@ -207,7 +207,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 | 决策 | 理由 |
 |---|---|
-| CIP 网关先独立、其余暂不拆分 | 连接生命周期与数据库/身份职责边界清楚；可验证跨进程故障和部署成本，同时保留默认单进程回退 |
+| CIP 网关默认独立进程 | 连接生命周期与数据库/身份职责边界清楚，设备连接与重连不阻塞 API；保留 `ControllerGateway:Mode=InProcess` 作为回退 |
 | 媒体服务默认独立进程 | 录像文件读写与媒体 SQLite 写入从主 API 进程隔离，避免大文件 IO 阻塞控制与实时推送；保留 `MediaHost:Mode=InProcess` 作为回退 |
 | SQLite 而非客户端数据库 | 单站点内网，无需单独安装数据库服务，部署简单 |
 | Minimal API 而非控制器 | 轻量、高性能，适合中小型 API 表面 |

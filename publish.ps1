@@ -103,7 +103,7 @@ try {
     & dotnet publish $apiProject -c Release -r $Runtime --self-contained false -o $stagingDirectory
     if ($LASTEXITCODE -ne 0) { throw "后端发布失败。" }
 
-    # 独立 CIP 网关作为可选进程单独发布，默认安装仍使用 API 内的网关实现。
+    # 独立 CIP 网关默认启用，负责持有中控设备连接，随发布包放在 gateway 子目录。
     Write-Host "正在发布独立 CIP 网关..."
     $gatewayPublishDirectory = Join-Path $stagingDirectory "gateway"
     New-Item -ItemType Directory -Force -Path $gatewayPublishDirectory | Out-Null

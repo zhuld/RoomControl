@@ -74,22 +74,20 @@ namespace RoomControl.Tray
         private readonly object _syncRoot = new object();
         /// <summary>保存所属实例的recent Error状态。</summary>
         private readonly StringBuilder _recentError = new StringBuilder();
-        /// <summary>保存独立媒体服务最近错误输出。</summary>
-        private readonly StringBuilder _mediaHostRecentError = new StringBuilder();
+        /// <summary>独立媒体服务进程运行状态。</summary>
+        private readonly CompanionHost _mediaHost = new CompanionHost(
+            "独立媒体服务", TrayConstants.MediaHostOutLogFileName, TrayConstants.MediaHostErrorLogFileName);
+        /// <summary>独立 CIP 网关进程运行状态。</summary>
+        private readonly CompanionHost _gatewayHost = new CompanionHost(
+            "独立 CIP 网关", TrayConstants.GatewayOutLogFileName, TrayConstants.GatewayErrorLogFileName);
         /// <summary>保存所属实例的settings状态。</summary>
         private TraySettings _settings;
         /// <summary>保存所属实例的process状态。</summary>
         private Process? _process;
-        /// <summary>保存独立媒体服务进程。</summary>
-        private Process? _mediaHostProcess;
         /// <summary>保存所属实例的stdout Writer状态。</summary>
         private StreamWriter? _stdoutWriter;
         /// <summary>保存所属实例的stderr Writer状态。</summary>
         private StreamWriter? _stderrWriter;
-        /// <summary>保存独立媒体服务的标准输出日志写入器。</summary>
-        private StreamWriter? _mediaHostStdoutWriter;
-        /// <summary>保存独立媒体服务的标准错误日志写入器。</summary>
-        private StreamWriter? _mediaHostStderrWriter;
 
         /// <summary>执行Platform Controller的具体处理。</summary>
         public PlatformController(TraySettings settings)
@@ -138,7 +136,7 @@ namespace RoomControl.Tray
 
             if (CheckHealth(settings))
             {
-                if (settings.UsesRemoteMediaHost && !CheckMediaHostHealth(settings))
+                if (settings.UsesRemoteMediaHost && !CheckHostHealth(settings.MediaHostHealthUrl))
                 {
                     return new PlatformStatus
                     {
@@ -148,6 +146,18 @@ namespace RoomControl.Tray
                         MediaMtxStatus = CheckMediaMtx(settings)
                     };
                 }
+
+                if (settings.UsesRemoteControllerGateway && !CheckHostHealth(settings.GatewayHealthUrl))
+                {
+                    return new PlatformStatus
+                    {
+                        State = PlatformState.Unhealthy,
+                        ProcessId = processInfo.ProcessId,
+                        Message = "API 运行中，但独立 CIP 网关未运行",
+                        MediaMtxStatus = CheckMediaMtx(settings)
+                    };
+                }
+
                 return new PlatformStatus
                 {
                     State = PlatformState.Running,
@@ -187,13 +197,10 @@ namespace RoomControl.Tray
                 {
                     if (CheckHealth(settings))
                     {
-                        if (settings.UsesRemoteMediaHost && !CheckMediaHostHealth(settings))
+                        var companionStartError = EnsureRemoteCompanionsStarted(settings);
+                        if (companionStartError != null)
                         {
-                            var mediaStartError = EnsureMediaHostStarted(settings);
-                            if (mediaStartError != null)
-                            {
-                                return PlatformOperationResult.Fail(mediaStartError);
-                            }
+                            return PlatformOperationResult.Fail(companionStartError);
                         }
 
                         return PlatformOperationResult.Ok("平台已经在运行。");
@@ -210,14 +217,12 @@ namespace RoomControl.Tray
                 return PlatformOperationResult.Fail("端口 " + settings.Port + " 已被占用，请更换端口或停止占用该端口的程序。");
             }
 
-            if (settings.UsesRemoteMediaHost)
+            // 先启动独立媒体服务与 CIP 网关并等待存活检查，避免 API 启动阶段访问媒体数据或初始化网关失败。
+            var hostsError = EnsureRemoteCompanionsStarted(settings);
+            if (hostsError != null)
             {
-                // 先启动独立媒体服务并等待存活检查，避免 API 启动阶段访问媒体数据失败。
-                var mediaHostError = EnsureMediaHostStarted(settings);
-                if (mediaHostError != null)
-                {
-                    return PlatformOperationResult.Fail(mediaHostError);
-                }
+                StopRemoteCompanionsIfRunning(settings);
+                return PlatformOperationResult.Fail(hostsError);
             }
 
             // process：保存process值。
@@ -275,10 +280,7 @@ namespace RoomControl.Tray
             {
                 TrayLog.Error("启动 RoomControl 失败。", ex);
                 DisposeLogWriters();
-                if (settings.UsesRemoteMediaHost)
-                {
-                    StopMediaHostIfRunning(settings);
-                }
+                StopRemoteCompanionsIfRunning(settings);
                 return PlatformOperationResult.Fail("启动失败：" + ex.Message);
             }
 
@@ -313,10 +315,7 @@ namespace RoomControl.Tray
                         _process = null;
                     }
 
-                    if (settings.UsesRemoteMediaHost)
-                    {
-                        StopMediaHostIfRunning(settings);
-                    }
+                    StopRemoteCompanionsIfRunning(settings);
 
                     // detail：保存detail值。
                     var detail = string.IsNullOrWhiteSpace(errorTail)
@@ -391,29 +390,13 @@ namespace RoomControl.Tray
                 }
             }
 
-            // mediaHostInfo：独立媒体服务进程；进程内模式或服务托管时为空。
-            var mediaHostInfo = settings.UsesRemoteMediaHost ? FindMediaHostProcess(settings) : null;
-            Process? trackedMediaHost;
-            lock (_syncRoot)
-            {
-                trackedMediaHost = _mediaHostProcess;
-            }
-            if (mediaHostInfo == null && trackedMediaHost != null)
-            {
-                try
-                {
-                    if (!trackedMediaHost.HasExited)
-                    {
-                        mediaHostInfo = new ProcessInfo { ProcessId = trackedMediaHost.Id };
-                    }
-                }
-                catch (InvalidOperationException)
-                {
-                    // 媒体服务进程已退出。
-                }
-            }
+            // mediaHostInfo/gatewayHostInfo：独立宿主进程；进程内模式或服务托管时为空。
+            var mediaHostInfo = GetCompanionHostProcessInfo(
+                _mediaHost, settings.MediaHostDllPath, settings.UsesRemoteMediaHost);
+            var gatewayHostInfo = GetCompanionHostProcessInfo(
+                _gatewayHost, settings.GatewayDllPath, settings.UsesRemoteControllerGateway);
 
-            if (!processId.HasValue && mediaHostInfo == null)
+            if (!processId.HasValue && mediaHostInfo == null && gatewayHostInfo == null)
             {
                 return PlatformOperationResult.Ok("平台当前未运行。");
             }
@@ -428,6 +411,16 @@ namespace RoomControl.Tray
                         return PlatformOperationResult.Fail(apiError);
                     }
                     TrayLog.Info("RoomControl 已停止，PID=" + processId.Value + "。");
+                }
+
+                if (gatewayHostInfo != null)
+                {
+                    var gatewayError = TerminateProcessTree(gatewayHostInfo.ProcessId);
+                    if (gatewayError != null)
+                    {
+                        return PlatformOperationResult.Fail(gatewayError);
+                    }
+                    TrayLog.Info("RoomControl CIP 网关已停止，PID=" + gatewayHostInfo.ProcessId + "。");
                 }
 
                 if (mediaHostInfo != null)
@@ -523,8 +516,14 @@ namespace RoomControl.Tray
         /// <summary>确认平台进程已停止，随后允许迁移。</summary>
         public void VerifyStoppedForMigration()
         {
-            if (FindRunningProcess(Settings, true) != null || FindMediaHostProcess(Settings, true) != null)
+            if (FindRunningProcess(Settings, true) != null)
                 throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
+            var settings = Settings;
+            if (FindCompanionHostProcess(settings.MediaHostDllPath, _mediaHost.DisplayName, true) != null ||
+                FindCompanionHostProcess(settings.GatewayDllPath, _gatewayHost.DisplayName, true) != null)
+            {
+                throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
+            }
         }
 
         /// <summary>执行重启Restart处理。</summary>
@@ -580,7 +579,8 @@ namespace RoomControl.Tray
         public void Dispose()
         {
             DisposeLogWriters();
-            DisposeMediaHostLogWriters();
+            DisposeCompanionHostWriters(_mediaHost);
+            DisposeCompanionHostWriters(_gatewayHost);
             lock (_syncRoot)
             {
                 if (_process != null)
@@ -592,14 +592,17 @@ namespace RoomControl.Tray
                     _process = null;
                 }
 
-                if (_mediaHostProcess != null)
-                {
-                    _mediaHostProcess.OutputDataReceived -= OnMediaHostOutputDataReceived;
-                    _mediaHostProcess.ErrorDataReceived -= OnMediaHostErrorDataReceived;
-                    _mediaHostProcess.Exited -= OnMediaHostProcessExited;
-                    _mediaHostProcess.Dispose();
-                    _mediaHostProcess = null;
-                }
+                DisposeCompanionHostProcess(_mediaHost);
+                DisposeCompanionHostProcess(_gatewayHost);
+            }
+        }
+
+        private static void DisposeCompanionHostProcess(CompanionHost host)
+        {
+            if (host.Process != null)
+            {
+                host.Process.Dispose();
+                host.Process = null;
             }
         }
 
@@ -642,6 +645,11 @@ namespace RoomControl.Tray
                 }
             }
 
+            if (settings.UsesRemoteControllerGateway && !File.Exists(settings.GatewayDllPath))
+            {
+                return "未找到独立 CIP 网关文件，请重新运行安装脚本：" + settings.GatewayDllPath;
+            }
+
             return null;
         }
 
@@ -667,11 +675,66 @@ namespace RoomControl.Tray
                     && System.Net.IPAddress.IsLoopback(address));
         }
 
-        /// <summary>启动独立媒体服务并等待存活检查，返回错误信息；成功时返回 null。</summary>
-        private string? EnsureMediaHostStarted(TraySettings settings)
+        /// <summary>按配置启动独立媒体服务与 CIP 网关并等待存活检查，返回错误信息；成功时返回 null。</summary>
+        private string? EnsureRemoteCompanionsStarted(TraySettings settings)
         {
-            var existing = FindMediaHostProcess(settings);
-            if (existing != null && CheckMediaHostHealth(settings))
+            if (settings.UsesRemoteMediaHost)
+            {
+                // 先启动独立媒体服务并等待存活检查，避免 API 启动阶段访问媒体数据失败。
+                var mediaEnvironment = new Dictionary<string, string>
+                {
+                    ["ConnectionStrings__Media"] = "Data Source=" + settings.MediaDatabasePath,
+                    ["MediaHost__CoreEndpoint"] = settings.MediaHostCoreEndpoint
+                };
+                if (!string.IsNullOrWhiteSpace(settings.RecordingRoot))
+                {
+                    mediaEnvironment["RecordingStorage__Root"] = settings.RecordingRoot;
+                }
+
+                var mediaError = EnsureCompanionHostStarted(settings, _mediaHost, settings.MediaHostDllPath,
+                    settings.MediaHostDirectory, settings.MediaHostHealthUrl, mediaEnvironment);
+                if (mediaError != null)
+                {
+                    return mediaError;
+                }
+            }
+
+            if (settings.UsesRemoteControllerGateway)
+            {
+                var gatewayError = EnsureCompanionHostStarted(settings, _gatewayHost, settings.GatewayDllPath,
+                    settings.GatewayDirectory, settings.GatewayHealthUrl, new Dictionary<string, string>());
+                if (gatewayError != null)
+                {
+                    StopCompanionHostIfRunning(settings, _mediaHost, settings.MediaHostDllPath);
+                    return gatewayError;
+                }
+            }
+
+            return null;
+        }
+
+        private void StopRemoteCompanionsIfRunning(TraySettings settings)
+        {
+            if (settings.UsesRemoteControllerGateway)
+            {
+                StopCompanionHostIfRunning(settings, _gatewayHost, settings.GatewayDllPath);
+            }
+            if (settings.UsesRemoteMediaHost)
+            {
+                StopCompanionHostIfRunning(settings, _mediaHost, settings.MediaHostDllPath);
+            }
+        }
+
+        private string? EnsureCompanionHostStarted(
+            TraySettings settings,
+            CompanionHost host,
+            string dllPath,
+            string workingDirectory,
+            string healthUrl,
+            IReadOnlyDictionary<string, string> environment)
+        {
+            var existing = FindCompanionHostProcess(dllPath, host.DisplayName);
+            if (existing != null && CheckHostHealth(healthUrl))
             {
                 return null;
             }
@@ -681,20 +744,18 @@ namespace RoomControl.Tray
                 try
                 {
                     Directory.CreateDirectory(settings.LogDirectory);
-                    _mediaHostStdoutWriter = CreateLogWriter(
-                        Path.Combine(settings.LogDirectory, TrayConstants.MediaHostOutLogFileName));
-                    _mediaHostStderrWriter = CreateLogWriter(
-                        Path.Combine(settings.LogDirectory, TrayConstants.MediaHostErrorLogFileName));
+                    host.StdoutWriter = CreateLogWriter(Path.Combine(settings.LogDirectory, host.OutLogFileName));
+                    host.StderrWriter = CreateLogWriter(Path.Combine(settings.LogDirectory, host.ErrorLogFileName));
                     lock (_syncRoot)
                     {
-                        _mediaHostRecentError.Clear();
+                        host.RecentError.Clear();
                     }
 
                     var startInfo = new ProcessStartInfo
                     {
                         FileName = TrayConstants.DotnetCommand,
-                        Arguments = Quote(settings.MediaHostDllPath),
-                        WorkingDirectory = settings.MediaHostDirectory,
+                        Arguments = Quote(dllPath),
+                        WorkingDirectory = workingDirectory,
                         UseShellExecute = false,
                         CreateNoWindow = true,
                         RedirectStandardOutput = true,
@@ -704,30 +765,55 @@ namespace RoomControl.Tray
                     };
                     startInfo.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = "Production";
                     startInfo.EnvironmentVariables["DOTNET_ENVIRONMENT"] = "Production";
-                    startInfo.EnvironmentVariables["ConnectionStrings__Media"] = "Data Source=" + settings.MediaDatabasePath;
-                    startInfo.EnvironmentVariables["MediaHost__CoreEndpoint"] = settings.MediaHostCoreEndpoint;
-                    if (!string.IsNullOrWhiteSpace(settings.RecordingRoot))
+                    foreach (var pair in environment)
                     {
-                        startInfo.EnvironmentVariables["RecordingStorage__Root"] = settings.RecordingRoot;
+                        startInfo.EnvironmentVariables[pair.Key] = pair.Value;
                     }
 
                     var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-                    process.OutputDataReceived += OnMediaHostOutputDataReceived;
-                    process.ErrorDataReceived += OnMediaHostErrorDataReceived;
-                    process.Exited += OnMediaHostProcessExited;
+                    process.OutputDataReceived += (sender, args) => WriteProcessOutput(host.StdoutWriter, args.Data);
+                    process.ErrorDataReceived += (sender, args) =>
+                    {
+                        WriteProcessOutput(host.StderrWriter, args.Data);
+                        if (!string.IsNullOrWhiteSpace(args.Data))
+                        {
+                            lock (_syncRoot)
+                            {
+                                host.RecentError.AppendLine(args.Data);
+                                if (host.RecentError.Length > 4000)
+                                {
+                                    host.RecentError.Remove(0, host.RecentError.Length - 4000);
+                                }
+                            }
+                        }
+                    };
+                    process.Exited += (sender, args) =>
+                    {
+                        lock (_syncRoot)
+                        {
+                            if (sender == null || !ReferenceEquals(sender, host.Process))
+                            {
+                                return;
+                            }
+
+                            DisposeCompanionHostWritersCore(host);
+                            host.Process.Dispose();
+                            host.Process = null;
+                        }
+                    };
                     process.Start();
                     process.BeginOutputReadLine();
                     process.BeginErrorReadLine();
                     lock (_syncRoot)
                     {
-                        _mediaHostProcess = process;
+                        host.Process = process;
                     }
                 }
                 catch (Exception ex)
                 {
-                    TrayLog.Error("启动 RoomControl 媒体服务失败。", ex);
-                    DisposeMediaHostLogWriters();
-                    return "启动独立媒体服务失败：" + ex.Message;
+                    TrayLog.Error("启动 RoomControl " + host.DisplayName + "失败。", ex);
+                    DisposeCompanionHostWriters(host);
+                    return "启动" + host.DisplayName + "失败：" + ex.Message;
                 }
             }
 
@@ -737,40 +823,40 @@ namespace RoomControl.Tray
                 Process? tracked;
                 lock (_syncRoot)
                 {
-                    tracked = _mediaHostProcess;
+                    tracked = host.Process;
                 }
 
                 if (tracked != null && HasExitedSafely(tracked))
                 {
-                    var mediaErrorTail = GetMediaHostRecentError();
-                    DisposeMediaHostLogWriters();
+                    var errorTail = GetCompanionHostRecentError(host);
+                    DisposeCompanionHostWriters(host);
                     lock (_syncRoot)
                     {
-                        _mediaHostProcess = null;
+                        host.Process = null;
                     }
 
-                    var mediaDetail = string.IsNullOrWhiteSpace(mediaErrorTail)
+                    var detail = string.IsNullOrWhiteSpace(errorTail)
                         ? "请查看日志：" + settings.LogDirectory
-                        : "错误信息：" + mediaErrorTail;
-                    return "独立媒体服务进程已退出。" + mediaDetail;
+                        : "错误信息：" + errorTail;
+                    return host.DisplayName + "进程已退出。" + detail;
                 }
 
-                if (CheckMediaHostHealth(settings))
+                if (CheckHostHealth(healthUrl))
                 {
-                    TrayLog.Info("RoomControl 媒体服务已启动。");
+                    TrayLog.Info("RoomControl " + host.DisplayName + "已启动。");
                     return null;
                 }
 
                 Thread.Sleep(300);
             }
 
-            return "独立媒体服务启动超时。请查看日志：" + settings.LogDirectory;
+            return host.DisplayName + "启动超时。请查看日志：" + settings.LogDirectory;
         }
 
-        /// <summary>API 启动失败时停止已拉起的独立媒体服务。</summary>
-        private void StopMediaHostIfRunning(TraySettings settings)
+        /// <summary>API 启动失败时停止已拉起的独立宿主进程。</summary>
+        private void StopCompanionHostIfRunning(TraySettings settings, CompanionHost host, string dllPath)
         {
-            var info = FindMediaHostProcess(settings);
+            var info = FindCompanionHostProcess(dllPath, host.DisplayName);
             if (info != null)
             {
                 TerminateProcessTree(info.ProcessId);
@@ -779,7 +865,7 @@ namespace RoomControl.Tray
             Process? tracked;
             lock (_syncRoot)
             {
-                tracked = _mediaHostProcess;
+                tracked = host.Process;
             }
             if (tracked != null)
             {
@@ -796,14 +882,47 @@ namespace RoomControl.Tray
                 }
             }
 
-            DisposeMediaHostLogWriters();
+            DisposeCompanionHostWriters(host);
         }
 
-        private static bool CheckMediaHostHealth(TraySettings settings)
+        private ProcessInfo? GetCompanionHostProcessInfo(CompanionHost host, string dllPath, bool remote)
+        {
+            if (!remote)
+            {
+                return null;
+            }
+
+            var found = FindCompanionHostProcess(dllPath, host.DisplayName);
+            if (found != null)
+            {
+                return found;
+            }
+
+            lock (_syncRoot)
+            {
+                if (host.Process != null)
+                {
+                    try
+                    {
+                        if (!host.Process.HasExited)
+                        {
+                            return new ProcessInfo { ProcessId = host.Process.Id };
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // 进程已退出。
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static bool CheckHostHealth(string healthUrl)
         {
             try
             {
-                using (var response = HealthClient.GetAsync(settings.MediaHostHealthUrl).GetAwaiter().GetResult())
+                using (var response = HealthClient.GetAsync(healthUrl).GetAwaiter().GetResult())
                 {
                     return response.IsSuccessStatusCode;
                 }
@@ -826,12 +945,12 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>查找独立媒体服务进程。</summary>
-        private static ProcessInfo? FindMediaHostProcess(TraySettings settings, bool throwOnFailure = false)
+        /// <summary>查找独立媒体服务或 CIP 网关进程。</summary>
+        private static ProcessInfo? FindCompanionHostProcess(string dllPath, string displayName, bool throwOnFailure = false)
         {
-            var mediaHostDllPath = settings.MediaHostDllPath;
-            var mediaHostExePath = settings.MediaHostExecutablePath;
-            foreach (var processName in new[] { TrayConstants.DotnetProcessName, TrayConstants.MediaHostExeFileName })
+            var exePath = Path.ChangeExtension(dllPath, ".exe");
+            var exeName = Path.GetFileName(exePath);
+            foreach (var processName in new[] { TrayConstants.DotnetProcessName, exeName })
             {
                 try
                 {
@@ -858,8 +977,8 @@ namespace RoomControl.Tray
                                         continue;
                                     }
 
-                                    if (commandLine!.IndexOf(mediaHostDllPath, StringComparison.OrdinalIgnoreCase) >= 0
-                                        || commandLine.IndexOf(mediaHostExePath, StringComparison.OrdinalIgnoreCase) >= 0)
+                                    if (commandLine!.IndexOf(dllPath, StringComparison.OrdinalIgnoreCase) >= 0
+                                        || commandLine.IndexOf(exePath, StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
                                         var processId = Convert.ToInt32(item["ProcessId"]);
                                         return new ProcessInfo { ProcessId = processId, CommandLine = commandLine };
@@ -873,7 +992,7 @@ namespace RoomControl.Tray
                 {
                     if (throwOnFailure)
                         throw new InvalidOperationException("无法确认平台进程已停止。", ex);
-                    TrayLog.Warn("查询媒体服务进程失败（" + processName + "）：" + ex.Message);
+                    TrayLog.Warn("查询" + displayName + "进程失败（" + processName + "）：" + ex.Message);
                 }
             }
 
@@ -1072,62 +1191,28 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>处理独立媒体服务输出事件。</summary>
-        private void OnMediaHostOutputDataReceived(object sender, DataReceivedEventArgs e)
-        {
-            WriteProcessOutput(_mediaHostStdoutWriter, e.Data);
-        }
-
-        /// <summary>处理独立媒体服务错误输出事件。</summary>
-        private void OnMediaHostErrorDataReceived(object sender, DataReceivedEventArgs e)
-        {
-            WriteProcessOutput(_mediaHostStderrWriter, e.Data);
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                lock (_syncRoot)
-                {
-                    _mediaHostRecentError.AppendLine(e.Data);
-                    if (_mediaHostRecentError.Length > 4000)
-                    {
-                        _mediaHostRecentError.Remove(0, _mediaHostRecentError.Length - 4000);
-                    }
-                }
-            }
-        }
-
-        private string GetMediaHostRecentError()
+        private string GetCompanionHostRecentError(CompanionHost host)
         {
             lock (_syncRoot)
             {
-                return _mediaHostRecentError.ToString().Trim();
+                return host.RecentError.ToString().Trim();
             }
         }
 
-        /// <summary>处理独立媒体服务退出事件。</summary>
-        private void OnMediaHostProcessExited(object? sender, EventArgs e)
+        /// <summary>释放独立宿主进程日志写入器。</summary>
+        private static void DisposeCompanionHostWriters(CompanionHost host)
         {
-            lock (_syncRoot)
-            {
-                if (sender == null || !ReferenceEquals(sender, _mediaHostProcess))
-                {
-                    return;
-                }
-
-                DisposeMediaHostLogWriters();
-                _mediaHostProcess.Dispose();
-                _mediaHostProcess = null;
-            }
+            DisposeCompanionHostWritersCore(host);
         }
 
-        /// <summary>释放独立媒体服务日志写入器。</summary>
-        private void DisposeMediaHostLogWriters()
+        private static void DisposeCompanionHostWritersCore(CompanionHost host)
         {
             try
             {
-                if (_mediaHostStdoutWriter != null)
+                if (host.StdoutWriter != null)
                 {
-                    _mediaHostStdoutWriter.Dispose();
-                    _mediaHostStdoutWriter = null;
+                    host.StdoutWriter.Dispose();
+                    host.StdoutWriter = null;
                 }
             }
             catch (Exception)
@@ -1137,10 +1222,10 @@ namespace RoomControl.Tray
 
             try
             {
-                if (_mediaHostStderrWriter != null)
+                if (host.StderrWriter != null)
                 {
-                    _mediaHostStderrWriter.Dispose();
-                    _mediaHostStderrWriter = null;
+                    host.StderrWriter.Dispose();
+                    host.StderrWriter = null;
                 }
             }
             catch (Exception)
@@ -1200,6 +1285,25 @@ namespace RoomControl.Tray
         private static string Quote(string value)
         {
             return "\"" + value.Replace("\"", "\\\"") + "\"";
+        }
+
+        /// <summary>保存独立宿主进程（媒体服务/CIP 网关）的运行状态与日志。</summary>
+        private sealed class CompanionHost
+        {
+            public CompanionHost(string displayName, string outLogFileName, string errorLogFileName)
+            {
+                DisplayName = displayName;
+                OutLogFileName = outLogFileName;
+                ErrorLogFileName = errorLogFileName;
+            }
+
+            public string DisplayName { get; }
+            public string OutLogFileName { get; }
+            public string ErrorLogFileName { get; }
+            public StringBuilder RecentError { get; } = new StringBuilder();
+            public Process? Process;
+            public StreamWriter? StdoutWriter;
+            public StreamWriter? StderrWriter;
         }
 
         /// <summary>表示Process Info相关的数据和职责。</summary>

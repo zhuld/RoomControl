@@ -59,44 +59,8 @@ public static class StartupConfigurationValidator
     }
 
     /// <summary>校验独立 CIP 网关模式的地址与服务间凭据。</summary>
-    public static void ValidateControllerGateway(IConfiguration configuration)
-    {
-        var mode = configuration["ControllerGateway:Mode"];
-        if (string.IsNullOrWhiteSpace(mode) ||
-            string.Equals(mode, "InProcess", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        if (!string.Equals(mode, "Remote", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"ControllerGateway:Mode「{mode}」无效；支持 InProcess 或 Remote。");
-        }
-
-        var endpoint = configuration["ControllerGateway:Endpoint"];
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri) ||
-            (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException(
-                "远程网关模式必须配置有效的 HTTP(S) ControllerGateway:Endpoint。");
-        }
-
-        if (endpointUri.Scheme == Uri.UriSchemeHttp &&
-            !string.Equals(endpointUri.Host, "localhost", StringComparison.OrdinalIgnoreCase) &&
-            (!IPAddress.TryParse(endpointUri.Host, out var address) || !IPAddress.IsLoopback(address)))
-        {
-            throw new InvalidOperationException(
-                "远程网关使用 HTTP 时只能连接 loopback 地址；跨主机部署必须使用 HTTPS。");
-        }
-
-        var sharedKey = configuration["ControllerGateway:SharedKey"];
-        if (string.IsNullOrWhiteSpace(sharedKey) || Encoding.UTF8.GetByteCount(sharedKey) < 32)
-        {
-            throw new InvalidOperationException(
-                "远程网关模式必须配置至少包含 32 个 UTF-8 字节的 ControllerGateway:SharedKey。");
-        }
-    }
+    public static void ValidateControllerGateway(IConfiguration configuration) =>
+        ControllerGatewayConfiguration.Validate(configuration);
 
     /// <summary>解析 Data Protection 密钥目录；未配置时落到当前用户的本地应用数据目录。</summary>
     public static string ResolveKeysDirectory(IConfiguration configuration)

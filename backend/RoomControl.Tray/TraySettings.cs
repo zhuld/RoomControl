@@ -82,6 +82,49 @@ namespace RoomControl.Tray
             }
         }
 
+        public string GatewayDirectory
+        {
+            get { return Path.Combine(InstallDir, TrayConstants.GatewayDirectoryName); }
+        }
+
+        public string GatewayDllPath
+        {
+            get { return Path.Combine(GatewayDirectory, TrayConstants.GatewayDllFileName); }
+        }
+
+        public string GatewayExecutablePath
+        {
+            get { return Path.Combine(GatewayDirectory, TrayConstants.GatewayExeFileName); }
+        }
+
+        /// <summary>API 配置未显式切换为 InProcess 时，中控连接由独立 CIP 网关进程承担。</summary>
+        public bool UsesRemoteControllerGateway
+        {
+            get
+            {
+                var mode = ReadConfigurationValue(InstallDir, "ControllerGateway", "Mode", "ControllerGateway__Mode");
+                return !string.Equals(mode?.Trim(), "InProcess", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>独立 CIP 网关的监听地址，来自其生产配置或环境变量。</summary>
+        public string GatewayListenUrl
+        {
+            get
+            {
+                var configured = ReadConfigurationValue(
+                    GatewayDirectory, "Gateway", "ListenUrl", "Gateway__ListenUrl");
+                return string.IsNullOrWhiteSpace(configured)
+                    ? TrayConstants.DefaultGatewayListenUrl
+                    : configured.Trim().TrimEnd('/');
+            }
+        }
+
+        public string GatewayHealthUrl
+        {
+            get { return GatewayListenUrl + "/health/live"; }
+        }
+
         /// <summary>独立媒体服务的监听地址，来自其生产配置或环境变量。</summary>
         public string MediaHostListenUrl
         {

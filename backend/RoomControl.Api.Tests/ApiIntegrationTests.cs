@@ -52,8 +52,9 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         Directory.CreateDirectory(_root);
         SetEnvironment("ConnectionStrings__RoomControl", $"Data Source={Path.Combine(_root, "roomcontrol.db")}");
         SetEnvironment("ConnectionStrings__Media", $"Data Source={Path.Combine(_root, "roomcontrol.media.db")}");
-        // 集成测试使用进程内媒体服务，不依赖外部媒体主机进程。
+        // 集成测试使用进程内媒体服务与网关，不依赖外部宿主进程。
         SetEnvironment("MediaHost__Mode", "InProcess");
+        SetEnvironment("ControllerGateway__Mode", "InProcess");
         SetEnvironment("Authentication__AdminUser", "admin");
         SetEnvironment("Authentication__AdminPassword", AdminPassword);
         SetEnvironment("DataProtection__KeysPath", Path.Combine(

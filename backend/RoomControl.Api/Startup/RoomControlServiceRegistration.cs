@@ -77,6 +77,7 @@ public static class RoomControlServiceRegistration
                 ["ConnectionStrings:RoomControl"] = "Data Source=:memory:",
                 ["ConnectionStrings:Media"] = "Data Source=:memory:",
                 ["MediaHost:Mode"] = MediaHostConfiguration.InProcess,
+                ["ControllerGateway:Mode"] = ControllerGatewayConfiguration.InProcess,
                 ["SingleInstance:Enabled"] = "false",
                 ["Diagnostics:LogDirectory"] = Path.Combine(workspace, "logs"),
                 ["Authentication:AdminUser"] = "openapi-generation",
@@ -371,19 +372,18 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<ControllerAdapterFactory>();
         builder.Services.AddSingleton<IControllerAdapterFactory>(services =>
             services.GetRequiredService<ControllerAdapterFactory>());
-        if (string.Equals(
-                builder.Configuration["ControllerGateway:Mode"],
-                "Remote",
-                StringComparison.OrdinalIgnoreCase))
+        // CIP 网关默认由独立 RoomControl.Gateway.Host 进程承载；仅显式配置 InProcess 时回退到 API 进程内。
+        if (ControllerGatewayConfiguration.IsRemote(builder.Configuration))
         {
-            var gatewayEndpoint = builder.Configuration["ControllerGateway:Endpoint"]!.TrimEnd('/') + "/";
-            var gatewaySharedKey = builder.Configuration["ControllerGateway:SharedKey"]!;
+            var gatewayEndpoint = ControllerGatewayConfiguration.ResolveEndpoint(builder.Configuration)
+                .ToString().TrimEnd('/') + "/";
+            var gatewaySharedKey = ControllerGatewayConfiguration.ResolveKey(builder.Configuration);
             builder.Services.AddHttpClient("ControllerGateway", client =>
             {
                 client.BaseAddress = new Uri(gatewayEndpoint);
                 client.Timeout = TimeSpan.FromSeconds(10);
                 client.DefaultRequestHeaders.TryAddWithoutValidation(
-                    "X-RoomControl-Gateway-Key",
+                    ControllerGatewayConfiguration.HeaderName,
                     gatewaySharedKey);
             }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
@@ -400,7 +400,6 @@ public static class RoomControlServiceRegistration
         }
         else
         {
-            // 进程内网关继续作为默认路径，保留无需额外进程的单站点部署模式。
             builder.Services.AddSingleton<InProcessControllerGateway>();
             builder.Services.AddSingleton<IControllerGateway>(services =>
                 services.GetRequiredService<InProcessControllerGateway>());

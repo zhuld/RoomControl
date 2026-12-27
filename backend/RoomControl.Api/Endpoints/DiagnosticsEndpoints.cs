@@ -117,10 +117,7 @@ internal static class DiagnosticsEndpoints
                     cancellationToken)
                 : ServiceStatus("InProcess", "ok", HostVersions.Media, uptimeSeconds, null);
 
-            var gatewayRemote = string.Equals(
-                configuration["ControllerGateway:Mode"],
-                "Remote",
-                StringComparison.OrdinalIgnoreCase);
+            var gatewayRemote = ControllerGatewayConfiguration.IsRemote(configuration);
             var controllerGateway = gatewayRemote
                 ? await ProbeRemoteServiceAsync(
                     httpClientFactory,

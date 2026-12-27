@@ -4,7 +4,13 @@ using System.Text;
 using RoomControl.Gateway;
 
 var gatewayVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    // 服务模式下工作目录是系统目录，固定从程序所在目录读取 appsettings 与配置。
+    ContentRootPath = AppContext.BaseDirectory
+});
+builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Gateway");
 var sharedKey = builder.Configuration["Gateway:SharedKey"];
 if (string.IsNullOrWhiteSpace(sharedKey) || Encoding.UTF8.GetByteCount(sharedKey) < 32)
 {
@@ -27,7 +33,6 @@ if (listenUri.Scheme == Uri.UriSchemeHttp &&
 }
 
 builder.WebHost.UseUrls(listenUrl);
-builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Gateway");
 builder.Services.AddSingleton<ControllerAdapterFactory>();
 builder.Services.AddSingleton<IControllerAdapterFactory>(services =>
     services.GetRequiredService<ControllerAdapterFactory>());

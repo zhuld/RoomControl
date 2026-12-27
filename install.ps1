@@ -20,6 +20,11 @@
     [string]$MediaMode = "Remote",
     # -MediaHostListenUrl 指定独立媒体服务监听地址；仅 Remote 模式使用，HTTP 时只能使用 loopback 地址。
     [string]$MediaHostListenUrl = "http://127.0.0.1:5092",
+    # -GatewayMode 指定 CIP 网关模式：Remote（默认）由独立网关进程持有设备连接，InProcess 回退到 API 进程内。
+    [ValidateSet("Remote", "InProcess")]
+    [string]$GatewayMode = "Remote",
+    # -GatewayListenUrl 指定独立 CIP 网关监听地址；仅 Remote 模式使用，HTTP 时只能使用 loopback 地址。
+    [string]$GatewayListenUrl = "http://127.0.0.1:5091",
     # -TimeZoneId 指定生产站点的 Windows 时区 ID；空值沿用现有配置或应用默认值。
     [string]$TimeZoneId = "",
     # 反向代理终止 TLS 时强制会话 Cookie 带 Secure，并补充浏览器实际访问的来源。
@@ -60,6 +65,8 @@ RoomControl 源码安装脚本
   -ServiceName <名称>   Windows 服务名称（默认：RoomControl）
   -MediaMode <模式>     媒体服务模式：Remote（默认，独立媒体服务进程）或 InProcess
   -MediaHostListenUrl <URL> 独立媒体服务监听地址（默认：http://127.0.0.1:5092）
+  -GatewayMode <模式>   CIP 网关模式：Remote（默认，独立网关进程）或 InProcess
+  -GatewayListenUrl <URL> 独立 CIP 网关监听地址（默认：http://127.0.0.1:5091）
   -TimeZoneId <ID>      站点时区，例如 China Standard Time
   -RequireHttps         强制会话 Cookie 使用 Secure
   -AllowInsecureHttp    允许非回环 HTTP 明文传输凭据
@@ -203,7 +210,7 @@ try {
     & dotnet publish $apiProject -c Release -o $publishDirectory
     if ($LASTEXITCODE -ne 0) { throw "后端发布失败。" }
 
-    # 独立 CIP 网关作为 opt-in 进程发布；未切换配置时 API 仍使用进程内网关。
+    # 独立 CIP 网关默认启用，部署脚本会配置并托管该进程。
     Write-Host "正在发布独立 CIP 网关..."
     $gatewayPublishDirectory = Join-Path $publishDirectory "gateway"
     New-Item -ItemType Directory -Force -Path $gatewayPublishDirectory | Out-Null
@@ -249,6 +256,8 @@ try {
         ServiceName     = $ServiceName
         MediaMode       = $MediaMode
         MediaHostListenUrl = $MediaHostListenUrl
+        GatewayMode     = $GatewayMode
+        GatewayListenUrl = $GatewayListenUrl
         TimeZoneId      = $TimeZoneId
         AllowedOrigins  = $AllowedOrigins
         ServiceAccount  = $ServiceAccount

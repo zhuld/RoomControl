@@ -291,7 +291,7 @@
 }
 ```
 
-`media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`（`media` 默认 `Remote`，`controllerGateway` 默认 `InProcess`）；进程内模式也使用对应宿主项目版本（构建时分别读取 [RoomControl.Media.Host.csproj](../backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj) 与 [RoomControl.Gateway.Host.csproj](../backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj) 的 `<Version>` 并嵌入 API 程序集），独立进程模式通过内部状态端点获取版本与运行时长。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
+`media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`（两者默认均为 `Remote`）；进程内模式也使用对应宿主项目版本（构建时分别读取 [RoomControl.Media.Host.csproj](../backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj) 与 [RoomControl.Gateway.Host.csproj](../backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj) 的 `<Version>` 并嵌入 API 程序集），独立进程模式通过内部状态端点获取版本与运行时长。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
 
 ### `POST /api/backups`、`GET /api/backups`
 
