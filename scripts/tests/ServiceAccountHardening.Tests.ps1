@@ -27,6 +27,9 @@ Assert-Contains $installText 'AllowPrivilegedServiceAccount' "Source install scr
 Assert-Contains $deployText 'ModuleControl     = [ordered]@{' "Service deployment must persist module control service names"
 Assert-Contains $deployText 'CCLCSWRPWPDTLO' "Service account must receive limited service start/stop rights for status page controls"
 Assert-Contains $deployText '& sc.exe sdset $targetService ($targetSddl + $targetAce)' "Deploy script must append the service control ACE to each module service"
+if ($deployText.Contains("'depend='")) {
+    throw "API service must not declare SCM dependencies on module services; otherwise sc stop for media/gateway is rejected."
+}
 
 $mappingStart = $deployText.IndexOf('$serviceAccountSid = switch ($serviceAccountName.ToLowerInvariant()) {')
 $privilegedGateStart = $deployText.IndexOf('    if ($serviceAccountName.ToLowerInvariant() -in @(', $mappingStart)

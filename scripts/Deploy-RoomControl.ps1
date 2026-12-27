@@ -1223,7 +1223,7 @@ if ($InstallAsService) {
         }
     }
     if ($mediaRemote) {
-        # 独立媒体服务先创建并启动，API 服务通过依赖关系在它之后启动。
+        # 独立媒体服务先创建并启动；不设置 SCM 依赖，避免状态页停止媒体服务时被依赖关系阻止。
         # $mediaHostServiceBinPath 是媒体服务的 SCM 启动命令行，监听地址来自其生产配置。
         $mediaHostServiceBinPath = '"' + $mediaHostServiceExe + '"'
         # $mediaCreateArguments 是传给 sc.exe create 的媒体服务参数数组。
@@ -1275,13 +1275,8 @@ if ($InstallAsService) {
     if ($serviceAccountSid -ne 'S-1-5-18') {
         $createArguments += @('obj=', $serviceAccountName)
     }
-    # SCM 依赖确保开机时先拉起独立媒体服务与 CIP 网关，再启动 API。
-    $serviceDependencies = @()
-    if ($mediaRemote) { $serviceDependencies += $mediaServiceName }
-    if ($gatewayRemote) { $serviceDependencies += $gatewayServiceName }
-    if ($serviceDependencies.Count -gt 0) {
-        $createArguments += @('depend=', ($serviceDependencies -join '/'))
-    }
+    # 不声明对独立媒体服务与 CIP 网关的 SCM 依赖：依赖会让 sc.exe stop 被 SCM 拒绝（1051），
+    # 状态页将无法单独停止或重启它们；API 启动时已容忍独立服务尚未就绪并随后重试。
     & sc.exe @createArguments | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $ServiceName 失败。" }
     $restoreServiceOnFailure = $true

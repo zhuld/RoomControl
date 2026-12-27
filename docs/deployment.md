@@ -62,7 +62,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ### 服务模式
 
-使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。默认还会创建并启动独立媒体服务 `RoomControl.Media`（服务名为 `<ServiceName>.Media`）与独立 CIP 网关 `RoomControl.Gateway`（`<ServiceName>.Gateway`），API 服务依赖它们先启动；`-RemoveService` 会同时删除三个服务。设置页「服务状态」的模块启停按钮在服务模式下通过 `sc.exe` 控制这三个服务，服务名写入 `appsettings.Production.json` 的 `ModuleControl` 段；因此升级服务部署时仍需传入 `-InstallAsService`，以刷新服务账户的启停权限。
+使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。默认还会创建并启动独立媒体服务 `RoomControl.Media`（服务名为 `<ServiceName>.Media`）与独立 CIP 网关 `RoomControl.Gateway`（`<ServiceName>.Gateway`），三者均随系统自动启动且不设置 SCM 依赖关系（依赖会导致 SCM 拒绝停止被依赖的服务），API 启动时容忍独立服务尚未就绪并随后重试；`-RemoveService` 会同时删除三个服务。设置页「服务状态」的模块启停按钮在服务模式下通过 `sc.exe` 控制这三个服务，服务名写入 `appsettings.Production.json` 的 `ModuleControl` 段；因此升级服务部署时仍需传入 `-InstallAsService`，以刷新服务账户的启停权限并移除旧的 SCM 依赖。
 
 ```powershell
 .\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"
@@ -90,7 +90,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 网关不访问 RoomControl 数据库，API 仍是控制器配置及状态的唯一数据库写入者；内部接口只接受带有效 HMAC-SHA256 签名的请求并校验响应签名，共享密钥不随请求传输，HTTP 时仅允许 loopback。
 - 网关默认只监听 `127.0.0.1:5091`，可用 `-GatewayListenUrl` 或 `Gateway__ListenUrl` 覆盖。跨主机部署不能使用 HTTP；必须分别配置 API 与网关的 HTTPS 证书、使用 `https://` 地址并限制防火墙来源。不要把内部网关端口暴露给浏览器或非可信网络。
 
-服务模式下安装器会创建并启动 `<ServiceName>.Gateway` 服务，API 服务依赖它先启动；托盘与 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1` 在非服务模式下会同时启停独立媒体服务与网关，并把网关日志写入 `<数据目录>\logs\gateway-out.log` / `gateway-error.log`。
+服务模式下安装器会创建并启动 `<ServiceName>.Gateway` 服务，API 启动时若网关尚未就绪会自动重试连接；托盘与 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1` 在非服务模式下会同时启停独立媒体服务与网关，并把网关日志写入 `<数据目录>\logs\gateway-out.log` / `gateway-error.log`。
 
 网关停止时 API 启动不受影响，页面状态会标记网关不可用；API 不会将指令静默当作成功，控制接口会失败；控制脉冲不会因网络故障自动重试，超时结果应按“未知”处理并核验设备实际状态。启用远程模式前确认服务账号能访问设备网络。
 

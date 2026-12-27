@@ -344,6 +344,12 @@ internal static partial class WindowsServiceControl
         }
 
         var (exitCode, output) = await RunScAsync(["stop", serviceName], cancellationToken);
+        if (exitCode == 1051)
+        {
+            // 1051：ERROR_DEPENDENT_SERVICES_RUNNING，旧部署的 SCM 依赖会阻止单独停止模块服务。
+            throw new InvalidOperationException(
+                $"Windows 服务「{serviceName}」正被其他运行中的服务依赖，无法单独停止；请重新运行部署脚本以移除旧的 SCM 依赖。");
+        }
         if (exitCode != 0 && exitCode != 1062)
         {
             throw new InvalidOperationException($"停止 Windows 服务「{serviceName}」失败：{output}");
