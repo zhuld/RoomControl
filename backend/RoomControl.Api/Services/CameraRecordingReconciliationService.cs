@@ -3,7 +3,7 @@ namespace RoomControl.Api.Services;
 /// <summary>提供Camera Recording Reconciliation Service的业务操作与状态协调。</summary>
 /// <summary>执行Camera Recording Reconciliation Service的具体处理。</summary>
 public sealed class CameraRecordingReconciliationService(
-    CameraRecordingService recordings,
+    IMediaService recordings,
     ILogger<CameraRecordingReconciliationService> logger) : BackgroundService
 {
     /// <summary>执行执行Execute处理。</summary>

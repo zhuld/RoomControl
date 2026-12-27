@@ -3,6 +3,7 @@
 本文档列出 RoomControl 的全部数据库表及其职责、关键列、约束与删除行为，便于排查数据问题与评估结构变更。
 
 - 实体与映射定义：[ControlDbContext.cs](../backend/RoomControl.Api/Data/ControlDbContext.cs)
+- 媒体库映射定义：[MediaDbContext.cs](../backend/RoomControl.Api/Data/MediaDbContext.cs)
 - 实体模型：`backend/RoomControl.Api/Models/`
 - 数据库初始化：[DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs)
 - 接口字段与业务规则：[docs/api.md](./api.md)
@@ -22,11 +23,12 @@
 
 ## 1. 维护方式
 
-- 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated`，依据 [ControlDbContext.cs](../backend/RoomControl.Api/Data/ControlDbContext.cs) 的当前模型创建完整结构，包括录像表与存储位置字段。
+- 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated` 创建核心库，并由启动流程创建独立媒体库。媒体库默认位于核心数据库同目录，文件名为 `roomcontrol.media.db`，可通过 `ConnectionStrings:Media` 覆盖。
 - 已有数据库会校验表和列。仅对已知的录像回收站及录像归属旧结构，启动时先创建 SQLite 一致性备份，再以事务升级；备份或升级失败则拒绝启动。旧录像和回收站记录的账号 ID 不作推断，仅管理员可处理。其他未知结构仍明确报错。
+- 启动时将旧核心库内的录像会话、分段、回收站和回收站保留设置一次性复制到媒体库，并校验记录数后提交迁移标记。旧库中的三张录像表暂时保留为只读回滚来源；运行时的新媒体操作只写媒体库，禁止双写。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
-- 平台只使用 SQLite（WAL 模式），单文件随安装包部署，无需单独安装数据库服务。
+- 平台只使用 SQLite（WAL 模式），核心库与媒体库为独立文件，无需单独安装数据库服务。
 
 ## 2. 表清单
 
@@ -52,6 +54,18 @@
 | `TrashedRecordingSegments` | `TrashedRecordingSegment` | 已删除录像的文件路径、教室与会话快照及删除时间 |
 
 共 18 张表。
+
+迁移后核心库中的三张录像表仅用于兼容和回滚，不是当前录像数据的事实来源。录像与分段、回收站、回收站保留设置及迁移标记存放于独立媒体库；媒体库中的 `RoomId` 为不带外键的核心房间标识。
+
+媒体库包含：
+
+| 表 | 职责 |
+| --- | --- |
+| `CameraRecordings` | 手动录像会话 |
+| `CameraRecordingSegments` | 录像会话中的媒体分段 |
+| `TrashedRecordingSegments` | 已删除录像的文件与会话快照 |
+| `MediaSettings` | 媒体域设置，目前存放回收站保留天数 |
+| `Migrations` | 媒体数据迁移及反向回滚的完成标记 |
 
 ## 3. 位置与教室
 
@@ -230,7 +244,7 @@
 | `Subtitle` | string(80) | 副标题，默认「教室中控平台」 |
 | `LogoDataUrl` | string(300000) \| null | Logo 的 Data URL |
 | `LogRetentionDays` | int | 操作日志保留天数，默认 `60`，`0` 表示永久保留 |
-| `RecordingTrashRetentionDays` | int | 录像回收站保留天数，默认 `7`，范围 1–3650 |
+| `RecordingTrashRetentionDays` | int | 旧库兼容列；迁移后权威设置位于媒体库 `MediaSettings`，默认 `7`，范围 1–3650 |
 | `RecordingRoot` | string(2048) \| null | Tray 设置的录像目录；为空时使用部署配置或默认目录 |
 
 ### `Users` 账号
@@ -310,8 +324,9 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 - **运行态数据**：`Controllers.IsOnline/LastError` 与 `JoinSnapshots` 会在进程启动时重置（离线 / 低电平），不属于持久业务数据。
 - **单行表**：`SiteSettings` 只存在固定 ID 的一行，读写都按单例处理。
 - **追加写**：`AuditLogs` 与执行记录只插入、不修改，仅由保留策略或所属任务删除时清理。
-- **备份**：通过 SQLite `VACUUM INTO` 生成一致性快照（避免直接复制 WAL 文件），默认目录 `<数据目录>\backups`，保留 `Backup:RetentionCount` 份；每天凌晨 2 点（站点时区）自动执行，管理员也可调用 `POST /api/backups`。
-- **录像回收站**：`TrashedRecordingSegments` 不引用教室或录像会话外键，教室删除后仍保留快照和文件。文件留在原录像目录，清理时仅删除不再被其他记录引用的文件；数据库备份不包含视频文件。
+- **备份**：核心库与已初始化的媒体库分别通过 SQLite `VACUUM INTO` 生成一致性快照（避免直接复制 WAL 文件），默认目录 `<数据目录>\backups`，各保留 `Backup:RetentionCount` 份；每天凌晨 2 点（站点时区）自动执行，管理员也可调用 `POST /api/backups`。视频文件和 Data Protection 密钥不包含在数据库快照中，必须单独纳入备份。
+- **录像回收站**：媒体库 `TrashedRecordingSegments` 不引用教室或录像会话外键，教室删除后仍保留名称快照和文件。文件留在原录像目录，清理时仅删除不再被其他记录引用的文件。
+- **存储回滚**：停止 API 后执行 `RoomControl.Api.exe --rollback-media-storage`（Linux 使用 `dotnet RoomControl.Api.dll --rollback-media-storage`），将当前媒体数据事务性回写核心库并清空媒体库迁移标记；完成后才能恢复上一版程序。命令失败时不得部署旧版。
 
 ## 10. 变更须知
 

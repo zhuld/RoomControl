@@ -110,7 +110,7 @@ moq: no
 paths: {}
 ```
 
-非 Windows 服务部署且由 Tray 启动平台时，手动录像优先使用 Tray 程序「设置 → 录像目录」指定的路径；留空时使用 `RecordingStorage__Root` 或 `Camera__RecordingRoot` 部署配置，仍未配置时保存在数据库文件所在目录的 `recordings` 子目录。新安装默认配置为所选盘符的 `RoomControl\Recordings`，Windows 服务同样使用部署配置。修改后需重启平台，仅影响新录像。录像目录不能含 `%`，以免被 MediaMTX 解释为路径模板。已有和正在录制的录像仍保存在原位置，不自动迁移；升级前产生的录像仍使用原先的应用内容目录 `data\recordings`（或原 `Camera__RecordingRoot` 配置），升级后请保留该部署配置与目录。新片段文件名为「楼栋_楼层_教室_时间.mp4」；文件系统不允许的字符会替换为下划线，名称组合超过文件系统长度限制时无法开始录制。旧录像不会自动改名。录像文件不属于数据库备份，需单独备份所有使用过的录像目录并控制访问权限。
+非 Windows 服务部署且由 Tray 启动平台时，手动录像优先使用 Tray 程序「设置 → 录像目录」指定的路径；留空时使用 `RecordingStorage__Root` 或 `Camera__RecordingRoot` 部署配置，仍未配置时保存在核心数据库文件所在目录的 `recordings` 子目录。新安装默认配置为所选盘符的 `RoomControl\Recordings`，Windows 服务同样使用部署配置。修改后需重启平台，仅影响新录像。录像目录不能含 `%`，以免被 MediaMTX 解释为路径模板。已有和正在录制的录像仍保存在原位置，不自动迁移；升级前产生的录像仍使用原先的应用内容目录 `data\recordings`（或原 `Camera__RecordingRoot` 配置），升级后请保留该部署配置与目录。新片段文件名为「楼栋_楼层_教室_时间.mp4」；文件系统不允许的字符会替换为下划线，名称组合超过文件系统长度限制时无法开始录制。旧录像不会自动改名。媒体数据库快照不包含视频文件，需另外备份所有使用过的录像目录；整体备份还应包含 Data Protection 密钥环。
 
 若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
 
@@ -206,6 +206,8 @@ sudo chown -R root:root /opt/roomcontrol
 ```ini
 ASPNETCORE_URLS=http://127.0.0.1:5000
 ConnectionStrings__RoomControl=Data Source=/var/lib/roomcontrol/roomcontrol.db
+# 可选；默认使用同目录的 roomcontrol.media.db，必须与核心库分开。
+ConnectionStrings__Media=Data Source=/var/lib/roomcontrol/roomcontrol.media.db
 DataProtection__KeysPath=/var/lib/roomcontrol/keys
 Diagnostics__LogDirectory=/var/log/roomcontrol
 Backup__Directory=/var/lib/roomcontrol/backups
@@ -357,19 +359,27 @@ Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并
 
 ### 自动备份
 
-平台每天凌晨 2 点（站点时区）使用 SQLite `VACUUM INTO` 生成一致性快照，写入 `<数据目录>\backups`，默认保留 14 份，超出后自动删除最旧文件。
+平台每天凌晨 2 点（站点时区）分别为核心数据库和已初始化的媒体数据库使用 SQLite `VACUUM INTO` 生成一致性快照，写入 `<数据目录>\backups`；两类快照分别默认保留 14 份。文件名以 `roomcontrol-` 和 `roomcontrol-media-` 区分。
 
 管理员也可调用 `POST /api/backups` 手动触发备份。
 
 ### 手动备份建议
 
-建议定期整体备份数据目录（含 `roomcontrol.db` 与 `keys` 密钥环）。密钥环丢失后，既有会话失效且摄像头密码无法解密。
+建议定期整体备份数据目录（含 `roomcontrol.db`、`roomcontrol.media.db`、`keys` 密钥环、`backups`）以及录像根目录。密钥环丢失后，既有会话失效且摄像头密码无法解密。手动指定 `ConnectionStrings__Media` 到数据目录外时，也要同步纳入备份。
 
 ### 升级与回滚
 
 升级时再次运行安装脚本会保留数据库并跳过凭据提示，沿用现有管理员账号与密码。初始管理员密码只在数据库首次创建管理员时生效。
 
-升级录像回收站或录像归属结构时，若检测到受支持的旧数据库结构，程序会先在备份目录创建一致性备份，再自动升级结构；备份或升级失败则不会继续启动。旧录像的账号归属不作推断，仅管理员可删除。录像文件不在数据库备份中，升级前仍需单独备份录像目录。
+首次启用媒体存储分离时，API 会把旧核心库中的录像会话、分段、回收站和保留设置复制到媒体库，并校验数量；旧表暂时保留只读，以供回滚。升级前请备份两个数据库、全部录像目录和 Data Protection 密钥。
+
+若需回滚到不支持媒体库的旧版，先停止 API 服务，然后使用当前版本的程序执行数据回滚命令；命令成功后再恢复上一版程序文件：
+
+```powershell
+.\RoomControl.Api.exe --rollback-media-storage
+```
+
+Linux 使用 `dotnet RoomControl.Api.dll --rollback-media-storage`。命令会把当前媒体数据回写旧核心库，并清空媒体库及其迁移标记，以便旧版继续写入、后续升级可重新迁移。命令失败时不得部署旧版；视频文件仍留在原录像目录，程序回滚不会复制或恢复视频文件。
 
 升级前脚本会：
 
@@ -377,7 +387,7 @@ Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并
 2. 把当前安装文件完整复制到 `安装目录\previous`（复制完成后写入 `backup-complete.txt` 标记）。
 3. 生成 `Rollback-RoomControl.ps1`。
 
-回滚会恢复上一版程序文件、清理新版新增的程序文件（保留 `appsettings*.json` 等配置）。备份只能使用一次。回滚只恢复程序文件，不降级数据库结构；如升级已执行迁移，请从备份目录恢复对应数据库备份。
+部署脚本的回滚会恢复上一版程序文件、清理新版新增的程序文件（保留 `appsettings*.json` 等配置）。备份只能使用一次。该脚本不负责媒体数据回滚：回退到旧版前必须先成功执行 `--rollback-media-storage`；数据库快照恢复则应同时恢复核心库、媒体库和录像文件。
 
 若升级中途失败，脚本会尝试重新启动此前停止或新建的 Windows 服务，避免平台停在停止状态。
 

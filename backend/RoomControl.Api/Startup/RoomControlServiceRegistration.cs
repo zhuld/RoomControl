@@ -75,6 +75,7 @@ public static class RoomControlServiceRegistration
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:RoomControl"] = "Data Source=:memory:",
+                ["ConnectionStrings:Media"] = "Data Source=:memory:",
                 ["SingleInstance:Enabled"] = "false",
                 ["Diagnostics:LogDirectory"] = Path.Combine(workspace, "logs"),
                 ["Authentication:AdminUser"] = "openapi-generation",
@@ -108,6 +109,8 @@ public static class RoomControlServiceRegistration
 
         // connectionString：保存connection String值。
         var connectionString = builder.Configuration.GetConnectionString("RoomControl")!;
+        var mediaConnectionString = MediaStorageConnectionString.Resolve(
+            builder.Configuration, connectionString);
         // knownForwardedProxies：保存known Forwarded Proxies值。
         var knownForwardedProxies = StartupConfigurationValidator.ResolveKnownProxies(builder.Configuration);
 
@@ -115,6 +118,7 @@ public static class RoomControlServiceRegistration
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         // 平台只使用 SQLite：单站点内网部署无需额外数据库服务，模型与迁移均可按 SQLite 优化。
         builder.Services.AddDbContextFactory<ControlDbContext>(options => options.UseSqlite(connectionString));
+        builder.Services.AddDbContextFactory<MediaDbContext>(options => options.UseSqlite(mediaConnectionString));
 
         AddCookieAuthentication(builder);
         builder.Services.AddSignalR();
@@ -388,7 +392,14 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<CameraPtzClient>();
         builder.Services.AddSingleton<RoomControlDiagnostics>();
         builder.Services.AddSingleton<BackupService>();
+        builder.Services.AddSingleton<MediaRoomCatalog>();
+        builder.Services.AddSingleton<IMediaRoomCatalog>(services =>
+            services.GetRequiredService<MediaRoomCatalog>());
+        builder.Services.AddSingleton<MediaStorageMigrator>();
+        builder.Services.AddSingleton<MediaStorageRollbackService>();
         builder.Services.AddSingleton<CameraRecordingService>();
+        builder.Services.AddSingleton<IMediaService>(services =>
+            services.GetRequiredService<CameraRecordingService>());
         builder.Services.AddSingleton<RecordingPreviewService>();
         builder.Services.AddHostedService<CameraRecordingReconciliationService>();
         builder.Services.AddSingleton<ControllerStateStore>();

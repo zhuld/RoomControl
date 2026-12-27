@@ -50,10 +50,15 @@ public static class RoomControlBootstrapper
                 migratedPasswords);
         }
 
+        var mediaDb = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+        await mediaDb.Database.EnsureCreatedAsync(CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<MediaStorageMigrator>()
+            .MigrateIfRequiredAsync(CancellationToken.None);
+
         // 启动时先按保留策略清理一次，避免停机期间积累的过期日志继续留在库中。
         await scope.ServiceProvider.GetRequiredService<AuditLogRetentionService>()
             .PurgeExpiredAsync(CancellationToken.None);
-        await scope.ServiceProvider.GetRequiredService<CameraRecordingService>()
+        await scope.ServiceProvider.GetRequiredService<IMediaService>()
             .PurgeExpiredTrashAsync(CancellationToken.None);
         await scope.ServiceProvider.GetRequiredService<ScheduleService>()
             .RestoreAsync(CancellationToken.None);

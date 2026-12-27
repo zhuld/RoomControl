@@ -66,6 +66,11 @@ public sealed class RecordingTrashClearTests(RoomControlApiFactory factory) : IC
                          .CreateDbContextAsync())
         {
             db.Rooms.Add(room);
+            await db.SaveChangesAsync();
+        }
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+                         .CreateDbContextAsync())
+        {
             db.CameraRecordings.Add(recording);
             db.CameraRecordingSegments.Add(new CameraRecordingSegment
             {
@@ -83,7 +88,7 @@ public sealed class RecordingTrashClearTests(RoomControlApiFactory factory) : IC
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/camera/recordings/trash")).StatusCode);
         Assert.False(File.Exists(deletedPath));
         Assert.True(File.Exists(sharedPath));
-        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                          .CreateDbContextAsync())
         {
             Assert.False(await db.TrashedRecordingSegments.AnyAsync(item => item.Id == deleted.Id || item.Id == shared.Id));
@@ -120,7 +125,7 @@ public sealed class RecordingTrashClearTests(RoomControlApiFactory factory) : IC
             DirectoryName = directoryName, StorageRoot = factory.RecordingDirectory,
             FileName = "../outside.mp4", DeletedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-1)
         };
-        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                          .CreateDbContextAsync())
         {
             db.TrashedRecordingSegments.AddRange(first, invalid);
@@ -130,7 +135,7 @@ public sealed class RecordingTrashClearTests(RoomControlApiFactory factory) : IC
         Assert.Equal(HttpStatusCode.InternalServerError, (await admin.DeleteAsync("/api/camera/recordings/trash")).StatusCode);
         Assert.False(File.Exists(path));
         // verify：保存verify值。
-        await using var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using var verify = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
             .CreateDbContextAsync();
         Assert.False(await verify.TrashedRecordingSegments.AnyAsync(item => item.Id == first.Id));
         Assert.True(await verify.TrashedRecordingSegments.AnyAsync(item => item.Id == invalid.Id));

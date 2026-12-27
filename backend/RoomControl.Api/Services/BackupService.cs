@@ -16,10 +16,13 @@ public sealed class BackupService(
     IDbContextFactory<ControlDbContext> contextFactory,
     IConfiguration configuration,
     TimeProvider timeProvider,
-    ILogger<BackupService> logger)
+    ILogger<BackupService> logger,
+    IDbContextFactory<MediaDbContext>? mediaContextFactory = null,
+    IMediaService? mediaService = null)
 {
     /// <summary>编译时常量；初始化值为 "roomcontrol-"。</summary>
     private const string FilePrefix = "roomcontrol-";
+    private const string MediaFilePrefix = "roomcontrol-media-";
     /// <summary>编译时常量；初始化值为 ".db"。</summary>
     private const string FileSuffix = ".db";
 
@@ -84,36 +87,7 @@ public sealed class BackupService(
             path = Path.Combine(directory, fileName);
         }
 
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
-        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        // connection：已建立或待关闭的连接。
-        var connection = db.Database.GetDbConnection();
-        // shouldClose：保存should Close值。
-        var shouldClose = connection.State != ConnectionState.Open;
-        if (shouldClose)
-        {
-            await connection.OpenAsync(cancellationToken);
-        }
-
-        try
-        {
-            // command：待执行的命令或数据库命令。
-            await using var command = connection.CreateCommand();
-            command.CommandText = "VACUUM INTO $path";
-            // pathParameter：保存path Parameter值。
-            var pathParameter = command.CreateParameter();
-            pathParameter.ParameterName = "$path";
-            pathParameter.Value = path;
-            command.Parameters.Add(pathParameter);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-        finally
-        {
-            if (shouldClose)
-            {
-                await connection.CloseAsync();
-            }
-        }
+        await CreateSnapshotAsync(contextFactory, path, cancellationToken);
 
         // file：新创建的 本次读取或写入的文件。
         var file = new FileInfo(path);
@@ -122,7 +96,8 @@ public sealed class BackupService(
             fileName,
             file.Length);
 
-        PruneOldBackups(directory);
+        PruneOldBackups(directory, FilePrefix);
+        await CreateMediaSnapshotIfAvailableAsync(directory, timestamp, cancellationToken);
         return new BackupInfo(fileName, file.Length, file.LastWriteTimeUtc);
     }
 
@@ -144,12 +119,105 @@ public sealed class BackupService(
     }
 
     /// <summary>执行Prune Old Backups的具体处理。</summary>
-    private void PruneOldBackups(string directory)
+    private async Task CreateMediaSnapshotIfAvailableAsync(
+        string directory,
+        string timestamp,
+        CancellationToken cancellationToken)
+    {
+        if (mediaContextFactory is null)
+            return;
+
+        async Task<bool> CreateAsync()
+        {
+            await using var media = await mediaContextFactory.CreateDbContextAsync(cancellationToken);
+            if (!await media.Database.CanConnectAsync(cancellationToken) ||
+                !await HasMigrationTableAsync(media, cancellationToken) ||
+                !await media.Migrations.AnyAsync(cancellationToken))
+            {
+                return false;
+            }
+
+            var fileName = $"{MediaFilePrefix}{timestamp}{FileSuffix}";
+            var path = Path.Combine(directory, fileName);
+            if (File.Exists(path))
+                path = Path.Combine(directory, $"{MediaFilePrefix}{timestamp}-{Guid.NewGuid():N}{FileSuffix}");
+
+            await CreateSnapshotAsync(mediaContextFactory, path, cancellationToken);
+            var file = new FileInfo(path);
+            logger.LogInformation(
+                "Media database backup created: {FileName} ({SizeBytes} bytes).",
+                file.Name,
+                file.Length);
+            return true;
+        }
+
+        var created = mediaService is null
+            ? await CreateAsync()
+            : await mediaService.RunExclusiveAsync(CreateAsync, cancellationToken);
+        if (created)
+            PruneOldBackups(directory, MediaFilePrefix);
+        else
+            logger.LogInformation("Media database backup skipped because media storage is not initialized.");
+    }
+
+    private static async Task CreateSnapshotAsync<TContext>(
+        IDbContextFactory<TContext> factory,
+        string path,
+        CancellationToken cancellationToken)
+        where TContext : DbContext
+    {
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var connection = db.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+            await connection.OpenAsync(cancellationToken);
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "VACUUM INTO $path";
+            var pathParameter = command.CreateParameter();
+            pathParameter.ParameterName = "$path";
+            pathParameter.Value = path;
+            command.Parameters.Add(pathParameter);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        finally
+        {
+            if (shouldClose)
+                await connection.CloseAsync();
+        }
+    }
+
+    private static async Task<bool> HasMigrationTableAsync(
+        MediaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+            await connection.OpenAsync(cancellationToken);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'Migrations'";
+            return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) > 0;
+        }
+        finally
+        {
+            if (shouldClose)
+                await connection.CloseAsync();
+        }
+    }
+
+    private void PruneOldBackups(string directory, string prefix)
     {
         // retention：保存retention值。
         var retention = Math.Clamp(configuration.GetValue("Backup:RetentionCount", 14), 1, 365);
         // backups：保存backups值。
-        var backups = Directory.GetFiles(directory, $"{FilePrefix}*{FileSuffix}")
+        var backups = Directory.GetFiles(directory, $"{prefix}*{FileSuffix}")
+            .Where(path => prefix != FilePrefix ||
+                !Path.GetFileName(path).StartsWith(MediaFilePrefix, StringComparison.Ordinal))
             .OrderByDescending(path => Path.GetFileName(path), StringComparer.Ordinal)
             .ToList();
         // stale：当前循环迭代出的元素。

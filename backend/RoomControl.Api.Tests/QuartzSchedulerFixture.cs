@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Data.Sqlite;
 using Quartz;
 using System.Net;
 using RoomControl.Api.Data;
@@ -20,6 +21,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
 {
     /// <summary>保存用于services的类型级状态。</summary>
     private readonly ServiceProvider services;
+    private readonly List<(ServiceProvider Provider, SqliteConnection Connection)> mediaStores = [];
 
     /// <summary>执行Quartz Scheduler Fixture的具体处理。</summary>
     public QuartzSchedulerFixture()
@@ -43,9 +45,24 @@ public sealed class QuartzSchedulerFixture : IDisposable
     /// <summary>获取或设置SchedulerFactory的当前值。</summary>
     public ISchedulerFactory SchedulerFactory => services.GetRequiredService<ISchedulerFactory>();
 
+    public IDbContextFactory<MediaDbContext> CreateMediaContextFactory()
+    {
+        var connection = new SqliteConnection($"Data Source=file:media-{Guid.NewGuid():N}?mode=memory&cache=shared");
+        connection.Open();
+        var collection = new ServiceCollection();
+        collection.AddDbContextFactory<MediaDbContext>(options => options.UseSqlite(connection));
+        var provider = collection.BuildServiceProvider();
+        mediaStores.Add((provider, connection));
+        var factory = provider.GetRequiredService<IDbContextFactory<MediaDbContext>>();
+        using var db = factory.CreateDbContext();
+        db.Database.EnsureCreated();
+        return factory;
+    }
+
     /// <summary>创建Config Transfer Service。</summary>
     public ConfigTransferService CreateConfigTransferService(
         IDbContextFactory<ControlDbContext> contextFactory,
+        IDbContextFactory<MediaDbContext> mediaContextFactory,
         ScheduleService scheduleService)
     {
         // configuration：保存configuration值。
@@ -58,7 +75,8 @@ public sealed class QuartzSchedulerFixture : IDisposable
         // mediaMtx：保存media Mtx值。
         var mediaMtx = new MediaMtxClient(new HttpClient(new MediaMtxStubHandler()), configuration);
         // recordings：新创建的 本次查询到的录像集合。
-        var recordings = new CameraRecordingService(contextFactory, mediaMtx, TestSecrets.Protector,
+        var recordings = new CameraRecordingService(mediaContextFactory, new MediaRoomCatalog(contextFactory),
+            mediaMtx, TestSecrets.Protector,
             configuration, new TestEnvironment(), services.GetRequiredService<ILogger<CameraRecordingService>>());
         return new(
             contextFactory,
@@ -100,5 +118,10 @@ public sealed class QuartzSchedulerFixture : IDisposable
     // 释放后若其它测试宿主再次使用调度器，就会访问已释放的 LoggerFactory。
     public void Dispose()
     {
+        foreach (var (provider, connection) in mediaStores)
+        {
+            provider.Dispose();
+            connection.Dispose();
+        }
     }
 }

@@ -31,6 +31,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         using var provider = services.BuildServiceProvider();
         // contextFactory：保存context Factory值。
         var contextFactory = provider.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        var mediaContextFactory = quartz.CreateMediaContextFactory();
 
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
@@ -110,7 +111,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         // scheduleService：schedule Service业务服务。
         var scheduleService = quartz.CreateService(contextFactory);
         // transfer：保存transfer值。
-        var transfer = quartz.CreateConfigTransferService(contextFactory, scheduleService);
+        var transfer = quartz.CreateConfigTransferService(contextFactory, mediaContextFactory, scheduleService);
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             await scheduleService.CreateGroupAsync(
@@ -148,20 +149,13 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         Assert.Equal(2, document.ManualTasks![0].Targets!.Count);
 
         // 导入前改动数据，确认导出的文件内容会覆盖这些改动。
+        Guid recordingRoomId;
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             db.Rooms.Add(new Room { Name = "临时教室", Building = "A 栋", Floor = "1F" });
             // oldRoom：保存old Room值。
             var oldRoom = await db.Rooms.SingleAsync(room => room.Name == "A101");
-            // recording：新创建的 当前录像对象。
-            var recording = new CameraRecording
-            {
-                RoomId = oldRoom.Id, Actor = "admin", Status = CameraRecordingStatus.Completed,
-                StorageRoot = Path.GetTempPath(), DirectoryName = Guid.NewGuid().ToString("N")
-            };
-            db.CameraRecordings.Add(recording);
-            db.CameraRecordingSegments.Add(new CameraRecordingSegment
-                { RecordingId = recording.Id, FileName = "video.mp4", SizeBytes = 2 });
+            recordingRoomId = oldRoom.Id;
             // settings：异步操作返回的 当前加载或待保存的设置。
             var settings = await db.SiteSettings.SingleAsync();
             settings.DisplayName = "被覆盖的名称";
@@ -173,8 +167,21 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             });
             await db.SaveChangesAsync();
         }
+        await using (var db = await mediaContextFactory.CreateDbContextAsync())
+        {
+            // recording：新创建的 当前录像对象。
+            var recording = new CameraRecording
+            {
+                RoomId = recordingRoomId, Actor = "admin", Status = CameraRecordingStatus.Completed,
+                StorageRoot = Path.GetTempPath(), DirectoryName = Guid.NewGuid().ToString("N")
+            };
+            db.CameraRecordings.Add(recording);
+            db.CameraRecordingSegments.Add(new CameraRecordingSegment
+                { RecordingId = recording.Id, FileName = "video.mp4", SizeBytes = 2 });
+            await db.SaveChangesAsync();
+        }
 
-        await using (var db = await contextFactory.CreateDbContextAsync())
+        await using (var db = await mediaContextFactory.CreateDbContextAsync())
         {
             await db.CameraRecordings.ExecuteUpdateAsync(
                 setters => setters.SetProperty(item => item.Status, CameraRecordingStatus.Recording));
@@ -183,6 +190,9 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
             Assert.True(await db.Rooms.AnyAsync(room => room.Name == "临时教室"));
+        }
+        await using (var db = await mediaContextFactory.CreateDbContextAsync())
+        {
             await db.CameraRecordings.ExecuteUpdateAsync(
                 setters => setters.SetProperty(item => item.Status, CameraRecordingStatus.Completed));
         }
@@ -230,6 +240,9 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
             // 账号与操作日志不参与导入，导入前后的记录都保留。
             Assert.Equal("operator", (await db.Users.SingleAsync()).Username);
             Assert.Equal(2, await db.AuditLogs.CountAsync());
+        }
+        await using (var db = await mediaContextFactory.CreateDbContextAsync())
+        {
             // trashed：保存trashed值。
             var trashed = await db.TrashedRecordingSegments.SingleAsync();
             Assert.Equal("A101", trashed.RoomName);
@@ -252,6 +265,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         using var provider = services.BuildServiceProvider();
         // contextFactory：保存context Factory值。
         var contextFactory = provider.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        var mediaContextFactory = quartz.CreateMediaContextFactory();
 
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
@@ -266,6 +280,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         // transfer：保存transfer值。
         var transfer = quartz.CreateConfigTransferService(
             contextFactory,
+            mediaContextFactory,
             quartz.CreateService(contextFactory));
         // document：新创建的 已解析的结构化文档。
         var document = new ConfigDocument(
@@ -306,6 +321,7 @@ public sealed class ConfigTransferTests(QuartzSchedulerFixture quartz)
         // transfer：保存transfer值。
         var transfer = quartz.CreateConfigTransferService(
             new StubDbContextFactory(),
+            quartz.CreateMediaContextFactory(),
             quartz.CreateService(new StubDbContextFactory()));
 
         // document：新创建的 已解析的结构化文档。

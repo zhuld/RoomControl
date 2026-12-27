@@ -1,4 +1,6 @@
 // RoomControl API 入口：只保留启动顺序，具体注册、管道与初始化分别见 Startup 目录。
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Services;
 using RoomControl.Api.Startup;
 
@@ -6,6 +8,15 @@ using RoomControl.Api.Startup;
 var apiVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
 var resetAdminPasswordRequested = AdminPasswordResetCommand.IsRequested(args);
+var rollbackMediaStorageRequested = args.Any(argument =>
+    string.Equals(argument, "--rollback-media-storage", StringComparison.OrdinalIgnoreCase));
+if (resetAdminPasswordRequested && rollbackMediaStorageRequested)
+{
+    Console.Error.WriteLine("不能同时请求管理员密码重置和媒体存储回滚。");
+    Environment.ExitCode = 2;
+    return;
+}
+
 string? resetAdminUsername = null;
 if (resetAdminPasswordRequested &&
     !AdminPasswordResetCommand.TryParseArguments(args, out resetAdminUsername, out var argumentError))
@@ -19,7 +30,8 @@ if (resetAdminPasswordRequested &&
 var initializeDatabaseOnly = args.Any(argument =>
     string.Equals(argument, "--init-database", StringComparison.OrdinalIgnoreCase));
 
-var builder = WebApplication.CreateBuilder(resetAdminPasswordRequested ? [] : args);
+var builder = WebApplication.CreateBuilder(
+    resetAdminPasswordRequested || rollbackMediaStorageRequested ? [] : args);
 RoomControlRuntime runtime;
 try
 {
@@ -35,6 +47,23 @@ catch (InvalidOperationException exception)
 }
 
 var app = builder.Build();
+if (rollbackMediaStorageRequested)
+{
+    try
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<MediaStorageRollbackService>()
+            .RollbackAsync(CancellationToken.None);
+        Console.WriteLine("媒体数据库数据已回写核心数据库；现在可以回滚上一版 RoomControl 程序。");
+    }
+    catch (Exception exception) when (exception is InvalidOperationException or DbUpdateException or SqliteException)
+    {
+        Console.Error.WriteLine($"媒体存储回滚失败：{exception.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (resetAdminPasswordRequested)
 {
     // firstPassword：保存first Password值。

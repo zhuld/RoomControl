@@ -254,7 +254,7 @@ internal static class RoomEndpoints
             ScheduleService scheduleService,
             ManualTaskService manualTaskService,
             MediaMtxClient mediaMtx,
-            CameraRecordingService recordingService,
+            IMediaService recordingService,
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
@@ -265,7 +265,7 @@ internal static class RoomEndpoints
                     .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                     ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
                 EndpointHelpers.EnsureVersion(room.Version, version);
-                await recordingService.TrashRoomsAsync(db, [room.Id], cancellationToken);
+                await recordingService.TrashRoomsAsync([room.Id], cancellationToken);
                 if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0)
                     await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
                 if (room.Controller is { } controller)
@@ -429,13 +429,9 @@ internal static class RoomEndpoints
             .RequireAuthorization("OperatorOrAdmin");
 
         api.MapGet("/camera/recording-rooms", async (
-            ControlDbContext db,
+            IMediaService recordings,
             CancellationToken cancellationToken) =>
-            Results.Ok(await db.CameraRecordings.AsNoTracking()
-                .Where(recording => recording.Status == CameraRecordingStatus.Recording)
-                .Select(recording => recording.RoomId)
-                .Distinct()
-                .ToArrayAsync(cancellationToken)))
+            Results.Ok(await recordings.GetRecordingRoomIdsAsync(cancellationToken)))
             .WithDescription("查询当前正在录像的教室 ID。")
             .Produces<Guid[]>();
 
@@ -446,7 +442,7 @@ internal static class RoomEndpoints
             DateTimeOffset? startUtc,
             DateTimeOffset? endUtc,
             ClaimsPrincipal user,
-            CameraRecordingService recordings,
+            IMediaService recordings,
             CancellationToken cancellationToken) =>
             Results.Ok(await recordings.ListAsync(building, floor, roomId, startUtc, endUtc, RecordingAccessFor(user), cancellationToken)))
             .WithDescription("按楼栋、楼层、教室或录像开始时间查询；startUtc 包含、endUtc 不包含。")
@@ -454,14 +450,14 @@ internal static class RoomEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .RequireAuthorization("OperatorOrAdmin");
 
-        api.MapGet("/camera/recordings/trash", async (ClaimsPrincipal user, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+        api.MapGet("/camera/recordings/trash", async (ClaimsPrincipal user, IMediaService recordings, CancellationToken cancellationToken) =>
             Results.Ok(await recordings.ListTrashAsync(RecordingAccessFor(user), cancellationToken)))
             .WithSummary("查询录像回收站")
             .WithDescription("操作员可查看全部记录，但只能恢复自己删除的录像。")
             .Produces<IReadOnlyList<TrashedRecordingSegmentResponse>>()
             .RequireAuthorization("OperatorOrAdmin");
 
-        api.MapDelete("/camera/recordings/trash", async (CameraRecordingService recordings, CancellationToken cancellationToken) =>
+        api.MapDelete("/camera/recordings/trash", async (IMediaService recordings, CancellationToken cancellationToken) =>
         {
             await recordings.ClearTrashAsync(cancellationToken);
             return TypedResults.NoContent();
@@ -470,14 +466,14 @@ internal static class RoomEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .RequireAuthorization("AdminOnly");
 
-        api.MapGet("/camera/recordings/trash/settings", async (CameraRecordingService recordings, CancellationToken cancellationToken) =>
+        api.MapGet("/camera/recordings/trash/settings", async (IMediaService recordings, CancellationToken cancellationToken) =>
             Results.Ok(new RecordingTrashSettingsResponse(await recordings.GetTrashRetentionDaysAsync(cancellationToken))))
             .WithSummary("查询录像回收站保留天数")
             .Produces<RecordingTrashSettingsResponse>()
             .RequireAuthorization("AdminOnly");
 
         api.MapPut("/camera/recordings/trash/settings", async (
-            UpdateRecordingTrashSettingsRequest request, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            UpdateRecordingTrashSettingsRequest request, IMediaService recordings, CancellationToken cancellationToken) =>
         {
             await recordings.SetTrashRetentionDaysAsync(request.RetentionDays, cancellationToken);
             return Results.Ok(new RecordingTrashSettingsResponse(request.RetentionDays));
@@ -485,7 +481,7 @@ internal static class RoomEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest).RequireAuthorization("AdminOnly");
 
         api.MapGet("/camera/recordings/trash/{trashId:guid}", async (
-            Guid trashId, CameraRecordingService recordings, HttpContext context, CancellationToken cancellationToken) =>
+            Guid trashId, IMediaService recordings, HttpContext context, CancellationToken cancellationToken) =>
         {
             // file：异步操作返回的 本次读取或写入的文件。
             var file = await recordings.ResolveTrashDownloadAsync(trashId, cancellationToken);
@@ -494,7 +490,7 @@ internal static class RoomEndpoints
         }).WithSummary("下载回收站录像").RequireRateLimiting("recording").RequireAuthorization("AdminOnly");
 
         api.MapPost("/camera/recordings/trash/{trashId:guid}/restore", async (
-            Guid trashId, ClaimsPrincipal user, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Guid trashId, ClaimsPrincipal user, IMediaService recordings, CancellationToken cancellationToken) =>
         {
             return await recordings.RestoreTrashAsync(trashId, RecordingAccessFor(user), cancellationToken)
                 ? Results.NoContent() : Results.Forbid();
@@ -503,7 +499,7 @@ internal static class RoomEndpoints
             .RequireAuthorization("OperatorOrAdmin");
 
         api.MapDelete("/camera/recordings/trash/{trashId:guid}", async (
-            Guid trashId, CameraRecordingService recordings, CancellationToken cancellationToken) =>
+            Guid trashId, IMediaService recordings, CancellationToken cancellationToken) =>
         {
             await recordings.DeleteTrashAsync(trashId, cancellationToken);
             return Results.NoContent();
@@ -511,7 +507,7 @@ internal static class RoomEndpoints
 
         api.MapGet("/rooms/{roomId:guid}/camera/recordings", async (
             Guid roomId,
-            CameraRecordingService recordings,
+            IMediaService recordings,
             CancellationToken cancellationToken) =>
             Results.Ok(await recordings.GetStatusAsync(roomId, cancellationToken)))
             .WithDescription("查询教室摄像头的录制状态和录像片段。")
@@ -520,7 +516,7 @@ internal static class RoomEndpoints
         api.MapPost("/rooms/{roomId:guid}/camera/recordings/start", async (
             Guid roomId,
             HttpContext httpContext,
-            CameraRecordingService recordings,
+            IMediaService recordings,
             CancellationToken cancellationToken) =>
         {
             // actor：保存actor值。
@@ -533,7 +529,7 @@ internal static class RoomEndpoints
 
         api.MapPost("/rooms/{roomId:guid}/camera/recordings/stop", async (
             Guid roomId,
-            CameraRecordingService recordings,
+            IMediaService recordings,
             CancellationToken cancellationToken) =>
             Results.Ok(await recordings.StopAsync(roomId, cancellationToken)))
             .WithDescription("停止手动录像并落盘已录制片段。")
@@ -545,7 +541,7 @@ internal static class RoomEndpoints
             Guid recordingId,
             Guid segmentId,
             bool? preview,
-            CameraRecordingService recordings,
+            IMediaService recordings,
             RecordingPreviewService previews,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
@@ -571,7 +567,7 @@ internal static class RoomEndpoints
             Guid recordingId,
             Guid segmentId,
             ClaimsPrincipal user,
-            CameraRecordingService recordings,
+            IMediaService recordings,
             CancellationToken cancellationToken) =>
         {
             return await recordings.DeleteSegmentAsync(roomId, recordingId, segmentId, RecordingAccessFor(user), cancellationToken)
@@ -590,7 +586,7 @@ internal static class RoomEndpoints
             Guid recordingId,
             bool? onlyIfEmpty,
             ClaimsPrincipal user,
-            CameraRecordingService recordings,
+            IMediaService recordings,
             CancellationToken cancellationToken) =>
         {
             await recordings.DeleteAsync(roomId, recordingId, onlyIfEmpty == true, RecordingAccessFor(user).UserId, cancellationToken);

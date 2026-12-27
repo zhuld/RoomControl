@@ -250,7 +250,7 @@
 
 ### `POST /api/backups`、`GET /api/backups`
 
-仅 `admin`。`POST` 立即使用 SQLite `VACUUM INTO` 生成一致性快照并返回 `{ fileName, sizeBytes, createdAtUtc }`；`GET` 按时间倒序列出已有备份。默认写入 `<数据目录>\backups`（可通过 `Backup:Directory` 覆盖），保留 `Backup:RetentionCount`（默认 14）份，超出后自动删除最旧文件。调度器每天凌晨 2 点（站点时区）自动执行一次。
+仅 `admin`。`POST` 立即为核心数据库和已初始化的独立媒体数据库分别使用 SQLite `VACUUM INTO` 生成一致性快照，并返回核心库快照 `{ fileName, sizeBytes, createdAtUtc }`；`GET` 按时间倒序列出两类数据库快照，媒体库文件名以 `roomcontrol-media-` 开头。默认写入 `<数据目录>\backups`（可通过 `Backup:Directory` 覆盖），每类保留 `Backup:RetentionCount`（默认 14）份。录像视频文件与 Data Protection 密钥不包含在数据库快照内。调度器每天凌晨 2 点（站点时区）自动执行一次。
 
 ### `GET /api/version`
 

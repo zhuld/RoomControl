@@ -25,7 +25,7 @@ public sealed class ConfigTransferService(
     /// <summary>MediaMTX 动态流配置客户端。</summary>
     MediaMtxClient mediaMtx,
     /// <summary>录像回收站与并发保护。</summary>
-    CameraRecordingService recordings,
+    IMediaService recordings,
     /// <summary>中控配置变更通知。</summary>
     ControllerConfigNotifier configNotifier,
     /// <summary>日志记录器。</summary>
@@ -171,7 +171,7 @@ public sealed class ConfigTransferService(
             .ToListAsync(cancellationToken);
         // allRoomIds：保存all Room Ids值。
         var allRoomIds = await db.Rooms.AsNoTracking().Select(room => room.Id).ToArrayAsync(cancellationToken);
-        await recordings.TrashRoomsAsync(db, allRoomIds, cancellationToken);
+        await recordings.TrashRoomsAsync(allRoomIds, cancellationToken);
         // roomId：当前循环迭代出的元素。
         foreach (var roomId in previousCameraRoomIds)
         {

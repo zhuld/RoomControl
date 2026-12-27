@@ -13,12 +13,13 @@ public readonly record struct RecordingAccess(Guid UserId, bool IsAdmin);
 
 /// <summary>提供Camera Recording Service的业务操作与状态协调。</summary>
 public sealed class CameraRecordingService(
-    IDbContextFactory<ControlDbContext> dbFactory,
+    IDbContextFactory<MediaDbContext> dbFactory,
+    IMediaRoomCatalog roomCatalog,
     MediaMtxClient mediaMtx,
     ICameraSecretProtector secretProtector,
     IConfiguration configuration,
     IHostEnvironment environment,
-    ILogger<CameraRecordingService> logger)
+    ILogger<CameraRecordingService> logger) : IMediaService
 {
     /// <summary>保存所属实例的gate状态。</summary>
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -40,21 +41,8 @@ public sealed class CameraRecordingService(
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         // query：组合后的查询或筛选条件。
         var query = db.CameraRecordings.AsNoTracking()
-            .Include(item => item.Room)
             .Include(item => item.Segments)
             .AsQueryable();
-        if (!string.IsNullOrEmpty(building))
-        {
-            query = query.Where(item => item.Room != null &&
-                (item.Room.Building.Trim() == building ||
-                 (building == "未分配楼栋" && item.Room.Building.Trim() == "")));
-        }
-        if (!string.IsNullOrEmpty(floor))
-        {
-            query = query.Where(item => item.Room != null &&
-                (item.Room.Floor.Trim() == floor ||
-                 (floor == "未分配楼层" && item.Room.Floor.Trim() == "")));
-        }
         if (roomId.HasValue)
             query = query.Where(item => item.RoomId == roomId.Value);
         if (startUtc.HasValue)
@@ -64,13 +52,27 @@ public sealed class CameraRecordingService(
 
         // recordings：异步操作返回的 本次查询到的录像集合。
         var recordings = await query.OrderByDescending(item => item.StartedAtUtc).ToListAsync(cancellationToken);
-        return recordings.Select(item => new CameraRecordingListItemResponse(
-            item.RoomId,
-            item.Room!.Name,
-            item.Room.Building,
-            item.Room.Floor,
-            item.Status != CameraRecordingStatus.Recording && (access.IsAdmin || item.OwnerUserId == access.UserId),
-            ToResponse(item))).ToArray();
+        var rooms = (await roomCatalog.FindManyAsync(
+                recordings.Select(item => item.RoomId), cancellationToken))
+            .ToDictionary(room => room.Id);
+        return recordings
+            .Where(item => rooms.ContainsKey(item.RoomId))
+            .Where(item => string.IsNullOrEmpty(building) ||
+                MatchesLocation(rooms[item.RoomId].Building, building, "未分配楼栋"))
+            .Where(item => string.IsNullOrEmpty(floor) ||
+                MatchesLocation(rooms[item.RoomId].Floor, floor, "未分配楼层"))
+            .Select(item =>
+            {
+                var room = rooms[item.RoomId];
+                return new CameraRecordingListItemResponse(
+                    item.RoomId,
+                    room.Name,
+                    room.Building,
+                    room.Floor,
+                    item.Status != CameraRecordingStatus.Recording &&
+                    (access.IsAdmin || item.OwnerUserId == access.UserId),
+                    ToResponse(item));
+            }).ToArray();
     }
 
     /// <summary>获取Status。</summary>
@@ -98,6 +100,34 @@ public sealed class CameraRecordingService(
             items.Select(ToResponse).ToArray());
     }
 
+    public async Task<IReadOnlyList<Guid>> GetRecordingRoomIdsAsync(CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.CameraRecordings.AsNoTracking()
+            .Where(recording => recording.Status == CameraRecordingStatus.Recording)
+            .Select(recording => recording.RoomId)
+            .Distinct()
+            .ToArrayAsync(cancellationToken);
+    }
+
+    public async Task<TrashAuditInfo?> GetTrashAuditInfoAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var item = await db.TrashedRecordingSegments.AsNoTracking()
+            .Where(segment => segment.Id == id)
+            .Select(segment => new
+            {
+                segment.Building,
+                segment.Floor,
+                segment.RoomName,
+                segment.FileName
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        return item is null
+            ? null
+            : new TrashAuditInfo(item.Building, item.Floor, item.RoomName, item.FileName);
+    }
+
     /// <summary>执行启动Start处理。</summary>
     public async Task<CameraRecordingStatusResponse> StartAsync(
         Guid roomId,
@@ -111,7 +141,7 @@ public sealed class CameraRecordingService(
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             // room：异步操作返回的 当前关联的教室。
-            var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+            var room = await roomCatalog.FindAsync(roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
             if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
                 throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
@@ -186,7 +216,7 @@ public sealed class CameraRecordingService(
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-            if (!await db.Rooms.AnyAsync(item => item.Id == roomId, cancellationToken))
+            if (await roomCatalog.FindAsync(roomId, cancellationToken) is null)
                 throw new KeyNotFoundException("教室不存在，可能已被删除。");
             // recording：异步操作返回的 当前录像对象。
             var recording = await db.CameraRecordings
@@ -255,7 +285,7 @@ public sealed class CameraRecordingService(
 
     /// <summary>执行Finish的具体处理。</summary>
     private async Task FinishAsync(
-        ControlDbContext db,
+        MediaDbContext db,
         CameraRecording recording,
         string sessionDirectory,
         CameraRecordingStatus status,
@@ -319,7 +349,8 @@ public sealed class CameraRecordingService(
             if (!onlyIfEmpty)
                 await EnsureNoUntrackedFilesAsync(db, recording, cancellationToken);
             // room：异步操作返回的 当前关联的教室。
-            var room = await db.Rooms.SingleAsync(item => item.Id == roomId, cancellationToken);
+            var room = await roomCatalog.FindAsync(roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
             // segment：当前循环迭代出的元素。
             foreach (var segment in recording.Segments)
                 db.TrashedRecordingSegments.Add(ToTrash(recording, segment, room, deletedByUserId));
@@ -368,7 +399,8 @@ public sealed class CameraRecordingService(
             // remainingSize：保存remaining Size值。
             var remainingSize = recording.Segments.Where(item => item.Id != segment.Id).Sum(item => item.SizeBytes);
             // room：异步操作返回的 当前关联的教室。
-            var room = await db.Rooms.SingleAsync(item => item.Id == roomId, cancellationToken);
+            var room = await roomCatalog.FindAsync(roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
             db.TrashedRecordingSegments.Add(ToTrash(recording, segment, room, access.UserId));
             db.CameraRecordingSegments.Remove(segment);
             recording.SizeBytes = remainingSize;
@@ -395,29 +427,31 @@ public sealed class CameraRecordingService(
     }
 
     /// <summary>执行Trash Rooms的具体处理。</summary>
-    public async Task TrashRoomsAsync(ControlDbContext db, IEnumerable<Guid> roomIds, CancellationToken cancellationToken)
+    public async Task TrashRoomsAsync(IEnumerable<Guid> roomIds, CancellationToken cancellationToken)
     {
-        // ids：保存ids值。
         var ids = roomIds.ToArray();
-        // recordings：异步操作返回的 本次查询到的录像集合。
-        var recordings = await db.CameraRecordings.Include(item => item.Room).Include(item => item.Segments)
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var recordings = await db.CameraRecordings.Include(item => item.Segments)
             .Where(item => ids.Contains(item.RoomId)).ToListAsync(cancellationToken);
         if (recordings.Any(item => item.Status == CameraRecordingStatus.Recording))
             throw new ConflictException("请先停止正在进行的录像，再删除教室或导入配置。");
-        // recording：当前循环迭代出的元素。
+        var rooms = (await roomCatalog.FindManyAsync(ids, cancellationToken))
+            .ToDictionary(room => room.Id);
         foreach (var recording in recordings)
         {
             await EnsureNoUntrackedFilesAsync(db, recording, cancellationToken);
-            // segment：当前循环迭代出的元素。
+            if (!rooms.TryGetValue(recording.RoomId, out var room))
+                throw new ConflictException("录像关联的教室不存在，无法安全移入回收站。");
             foreach (var segment in recording.Segments)
-                db.TrashedRecordingSegments.Add(ToTrash(recording, segment, recording.Room!));
+                db.TrashedRecordingSegments.Add(ToTrash(recording, segment, room));
         }
         db.CameraRecordings.RemoveRange(recordings);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>执行Ensure No Untracked Files的具体处理。</summary>
     private async Task EnsureNoUntrackedFilesAsync(
-        ControlDbContext db, CameraRecording recording, CancellationToken cancellationToken)
+        MediaDbContext db, CameraRecording recording, CancellationToken cancellationToken)
     {
         // directory：本次使用的目录。
         var directory = GetSessionDirectory(recording);
@@ -469,8 +503,8 @@ public sealed class CameraRecordingService(
         // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         // settings：异步操作返回的 当前加载或待保存的设置。
-        var settings = await db.SiteSettings.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
+        var settings = await db.MediaSettings.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == MediaSettings.SingletonId, cancellationToken);
         return settings?.RecordingTrashRetentionDays ?? SiteSettings.DefaultRecordingTrashRetentionDays;
     }
 
@@ -484,11 +518,12 @@ public sealed class CameraRecordingService(
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             // settings：异步操作返回的 当前加载或待保存的设置。
-            var settings = await db.SiteSettings.SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
+            var settings = await db.MediaSettings.SingleOrDefaultAsync(
+                item => item.Id == MediaSettings.SingletonId, cancellationToken);
             if (settings is null)
             {
-                settings = new SiteSettings();
-                db.SiteSettings.Add(settings);
+                settings = new MediaSettings();
+                db.MediaSettings.Add(settings);
             }
             settings.RecordingTrashRetentionDays = days;
             await db.SaveChangesAsync(cancellationToken);
@@ -508,7 +543,10 @@ public sealed class CameraRecordingService(
         var items = await db.TrashedRecordingSegments.AsNoTracking()
             .OrderByDescending(item => item.DeletedAtUtc).ToListAsync(cancellationToken);
         // roomIds：保存room Ids值。
-        var roomIds = (await db.Rooms.AsNoTracking().Select(item => item.Id).ToListAsync(cancellationToken)).ToHashSet();
+        var roomIds = (await roomCatalog.FindManyAsync(
+                items.Select(item => item.RoomId), cancellationToken))
+            .Select(room => room.Id)
+            .ToHashSet();
         return items.Select(item => new TrashedRecordingSegmentResponse(
             item.Id, item.RoomName, item.Building, item.Floor, item.FileName, item.SizeBytes,
             item.StartedAtUtc, item.DeletedAtUtc, item.DeletedAtUtc.AddDays(days),
@@ -528,7 +566,7 @@ public sealed class CameraRecordingService(
                 ?? throw new KeyNotFoundException("回收站录像不存在。");
             if (!access.IsAdmin && item.DeletedByUserId != access.UserId)
                 return false;
-            if (!await db.Rooms.AnyAsync(room => room.Id == item.RoomId, cancellationToken))
+            if (await roomCatalog.FindAsync(item.RoomId, cancellationToken) is null)
                 throw new ConflictException("原教室已删除，无法恢复录像。");
             // sessionDirectory：保存session Directory值。
             var sessionDirectory = GetSessionDirectory(item.StorageRoot, item.DirectoryName);
@@ -816,7 +854,7 @@ public sealed class CameraRecordingService(
 
     /// <summary>执行Scan Segments的具体处理。</summary>
     private async Task<long> ScanSegmentsAsync(
-        ControlDbContext db,
+        MediaDbContext db,
         CameraRecording recording,
         string sessionDirectory,
         CancellationToken cancellationToken)
@@ -968,5 +1006,12 @@ public sealed class CameraRecordingService(
             item.EndedAtUtc,
             item.SizeBytes,
             segments);
+    }
+
+    private static bool MatchesLocation(string value, string requested, string unassignedLabel)
+    {
+        var normalized = value.Trim();
+        return normalized == requested ||
+               (requested == unassignedLabel && normalized.Length == 0);
     }
 }

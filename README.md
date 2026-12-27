@@ -4,7 +4,7 @@
 
 RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指令、实时状态推送、定时任务与手动任务，并可接入任意兼容 RTSP 的网络摄像头，通过 MediaMTX 转为 WebRTC 在操作台预览画面。
 
-平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + SignalR** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端，**SQLite (WAL)** 作为单文件数据库，并提供仅适用于 Windows 的 **.NET 10 WPF 托盘管理器**。API 可在 Windows 或 Linux 的单站点内网环境运行，无需单独安装数据库服务。
+平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + SignalR** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端。核心业务与录像媒体数据分别使用独立的 **SQLite (WAL)** 文件；单站点部署无需单独安装数据库服务。另提供仅适用于 Windows 的 **.NET 10 WPF 托盘管理器**。
 
 ---
 
@@ -15,7 +15,7 @@ RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指
 | API / 后台服务 | .NET 10、ASP.NET Core (Minimal API)、EF Core、Quartz.NET、SignalR | REST 接口、定时任务调度、实时状态推送、配置与权限管理 |
 | 网页控制台 | Vue 3、TypeScript、Vite | 单页应用，分为「控制台」与「配置」两大部分 |
 | 托盘管理器 | .NET 10 WPF | 通知区域常驻，启停平台、维护端口与本机设置 |
-| 数据库 | SQLite (WAL 模式) | 单文件随安装包部署，无需单独安装数据库服务 |
+| 数据库 | SQLite (WAL 模式) | 核心业务库与媒体库独立存储，无需单独安装数据库服务 |
 
 ### 状态链路
 
@@ -33,7 +33,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 - **角色**：`admin`（管理员）、`operator`（操作员）、`viewer`（观看员），细粒度权限控制。
 - **限流**：登录按 IP 限流，账号连续失败 5 次锁定 5 分钟。
 - **日志**：Serilog 结构化日志，请求关联 ID，管理端 `GET /api/diagnostics`，`/health/live`、`/health/ready` 探针。
-- **备份**：SQLite `VACUUM INTO` 每日 2 点自动备份，默认保留 14 份。
+- **备份**：核心库与媒体库分别用 SQLite `VACUUM INTO` 每日 2 点快照，默认各保留 14 份；录像视频目录和 Data Protection 密钥需另行备份。
 
 ---
 

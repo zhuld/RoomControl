@@ -51,6 +51,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     {
         Directory.CreateDirectory(_root);
         SetEnvironment("ConnectionStrings__RoomControl", $"Data Source={Path.Combine(_root, "roomcontrol.db")}");
+        SetEnvironment("ConnectionStrings__Media", $"Data Source={Path.Combine(_root, "roomcontrol.media.db")}");
         SetEnvironment("Authentication__AdminUser", "admin");
         SetEnvironment("Authentication__AdminPassword", AdminPassword);
         SetEnvironment("DataProtection__KeysPath", Path.Combine(
@@ -1302,6 +1303,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                          .CreateDbContextAsync())
         {
             db.Rooms.AddRange(activeRoom, finishedRoom);
+            await db.SaveChangesAsync();
+        }
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+                         .CreateDbContextAsync())
+        {
             db.CameraRecordings.AddRange(
                 new CameraRecording
                 {
@@ -1420,7 +1426,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.OK, (await op.PostAsync($"{url}/start", null)).StatusCode);
         // own：保存own值。
         CameraRecording own;
-        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                          .CreateDbContextAsync())
             own = await db.CameraRecordings.AsNoTracking().SingleAsync(recording => recording.RoomId == room.Id);
         Assert.Equal(operatorId, own.OwnerUserId);
@@ -1450,7 +1456,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Directory.CreateDirectory(directory);
             await File.WriteAllBytesAsync(Path.Combine(directory, "file.mp4"), [3]);
         }
-        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                          .CreateDbContextAsync())
         {
             ownSegment = await db.CameraRecordingSegments.AsNoTracking().SingleAsync(segment => segment.RecordingId == own.Id);
@@ -1493,7 +1499,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.NoContent, (await op.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{url}/{own.Id}?onlyIfEmpty=true")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await op.PostAsync($"/api/camera/recordings/trash/{ownSegment.Id}/restore", null)).StatusCode);
-        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                          .CreateDbContextAsync())
             Assert.Equal(operatorId, (await db.CameraRecordings.AsNoTracking().SingleAsync(recording => recording.Id == own.Id)).OwnerUserId);
         Assert.Equal(HttpStatusCode.NoContent, (await op.DeleteAsync($"{url}/{own.Id}/{ownSegment.Id}")).StatusCode);
@@ -1530,6 +1536,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                          .CreateDbContextAsync())
         {
             db.Rooms.AddRange(rooms);
+            await db.SaveChangesAsync();
+        }
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+                         .CreateDbContextAsync())
+        {
             db.CameraRecordings.AddRange(recordings);
             db.CameraRecordingSegments.Add(new CameraRecordingSegment
             {
@@ -1630,7 +1641,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         {
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{recordingUrl}/start", null)).StatusCode);
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
-            await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            await using var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                 .CreateDbContextAsync();
             // oldRecording：保存old Recording值。
             var oldRecording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == roomId);
@@ -1708,7 +1719,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Contains(roomId, await RecordingRooms());
 
         // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
-        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
             .CreateDbContextAsync();
         // recording：异步操作返回的 当前录像对象。
         var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == roomId);
@@ -1872,6 +1883,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                          .CreateDbContextAsync())
         {
             setup.Rooms.AddRange(room, otherRoom);
+            await setup.SaveChangesAsync();
+        }
+        await using (var setup = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+                         .CreateDbContextAsync())
+        {
             setup.CameraRecordings.AddRange(recording, otherRecording);
             setup.CameraRecordingSegments.AddRange(first, second);
             await setup.SaveChangesAsync();
@@ -1899,7 +1915,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             Assert.Equal(HttpStatusCode.OK, download.StatusCode);
             Assert.Equal(new byte[] { 3, 4, 5 }, await download.Content.ReadAsByteArrayAsync());
         }
-        await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                          .CreateDbContextAsync())
         {
             // stored：保存stored值。
@@ -1911,7 +1927,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
 
         File.Delete(Path.Combine(directory, second.FileName));
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{second.Id}")).StatusCode);
-        await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var verify = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
                          .CreateDbContextAsync())
         {
             // stored：保存stored值。
@@ -1930,7 +1946,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}?onlyIfEmpty=true")).StatusCode);
         Assert.True(Directory.Exists(directory));
         // final：保存final值。
-        await using var final = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using var final = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
             .CreateDbContextAsync();
         Assert.False(await final.CameraRecordings.AnyAsync(item => item.Id == recording.Id));
         Assert.Equal(HttpStatusCode.NoContent,
@@ -1971,9 +1987,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var path = Path.Combine(directory, "video.mp4");
         await File.WriteAllBytesAsync(path, [1]);
         // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
-        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var coreDb = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            coreDb.Rooms.Add(room);
+            await coreDb.SaveChangesAsync();
+        }
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
             .CreateDbContextAsync();
-        db.Rooms.Add(room);
         db.CameraRecordings.AddRange(first, second);
         db.CameraRecordingSegments.AddRange(deleted, retained);
         await db.SaveChangesAsync();
@@ -2035,13 +2056,16 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
             .CreateDbContextAsync();
         db.Rooms.Add(room);
-        db.CameraRecordings.Add(recording);
         await db.SaveChangesAsync();
+        await using var mediaDb = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+            .CreateDbContextAsync();
+        mediaDb.CameraRecordings.Add(recording);
+        await mediaDb.SaveChangesAsync();
 
         Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/rooms/{room.Id}")).StatusCode);
         Assert.True(await db.Rooms.AnyAsync(item => item.Id == room.Id));
-        Assert.True(await db.CameraRecordings.AnyAsync(item => item.Id == recording.Id));
-        await db.CameraRecordings.Where(item => item.Id == recording.Id).ExecuteDeleteAsync();
+        Assert.True(await mediaDb.CameraRecordings.AnyAsync(item => item.Id == recording.Id));
+        await mediaDb.CameraRecordings.Where(item => item.Id == recording.Id).ExecuteDeleteAsync();
     }
 
     /// <summary>执行Camera Recordings_Trash Survives Room Deletion And Expires Using Current Setting的具体处理。</summary>
@@ -2067,9 +2091,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var path = Path.Combine(directory, segment.FileName);
         await File.WriteAllBytesAsync(path, [1, 2]);
         // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
-        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using (var coreDb = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            coreDb.Rooms.Add(room);
+            await coreDb.SaveChangesAsync();
+        }
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
             .CreateDbContextAsync();
-        db.Rooms.Add(room);
         db.CameraRecordings.Add(recording);
         db.CameraRecordingSegments.Add(segment);
         await db.SaveChangesAsync();
@@ -2146,6 +2175,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                          .CreateDbContextAsync())
         {
             setup.Rooms.Add(room);
+            await setup.SaveChangesAsync();
+        }
+        await using (var setup = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+                         .CreateDbContextAsync())
+        {
             setup.CameraRecordings.AddRange(active, completed);
             setup.CameraRecordingSegments.AddRange(activeSegment, invalid);
             await setup.SaveChangesAsync();
@@ -2158,7 +2192,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             (await client.DeleteAsync($"{url}/{completed.Id}/{invalid.Id}")).StatusCode);
         Assert.True(File.Exists(externalPath));
         // verify：保存verify值。
-        await using var verify = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+        await using var verify = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
             .CreateDbContextAsync();
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == activeSegment.Id));
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == invalid.Id));
@@ -2183,7 +2217,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var url = $"/api/rooms/{room.Id}/camera/recordings";
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
         // recording：异步操作返回的 当前录像对象。
-        var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
+        await using var mediaDb = await services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+            .CreateDbContextAsync();
+        var recording = await mediaDb.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
         // directory：本次使用的目录。
         var directory = Path.Combine(recording.StorageRoot!, recording.DirectoryName);
         var (bytes, _, _, _) = RecordingPreviewTests.Recording();
@@ -2193,7 +2229,8 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var logger = new CaptureLogger<CameraRecordingService>();
         // service：新创建的 本次调用的业务服务。
         var service = new CameraRecordingService(
-            services.GetRequiredService<IDbContextFactory<ControlDbContext>>(),
+            services.GetRequiredService<IDbContextFactory<MediaDbContext>>(),
+            services.GetRequiredService<IMediaRoomCatalog>(),
             services.GetRequiredService<MediaMtxClient>(),
             services.GetRequiredService<ICameraSecretProtector>(),
             services.GetRequiredService<IConfiguration>(),
@@ -2234,7 +2271,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var url = $"/api/rooms/{room.Id}/camera/recordings";
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"{url}/start", null)).StatusCode);
         // recording：异步操作返回的 当前录像对象。
-        var recording = await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
+        await using var mediaDb = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+            .CreateDbContextAsync();
+        var recording = await mediaDb.CameraRecordings.AsNoTracking().SingleAsync(item => item.RoomId == room.Id);
         // directory：本次使用的目录。
         var directory = Path.Combine(recording.StorageRoot!, recording.DirectoryName);
         await File.WriteAllBytesAsync(Path.Combine(directory, "interrupted.mp4"), [1, 2, 3]);
@@ -2246,12 +2285,12 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             factory.MediaMtxPathGetStatus = HttpStatusCode.ServiceUnavailable;
             await Assert.ThrowsAsync<CameraUnavailableException>(() => service.ReconcileAsync(CancellationToken.None));
             Assert.Equal(CameraRecordingStatus.Recording,
-                (await db.CameraRecordings.AsNoTracking().SingleAsync(item => item.Id == recording.Id)).Status);
+                (await mediaDb.CameraRecordings.AsNoTracking().SingleAsync(item => item.Id == recording.Id)).Status);
 
             factory.MediaMtxPathGetStatus = HttpStatusCode.NotFound;
             Assert.Equal(1, await service.ReconcileAsync(CancellationToken.None));
             // finished：保存finished值。
-            var finished = await db.CameraRecordings.AsNoTracking()
+            var finished = await mediaDb.CameraRecordings.AsNoTracking()
                 .Include(item => item.Segments).SingleAsync(item => item.Id == recording.Id);
             Assert.Equal(CameraRecordingStatus.Failed, finished.Status);
             Assert.NotNull(finished.EndedAtUtc);

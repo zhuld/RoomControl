@@ -12,6 +12,63 @@ namespace RoomControl.Api.Tests;
 /// <summary>验证一致性备份内容与保留份数清理。</summary>
 public sealed class BackupServiceTests
 {
+    [Fact]
+    public async Task CreateAsync_BacksUpDedicatedMediaDatabase()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, $"roomcontrol-media-backup-{Guid.NewGuid():N}");
+        var controlPath = Path.Combine(root, "roomcontrol.db");
+        var mediaPath = Path.Combine(root, "roomcontrol.media.db");
+        var backupDirectory = Path.Combine(root, "backups");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:RoomControl"] = $"Data Source={controlPath}",
+                    ["ConnectionStrings:Media"] = $"Data Source={mediaPath}",
+                    ["Backup:Directory"] = backupDirectory
+                })
+                .Build();
+            var services = new ServiceCollection();
+            services.AddDbContextFactory<ControlDbContext>(options => options.UseSqlite($"Data Source={controlPath}"));
+            services.AddDbContextFactory<MediaDbContext>(options => options.UseSqlite($"Data Source={mediaPath}"));
+            await using var provider = services.BuildServiceProvider();
+            var controlFactory = provider.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+            var mediaFactory = provider.GetRequiredService<IDbContextFactory<MediaDbContext>>();
+            await using (var control = await controlFactory.CreateDbContextAsync())
+                await control.Database.EnsureCreatedAsync();
+            await using (var media = await mediaFactory.CreateDbContextAsync())
+            {
+                await media.Database.EnsureCreatedAsync();
+                media.Migrations.Add(new MediaStorageMigration { Id = "core-recordings-to-media-v1" });
+                media.MediaSettings.Add(new MediaSettings { RecordingTrashRetentionDays = 20 });
+                await media.SaveChangesAsync();
+            }
+
+            var backup = new BackupService(
+                controlFactory,
+                configuration,
+                TimeProvider.System,
+                NullLogger<BackupService>.Instance,
+                mediaFactory);
+            var coreBackup = await backup.CreateAsync(CancellationToken.None);
+            var mediaBackup = Assert.Single(backup.List(), item => item.FileName.StartsWith("roomcontrol-media-"));
+            Assert.Contains(backup.List(), item => item.FileName == coreBackup.FileName);
+
+            await using var snapshot = new SqliteConnection($"Data Source={Path.Combine(backupDirectory, mediaBackup.FileName)}");
+            await snapshot.OpenAsync();
+            await using var command = snapshot.CreateCommand();
+            command.CommandText = "SELECT RecordingTrashRetentionDays FROM MediaSettings";
+            Assert.Equal(20L, Convert.ToInt64(await command.ExecuteScalarAsync()));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>创建Async_Writes Consistent Snapshot And Prunes Old Files。</summary>
     [Fact]
     public async Task CreateAsync_WritesConsistentSnapshotAndPrunesOldFiles()

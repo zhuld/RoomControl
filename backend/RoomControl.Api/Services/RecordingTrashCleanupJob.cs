@@ -9,7 +9,7 @@ namespace RoomControl.Api.Services;
 /// <summary>执行Recording Trash Cleanup Job的具体处理。</summary>
 [DisallowConcurrentExecution]
 public sealed class RecordingTrashCleanupJob(
-    CameraRecordingService recordings,
+    IMediaService recordings,
     ILogger<RecordingTrashCleanupJob> logger) : IJob
 {
     /// <summary>执行执行Execute处理。</summary>

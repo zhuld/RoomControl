@@ -9,7 +9,9 @@ namespace RoomControl.Api.Services;
 public sealed record AuditTarget(string Label, string? Detail = null);
 
 /// <summary>把路由与响应中的对象 ID 解析成可读名称，并带上所属教室与 Join 编号。</summary>
-public sealed class AuditLogTargetResolver(IDbContextFactory<ControlDbContext> dbContextFactory)
+public sealed class AuditLogTargetResolver(
+    IDbContextFactory<ControlDbContext> dbContextFactory,
+    IMediaService? mediaService = null)
 {
     /// <summary>根据 HTTP 请求的路由值解析操作对象。</summary>
     /// <param name="context">HTTP 上下文。</param>
@@ -20,11 +22,10 @@ public sealed class AuditLogTargetResolver(IDbContextFactory<ControlDbContext> d
         var values = context.Request.RouteValues;
         if (TryGetId(values, "trashId", out var trashId))
         {
-            // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
-            await using var db = await dbContextFactory.CreateDbContextAsync(CancellationToken.None);
             // item：异步操作返回的 本次正在处理的集合元素。
-            var item = await db.TrashedRecordingSegments.AsNoTracking()
-                .SingleOrDefaultAsync(segment => segment.Id == trashId);
+            if (mediaService is null)
+                return new AuditTarget($"回收站录像 {trashId}");
+            var item = await mediaService.GetTrashAuditInfoAsync(trashId, CancellationToken.None);
             return item is null
                 ? new AuditTarget($"回收站录像 {trashId}")
                 : new AuditTarget($"教室「{item.Building} · {item.Floor} · {item.RoomName}」· 录像「{Path.GetFileName(item.FileName)}」");
