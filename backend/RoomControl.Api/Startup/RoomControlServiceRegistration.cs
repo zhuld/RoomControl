@@ -88,6 +88,20 @@ public static class RoomControlServiceRegistration
         // 配置错误在启动阶段直接失败，避免部署完成后才在首个请求上暴露。
         StartupConfigurationValidator.Validate(builder.Configuration, builder.Environment);
         StartupConfigurationValidator.ValidateControllerGateway(builder.Configuration);
+        var mediaMode = builder.Configuration["MediaHost:Mode"];
+        var remoteMedia = string.Equals(mediaMode, "Remote", StringComparison.OrdinalIgnoreCase);
+        if (!remoteMedia && !string.IsNullOrWhiteSpace(mediaMode) &&
+            !string.Equals(mediaMode, "InProcess", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("MediaHost:Mode 仅支持 InProcess 或 Remote。");
+        Uri? mediaEndpoint = null;
+        string? mediaKey = null;
+        if (remoteMedia)
+        {
+            mediaEndpoint = MediaTransportSecurity.ValidateEndpoint(builder.Configuration["MediaHost:Endpoint"],
+                "MediaHost:Endpoint");
+            mediaKey = MediaTransportSecurity.ValidateKey(builder.Configuration["MediaHost:SharedKey"],
+                "MediaHost:SharedKey");
+        }
         // siteTimeZone：保存site Time Zone值。
         var siteTimeZone = new SiteTimeZone(builder.Configuration);
 
@@ -109,7 +123,7 @@ public static class RoomControlServiceRegistration
 
         // connectionString：保存connection String值。
         var connectionString = builder.Configuration.GetConnectionString("RoomControl")!;
-        var mediaConnectionString = MediaStorageConnectionString.Resolve(
+        var mediaConnectionString = remoteMedia ? null : MediaStorageConnectionString.Resolve(
             builder.Configuration, connectionString);
         // knownForwardedProxies：保存known Forwarded Proxies值。
         var knownForwardedProxies = StartupConfigurationValidator.ResolveKnownProxies(builder.Configuration);
@@ -118,7 +132,21 @@ public static class RoomControlServiceRegistration
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         // 平台只使用 SQLite：单站点内网部署无需额外数据库服务，模型与迁移均可按 SQLite 优化。
         builder.Services.AddDbContextFactory<ControlDbContext>(options => options.UseSqlite(connectionString));
-        builder.Services.AddDbContextFactory<MediaDbContext>(options => options.UseSqlite(mediaConnectionString));
+        if (!remoteMedia)
+        {
+            builder.Services.AddDbContextFactory<MediaDbContext>(options => options.UseSqlite(mediaConnectionString));
+            if (builder.Configuration.GetValue("SingleInstance:Enabled", true))
+                builder.Services.AddSingleton(_ => new MediaStorageLock(SingleInstanceLock.AcquireDatabase(mediaConnectionString)));
+        }
+        else
+        {
+            builder.Services.AddHttpClient("media-host", client =>
+            {
+                client.BaseAddress = mediaEndpoint;
+                client.Timeout = TimeSpan.FromSeconds(30);
+                client.DefaultRequestHeaders.Add(MediaTransportSecurity.HeaderName, mediaKey);
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        }
 
         AddCookieAuthentication(builder);
         builder.Services.AddSignalR();
@@ -142,7 +170,7 @@ public static class RoomControlServiceRegistration
         AddRateLimiting(builder);
         builder.Services.AddSingleton<MediaMtxProcessService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<MediaMtxProcessService>());
-        AddBackgroundServices(builder, siteTimeZone);
+        AddBackgroundServices(builder, siteTimeZone, remoteMedia);
 
         builder.Services.AddAuthorization(options =>
         {
@@ -309,7 +337,7 @@ public static class RoomControlServiceRegistration
     }
 
     /// <summary>执行添加Background Services处理。</summary>
-    private static void AddBackgroundServices(WebApplicationBuilder builder, SiteTimeZone siteTimeZone)
+    private static void AddBackgroundServices(WebApplicationBuilder builder, SiteTimeZone siteTimeZone, bool remoteMedia)
     {
         // 注册后台基础设施及业务服务；控制器连接服务同时作为托管后台任务运行。
         builder.Services.AddQuartz(quartz =>
@@ -395,11 +423,22 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<MediaRoomCatalog>();
         builder.Services.AddSingleton<IMediaRoomCatalog>(services =>
             services.GetRequiredService<MediaRoomCatalog>());
-        builder.Services.AddSingleton<MediaStorageMigrator>();
-        builder.Services.AddSingleton<MediaStorageRollbackService>();
-        builder.Services.AddSingleton<CameraRecordingService>();
-        builder.Services.AddSingleton<IMediaService>(services =>
-            services.GetRequiredService<CameraRecordingService>());
+        builder.Services.AddSingleton<MediaOperationCoordinator>();
+        if (remoteMedia)
+        {
+            builder.Services.AddSingleton<RemoteMediaService>(services => new RemoteMediaService(
+                services.GetRequiredService<IHttpClientFactory>().CreateClient("media-host"),
+                services.GetRequiredService<MediaOperationCoordinator>()));
+            builder.Services.AddSingleton<IMediaService>(services => services.GetRequiredService<RemoteMediaService>());
+            builder.Services.AddSingleton<IMediaBackupSource>(services => services.GetRequiredService<RemoteMediaService>());
+        }
+        else
+        {
+            builder.Services.AddSingleton<MediaStorageMigrator>();
+            builder.Services.AddSingleton<MediaStorageRollbackService>();
+            builder.Services.AddSingleton<CameraRecordingService>();
+            builder.Services.AddSingleton<IMediaService>(services => services.GetRequiredService<CameraRecordingService>());
+        }
         builder.Services.AddSingleton<RecordingPreviewService>();
         builder.Services.AddHostedService<CameraRecordingReconciliationService>();
         builder.Services.AddSingleton<ControllerStateStore>();

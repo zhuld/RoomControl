@@ -18,7 +18,8 @@ public sealed class BackupService(
     TimeProvider timeProvider,
     ILogger<BackupService> logger,
     IDbContextFactory<MediaDbContext>? mediaContextFactory = null,
-    IMediaService? mediaService = null)
+    MediaOperationCoordinator? mediaCoordinator = null,
+    IMediaBackupSource? mediaBackupSource = null)
 {
     /// <summary>编译时常量；初始化值为 "roomcontrol-"。</summary>
     private const string FilePrefix = "roomcontrol-";
@@ -124,17 +125,18 @@ public sealed class BackupService(
         string timestamp,
         CancellationToken cancellationToken)
     {
-        if (mediaContextFactory is null)
+        if (mediaContextFactory is null && mediaBackupSource is null)
             return;
 
         async Task<bool> CreateAsync()
         {
-            await using var media = await mediaContextFactory.CreateDbContextAsync(cancellationToken);
-            if (!await media.Database.CanConnectAsync(cancellationToken) ||
-                !await HasMigrationTableAsync(media, cancellationToken) ||
-                !await media.Migrations.AnyAsync(cancellationToken))
+            if (mediaBackupSource is null)
             {
-                return false;
+                await using var media = await mediaContextFactory!.CreateDbContextAsync(cancellationToken);
+                if (!await media.Database.CanConnectAsync(cancellationToken) ||
+                    !await HasMigrationTableAsync(media, cancellationToken) ||
+                    !await media.Migrations.AnyAsync(cancellationToken))
+                    return false;
             }
 
             var fileName = $"{MediaFilePrefix}{timestamp}{FileSuffix}";
@@ -142,7 +144,10 @@ public sealed class BackupService(
             if (File.Exists(path))
                 path = Path.Combine(directory, $"{MediaFilePrefix}{timestamp}-{Guid.NewGuid():N}{FileSuffix}");
 
-            await CreateSnapshotAsync(mediaContextFactory, path, cancellationToken);
+            if (mediaBackupSource is not null)
+                await mediaBackupSource.SaveSnapshotAsync(path, cancellationToken);
+            else
+                await CreateSnapshotAsync(mediaContextFactory!, path, cancellationToken);
             var file = new FileInfo(path);
             logger.LogInformation(
                 "Media database backup created: {FileName} ({SizeBytes} bytes).",
@@ -151,9 +156,9 @@ public sealed class BackupService(
             return true;
         }
 
-        var created = mediaService is null
+        var created = mediaCoordinator is null
             ? await CreateAsync()
-            : await mediaService.RunExclusiveAsync(CreateAsync, cancellationToken);
+            : await mediaCoordinator.RunExclusiveAsync(CreateAsync, cancellationToken);
         if (created)
             PruneOldBackups(directory, MediaFilePrefix);
         else

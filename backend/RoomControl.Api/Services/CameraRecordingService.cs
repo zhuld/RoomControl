@@ -19,11 +19,10 @@ public sealed class CameraRecordingService(
     ICameraSecretProtector secretProtector,
     IConfiguration configuration,
     IHostEnvironment environment,
+    RecordingPreviewService previews,
+    MediaOperationCoordinator coordinator,
     ILogger<CameraRecordingService> logger) : IMediaService
 {
-    /// <summary>保存所属实例的gate状态。</summary>
-    private readonly SemaphoreSlim _gate = new(1, 1);
-
     /// <summary>按筛选条件列出录像列表。</summary>
     public async Task<IReadOnlyList<CameraRecordingListItemResponse>> ListAsync(
         string? building,
@@ -135,7 +134,7 @@ public sealed class CameraRecordingService(
         Guid ownerUserId,
         CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken);
+        await coordinator.WaitAsync(cancellationToken);
         try
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -202,7 +201,7 @@ public sealed class CameraRecordingService(
         }
         finally
         {
-            _gate.Release();
+            coordinator.Release();
         }
     }
 
@@ -211,7 +210,7 @@ public sealed class CameraRecordingService(
         Guid roomId,
         CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken);
+        await coordinator.WaitAsync(cancellationToken);
         try
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -243,14 +242,14 @@ public sealed class CameraRecordingService(
         }
         finally
         {
-            _gate.Release();
+            coordinator.Release();
         }
     }
 
     /// <summary>执行Reconcile的具体处理。</summary>
     public async Task<int> ReconcileAsync(CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken);
+        await coordinator.WaitAsync(cancellationToken);
         try
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -279,7 +278,7 @@ public sealed class CameraRecordingService(
         }
         finally
         {
-            _gate.Release();
+            coordinator.Release();
         }
     }
 
@@ -318,7 +317,7 @@ public sealed class CameraRecordingService(
         Guid deletedByUserId,
         CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken);
+        await coordinator.WaitAsync(cancellationToken);
         try
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -359,7 +358,7 @@ public sealed class CameraRecordingService(
         }
         finally
         {
-            _gate.Release();
+            coordinator.Release();
         }
     }
 
@@ -371,7 +370,7 @@ public sealed class CameraRecordingService(
         RecordingAccess access,
         CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken);
+        await coordinator.WaitAsync(cancellationToken);
         try
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -409,20 +408,7 @@ public sealed class CameraRecordingService(
         }
         finally
         {
-            _gate.Release();
-        }
-    }
-
-    public async Task<T> RunExclusiveAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken);
-        try
-        {
-            return await action();
-        }
-        finally
-        {
-            _gate.Release();
+            coordinator.Release();
         }
     }
 
@@ -513,7 +499,7 @@ public sealed class CameraRecordingService(
     {
         if (days is < 1 or > 3650)
             throw new ArgumentException("录像回收站保留天数需为 1–3650 天。");
-        await RunExclusiveAsync(async () =>
+        await coordinator.RunExclusiveAsync(async () =>
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
@@ -557,7 +543,7 @@ public sealed class CameraRecordingService(
     /// <summary>执行Restore Trash的具体处理。</summary>
     public async Task<bool> RestoreTrashAsync(Guid id, RecordingAccess access, CancellationToken cancellationToken)
     {
-        return await RunExclusiveAsync(async () =>
+        return await coordinator.RunExclusiveAsync(async () =>
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
@@ -607,7 +593,7 @@ public sealed class CameraRecordingService(
         }, cancellationToken);
     }
 
-    public async Task<(string Path, string FileName, long Size)> ResolveTrashDownloadAsync(
+    public async Task<MediaDownload> OpenTrashDownloadAsync(
         Guid id, CancellationToken cancellationToken)
     {
         // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -621,19 +607,19 @@ public sealed class CameraRecordingService(
         // path：文件或资源的完整路径。
         var path = ExistingSegmentPath(directory, item.FileName)
             ?? throw new KeyNotFoundException("录像文件不存在。");
-        return (path, Path.GetFileName(path), new FileInfo(path).Length);
+        return new MediaDownload(OpenFile(path), Path.GetFileName(path));
     }
 
     /// <summary>执行删除Trash处理。</summary>
     public async Task DeleteTrashAsync(Guid id, CancellationToken cancellationToken)
     {
-        await RunExclusiveAsync(() => DeleteTrashCoreAsync(id, cancellationToken), cancellationToken);
+        await coordinator.RunExclusiveAsync(() => DeleteTrashCoreAsync(id, cancellationToken), cancellationToken);
     }
 
     /// <summary>执行Clear Trash的具体处理。</summary>
     public async Task ClearTrashAsync(CancellationToken cancellationToken)
     {
-        await RunExclusiveAsync(async () =>
+        await coordinator.RunExclusiveAsync(async () =>
         {
             // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
@@ -698,7 +684,7 @@ public sealed class CameraRecordingService(
     /// <summary>执行Purge Expired Trash的具体处理。</summary>
     public async Task PurgeExpiredTrashAsync(CancellationToken cancellationToken)
     {
-        await RunExclusiveAsync(async () =>
+        await coordinator.RunExclusiveAsync(async () =>
         {
             // days：保存days值。
             var days = await GetTrashRetentionDaysAsync(cancellationToken);
@@ -726,10 +712,11 @@ public sealed class CameraRecordingService(
         }, cancellationToken);
     }
 
-    public async Task<(string Path, string FileName, long Size)> ResolveDownloadAsync(
+    public async Task<MediaDownload> OpenDownloadAsync(
         Guid roomId,
         Guid recordingId,
         Guid segmentId,
+        bool preview,
         CancellationToken cancellationToken)
     {
         // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -749,8 +736,15 @@ public sealed class CameraRecordingService(
         // fullPath：规范化后的完整路径。
         var fullPath = ExistingSegmentPath(sessionDirectory, segment.FileName)
             ?? throw new KeyNotFoundException("录像文件不存在，可能已被清理。");
-        return (fullPath, Path.GetFileName(fullPath), new FileInfo(fullPath).Length);
+        var content = preview
+            ? await previews.OpenAsync(fullPath, cancellationToken)
+            : OpenFile(fullPath);
+        return new MediaDownload(content, Path.GetFileName(fullPath));
     }
+
+    private static FileStream OpenFile(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+            65536, FileOptions.Asynchronous | FileOptions.RandomAccess);
 
     /// <summary>执行Existing Segment Path的具体处理。</summary>
     private static string? ExistingSegmentPath(string sessionDirectory, string fileName)

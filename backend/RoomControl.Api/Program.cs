@@ -47,10 +47,13 @@ catch (InvalidOperationException exception)
 }
 
 var app = builder.Build();
+_ = app.Services.GetService<MediaStorageLock>();
 if (rollbackMediaStorageRequested)
 {
     try
     {
+        if (string.Equals(app.Configuration["MediaHost:Mode"], "Remote", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("请先停止媒体服务并切换到进程内模式，再执行媒体存储回滚。");
         await using var scope = app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<MediaStorageRollbackService>()
             .RollbackAsync(CancellationToken.None);

@@ -255,10 +255,11 @@ internal static class RoomEndpoints
             ManualTaskService manualTaskService,
             MediaMtxClient mediaMtx,
             IMediaService recordingService,
+            MediaOperationCoordinator mediaCoordinator,
             ControllerConfigNotifier configNotifier,
             CancellationToken cancellationToken) =>
         {
-            return await recordingService.RunExclusiveAsync(async () =>
+            return await mediaCoordinator.RunExclusiveAsync(async () =>
             {
                 // room：异步操作返回的 当前关联的教室。
                 var room = await db.Rooms.Include(item => item.Controller)
@@ -484,9 +485,9 @@ internal static class RoomEndpoints
             Guid trashId, IMediaService recordings, HttpContext context, CancellationToken cancellationToken) =>
         {
             // file：异步操作返回的 本次读取或写入的文件。
-            var file = await recordings.ResolveTrashDownloadAsync(trashId, cancellationToken);
+            var file = await recordings.OpenTrashDownloadAsync(trashId, cancellationToken);
             context.Response.Headers.CacheControl = "private, no-store";
-            return Results.File(file.Path, "video/mp4", file.FileName, enableRangeProcessing: true);
+            return Results.File(file.Content, "video/mp4", file.FileName, enableRangeProcessing: true);
         }).WithSummary("下载回收站录像").RequireRateLimiting("recording").RequireAuthorization("AdminOnly");
 
         api.MapPost("/camera/recordings/trash/{trashId:guid}/restore", async (
@@ -542,21 +543,21 @@ internal static class RoomEndpoints
             Guid segmentId,
             bool? preview,
             IMediaService recordings,
-            RecordingPreviewService previews,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
             // resolved：保存resolved值。
-            var resolved = await recordings.ResolveDownloadAsync(
+            var resolved = await recordings.OpenDownloadAsync(
                 roomId,
                 recordingId,
                 segmentId,
+                preview == true,
                 cancellationToken);
             httpContext.Response.Headers.CacheControl = "private, no-store";
             // preview：保存preview值。
             return preview == true
-                ? Results.File(await previews.OpenAsync(resolved.Path, cancellationToken), "video/mp4", enableRangeProcessing: true)
-                : Results.File(resolved.Path, "video/mp4", resolved.FileName, enableRangeProcessing: true);
+                ? Results.File(resolved.Content, "video/mp4", enableRangeProcessing: true)
+                : Results.File(resolved.Content, "video/mp4", resolved.FileName, enableRangeProcessing: true);
         })
             .WithDescription("下载指定录像片段；preview=true 时以内联方式预览。支持 HTTP Range。")
             .RequireRateLimiting("recording")

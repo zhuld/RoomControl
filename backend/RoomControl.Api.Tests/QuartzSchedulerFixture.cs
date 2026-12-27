@@ -31,6 +31,8 @@ public sealed class QuartzSchedulerFixture : IDisposable
         collection.AddLogging();
         collection.AddQuartz();
         collection.AddSingleton(SiteTimeZone.ForTimeZone(TimeZoneInfo.Local));
+        collection.AddSingleton<RecordingPreviewService>();
+        collection.AddSingleton<MediaOperationCoordinator>();
         services = collection.BuildServiceProvider();
     }
 
@@ -77,7 +79,10 @@ public sealed class QuartzSchedulerFixture : IDisposable
         // recordings：新创建的 本次查询到的录像集合。
         var recordings = new CameraRecordingService(mediaContextFactory, new MediaRoomCatalog(contextFactory),
             mediaMtx, TestSecrets.Protector,
-            configuration, new TestEnvironment(), services.GetRequiredService<ILogger<CameraRecordingService>>());
+            configuration, new TestEnvironment(),
+            services.GetRequiredService<RecordingPreviewService>(),
+            services.GetRequiredService<MediaOperationCoordinator>(),
+            services.GetRequiredService<ILogger<CameraRecordingService>>());
         return new(
             contextFactory,
             scheduleService,
@@ -86,6 +91,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
             TestSecrets.Protector,
             mediaMtx,
             recordings,
+            services.GetRequiredService<MediaOperationCoordinator>(),
             new ControllerConfigNotifier(),
             services.GetRequiredService<ILogger<ConfigTransferService>>());
     }

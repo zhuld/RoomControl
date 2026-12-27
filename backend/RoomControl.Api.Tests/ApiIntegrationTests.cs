@@ -1802,6 +1802,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             {
                 Assert.Equal(newFileName, download.Content.Headers.ContentDisposition?.FileNameStar);
                 Assert.Equal(recordingBytes, await download.Content.ReadAsByteArrayAsync());
+                using var downloadRange = new HttpRequestMessage(HttpMethod.Get, segmentUrl);
+                downloadRange.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1);
+                using var partialDownload = await client.SendAsync(downloadRange);
+                Assert.Equal(HttpStatusCode.PartialContent, partialDownload.StatusCode);
+                Assert.Equal(recordingBytes[..2], await partialDownload.Content.ReadAsByteArrayAsync());
             }
 
             // preview：保存preview值。
@@ -2116,6 +2121,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Conflict,
             (await client.PostAsync($"/api/camera/recordings/trash/{segment.Id}/restore", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/camera/recordings/trash/{segment.Id}")).StatusCode);
+        using (var request = new HttpRequestMessage(HttpMethod.Get, $"/api/camera/recordings/trash/{segment.Id}"))
+        {
+            request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
+            Assert.Equal(new byte[] { 1 }, await response.Content.ReadAsByteArrayAsync());
+        }
 
         // service：本次调用的业务服务。
         var service = factory.Services.GetRequiredService<CameraRecordingService>();
@@ -2235,6 +2247,8 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             services.GetRequiredService<ICameraSecretProtector>(),
             services.GetRequiredService<IConfiguration>(),
             services.GetRequiredService<IHostEnvironment>(),
+            services.GetRequiredService<RecordingPreviewService>(),
+            services.GetRequiredService<MediaOperationCoordinator>(),
             logger);
 
         await service.StopAsync(room.Id, CancellationToken.None);

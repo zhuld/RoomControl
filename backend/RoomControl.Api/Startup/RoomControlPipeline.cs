@@ -101,6 +101,7 @@ public static class RoomControlPipeline
         // 端点按领域拆分到 Endpoints 目录；这里只负责匿名入口与受保护分组的注册。
         app.MapPublicEndpoints(apiVersion);
         app.MapPublicAuthEndpoints();
+        app.MapMediaCatalogEndpoints();
 
         // 除显式 AllowAnonymous 的端点外，API 默认要求有效会话；全部 API 端点统一限流。
         var api = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting("api");
@@ -259,6 +260,8 @@ public static class RoomControlPipeline
                     (StatusCodes.Status503ServiceUnavailable, "Controller unavailable"),
                 CameraUnavailableException =>
                     (StatusCodes.Status503ServiceUnavailable, "Camera unavailable"),
+                MediaUnavailableException =>
+                    (StatusCodes.Status503ServiceUnavailable, "Media unavailable"),
                 ConflictException => (StatusCodes.Status409Conflict, "Operation cannot be completed"),
                 // 乐观并发令牌不匹配说明其他请求已先更新同一资源。
                 DbUpdateConcurrencyException =>

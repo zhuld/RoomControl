@@ -26,6 +26,7 @@ public sealed class ConfigTransferService(
     MediaMtxClient mediaMtx,
     /// <summary>录像回收站与并发保护。</summary>
     IMediaService recordings,
+    MediaOperationCoordinator mediaCoordinator,
     /// <summary>中控配置变更通知。</summary>
     ControllerConfigNotifier configNotifier,
     /// <summary>日志记录器。</summary>
@@ -150,7 +151,7 @@ public sealed class ConfigTransferService(
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>导入结果汇总。</returns>
     public async Task<ConfigImportSummary> ReplaceAsync(ConfigDocument? document, CancellationToken cancellationToken)
-        => await recordings.RunExclusiveAsync(() => ReplaceCoreAsync(document, cancellationToken), cancellationToken);
+        => await mediaCoordinator.RunExclusiveAsync(() => ReplaceCoreAsync(document, cancellationToken), cancellationToken);
 
     /// <summary>执行Replace Core的具体处理。</summary>
     private async Task<ConfigImportSummary> ReplaceCoreAsync(ConfigDocument? document, CancellationToken cancellationToken)

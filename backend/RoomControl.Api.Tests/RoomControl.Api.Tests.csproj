@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RoomControl.Api\RoomControl.Api.csproj" />
+    <ProjectReference Include="..\RoomControl.Media.Host\RoomControl.Media.Host.csproj" Aliases="mediahost" />
   </ItemGroup>
 
   <ItemGroup>

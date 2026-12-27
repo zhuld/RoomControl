@@ -24,6 +24,11 @@ public sealed class SingleInstanceLock : IDisposable
 
         // connectionString：保存connection String值。
         var connectionString = configuration.GetConnectionString("RoomControl");
+        return AcquireDatabase(connectionString);
+    }
+
+    public static SingleInstanceLock AcquireDatabase(string? connectionString)
+    {
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             return new SingleInstanceLock(null);
