@@ -226,6 +226,18 @@ public sealed class StartupConfigurationValidatorTests
         Assert.Equal(Path.GetFullPath(expected), StartupConfigurationValidator.ResolveKeysDirectory(configuration));
     }
 
+    [Fact]
+    public void ResolveKeysDirectory_AllowsDataDirectoryBesideApplicationDirectory()
+    {
+        var dataDirectory = Path.Combine(Path.GetTempPath(), $"roomcontrol-keys-{Guid.NewGuid():N}");
+        var keys = Path.Combine(dataDirectory, "keys");
+        var configuration = BuildConfiguration(
+            ("ConnectionStrings:RoomControl", $"Data Source={Path.Combine(dataDirectory, "roomcontrol.db")}"),
+            ("DataProtection:KeysPath", keys));
+
+        Assert.Equal(Path.GetFullPath(keys), StartupConfigurationValidator.ResolveKeysDirectory(configuration));
+    }
+
     /// <summary>执行解析或确定Keys Directory_Rejects Path Outside Base Directory处理。</summary>
     [Fact]
     public void ResolveKeysDirectory_RejectsPathOutsideBaseDirectory()

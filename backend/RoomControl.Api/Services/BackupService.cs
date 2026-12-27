@@ -34,7 +34,7 @@ public sealed class BackupService(
         var configured = configuration["Backup:Directory"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return ResolveUnderBaseDirectory(configured.Trim(), "备份目录");
+            return ResolveUnderAllowedDirectory(configured.Trim(), "备份目录");
         }
 
         // connectionString：保存connection String值。
@@ -51,21 +51,15 @@ public sealed class BackupService(
         return Path.Combine(baseDirectory, "backups");
     }
 
-    /// <summary>执行解析或确定Under Base Directory处理。</summary>
-    private string ResolveUnderBaseDirectory(string configured, string label)
+    /// <summary>解析路径并限制其位于应用程序目录或数据目录内。</summary>
+    private string ResolveUnderAllowedDirectory(string configured, string label)
     {
-        // fullPath：规范化后的完整路径。
         var fullPath = Path.GetFullPath(configured.Trim());
-        // baseDirectory：保存base Directory值。
-        var baseDirectory = AppContext.BaseDirectory;
-        // comparison：保存comparison值。
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!fullPath.StartsWith(baseDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison)
-            && !string.Equals(fullPath, baseDirectory, comparison))
+        if (!LocalPathPolicy.IsAllowed(configuration, fullPath))
         {
-            throw new ArgumentException($"{label}必须位于应用程序目录下，禁止指向上级或其他盘符：{configured}");
+            throw new ArgumentException(
+                $"{label}必须位于应用程序目录或数据目录下，禁止指向上级或其他盘符：{configured}");
         }
-        // fullPath：规范化后的完整路径。
         return fullPath;
     }
 

@@ -608,6 +608,8 @@ if (-not $hasExistingDatabase -or $initializeMediaDatabase) {
         $env:Authentication__AdminPassword = ""
     }
     try {
+        # 内容根依赖当前目录；切到安装目录才能加载 appsettings.json / appsettings.Production.json。
+        Push-Location -LiteralPath $InstallDir
         & dotnet (Join-Path $InstallDir "RoomControl.Api.dll") --init-database
         if ($LASTEXITCODE -ne 0) {
             if (-not $hasExistingDatabase) { throw "数据库初始化失败。" }
@@ -615,6 +617,7 @@ if (-not $hasExistingDatabase -or $initializeMediaDatabase) {
         }
     }
     finally {
+        Pop-Location
         Remove-Item Env:\Authentication__AdminPassword -ErrorAction SilentlyContinue
         Remove-Item Env:\MediaHost__Mode -ErrorAction SilentlyContinue
         Remove-Item Env:\ConnectionStrings__Media -ErrorAction SilentlyContinue

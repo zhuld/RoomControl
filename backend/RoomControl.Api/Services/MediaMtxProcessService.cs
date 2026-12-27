@@ -173,31 +173,19 @@ public sealed class MediaMtxProcessService(
     }
 
     /// <summary>执行解析或确定Path处理。</summary>
-    private static string ResolvePath(string? configuredPath, string defaultPath)
+    private string ResolvePath(string? configuredPath, string defaultPath)
     {
         if (string.IsNullOrWhiteSpace(configuredPath))
         {
             // defaultPath：default Path文件或目录路径。
             return defaultPath;
         }
-        return ResolveUnderBaseDirectory(configuredPath.Trim(), "MediaMTX 路径");
-    }
-
-    /// <summary>执行解析或确定Under Base Directory处理。</summary>
-    private static string ResolveUnderBaseDirectory(string configured, string label)
-    {
-        // fullPath：规范化后的完整路径。
-        var fullPath = Path.GetFullPath(configured.Trim());
-        // baseDirectory：保存base Directory值。
-        var baseDirectory = AppContext.BaseDirectory;
-        // comparison：保存comparison值。
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!fullPath.StartsWith(baseDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison)
-            && !string.Equals(fullPath, baseDirectory, comparison))
+        var fullPath = Path.GetFullPath(configuredPath.Trim());
+        if (!LocalPathPolicy.IsAllowed(configuration, fullPath))
         {
-            throw new InvalidOperationException($"{label}必须位于应用程序目录下，禁止指向上级或其他盘符：{configured}");
+            throw new InvalidOperationException(
+                $"MediaMTX 路径必须位于应用程序目录或数据目录下，禁止指向上级或其他盘符：{configuredPath}");
         }
-        // fullPath：规范化后的完整路径。
         return fullPath;
     }
 

@@ -105,7 +105,7 @@ public static class StartupConfigurationValidator
         var configured = configuration["DataProtection:KeysPath"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return ResolveUnderBaseDirectory(configured.Trim(), "密钥目录");
+            return ResolveUnderAllowedDirectory(configuration, configured.Trim(), "密钥目录");
         }
 
         // localAppData：保存local App Data值。
@@ -113,21 +113,15 @@ public static class StartupConfigurationValidator
         return Path.Combine(localAppData, "RoomControl", "keys");
     }
 
-    /// <summary>执行解析或确定Under Base Directory处理。</summary>
-    private static string ResolveUnderBaseDirectory(string configured, string label)
+    /// <summary>解析路径并限制其位于应用程序目录或数据目录内。</summary>
+    private static string ResolveUnderAllowedDirectory(IConfiguration configuration, string configured, string label)
     {
-        // fullPath：规范化后的完整路径。
         var fullPath = Path.GetFullPath(configured.Trim());
-        // baseDirectory：保存base Directory值。
-        var baseDirectory = AppContext.BaseDirectory;
-        // comparison：保存comparison值。
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!fullPath.StartsWith(baseDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison)
-            && !string.Equals(fullPath, baseDirectory, comparison))
+        if (!LocalPathPolicy.IsAllowed(configuration, fullPath))
         {
-            throw new InvalidOperationException($"{label}必须位于应用程序目录下，禁止指向上级或其他盘符：{configured}");
+            throw new InvalidOperationException(
+                $"{label}必须位于应用程序目录或数据目录下，禁止指向上级或其他盘符：{configured}");
         }
-        // fullPath：规范化后的完整路径。
         return fullPath;
     }
 
