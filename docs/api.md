@@ -699,7 +699,7 @@
     "key": "crestron-cip",
     "displayName": "Crestron 中控",
     "description": "CIP 协议 · Crestron 中控",
-    "defaultHost": "127.0.0.1",
+    "defaultHost": "",
     "defaultPort": 41794,
     "defaultIpid": 3
   }

@@ -61,6 +61,33 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"
 ```
 
+### 可选：独立 CIP 网关进程（第一阶段）
+
+默认仍由 API 进程管理中控连接，无需额外配置。源码安装和离线发布包会将网关发布到 `<程序目录>\gateway`；只有准备好单独管理该进程后，才切换 API 到远程模式。网关不访问 RoomControl 数据库，API 仍是控制器配置及状态的唯一数据库写入者。
+
+先为 API 与网关配置相同的随机服务间密钥（至少 32 个 UTF-8 字节），不要提交到仓库或写入公开部署脚本。可由密码管理器生成。单机部署示例：
+
+在网关终端设置密钥并启动网关：
+
+```powershell
+$env:Gateway__SharedKey = "<由密码管理器生成的随机密钥>"
+$env:Gateway__ListenUrl = "http://127.0.0.1:5091"
+dotnet .\gateway\RoomControl.Gateway.Host.dll
+```
+
+在 API 终端设置相同密钥并启动 API：
+
+```powershell
+$env:ControllerGateway__Mode = "Remote"
+$env:ControllerGateway__Endpoint = "http://127.0.0.1:5091"
+$env:ControllerGateway__SharedKey = "<与网关相同的随机密钥>"
+dotnet .\RoomControl.Api.dll
+```
+
+在 Linux systemd 部署时，给两个服务分别配置权限为 `0600` 的 EnvironmentFile，并配置相同的 `Gateway__SharedKey`；API 文件还需配置 `ControllerGateway__Mode=Remote`、`ControllerGateway__Endpoint=http://127.0.0.1:5091` 和相同的 `ControllerGateway__SharedKey`。网关默认只监听 `127.0.0.1:5091`，可用 `Gateway__ListenUrl` 覆盖。跨主机部署不能使用 HTTP；必须分别配置 API 与网关的 HTTPS 证书、使用 `https://` 地址并限制防火墙来源。不要把内部网关端口暴露给浏览器或非可信网络。
+
+API 以服务方式运行时，网关也必须由独立的 Windows Service/systemd 单元负责启动、健康检查和重启；启用远程模式前确认两者服务账号都能访问设备网络。网关停止时 API 不会将指令静默当作成功，控制接口会失败；控制脉冲不会因网络故障自动重试，超时结果应按“未知”处理并核验设备实际状态。Windows 安装器当前只安装/管理 API 服务，不会自动注册网关 Windows Service；需要独立进程的 Windows 部署应在生产启用前配置并演练网关服务的启动、停止、升级及回滚。升级前请先停止自行注册的 Gateway Service，升级完成后再启动；普通交互进程由部署脚本按安装路径停止。
+
 ### MediaMTX 摄像头中转
 
 摄像头配置使用完整 RTSP URL。RoomControl 不再调用海康 ISAPI，而是通过随发布包提供的 MediaMTX Control API 为每间教室动态注册按需 RTSP 源；网页播放 MediaMTX 提供的 WebRTC 页面。API 启动时启动 MediaMTX，API 正常停止、托盘停止或 Windows 服务停止时也会停止 MediaMTX。
@@ -159,6 +186,9 @@ cd ..
 dotnet publish backend/RoomControl.Api/RoomControl.Api.csproj \
   -c Release -r linux-x64 --self-contained false \
   -o artifacts/RoomControl-linux-x64
+dotnet publish backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj \
+  -c Release -r linux-x64 --self-contained false \
+  -o artifacts/RoomControl-linux-x64/gateway
 ```
 
 目标机需安装 .NET 10 ASP.NET Core 运行时。将发布目录放到 `/opt/roomcontrol`，并创建独立服务账号及可写数据目录：
@@ -183,7 +213,46 @@ Authentication__AdminUser=admin
 Authentication__AdminPassword=replace-with-a-strong-password
 Authentication__RequireHttps=true
 Site__TimeZoneId=Asia/Shanghai
+# 可选：切换到同机 RoomControl.Gateway.Host；密钥请使用随机值并妥善保管。
+ControllerGateway__Mode=Remote
+ControllerGateway__Endpoint=http://127.0.0.1:5091
+ControllerGateway__SharedKey=replace-with-a-random-secret-at-least-32-bytes
 ```
+
+为网关单独创建权限为 `0600` 的 `/etc/roomcontrol/gateway.env`，其中只放网关所需密钥和监听地址：
+
+```ini
+Gateway__ListenUrl=http://127.0.0.1:5091
+Gateway__SharedKey=replace-with-the-same-random-secret-at-least-32-bytes
+```
+
+创建 `/etc/systemd/system/roomcontrol-gateway.service`：
+
+```ini
+[Unit]
+Description=RoomControl CIP Gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=roomcontrol
+Group=roomcontrol
+WorkingDirectory=/opt/roomcontrol/gateway
+EnvironmentFile=/etc/roomcontrol/gateway.env
+ExecStart=/usr/bin/dotnet /opt/roomcontrol/gateway/RoomControl.Gateway.Host.dll
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+网关宿主已启用 Windows Service 生命周期支持；Linux 由 systemd 以普通进程托管，需将 API 与网关服务都设为开机启动。网关配置不包含数据库连接串、录像目录或 Data Protection 密钥。默认仅监听 loopback，跨主机通信须改为 HTTPS 并配置服务器证书。
 
 创建 `/etc/systemd/system/roomcontrol.service`：
 
@@ -220,6 +289,11 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now roomcontrol
 sudo systemctl status roomcontrol
 journalctl -u roomcontrol -f
+
+# 仅在 API 配置了 ControllerGateway:Mode=Remote 时也启用网关：
+sudo chmod 0600 /etc/roomcontrol/gateway.env
+sudo systemctl enable --now roomcontrol-gateway
+sudo systemctl status roomcontrol-gateway
 ```
 
 ### 忘记管理员密码

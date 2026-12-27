@@ -23,7 +23,7 @@ RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指
 CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页
 ```
 
-- 网关默认在 API 进程内运行，连接、重连与协议适配通过 `IControllerGateway` 隔离，后续可替换为独立进程而不改动业务端点。
+- 网关默认在 API 进程内运行；可选的 `RoomControl.Gateway.Host` 独立服务通过版本化事件游标和状态快照跨进程通信，不访问 API 数据库。远程模式必须配置服务间密钥。
 - 每次推送带 `epoch` 与每个教室单调递增的 `version`；客户端发现版本跳号时用 `GET /api/rooms/{roomId}/state` 补齐，服务端重启导致 `epoch` 变化时用 `GET /api/rooms` 整体校准。
 - 中控断开后状态会标记离线，界面保留最近一次状态及时间。
 
@@ -126,6 +126,8 @@ RoomControl/
 │   │   ├── Services/              # 业务服务 (用户、定时任务、日志等)
 │   │   ├── Startup/               # 启动引导与管道配置
 │   │   └── Program.cs             # 应用入口
+│   ├── RoomControl.Gateway/       # CIP 协议适配与网关抽象
+│   ├── RoomControl.Gateway.Host/  # 可选独立 CIP 网关服务进程
 │   └── RoomControl.Tray/          # WPF 托盘管理器
 ├── web/                           # 前端 (Vue 3 + TypeScript + Vite)
 │   ├── src/
@@ -172,6 +174,7 @@ RoomControl/
 
 ```powershell
 dotnet test backend\RoomControl.Api.Tests\RoomControl.Api.Tests.csproj
+dotnet build backend\RoomControl.Gateway.Host\RoomControl.Gateway.Host.csproj -c Release
 dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release
 Set-Location web
 npm run lint

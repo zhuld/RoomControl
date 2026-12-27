@@ -363,7 +363,7 @@ if ($null -ne $existingService) {
 $apiDllPath = Join-Path $installPath "RoomControl.Api.dll"
 Get-CimInstance Win32_Process | Where-Object {
     # $_ 是当前系统进程；只筛选属于本安装目录且非当前安装器自身的 RoomControl 进程。
-    $_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Tray.exe") -and
+    $_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Gateway.Host.exe", "RoomControl.Tray.exe") -and
     $_.ProcessId -ne $PID -and
     $_.CommandLine -like "*$installPath*"
 } | ForEach-Object {
@@ -744,7 +744,7 @@ if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
 }
 Get-CimInstance Win32_Process | Where-Object {
     # `$_ 是当前 Windows 进程对象；仅匹配本安装目录下的 API 或托盘进程。
-    `$_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Tray.exe") -and
+    `$_.Name -in @("dotnet.exe", "RoomControl.Api.exe", "RoomControl.Gateway.Host.exe", "RoomControl.Tray.exe") -and
     `$_.CommandLine -like "*`$installDir*"
 } | ForEach-Object {
     if (Get-Process -Id `$_.ProcessId -ErrorAction SilentlyContinue) {

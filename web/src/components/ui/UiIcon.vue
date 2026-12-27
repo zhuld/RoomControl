@@ -109,6 +109,7 @@ const icons: Record<string, string[]> = {
   filter: ['M3 5h18', 'M6 12h12', 'M10 19h4'],
   // user 字段：存放user对应的状态、配置或业务数据。
   user: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
+  'slider-expand': ['M4 12h16', 'M12 4v16'],
 }
 // props 常量：保存props的当前状态或计算值。
 const props = withDefaults(

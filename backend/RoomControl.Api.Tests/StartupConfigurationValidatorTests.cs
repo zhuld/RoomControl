@@ -157,6 +157,45 @@ public sealed class StartupConfigurationValidatorTests
         Assert.Contains("Camera:MediaMtxApiUrl", error.Message);
     }
 
+    [Fact]
+    public void ValidateControllerGateway_AllowsAuthenticatedLoopbackHttp()
+    {
+        var configuration = BuildConfiguration(
+            ("ControllerGateway:Mode", "Remote"),
+            ("ControllerGateway:Endpoint", "http://127.0.0.1:5091"),
+            ("ControllerGateway:SharedKey", new string('k', 32)));
+
+        StartupConfigurationValidator.ValidateControllerGateway(configuration);
+    }
+
+    [Fact]
+    public void ValidateControllerGateway_RejectsRemoteHttpEndpoint()
+    {
+        var configuration = BuildConfiguration(
+            ("ControllerGateway:Mode", "Remote"),
+            ("ControllerGateway:Endpoint", "http://gateway.example.com:5091"),
+            ("ControllerGateway:SharedKey", new string('k', 32)));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.ValidateControllerGateway(configuration));
+
+        Assert.Contains("必须使用 HTTPS", error.Message);
+    }
+
+    [Fact]
+    public void ValidateControllerGateway_RejectsShortSharedKey()
+    {
+        var configuration = BuildConfiguration(
+            ("ControllerGateway:Mode", "Remote"),
+            ("ControllerGateway:Endpoint", "http://localhost:5091"),
+            ("ControllerGateway:SharedKey", "short"));
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => StartupConfigurationValidator.ValidateControllerGateway(configuration));
+
+        Assert.Contains("32 个 UTF-8 字节", error.Message);
+    }
+
     /// <summary>验证_Rejects Unknown Site Time Zone是否满足约束。</summary>
     [Fact]
     public void Validate_RejectsUnknownSiteTimeZone()

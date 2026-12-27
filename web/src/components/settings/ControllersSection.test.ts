@@ -1,7 +1,7 @@
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
-import type { Room } from '../../types'
+import type { ControllerTypeOption, Room } from '../../types'
 import ControllersSection from './ControllersSection.vue'
 
 // room 常量：保存room的当前状态或计算值。
@@ -46,7 +46,7 @@ const room: Room = {
 }
 
 // renderSection：处理与render Section相关的输入并更新或返回调用方所需状态。
-function renderSection(rooms: Room[], selectedRoomId: string) {
+function renderSection(rooms: Room[], selectedRoomId: string, controllerTypes: ControllerTypeOption[] = []) {
   return renderToString(createSSRApp({
     // render 字段：存放render对应的状态、配置或业务数据。
     render: () => h(ControllersSection, {
@@ -54,7 +54,7 @@ function renderSection(rooms: Room[], selectedRoomId: string) {
       // modelValue 字段：存放model Value对应的状态、配置或业务数据。
       modelValue: selectedRoomId,
       // controllerTypes 字段：存放controller Types对应的状态、配置或业务数据。
-      controllerTypes: [],
+      controllerTypes,
     }),
   }))
 }
@@ -76,5 +76,21 @@ describe('教室操作入口', () => {
     const html = await renderSection([], '')
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(html).not.toContain('转到教室操作')
+  })
+
+  it('新建中控时主机地址为空，编辑时保留已有地址', async () => {
+    const controllerTypes: ControllerTypeOption[] = [{
+      key: 'cip',
+      displayName: 'Crestron',
+      description: 'CIP',
+      defaultHost: '',
+      defaultPort: 41794,
+      defaultIpid: 3,
+    }]
+    const newHtml = await renderSection([{ ...room, controller: null }], room.id, controllerTypes)
+    const existingHtml = await renderSection([room], room.id, controllerTypes)
+
+    expect(newHtml).toMatch(/<input name="host"[^>]*value=""[^>]*required/)
+    expect(existingHtml).toMatch(/<input name="host"[^>]*value="127\.0\.0\.1"[^>]*required/)
   })
 })

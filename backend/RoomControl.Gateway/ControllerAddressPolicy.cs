@@ -16,8 +16,7 @@ public static class ControllerAddressPolicy
 
         // ipv4：保存ipv4值。
         var ipv4 = address.GetAddressBytes();
-        return IPAddress.IsLoopback(address)
-            || ipv4[0] == 0
+        return ipv4[0] == 0
             || (ipv4[0] == 169 && ipv4[1] == 254)
             || ipv4[0] >= 224;
     }

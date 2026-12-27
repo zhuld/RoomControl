@@ -30,6 +30,9 @@ public interface IControllerGateway : IAsyncDisposable
     /// <summary>对齐期望的连接集合：新增、修改参数或删除的控制器会被启动或停止。</summary>
     Task ApplyAsync(IReadOnlyCollection<ControllerEndpoint> controllers, CancellationToken cancellationToken);
 
+    /// <summary>请求已连接中控重新上报完整状态。</summary>
+    Task RequestStateRefreshAsync(Guid controllerId, CancellationToken cancellationToken);
+
     /// <summary>向已连接的中控发送一次数字脉冲。</summary>
     Task SendDigitalPulseAsync(Guid controllerId, int joinNumber, CancellationToken cancellationToken);
     /// <summary>向已连接的中控设置模拟 Join。</summary>

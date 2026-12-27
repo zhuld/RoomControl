@@ -180,7 +180,7 @@ watch(
   { immediate: true },
 )
 
-// 中控类型晚于组件加载时补一次默认地址，避免表单停留在空值。
+// 中控类型晚于组件加载时补齐类型和连接默认值。
 watch(
   () => props.controllerTypes,
   () => {

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RoomControl.Gateway;
 
 /// <summary>Join 信号类型。</summary>
@@ -9,6 +11,7 @@ public enum AdapterJoinKind
 }
 
 /// <summary>适配器收到的一次 Join 状态上报。</summary>
+[method: JsonConstructor]
 public sealed record AdapterJoinUpdate(
     int JoinNumber,
     AdapterJoinKind Kind,

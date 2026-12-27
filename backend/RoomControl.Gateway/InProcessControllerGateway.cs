@@ -84,6 +84,17 @@ public sealed class InProcessControllerGateway(
     public Task SendSerialAsync(Guid controllerId, int joinNumber, string value, CancellationToken cancellationToken) =>
         SendAsync(controllerId, adapter => adapter.SendSerialAsync(joinNumber, value, cancellationToken));
 
+    /// <summary>请求已连接中控重新上报完整状态。</summary>
+    public Task RequestStateRefreshAsync(Guid controllerId, CancellationToken cancellationToken)
+    {
+        if (!_connected.TryGetValue(controllerId, out var adapter))
+        {
+            throw new ControllerNotConnectedException("教室中控离线，无法请求状态回放。");
+        }
+
+        return adapter.RequestStateAsync(cancellationToken);
+    }
+
     /// <summary>执行停止Stop处理。</summary>
     public async Task StopAsync(CancellationToken cancellationToken)
     {

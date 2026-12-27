@@ -80,6 +80,7 @@ if ($RequireHttps -and $AllowInsecureHttp) {
 $repositoryRoot = $PSScriptRoot
 # $apiProject 和 $trayProject 分别保存 API 与托盘程序的 .NET 项目文件路径。
 $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api.csproj"
+$gatewayProject = Join-Path $repositoryRoot "backend\RoomControl.Gateway.Host\RoomControl.Gateway.Host.csproj"
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 # $webDirectory 是前端项目目录；$deployScript 是负责安装文件与应用配置的部署脚本。
 $webDirectory = Join-Path $repositoryRoot "web"
@@ -97,7 +98,8 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
-if (-not (Test-Path $apiProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
+if (-not (Test-Path $apiProject) -or -not (Test-Path $gatewayProject) -or
+    -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
     -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements) -or -not (Test-Path $installPathsScript)) {
     throw "请从项目根目录运行 install.ps1。"
 }
@@ -192,6 +194,13 @@ try {
     Write-Host "正在发布后端..."
     & dotnet publish $apiProject -c Release -o $publishDirectory
     if ($LASTEXITCODE -ne 0) { throw "后端发布失败。" }
+
+    # 独立 CIP 网关作为 opt-in 进程发布；未切换配置时 API 仍使用进程内网关。
+    Write-Host "正在发布独立 CIP 网关..."
+    $gatewayPublishDirectory = Join-Path $publishDirectory "gateway"
+    New-Item -ItemType Directory -Force -Path $gatewayPublishDirectory | Out-Null
+    & dotnet publish $gatewayProject -c Release -o $gatewayPublishDirectory
+    if ($LASTEXITCODE -ne 0) { throw "独立 CIP 网关发布失败。" }
 
     # 托盘程序与 API 部署在同一目录，供开始菜单快捷方式和托盘发现平台进程使用。
     Write-Host "正在发布托盘管理器..."

@@ -25,6 +25,7 @@
     <Compile Include="..\RoomControl.Tray\TrayConstants.cs" Link="Tray\TrayConstants.cs" />
     <Compile Include="..\RoomControl.Tray\TraySettingsStore.cs" Link="Tray\TraySettingsStore.cs" />
     <Compile Include="..\RoomControl.Tray\TrayLog.cs" Link="Tray\TrayLog.cs" />
+    <Compile Include="..\RoomControl.Gateway.Host\ControllerGatewayEventJournal.cs" Link="GatewayHost\ControllerGatewayEventJournal.cs" />
   </ItemGroup>
 
   <ItemGroup>

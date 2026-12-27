@@ -102,7 +102,7 @@ internal static class DefinitionValidation
 
         if (IPAddress.TryParse(trimmedHost, out var hostAddress) && ControllerAddressPolicy.IsBlocked(hostAddress))
         {
-            throw new ArgumentException($"{prefix}中控主机地址不能指向本机、链路本地、多播或云元数据地址。");
+            throw new ArgumentException($"{prefix}中控主机地址不能是 0.0.0.0/8、链路本地、多播、240.0.0.0/4 或 IPv6 地址。");
         }
 
         // adapterType：保存adapter Type值。

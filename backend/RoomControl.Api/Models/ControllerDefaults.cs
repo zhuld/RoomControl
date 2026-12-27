@@ -6,7 +6,7 @@ public static class ControllerDefaults
     /// <summary>默认中控适配器类型标识。</summary>
     public const string AdapterType = "crestron-cip";
     /// <summary>默认中控主机地址。</summary>
-    public const string Host = "127.0.0.1";
+    public const string Host = "";
     /// <summary>默认 CIP 端口号。</summary>
     public const int Port = 41794;
     /// <summary>默认 Crestron IPID。</summary>

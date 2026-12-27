@@ -86,6 +86,7 @@ public static class RoomControlServiceRegistration
 
         // 配置错误在启动阶段直接失败，避免部署完成后才在首个请求上暴露。
         StartupConfigurationValidator.Validate(builder.Configuration, builder.Environment);
+        StartupConfigurationValidator.ValidateControllerGateway(builder.Configuration);
         // siteTimeZone：保存site Time Zone值。
         var siteTimeZone = new SiteTimeZone(builder.Configuration);
 
@@ -346,10 +347,40 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<ControllerAdapterFactory>();
         builder.Services.AddSingleton<IControllerAdapterFactory>(services =>
             services.GetRequiredService<ControllerAdapterFactory>());
-        // 设备连接网关默认进程内运行；接口边界保留独立进程/远程实现的替换点。
-        builder.Services.AddSingleton<InProcessControllerGateway>();
-        builder.Services.AddSingleton<IControllerGateway>(services =>
-            services.GetRequiredService<InProcessControllerGateway>());
+        if (string.Equals(
+                builder.Configuration["ControllerGateway:Mode"],
+                "Remote",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            var gatewayEndpoint = builder.Configuration["ControllerGateway:Endpoint"]!.TrimEnd('/') + "/";
+            var gatewaySharedKey = builder.Configuration["ControllerGateway:SharedKey"]!;
+            builder.Services.AddHttpClient("ControllerGateway", client =>
+            {
+                client.BaseAddress = new Uri(gatewayEndpoint);
+                client.Timeout = TimeSpan.FromSeconds(10);
+                client.DefaultRequestHeaders.TryAddWithoutValidation(
+                    "X-RoomControl-Gateway-Key",
+                    gatewaySharedKey);
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false
+            });
+            builder.Services.AddSingleton<RemoteControllerGateway>(services =>
+                new RemoteControllerGateway(
+                    services.GetRequiredService<IHttpClientFactory>().CreateClient("ControllerGateway"),
+                    services.GetRequiredService<ILogger<RemoteControllerGateway>>()));
+            builder.Services.AddSingleton<IControllerGateway>(services =>
+                services.GetRequiredService<RemoteControllerGateway>());
+            builder.Services.AddHostedService(services =>
+                services.GetRequiredService<RemoteControllerGateway>());
+        }
+        else
+        {
+            // 进程内网关继续作为默认路径，保留无需额外进程的单站点部署模式。
+            builder.Services.AddSingleton<InProcessControllerGateway>();
+            builder.Services.AddSingleton<IControllerGateway>(services =>
+                services.GetRequiredService<InProcessControllerGateway>());
+        }
         builder.Services.AddSingleton<ControllerConfigNotifier>();
         builder.Services.AddSingleton<ICameraSecretProtector, CameraSecretProtector>();
         builder.Services.AddSingleton<OnvifPtzClient>();

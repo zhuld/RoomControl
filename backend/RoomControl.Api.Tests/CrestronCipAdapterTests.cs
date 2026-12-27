@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using RoomControl.Api.Integrations;
+using RoomControl.Api.Services;
 using RoomControl.Gateway;
 
 namespace RoomControl.Api.Tests;
@@ -20,17 +22,8 @@ public sealed class CrestronCipAdapterTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         // serverTask：保存server Task值。
         var serverTask = RunRawSimulatorAsync(listener, timeout.Token);
-        // allowedAddress：保存地址值。
-        var allowedAddress = IPAddress.Parse("192.168.10.20");
         // adapter：保存adapter值。
-        await using var adapter = new CrestronCipAdapter(
-            CreateController(port),
-            (_, _) => Task.FromResult(new[] { IPAddress.Loopback, allowedAddress, IPAddress.IPv6Loopback }),
-            async (client, addresses, targetPort, cancellationToken) =>
-            {
-                Assert.Equal(new[] { allowedAddress }, addresses);
-                await client.ConnectAsync(IPAddress.Loopback, targetPort, cancellationToken);
-            });
+        await using var adapter = new CrestronCipAdapter(CreateController(port));
         // receivedUpdate：保存received Update值。
         var receivedUpdate = new TaskCompletionSource<AdapterJoinUpdate>(TaskCreationOptions.RunContinuationsAsynchronously);
         // refreshCompleted：保存refresh Completed值。
@@ -84,13 +77,13 @@ public sealed class CrestronCipAdapterTests
     }
 
     [Theory]
-    [InlineData("127.0.0.1")]
     [InlineData("169.254.169.254")]
     [InlineData("0.1.2.3")]
     /// <summary>连接Async_Rejects Blocked Resolved Addresses。</summary>
     [InlineData("224.0.0.1")]
     /// <summary>连接Async_Rejects Blocked Resolved Addresses。</summary>
     [InlineData("::1")]
+    [InlineData("::ffff:127.0.0.1")]
     public async Task ConnectAsync_RejectsBlockedResolvedAddresses(string address)
     {
         // connected：保存布尔控制状态。
@@ -109,14 +102,62 @@ public sealed class CrestronCipAdapterTests
         Assert.False(connected);
     }
 
-    /// <summary>连接Async_Rejects Localhost。</summary>
     [Fact]
-    public async Task ConnectAsync_RejectsLocalhost()
+    public async Task ConnectAsync_LocalhostUsesAllowedIpv4Addresses()
     {
-        // adapter：保存adapter值。
-        await using var adapter = new CrestronCipAdapter(CreateController(41794) with { Host = "localhost" });
+        IPAddress[]? connectedAddresses = null;
+        var addresses = new[]
+        {
+            IPAddress.IPv6Loopback,
+            IPAddress.Loopback,
+            IPAddress.Parse("127.12.34.56"),
+            IPAddress.Parse("192.168.10.20"),
+            IPAddress.Parse("169.254.169.254")
+        };
+        await using var adapter = new CrestronCipAdapter(
+            CreateController(41794) with { Host = "localhost" },
+            (_, _) => Task.FromResult(addresses),
+            (_, resolved, _, _) =>
+            {
+                connectedAddresses = resolved;
+                throw new IOException("test connection stopped");
+            });
 
-        await Assert.ThrowsAsync<ControllerConfigurationException>(() => adapter.ConnectAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<IOException>(() => adapter.ConnectAsync(CancellationToken.None));
+        Assert.Equal(new[] { addresses[1], addresses[2], addresses[3] }, connectedAddresses);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("127.12.34.56")]
+    [InlineData("192.168.10.20")]
+    public void ValidateController_AllowsIpv4LoopbackAndPrivateAddresses(string host)
+    {
+        var adapter = DefinitionValidation.ValidateController("crestron-cip", host, 41794, 3);
+
+        Assert.Equal("crestron-cip", adapter.Key);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("169.254.169.254")]
+    [InlineData("224.0.0.1")]
+    [InlineData("::1")]
+    public void ValidateController_RejectsEmptyOrBlockedAddresses(string host)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            DefinitionValidation.ValidateController("crestron-cip", host, 41794, 3));
+    }
+
+    [Fact]
+    public void ControllerTypes_NewControllerRequiresHost()
+    {
+        var adapter = ControllerAdapterTypes.Find("crestron-cip");
+
+        Assert.NotNull(adapter);
+        Assert.Empty(adapter.DefaultHost);
+        Assert.Throws<ArgumentException>(() =>
+            DefinitionValidation.ValidateController(adapter.Key, adapter.DefaultHost, adapter.DefaultPort, adapter.DefaultIpid));
     }
 
     /// <summary>创建Controller。</summary>
