@@ -8,7 +8,6 @@ public static class ControllerGatewayConfiguration
     public const string Remote = "Remote";
     public const string InProcess = "InProcess";
     public const string DefaultEndpoint = "http://127.0.0.1:5091";
-    public const string HeaderName = "X-RoomControl-Gateway-Key";
 
     public static bool IsRemote(IConfiguration configuration) =>
         !string.Equals(configuration["ControllerGateway:Mode"]?.Trim(), InProcess, StringComparison.OrdinalIgnoreCase);

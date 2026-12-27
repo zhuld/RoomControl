@@ -440,16 +440,31 @@ else {
 $logDirectory = Join-Path $DataDir "logs"
 # 先创建目标目录，确保后续复制与日志重定向有可写位置。
 New-Item -ItemType Directory -Force -Path $InstallDir, $DataDir, $logDirectory | Out-Null
+# $currentUser 是当前 Windows 用户的账户名，作为数据目录、程序目录及用户配置文件 ACL 主体。
+$currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 # $dataPath 是规范化后的数据目录路径，用于 ACL 设置及数据库相关文件定位。
 $dataPath = [System.IO.Path]::GetFullPath($DataDir).TrimEnd('\')
 # 拒绝磁盘根目录，避免 ACL 命令意外作用于整块磁盘。
 if ($dataPath -eq [System.IO.Path]::GetPathRoot($dataPath).TrimEnd('\')) {
     throw "数据目录不能设置为磁盘根目录。"
 }
+# $installPath 是规范化后的程序安装目录路径。
+$installPath = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+if ($installPath -eq [System.IO.Path]::GetPathRoot($installPath).TrimEnd('\')) {
+    throw "程序安装目录不能设置为磁盘根目录。"
+}
+# 程序目录包含共享密钥、可执行文件与脚本，禁止普通用户读取密钥或替换程序文件。
+& icacls.exe $installPath /inheritance:r /grant:r `
+    "$($currentUser):(OI)(CI)F" `
+    "*S-1-5-18:(OI)(CI)F" `
+    "*S-1-5-32-544:(OI)(CI)F" /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "无法限制程序安装目录的访问权限。" }
+if (Get-ChildItem -LiteralPath $installPath -Force -ErrorAction SilentlyContinue) {
+    & icacls.exe (Join-Path $installPath "*") /reset /T /C | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "无法修复程序安装目录的访问权限。" }
+}
 # SQLite 文件包含账号哈希和站点数据，仅允许当前用户、SYSTEM 与本机管理员访问。
 # 只对目录设置可继承规则：对文件同样附带 (OI)(CI) 会使其丢失权限，升级后数据库无法读取。
-# $currentUser 是当前 Windows 用户的账户名，作为数据目录及用户配置文件 ACL 主体。
-$currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 & icacls.exe $dataPath /inheritance:r /grant:r `
     "$($currentUser):(OI)(CI)F" `
     "*S-1-5-18:(OI)(CI)F" `
@@ -461,9 +476,6 @@ if (Get-ChildItem -LiteralPath $dataPath -Force -ErrorAction SilentlyContinue) {
     & icacls.exe (Join-Path $dataPath "*") /reset /T /C | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "无法修复 SQLite 数据目录的访问权限。" }
 }
-
-# $installPath 是规范化后的程序安装目录路径。
-$installPath = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 # $mediaMtxConfigPath 是需要在升级期间保留并由生产配置引用的 MediaMTX YAML 文件路径。
 $mediaMtxConfigPath = Join-Path $dataPath "mediamtx.yml"
 if (-not (Test-Path -LiteralPath $mediaMtxConfigPath)) {
@@ -1185,9 +1197,13 @@ if ($InstallAsService) {
         throw "自定义服务账户需要额外的凭据与 ACL 配置，当前版本仅支持 LocalSystem、LocalService 和 NetworkService。"
     }
     if ($serviceAccountSid -ne 'S-1-5-18') {
-        # 数据目录此前只授予当前用户、SYSTEM 与管理员；换成低权限或自定义账户时必须补授权。
+        # 程序目录与数据目录此前只授予当前用户、SYSTEM 与管理员；使用低权限服务账户时必须补授权。
         # $grantTarget 是 ACL 命令使用的账户主体，优先使用已解析的 SID。
         $grantTarget = "*$serviceAccountSid"
+        & icacls.exe $installPath /grant:r "$($grantTarget):(OI)(CI)RX" /C | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "无法为服务账户 $serviceAccountName 授予程序目录读取和执行权限。"
+        }
         & icacls.exe $dataPath /grant:r "$($grantTarget):(OI)(CI)F" /C | Out-Null
         if ($LASTEXITCODE -ne 0) {
             throw "无法为服务账户 $serviceAccountName 授予数据目录访问权限。"

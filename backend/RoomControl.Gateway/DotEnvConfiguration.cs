@@ -1,12 +1,14 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
-namespace RoomControl.Api.Startup;
+namespace RoomControl.Gateway;
 
 /// <summary>
 /// 在 Development 环境读取仓库根目录的 .env，使 dotnet run 与 VS Code 调试使用同一份本地凭据。
 /// 已存在的环境变量优先，不会覆盖测试宿主或部署配置。
 /// </summary>
-internal static class DotEnvConfiguration
+public static class DotEnvConfiguration
 {
     /// <summary>编译时常量；初始化值为 ".env"。</summary>
     private const string FileName = ".env";

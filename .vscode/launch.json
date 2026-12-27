@@ -40,6 +40,15 @@
   ],
   "compounds": [
     {
+      "name": "RoomControl Backend (LAN)",
+      "configurations": [
+        "RoomControl API (LAN)",
+        "RoomControl Media Host (Dev)",
+        "RoomControl Gateway Host (Dev)"
+      ],
+      "stopAll": true
+    },
+    {
       "name": "RoomControl Full Stack (LAN)",
       "configurations": [
         "RoomControl API (LAN)",

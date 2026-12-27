@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text;
 using RoomControl.Gateway;
 
@@ -11,6 +10,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     ContentRootPath = AppContext.BaseDirectory
 });
 builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Gateway");
+DotEnvConfiguration.LoadIfPresent(builder);
 var sharedKey = builder.Configuration["Gateway:SharedKey"];
 if (string.IsNullOrWhiteSpace(sharedKey) || Encoding.UTF8.GetByteCount(sharedKey) < 32)
 {
@@ -47,23 +47,7 @@ journal.Attach(app.Services.GetRequiredService<IControllerGateway>());
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
 app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }));
-app.Use(async (context, next) =>
-{
-    if (context.Request.Path.StartsWithSegments("/internal/v1"))
-    {
-        var provided = context.Request.Headers["X-RoomControl-Gateway-Key"].ToString();
-        var expectedBytes = Encoding.UTF8.GetBytes(sharedKey);
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        if (providedBytes.Length != expectedBytes.Length ||
-            !CryptographicOperations.FixedTimeEquals(providedBytes, expectedBytes))
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-    }
-
-    await next(context);
-});
+app.UseInternalRequestAuthentication("/internal/v1", sharedKey);
 
 var gateway = app.Services.GetRequiredService<IControllerGateway>();
 app.MapPost("/internal/v1/controllers/apply", async (

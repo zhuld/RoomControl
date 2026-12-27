@@ -28,7 +28,7 @@ RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程
 │  │ 用户、配置、任务、审计  │ │ 媒体 EF Core + SQLite     │ │
 │  └─────────────────────────┘ └──────────────────────────┘ │
 └──────────────────────┬──────────────────────────────────────┘
-                       │ 内部 HTTP + 共享密钥（默认独立进程）
+                       │ 内部 HTTP + HMAC 签名（默认独立进程）
 ┌──────────────────────▼──────────────────────────────────────┐
 │          RoomControl.Gateway.Host（默认独立进程）              │
 │     CIP 长连接、重连、命令转发、版本化事件游标与状态快照        │
@@ -45,7 +45,7 @@ RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程
 |---|---|---|
 | API / 后台 | .NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR、Serilog | REST 接口、定时调度、实时推送、结构化日志 |
 | CIP 网关 | .NET 10 Worker / ASP.NET Core Minimal API（`RoomControl.Gateway.Host`） | 默认独立进程持有 CIP 设备连接；API 仍负责数据库和业务状态 |
-| 媒体服务 | .NET 10 ASP.NET Core Minimal API（`RoomControl.Media.Host`） | 默认独立进程持有媒体数据库写入与录像文件读写；API 通过带共享密钥的内部 HTTP 接口访问 |
+| 媒体服务 | .NET 10 ASP.NET Core Minimal API（`RoomControl.Media.Host`） | 默认独立进程持有媒体数据库写入与录像文件读写；API 通过带 HMAC 签名的内部 HTTP 接口访问 |
 | 前端 | Vue 3、TypeScript、Vite | 单页应用，控制台与配置两大部分 |
 | 托盘管理器 | .NET 10 WPF（仅 Windows） | 通知区域常驻，启停平台、维护本机设置 |
 | 数据库 | SQLite (WAL 模式) | 核心库与媒体库独立文件，无需单独安装数据库服务 |
@@ -62,7 +62,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 1. **中控设备**：通过 TCP CIP Raw 协议上报 Join 状态，接收脉冲指令。
 2. **设备网关**：实现 `IControllerGateway` 接口，负责连接建立、注册、心跳、Join 指令发送、状态解析。默认由 `RoomControl.Gateway.Host` 独立进程承载，设置 `ControllerGateway:Mode=InProcess` 可回退到 API 进程内；数据库仍只由 API 访问。
-   - API 与网关使用带共享密钥的内部 HTTP API（`X-RoomControl-Gateway-Key`）；非 TLS HTTP 只允许 loopback。跨主机通信必须配置 HTTPS。
+   - API 与网关使用带 HMAC 签名的内部 HTTP API：共享密钥仅用于计算 `X-RoomControl-Signature` 请求与响应签名，不在请求头或明文通道中传输；请求带时间戳、随机数与防止重放的校验。非 TLS HTTP 只允许 loopback。跨主机通信必须配置 HTTPS。
    - Join、连接、流量和活动事件携带单调序号，客户端断线后从事件游标续读；事件窗口溢出或 API 重启时下发当前连接/状态快照，并请求在线设备重新回放状态。
    - 控制命令无自动重试；调用超时会返回结果未知的 `503`，调用方应根据设备实际状态核验，避免重复脉冲。
 3. **后端状态存储**：`JoinSnapshots` 表保存每个 (控制器, 信号类型, Join 编号) 的最近一次值；`Controllers` 表保存中控在线状态。
@@ -126,7 +126,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 新录像和媒体元数据的唯一运行时写入者为媒体数据存储，默认文件为核心数据库同目录的 `roomcontrol.media.db`，也可通过 `ConnectionStrings:Media` 独立指定。媒体库包含录像、分段、回收站、回收站设置和迁移标记；`RoomId` 是跨库关联标识，不建立核心库外键或跨库事务。
 
-录像和回收站下载通过媒体接口提供内容流，API 不再依赖媒体文件的本机路径；预览索引仍由媒体侧生成。媒体接口默认由独立 `RoomControl.Media.Host` 进程承载：API 通过 `/internal/media/v1/*` 调用命令、Range 文件转发、媒体库 `VACUUM INTO` 备份与状态探测；媒体服务反向通过 API 的 `/internal/media/v1/rooms` 获取教室与摄像头凭据。两侧使用 `X-RoomControl-Media-Key` 共享密钥（至少 32 字节），HTTP 时仅允许 loopback，跨主机必须使用 HTTPS。媒体服务停止或不可达时，`GET /api/system/status` 将媒体模块标记为不可用，其余功能继续工作。
+录像和回收站下载通过媒体接口提供内容流，API 不再依赖媒体文件的本机路径；预览索引仍由媒体侧生成。媒体接口默认由独立 `RoomControl.Media.Host` 进程承载：API 通过 `/internal/media/v1/*` 调用命令、Range 文件转发、媒体库 `VACUUM INTO` 备份与状态探测；媒体服务反向通过 API 的 `/internal/media/v1/rooms` 获取教室与摄像头凭据。两侧使用至少 32 字节共享密钥计算 HMAC-SHA256 请求与响应签名（`X-RoomControl-Signature` / `X-RoomControl-Response-Signature`），共享密钥本身不传输；请求带时间戳、随机数和正文哈希，服务端校验响应签名并拒绝重放。HTTP 时仅允许 loopback，跨主机必须使用 HTTPS。媒体服务停止或不可达时，`GET /api/system/status` 将媒体模块标记为不可用，其余功能继续工作。
 
 ### 关系与删除行为
 

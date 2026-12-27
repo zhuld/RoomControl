@@ -1,7 +1,10 @@
 extern alias mediahost;
 
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -13,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
+using RoomControl.Gateway;
 using MediaHostMarker = mediahost::RoomControl.Media.Host.MediaHostMarker;
 
 namespace RoomControl.Api.Tests;
@@ -52,7 +56,8 @@ public sealed class MediaHostIntegrationTests
             ["MediaHost__ListenUrl"] = "http://127.0.0.1:5092",
             ["MediaHost__CoreEndpoint"] = "http://127.0.0.1:5000",
             ["MediaHost__SharedKey"] = new string('k', 32),
-            ["Camera__MediaMtxApiUrl"] = "http://127.0.0.1:9997"
+            ["Camera__MediaMtxApiUrl"] = "http://127.0.0.1:9997",
+            ["ROOMCONTROL_SKIP_DOTENV"] = "1"
         };
         var previous = settings.ToDictionary(entry => entry.Key, entry => Environment.GetEnvironmentVariable(entry.Key));
         foreach (var (key, value) in settings)
@@ -68,8 +73,57 @@ public sealed class MediaHostIntegrationTests
                 (await unauthorized.GetAsync("/internal/media/v1/status")).StatusCode);
             Assert.Throws<InvalidOperationException>(() => SingleInstanceLock.AcquireDatabase(connectionString));
 
-            using var http = host.CreateClient();
-            http.DefaultRequestHeaders.Add(MediaTransportSecurity.HeaderName, settings["MediaHost__SharedKey"]);
+            var sharedKey = settings["MediaHost__SharedKey"]!;
+            using var raw = host.CreateClient();
+            var statusUri = new Uri(raw.BaseAddress!, "/internal/media/v1/status");
+            using (var signedRequest = new HttpRequestMessage(HttpMethod.Get, statusUri))
+            {
+                await InternalHttpSignature.SignRequestAsync(signedRequest, sharedKey, CancellationToken.None);
+                using var signedResponse = await raw.SendAsync(signedRequest);
+                Assert.Equal(HttpStatusCode.OK, signedResponse.StatusCode);
+            }
+            using (var original = new HttpRequestMessage(HttpMethod.Get, statusUri))
+            {
+                await InternalHttpSignature.SignRequestAsync(original, sharedKey, CancellationToken.None);
+                using var replayRequest = new HttpRequestMessage(HttpMethod.Get, statusUri);
+                foreach (var header in new[]
+                         {
+                             InternalHttpSignature.TimestampHeader,
+                             InternalHttpSignature.NonceHeader,
+                             InternalHttpSignature.SignatureHeader
+                         })
+                {
+                    replayRequest.Headers.TryAddWithoutValidation(header, original.Headers.GetValues(header));
+                }
+
+                using var first = await raw.SendAsync(original);
+                Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+                using var replay = await raw.SendAsync(replayRequest);
+                Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+            }
+            using (var expiredRequest = new HttpRequestMessage(HttpMethod.Get, statusUri))
+            {
+                var expiredTimestamp = DateTimeOffset.UtcNow.AddMinutes(-2)
+                    .ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+                var expiredNonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+                expiredRequest.Headers.TryAddWithoutValidation(
+                    InternalHttpSignature.TimestampHeader, expiredTimestamp);
+                expiredRequest.Headers.TryAddWithoutValidation(
+                    InternalHttpSignature.NonceHeader, expiredNonce);
+                expiredRequest.Headers.TryAddWithoutValidation(
+                    InternalHttpSignature.SignatureHeader,
+                    InternalHttpSignature.ComputeRequestSignature(
+                        Encoding.UTF8.GetBytes(sharedKey),
+                        "GET",
+                        "/internal/media/v1/status",
+                        expiredTimestamp,
+                        expiredNonce,
+                        InternalHttpSignature.ComputeBodyHash(ReadOnlySpan<byte>.Empty)));
+                using var expiredResponse = await raw.SendAsync(expiredRequest);
+                Assert.Equal(HttpStatusCode.Unauthorized, expiredResponse.StatusCode);
+            }
+
+            using var http = host.CreateDefaultClient(new InternalHttpSignatureHandler(sharedKey));
             using (var statusResponse = await http.GetAsync("/internal/media/v1/status"))
             {
                 Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);

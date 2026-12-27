@@ -8,6 +8,7 @@ using RoomControl.Api.Hubs;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
+using RoomControl.Gateway;
 using Serilog;
 using Serilog.Events;
 
@@ -85,6 +86,12 @@ public static class RoomControlPipeline
 
         app.UseRateLimiter();
         AddExceptionHandler(app);
+        if (MediaHostConfiguration.IsRemote(app.Configuration))
+        {
+            app.UseInternalRequestAuthentication(
+                "/internal/media",
+                MediaHostConfiguration.ResolveKey(app.Configuration));
+        }
 
         // 部署包将 Vue 构建产物放在 wwwroot；静态页面仍使用同源 API 和 SignalR 地址。
         app.UseDefaultFiles();

@@ -1,13 +1,10 @@
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace RoomControl.Api.Services;
 
 public static class MediaTransportSecurity
 {
-    public const string HeaderName = "X-RoomControl-Media-Key";
-
     public static Uri ValidateEndpoint(string? value, string setting)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
@@ -29,13 +26,5 @@ public static class MediaTransportSecurity
         if (string.IsNullOrWhiteSpace(value) || Encoding.UTF8.GetByteCount(value) < 32)
             throw new InvalidOperationException($"{setting} 必须至少包含 32 个 UTF-8 字节。");
         return value;
-    }
-
-    public static bool IsAuthorized(string provided, string expected)
-    {
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        var expectedBytes = Encoding.UTF8.GetBytes(expected);
-        return providedBytes.Length == expectedBytes.Length &&
-            CryptographicOperations.FixedTimeEquals(providedBytes, expectedBytes);
     }
 }

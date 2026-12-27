@@ -56,6 +56,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。
 - 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 - 在程序目录生成 `appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）；独立媒体服务与 CIP 网关的生产配置分别写入 `mediahost\appsettings.Production.json` 与 `gateway\appsettings.Production.json`，并生成或沿用 API 与各独立服务之间的随机共享密钥。
+- 程序目录与数据目录的 ACL 会移除继承并限制为安装用户、SYSTEM 与本机管理员；服务账户仅获授程序目录读取/执行和数据目录完全控制。普通本机用户无法读取共享密钥或替换程序可执行文件。
 - 媒体数据库 `<数据目录>\roomcontrol.media.db` 在首次安装（或升级前缺失）时由一次性初始化进程创建并完成旧录像迁移；进入平台运行时后只由媒体服务写入。
 
 ### 服务模式
@@ -72,8 +73,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 - API 的 `appsettings.Production.json` 包含 `MediaHost:Mode=Remote`、`MediaHost:Endpoint` 与 `MediaHost:SharedKey`。
 - `mediahost\appsettings.Production.json` 包含 `MediaHost:ListenUrl`（默认 `http://127.0.0.1:5092`）、`MediaHost:CoreEndpoint`（回访 API 的回环地址）、相同的共享密钥、`ConnectionStrings:Media` 以及摄像头和录像根目录设置。
-- 内部接口只接受带 `X-RoomControl-Media-Key` 请求头的请求，并且 HTTP 时仅允许 loopback 来源；跨主机部署必须使用 HTTPS 并妥善保管共享密钥。
-- 服务模式下相关服务使用同一服务账户；数据目录（含媒体数据库）与默认录像目录的 ACL 会同时授予该账户。
+- 内部接口只接受带有效 HMAC-SHA256 签名（`X-RoomControl-Signature`、时间戳、随机数与正文哈希）的请求，并校验响应签名；共享密钥不作为请求头传输，HTTP 时仅允许 loopback 来源。跨主机部署必须使用 HTTPS 并妥善保管共享密钥。
+- 服务模式下相关服务使用同一服务账户；程序目录仅授予该账户读取/执行权限，数据目录（含媒体数据库）、默认录像目录与迁移后的录像根目录授予读写权限。
 
 启动/停止脚本与托盘程序在非服务模式下会同时启停独立媒体服务；托盘修改数据目录或录像目录时也会迁移媒体数据库并更新其中的录像路径。Windows 服务部署下不使用托盘启动平台进程，请使用 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1` 或服务管理器控制相关服务。
 
@@ -85,7 +86,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 - API 的 `appsettings.Production.json` 包含 `ControllerGateway:Mode=Remote`、`ControllerGateway:Endpoint` 与 `ControllerGateway:SharedKey`。
 - `gateway\appsettings.Production.json` 包含 `Gateway:ListenUrl`（默认 `http://127.0.0.1:5091`）和相同的共享密钥。
-- 网关不访问 RoomControl 数据库，API 仍是控制器配置及状态的唯一数据库写入者；内部接口只接受带 `X-RoomControl-Gateway-Key` 请求头的请求，HTTP 时仅允许 loopback。
+- 网关不访问 RoomControl 数据库，API 仍是控制器配置及状态的唯一数据库写入者；内部接口只接受带有效 HMAC-SHA256 签名的请求并校验响应签名，共享密钥不随请求传输，HTTP 时仅允许 loopback。
 - 网关默认只监听 `127.0.0.1:5091`，可用 `-GatewayListenUrl` 或 `Gateway__ListenUrl` 覆盖。跨主机部署不能使用 HTTP；必须分别配置 API 与网关的 HTTPS 证书、使用 `https://` 地址并限制防火墙来源。不要把内部网关端口暴露给浏览器或非可信网络。
 
 服务模式下安装器会创建并启动 `<ServiceName>.Gateway` 服务，API 服务依赖它先启动；托盘与 `Start-RoomControl.ps1`/`Stop-RoomControl.ps1` 在非服务模式下会同时启停独立媒体服务与网关，并把网关日志写入 `<数据目录>\logs\gateway-out.log` / `gateway-error.log`。

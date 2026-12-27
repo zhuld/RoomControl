@@ -28,11 +28,27 @@ public sealed record RoomControlRuntime(
 /// <summary>集中注册数据库、认证、限流、后台任务与业务服务。</summary>
 public static class RoomControlServiceRegistration
 {
+    /// <summary>--init-database 必须最后覆盖 .env，确保一次性建库同时创建核心库与媒体库。</summary>
+    internal static void ApplyDatabaseInitializationMode(IConfigurationBuilder configuration)
+    {
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["MediaHost:Mode"] = MediaHostConfiguration.InProcess,
+            ["ControllerGateway:Mode"] = ControllerGatewayConfiguration.InProcess
+        });
+    }
+
     /// <summary>执行添加Room Control处理。</summary>
-    public static RoomControlRuntime AddRoomControl(this WebApplicationBuilder builder)
+    public static RoomControlRuntime AddRoomControl(
+        this WebApplicationBuilder builder,
+        bool initializeDatabaseOnly = false)
     {
         // 开发环境自动读取仓库根目录 .env，避免依赖特定调试器的 envFile 能力。
         DotEnvConfiguration.LoadIfPresent(builder);
+        if (initializeDatabaseOnly)
+        {
+            ApplyDatabaseInitializationMode(builder.Configuration);
+        }
 
         // 以 Windows 服务运行时自动切换内容根目录与生命周期；普通进程启动不受影响。
         builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl");
@@ -137,8 +153,8 @@ public static class RoomControlServiceRegistration
             {
                 client.BaseAddress = mediaEndpoint;
                 client.Timeout = TimeSpan.FromSeconds(30);
-                client.DefaultRequestHeaders.Add(MediaTransportSecurity.HeaderName, mediaKey);
-            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+                .AddHttpMessageHandler(() => new InternalHttpSignatureHandler(mediaKey!));
         }
 
         AddCookieAuthentication(builder);
@@ -382,13 +398,10 @@ public static class RoomControlServiceRegistration
             {
                 client.BaseAddress = new Uri(gatewayEndpoint);
                 client.Timeout = TimeSpan.FromSeconds(10);
-                client.DefaultRequestHeaders.TryAddWithoutValidation(
-                    ControllerGatewayConfiguration.HeaderName,
-                    gatewaySharedKey);
             }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false
-            });
+            }).AddHttpMessageHandler(() => new InternalHttpSignatureHandler(gatewaySharedKey));
             builder.Services.AddSingleton<RemoteControllerGateway>(services =>
                 new RemoteControllerGateway(
                     services.GetRequiredService<IHttpClientFactory>().CreateClient("ControllerGateway"),

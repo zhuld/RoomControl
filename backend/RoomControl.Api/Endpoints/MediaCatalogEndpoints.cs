@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using System.Net;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
@@ -13,7 +12,6 @@ internal static class MediaCatalogEndpoints
         if (!MediaHostConfiguration.IsRemote(app.Configuration))
             return;
 
-        var key = MediaTransportSecurity.ValidateKey(app.Configuration["MediaHost:SharedKey"], "MediaHost:SharedKey");
         app.MapPost("/internal/media/v1/rooms", async (
             HttpContext context,
             MediaCatalogRequest request,
@@ -21,12 +19,6 @@ internal static class MediaCatalogEndpoints
             ICameraSecretProtector secretProtector,
             CancellationToken cancellationToken) =>
         {
-            if (!context.Request.IsHttps &&
-                (context.Connection.RemoteIpAddress is not { } address || !IPAddress.IsLoopback(address)))
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            if (!MediaTransportSecurity.IsAuthorized(
-                    context.Request.Headers[MediaTransportSecurity.HeaderName].ToString(), key))
-                return Results.Unauthorized();
             if (request.RoomIds is null || request.RoomIds.Length > 10000 ||
                 (request.IncludeCameraCredentials && request.RoomIds.Length != 1))
                 return Results.BadRequest();

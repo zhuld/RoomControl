@@ -23,12 +23,10 @@ public sealed class MediaTransportSecurityTests
     }
 
     [Fact]
-    public void SharedKeyMustBePresentAndMatch()
+    public void SharedKeyMustBePresentAndLongEnough()
     {
         var key = new string('a', 32);
         Assert.Throws<InvalidOperationException>(() => MediaTransportSecurity.ValidateKey("short", "key"));
         Assert.Equal(key, MediaTransportSecurity.ValidateKey(key, "key"));
-        Assert.True(MediaTransportSecurity.IsAuthorized(key, key));
-        Assert.False(MediaTransportSecurity.IsAuthorized(new string('b', 32), key));
     }
 }

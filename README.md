@@ -25,7 +25,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 ```
 
 - CIP 网关默认由独立的 `RoomControl.Gateway.Host` 进程承载，通过版本化事件游标和状态快照与 API 跨进程通信，不访问 API 数据库；设置 `ControllerGateway:Mode=InProcess` 可回退到 API 进程内。
-- 媒体数据库写入与录像文件读写默认由独立的 `RoomControl.Media.Host` 进程承担，API 通过带共享密钥的内部接口访问；设置 `MediaHost:Mode=InProcess` 可回退到 API 进程内。
+- 媒体数据库写入与录像文件读写默认由独立的 `RoomControl.Media.Host` 进程承担，API 通过带 HMAC 签名认证的内部接口访问；设置 `MediaHost:Mode=InProcess` 可回退到 API 进程内。
 - 每次推送带 `epoch` 与每个教室单调递增的 `version`；客户端发现版本跳号时用 `GET /api/rooms/{roomId}/state` 补齐，服务端重启导致 `epoch` 变化时用 `GET /api/rooms` 整体校准。
 - 中控断开后状态会标记离线，界面保留最近一次状态及时间。
 
@@ -94,7 +94,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 - 按提示选择安装盘符，首次安装时设置管理员用户名和至少 12 位密码。
 - 默认程序、数据和录像分别位于所选盘符的 `RoomControl\Program`、`RoomControl\Data` 和 `RoomControl\Recordings`。
-- 媒体读写与 CIP 网关默认分别由独立进程（`mediahost`、`gateway` 子目录）承担，API 与独立服务通过回环内部接口和随机共享密钥通信；需要回退到 API 进程内时传入 `-MediaMode InProcess` / `-GatewayMode InProcess`。
+- 媒体读写与 CIP 网关默认分别由独立进程（`mediahost`、`gateway` 子目录）承担，API 与独立服务通过回环内部接口、随机共享密钥和 HMAC 签名通信；需要回退到 API 进程内时传入 `-MediaMode InProcess` / `-GatewayMode InProcess`。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 
 如需由 Windows 服务托管 API（随系统自动启动、崩溃自动重启）：

@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using System.Net;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Services;
+using RoomControl.Gateway;
 using RoomControl.Media.Host;
 
 var mediaHostVersion = typeof(MediaHostMarker).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
@@ -13,6 +13,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     // 服务模式下工作目录是系统目录，固定从程序所在目录读取 appsettings 与配置。
     ContentRootPath = AppContext.BaseDirectory
 });
+DotEnvConfiguration.LoadIfPresent(builder);
 builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Media");
 var listen = MediaTransportSecurity.ValidateEndpoint(
     builder.Configuration["MediaHost:ListenUrl"] ?? "http://127.0.0.1:5092", "MediaHost:ListenUrl");
@@ -20,8 +21,14 @@ var core = MediaTransportSecurity.ValidateEndpoint(builder.Configuration["MediaH
     "MediaHost:CoreEndpoint");
 var key = MediaTransportSecurity.ValidateKey(builder.Configuration["MediaHost:SharedKey"], "MediaHost:SharedKey");
 _ = MediaMtxConfiguration.GetApiUrl(builder.Configuration);
-var connection = builder.Configuration.GetConnectionString("Media")
-    ?? throw new InvalidOperationException("必须设置 ConnectionStrings:Media，指向已迁移的媒体数据库。");
+var configuredMedia = builder.Configuration.GetConnectionString("Media");
+var coreConnection = builder.Configuration.GetConnectionString("RoomControl");
+var connection = !string.IsNullOrWhiteSpace(configuredMedia)
+    ? configuredMedia
+    : !string.IsNullOrWhiteSpace(coreConnection)
+        ? MediaStorageConnectionString.Resolve(builder.Configuration, coreConnection)
+        : throw new InvalidOperationException(
+            "必须设置 ConnectionStrings:Media（或 ConnectionStrings:RoomControl 以推导媒体数据库路径），指向已迁移的媒体数据库。");
 var sqlite = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connection);
 if (string.IsNullOrWhiteSpace(sqlite.DataSource) || sqlite.DataSource == ":memory:" ||
     sqlite.DataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || !File.Exists(sqlite.DataSource))
@@ -34,11 +41,9 @@ builder.Services.AddDbContextFactory<MediaDbContext>(options => options.UseSqlit
 builder.Services.AddSingleton<MediaOperationCoordinator>();
 builder.Services.AddSingleton<RecordingPreviewService>();
 builder.Services.AddSingleton<ICameraSecretProtector, MediaHostCameraSecretProtector>();
-builder.Services.AddHttpClient("media-catalog", http =>
-{
-    http.BaseAddress = core;
-    http.DefaultRequestHeaders.Add(MediaTransportSecurity.HeaderName, key);
-}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("media-catalog", http => http.BaseAddress = core)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+    .AddHttpMessageHandler(() => new InternalHttpSignatureHandler(key));
 builder.Services.AddSingleton<IMediaRoomCatalog>(services => new RemoteMediaRoomCatalog(
     services.GetRequiredService<IHttpClientFactory>().CreateClient("media-catalog")));
 builder.Services.AddHttpClient<MediaMtxClient>(http => http.Timeout = TimeSpan.FromSeconds(10));
@@ -55,23 +60,9 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
+app.UseInternalRequestAuthentication("/internal/media", key);
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/internal/media"))
-    {
-        if (!context.Request.IsHttps &&
-            (context.Connection.RemoteIpAddress is not { } address || !IPAddress.IsLoopback(address)))
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return;
-        }
-        if (!MediaTransportSecurity.IsAuthorized(
-                context.Request.Headers[MediaTransportSecurity.HeaderName].ToString(), key))
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-    }
     try
     {
         await next(context);

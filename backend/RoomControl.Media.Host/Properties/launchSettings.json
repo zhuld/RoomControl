@@ -7,7 +7,6 @@
         "MediaHost__ListenUrl": "http://127.0.0.1:5092",
         "MediaHost__CoreEndpoint": "http://127.0.0.1:5000",
         "MediaHost__SharedKey": "roomcontrol-development-media-host-key-0123456789",
-        "ConnectionStrings__Media": "Data Source=..\\RoomControl.Api\\roomcontrol.media.db",
         "Camera__MediaMtxApiUrl": "http://127.0.0.1:9997"
       }
     }

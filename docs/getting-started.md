@@ -79,7 +79,7 @@ VITE_API_PROXY_TARGET=http://localhost:5000
 5. 打开“运行和调试”，选择 **RoomControl Backend (LAN)**（API + 媒体服务 + CIP 网关）或 **RoomControl Full Stack (LAN)**（再加前端）。三个后端进程各自有独立调试会话，可分别在 API、媒体服务和网关中断点。
 6. 首次运行前端前，需先在 `web` 目录执行 `npm ci`。
 
-API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库文件位于 `backend\RoomControl.Api` 目录。媒体服务默认监听 `5092` 并使用同一目录下的 `roomcontrol.media.db`；CIP 网关默认监听 `5091`。
+API 默认监听 `http://localhost:5000`，使用 Development 配置（默认 SQLite），数据库文件位于 `backend\RoomControl.Api` 目录。媒体服务默认监听 `5092`，并按与 API 相同的 `ConnectionStrings:RoomControl` 自动推导同目录下的 `roomcontrol.media.db`；CIP 网关默认监听 `5091`。
 API 调试启动时会自动启动项目目录中的 MediaMTX，正常停止 API 时会同步停止。下载的文件不纳入 Git；可在 `backend\RoomControl.Api\mediamtx\mediamtx.yml` 调整本机设置。
 
 > 若只单独调试 API 而不启动媒体服务或网关，API 仍可启动，但对应模块会显示不可用（录像/中控操作不可用）；请在启动复合配置或单独启动两个宿主项目后使用。
@@ -100,7 +100,7 @@ dotnet run --project backend\RoomControl.Gateway.Host
 dotnet run --project backend\RoomControl.Api --urls http://localhost:5000
 ```
 
-各宿主项目的默认启动配置（`launchSettings.json`）会自动注入监听地址、共享密钥与媒体数据库路径；如需使用 `InProcess` 调试，可将 `appsettings.Development.json` 中对应 `Mode` 改为 `InProcess` 并避免启动对应宿主进程。也可以约定新的开发密钥覆盖（API 与宿主两边必须一致）：
+各宿主项目的默认启动配置（`launchSettings.json`）会自动注入监听地址与共享密钥，两个宿主都会读取仓库根目录 `.env`；媒体库路径默认由 `ConnectionStrings:RoomControl` 推导，也可通过 `.env` 中的 `ConnectionStrings__Media` 显式指定（API 与媒体服务保持一致）。如需使用 `InProcess` 调试，可将 `appsettings.Development.json` 中对应 `Mode` 改为 `InProcess` 并避免启动对应宿主进程。也可以约定新的开发密钥覆盖（API 与宿主两边必须一致）：
 `MediaHost__SharedKey` / `ControllerGateway__SharedKey`、宿主侧 `MediaHost__SharedKey` / `Gateway__SharedKey`。
 
 ---
