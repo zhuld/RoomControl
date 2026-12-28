@@ -2461,6 +2461,10 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.True(api.GetProperty("uptimeSeconds").GetInt64() >= 0);
         Assert.False(string.IsNullOrWhiteSpace(api.GetProperty("logDirectory").GetString()));
         Assert.Equal("ok", root.GetProperty("database").GetProperty("status").GetString());
+        var mediaDatabase = root.GetProperty("mediaDatabase");
+        Assert.Equal("ok", mediaDatabase.GetProperty("status").GetString());
+        Assert.True(mediaDatabase.TryGetProperty("sizeBytes", out _));
+        Assert.True(mediaDatabase.TryGetProperty("freeDiskBytes", out _));
         Assert.Equal("InProcess", root.GetProperty("media").GetProperty("mode").GetString());
         Assert.Equal("ok", root.GetProperty("media").GetProperty("status").GetString());
         Assert.Equal(HostVersions.Media, root.GetProperty("media").GetProperty("version").GetString());

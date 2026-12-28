@@ -107,6 +107,7 @@ const modules = computed<StatusModuleCard[]>(() => {
   const data = status.value
   if (!data) return []
   const databaseOk = data.database.status === 'ok'
+  const mediaDatabaseOk = data.mediaDatabase.status === 'ok'
   const cards: Omit<StatusModuleCard, 'toggle'>[] = [
     {
       id: 'web',
@@ -145,6 +146,20 @@ const modules = computed<StatusModuleCard[]>(() => {
       ],
       monitored: true,
       ...moduleControls('database', databaseOk, data),
+    },
+    {
+      id: 'media-database',
+      label: '媒体数据库',
+      icon: 'database',
+      tone: mediaDatabaseOk ? 'success' : 'danger',
+      statusLabel: mediaDatabaseOk ? '正常' : '不可用',
+      version: null,
+      meta: [
+        { label: '数据大小', value: formatBytes(data.mediaDatabase.sizeBytes) },
+        { label: '磁盘剩余', value: formatBytes(data.mediaDatabase.freeDiskBytes) },
+      ],
+      monitored: true,
+      ...moduleControls('media-database', mediaDatabaseOk, data),
     },
     {
       ...serviceCard('media', '媒体服务', 'video', data.media),

@@ -266,6 +266,11 @@
     "sizeBytes": 245760,
     "freeDiskBytes": 53687091200
   },
+  "mediaDatabase": {
+    "status": "ok",
+    "sizeBytes": 1048576,
+    "freeDiskBytes": 53687091200
+  },
   "media": {
     "mode": "InProcess",
     "status": "ok",
@@ -292,7 +297,7 @@
 }
 ```
 
-`media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`（两者默认均为 `Remote`）；后端各项目共用同一自动生成的构建版本（见 [backend/Directory.Build.props](../backend/Directory.Build.props)），进程内模式直接使用 API 程序集版本，独立进程模式通过内部状态端点获取版本与运行时长。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
+`media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`（两者默认均为 `Remote`）；后端各项目共用同一自动生成的构建版本（见 [backend/Directory.Build.props](../backend/Directory.Build.props)），进程内模式直接使用 API 程序集版本，独立进程模式通过内部状态端点获取版本与运行时长。`database` 为核心数据库、`mediaDatabase` 为媒体数据库，均返回连通状态（`ok` 或 `unavailable`）、文件大小与所在磁盘剩余空间；进程内模式读取本机配置的媒体库文件，独立媒体服务模式取自媒体服务 `/internal/media/v1/status` 的返回值。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
 
 ### `POST /api/system/modules/{moduleId}/control`
 

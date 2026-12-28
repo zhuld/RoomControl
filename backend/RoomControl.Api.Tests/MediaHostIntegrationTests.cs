@@ -130,6 +130,9 @@ public sealed class MediaHostIntegrationTests
                 using var statusBody = JsonDocument.Parse(await statusResponse.Content.ReadAsStringAsync());
                 Assert.False(string.IsNullOrWhiteSpace(statusBody.RootElement.GetProperty("version").GetString()));
                 Assert.True(statusBody.RootElement.GetProperty("uptimeSeconds").GetInt64() >= 0);
+                var mediaDatabase = statusBody.RootElement.GetProperty("mediaDatabase");
+                Assert.Equal("ok", mediaDatabase.GetProperty("status").GetString());
+                Assert.True(mediaDatabase.GetProperty("sizeBytes").GetInt64() > 0);
             }
             using var coordinator = new MediaOperationCoordinator();
             var remote = new RemoteMediaService(http, coordinator);

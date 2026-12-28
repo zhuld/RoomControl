@@ -3594,6 +3594,7 @@ export interface components {
         SystemStatusResponse: {
             api: components["schemas"]["SystemApiStatus"];
             database: components["schemas"]["SystemDatabaseStatus"];
+            mediaDatabase: components["schemas"]["SystemDatabaseStatus"];
             media: components["schemas"]["SystemServiceStatus"];
             controllerGateway: components["schemas"]["SystemServiceStatus"];
             mediaMtx: components["schemas"]["SystemMediaMtxStatus"];

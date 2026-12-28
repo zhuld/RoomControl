@@ -79,11 +79,30 @@ app.Use(async (context, next) =>
     }
 });
 
-app.MapGet("/internal/media/v1/status", () => Results.Ok(new
+app.MapGet("/internal/media/v1/status", async (
+    IDbContextFactory<MediaDbContext> databaseFactory, CancellationToken cancellationToken) =>
 {
-    version = mediaHostVersion,
-    uptimeSeconds = GetUptimeSeconds()
-}));
+    await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
+    var databaseConnected = await database.Database.CanConnectAsync(cancellationToken);
+    var dataSource = sqlite.DataSource;
+    long? databaseSize = databaseConnected &&
+        !string.IsNullOrWhiteSpace(dataSource) &&
+        File.Exists(dataSource)
+        ? new FileInfo(dataSource).Length
+        : null;
+    long? freeDiskBytes = DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes) ? freeBytes : null;
+    return Results.Ok(new
+    {
+        version = mediaHostVersion,
+        uptimeSeconds = GetUptimeSeconds(),
+        mediaDatabase = new
+        {
+            status = databaseConnected ? "ok" : "unavailable",
+            sizeBytes = databaseSize,
+            freeDiskBytes
+        }
+    });
+});
 
 app.MapPost("/internal/media/v1/command", async (
     MediaHostCommand command, IMediaService media, MediaOperationCoordinator coordinator, CancellationToken cancellationToken) =>

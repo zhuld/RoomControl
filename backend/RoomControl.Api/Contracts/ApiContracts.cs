@@ -193,6 +193,7 @@ public sealed record AuditLogCountsResponse(
 public sealed record SystemStatusResponse(
     SystemApiStatus Api,
     SystemDatabaseStatus Database,
+    SystemDatabaseStatus MediaDatabase,
     SystemServiceStatus Media,
     SystemServiceStatus ControllerGateway,
     SystemMediaMtxStatus MediaMtx,
@@ -204,7 +205,7 @@ public sealed record SystemApiStatus(
     long UptimeSeconds,
     string LogDirectory);
 
-/// <summary>核心数据库连通性与文件所在磁盘空间。</summary>
+/// <summary>SQLite 数据库（核心库或媒体库）连通性与文件所在磁盘空间。</summary>
 public sealed record SystemDatabaseStatus(
     string Status,
     long? SizeBytes,

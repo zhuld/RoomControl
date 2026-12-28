@@ -59,12 +59,24 @@ export interface SystemServiceStatus {
   detail: string | null
 }
 
+// SystemDatabaseStatus 接口：约束数据库连通性与文件所在磁盘空间。
+export interface SystemDatabaseStatus {
+  // status 字段：ok 表示可用，unavailable 表示不可用。
+  status: string
+  // sizeBytes 字段：数据库文件大小；不可用或内存库为 null。
+  sizeBytes: number | null
+  // freeDiskBytes 字段：数据库文件所在磁盘剩余空间；无法判断时为 null。
+  freeDiskBytes: number | null
+}
+
 // SystemStatus 接口：约束设置页状态子页面展示的服务模块状态与版本。
 export interface SystemStatus {
   // api 字段：API 进程版本、运行时长与日志目录。
   api: { version: string; uptimeSeconds: number; logDirectory: string }
   // database 字段：核心数据库连通性与文件所在磁盘空间。
-  database: { status: string; sizeBytes: number | null; freeDiskBytes: number | null }
+  database: SystemDatabaseStatus
+  // mediaDatabase 字段：媒体数据库连通性与文件所在磁盘空间。
+  mediaDatabase: SystemDatabaseStatus
   // media 字段：媒体服务状态。
   media: SystemServiceStatus
   // controllerGateway 字段：CIP 网关状态。

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
@@ -107,27 +108,40 @@ internal static class DiagnosticsEndpoints
             }
 
             var mediaRemote = MediaHostConfiguration.IsRemote(configuration);
-            var media = mediaRemote
-                ? await ProbeRemoteServiceAsync(
+            SystemServiceStatus media;
+            SystemDatabaseStatus mediaDatabase;
+            if (mediaRemote)
+            {
+                var mediaProbe = await ProbeRemoteServiceAsync(
                     httpClientFactory,
                     "media-host",
                     "internal/media/v1/status",
                     "Remote",
                     HostVersions.Media,
                     "无法连接独立媒体服务。",
-                    cancellationToken)
-                : ServiceStatus("InProcess", "ok", HostVersions.Media, uptimeSeconds, null);
+                    cancellationToken);
+                media = mediaProbe.Service;
+                mediaDatabase = mediaProbe.Database ?? new SystemDatabaseStatus("unavailable", null, null);
+            }
+            else
+            {
+                media = ServiceStatus("InProcess", "ok", HostVersions.Media, uptimeSeconds, null);
+                mediaDatabase = await GetLocalMediaDatabaseStatusAsync(
+                    configuration,
+                    db.Database.GetDbConnection().ConnectionString,
+                    cancellationToken);
+            }
 
             var gatewayRemote = ControllerGatewayConfiguration.IsRemote(configuration);
             var controllerGateway = gatewayRemote
-                ? await ProbeRemoteServiceAsync(
+                ? (await ProbeRemoteServiceAsync(
                     httpClientFactory,
                     "ControllerGateway",
                     "internal/v1/status",
                     "Remote",
                     HostVersions.Gateway,
                     "无法连接独立 CIP 网关。",
-                    cancellationToken)
+                    cancellationToken)).Service
                 : ServiceStatus("InProcess", "ok", HostVersions.Gateway, uptimeSeconds, null);
 
             // mediaMtxAvailable：保存media Mtx Available值。
@@ -152,6 +166,7 @@ internal static class DiagnosticsEndpoints
                     databaseConnected ? "ok" : "unavailable",
                     databaseSize,
                     freeDiskBytes),
+                mediaDatabase,
                 media,
                 controllerGateway,
                 new SystemMediaMtxStatus(
@@ -205,7 +220,48 @@ internal static class DiagnosticsEndpoints
         string? detail) =>
         new(mode, status, version, uptimeSeconds, detail);
 
-    private static async Task<SystemServiceStatus> ProbeRemoteServiceAsync(
+    private static async Task<SystemDatabaseStatus> GetLocalMediaDatabaseStatusAsync(
+        IConfiguration configuration,
+        string controlConnectionString,
+        CancellationToken cancellationToken)
+    {
+        string connectionString;
+        try
+        {
+            connectionString = MediaStorageConnectionString.Resolve(configuration, controlConnectionString);
+        }
+        catch (InvalidOperationException)
+        {
+            return new SystemDatabaseStatus("unavailable", null, null);
+        }
+
+        var builder = new SqliteConnectionStringBuilder(connectionString);
+        var dataSource = builder.DataSource;
+        // 只读打开已存在的媒体库文件，不在状态查询时创建新文件。
+        builder.Mode = SqliteOpenMode.ReadWrite;
+        var connected = false;
+        try
+        {
+            await using var connection = new SqliteConnection(builder.ToString());
+            await connection.OpenAsync(cancellationToken);
+            connected = true;
+        }
+        catch (SqliteException)
+        {
+            // 媒体数据库不可打开时仅在状态页标记不可用，不影响其它模块。
+        }
+
+        long? databaseSize = connected &&
+            !string.IsNullOrWhiteSpace(dataSource) &&
+            !string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(dataSource)
+            ? new FileInfo(dataSource).Length
+            : null;
+        long? freeDiskBytes = DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes) ? freeBytes : null;
+        return new SystemDatabaseStatus(connected ? "ok" : "unavailable", databaseSize, freeDiskBytes);
+    }
+
+    private static async Task<RemoteProbeResult> ProbeRemoteServiceAsync(
         IHttpClientFactory httpClientFactory,
         string clientName,
         string path,
@@ -222,7 +278,7 @@ internal static class DiagnosticsEndpoints
             using var response = await client.GetAsync(path, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
-                return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+                return UnavailableProbe(mode, failureDetail);
             }
 
             // remoteStatus：保存remote Status值。
@@ -230,26 +286,29 @@ internal static class DiagnosticsEndpoints
             var version = string.IsNullOrWhiteSpace(remoteStatus?.Version)
                 ? fallbackVersion
                 : remoteStatus!.Version;
-            return ServiceStatus(
-                mode,
-                "ok",
-                version,
-                remoteStatus?.UptimeSeconds,
-                null);
+            var database = remoteStatus?.MediaDatabase is { } info
+                ? new SystemDatabaseStatus(info.Status ?? "unavailable", info.SizeBytes, info.FreeDiskBytes)
+                : null;
+            return new RemoteProbeResult(
+                ServiceStatus(mode, "ok", version, remoteStatus?.UptimeSeconds, null),
+                database);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+            return UnavailableProbe(mode, failureDetail);
         }
         catch (HttpRequestException)
         {
-            return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+            return UnavailableProbe(mode, failureDetail);
         }
         catch (JsonException)
         {
-            return ServiceStatus(mode, "unavailable", null, null, failureDetail);
+            return UnavailableProbe(mode, failureDetail);
         }
     }
+
+    private static RemoteProbeResult UnavailableProbe(string mode, string failureDetail) =>
+        new(ServiceStatus(mode, "unavailable", null, null, failureDetail), null);
 
     private static long GetUptimeSeconds()
     {
@@ -265,5 +324,12 @@ internal static class DiagnosticsEndpoints
         }
     }
 
-    private sealed record RemoteModuleStatus(string? Version, long? UptimeSeconds);
+    private sealed record RemoteModuleStatus(
+        string? Version,
+        long? UptimeSeconds,
+        RemoteMediaDatabaseStatus? MediaDatabase);
+
+    private sealed record RemoteMediaDatabaseStatus(string? Status, long? SizeBytes, long? FreeDiskBytes);
+
+    private sealed record RemoteProbeResult(SystemServiceStatus Service, SystemDatabaseStatus? Database);
 }
