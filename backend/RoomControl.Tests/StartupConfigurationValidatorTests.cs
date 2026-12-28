@@ -4,7 +4,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证启动配置校验在部署前拦截明显错误，同时保持开发环境可用。</summary>
 public sealed class StartupConfigurationValidatorTests
@@ -263,7 +263,7 @@ public sealed class StartupConfigurationValidatorTests
         /// <summary>获取或设置EnvironmentName的当前值。</summary>
         public string EnvironmentName { get; set; } = environmentName;
         /// <summary>获取或设置ApplicationName的当前值。</summary>
-        public string ApplicationName { get; set; } = "RoomControl.Api.Tests";
+        public string ApplicationName { get; set; } = "RoomControl.Tests";
         /// <summary>获取或设置ContentRootPath的当前值。</summary>
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         /// <summary>获取或设置ContentRootFileProvider的当前值。</summary>

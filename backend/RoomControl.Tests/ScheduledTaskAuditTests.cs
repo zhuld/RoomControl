@@ -8,7 +8,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证定时任务后台执行按每条下发指令写入操作记录，并保留逐教室执行记录。</summary>
 public sealed class ScheduledControlJobTests

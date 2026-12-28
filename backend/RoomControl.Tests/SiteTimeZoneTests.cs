@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证站点时区解析与墙上时间到 UTC 的转换。</summary>
 public sealed class SiteTimeZoneTests

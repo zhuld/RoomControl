@@ -19,7 +19,7 @@ using RoomControl.Api.Services;
 using RoomControl.Gateway;
 using MediaHostMarker = mediahost::RoomControl.Media.Host.MediaHostMarker;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 [Collection(ApiIntegrationCollection.Name)]
 public sealed class MediaHostIntegrationTests

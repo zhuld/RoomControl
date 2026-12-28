@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Recording Trash Clear Tests相关行为及约束。</summary>
 /// <summary>验证Recording Trash Clear Tests对应的测试场景及约束。</summary>

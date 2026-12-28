@@ -8,7 +8,7 @@ using RoomControl.Gateway;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证中控重连和状态回放时快照的保留、重置与纠正规则。</summary>
 public sealed class ControllerStateStoreTests

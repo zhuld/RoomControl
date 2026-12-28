@@ -1,6 +1,6 @@
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证每周任务跳过已过时刻并拒绝无效星期掩码。</summary>
 public sealed class WeeklyScheduleCalculatorTests

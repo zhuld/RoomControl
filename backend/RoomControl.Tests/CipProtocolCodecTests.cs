@@ -1,6 +1,6 @@
 using RoomControl.Gateway;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证 CIP Raw 报文编码、Join 解析及协议边界条件。</summary>
 public sealed class CipProtocolCodecTests

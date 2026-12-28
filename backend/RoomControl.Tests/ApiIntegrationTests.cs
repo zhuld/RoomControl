@@ -22,7 +22,7 @@ using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>集成测试会改写进程级环境变量，因此与其它测试集合串行执行。</summary>
 /// <summary>表示Api Integration Collection相关的数据和职责。</summary>
@@ -1366,6 +1366,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.NotFound, (await operatorClient.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.DeleteAsync($"{url}/{recordingId}/{segmentId}")).StatusCode);
+
+        // 清理未结束的录像，避免后续对账用例扫描到本用例遗留的活动录像。
+        await using var cleanup = await factory.Services.GetRequiredService<IDbContextFactory<MediaDbContext>>()
+            .CreateDbContextAsync();
+        await cleanup.CameraRecordings
+            .Where(item => item.RoomId == activeRoom.Id || item.RoomId == finishedRoom.Id)
+            .ExecuteDeleteAsync();
     }
 
     /// <summary>执行Camera Recordings_Legacy Cookie Gets User Id And Mismatched Id Is Rejected的具体处理。</summary>
@@ -2238,6 +2245,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             .CreateDbContextAsync();
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == activeSegment.Id));
         Assert.True(await verify.CameraRecordingSegments.AnyAsync(item => item.Id == invalid.Id));
+
+        // 清理活动录像，避免后续对账用例扫描到本用例遗留的活动录像。
+        await verify.CameraRecordingSegments.Where(item => item.RecordingId == active.Id || item.RecordingId == completed.Id)
+            .ExecuteDeleteAsync();
+        await verify.CameraRecordings.Where(item => item.RoomId == room.Id).ExecuteDeleteAsync();
     }
 
     /// <summary>执行Camera Recordings_Stop Logs Segment Gap And Session的具体处理。</summary>

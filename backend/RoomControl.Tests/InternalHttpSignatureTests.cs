@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using RoomControl.Gateway;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 public sealed class InternalHttpSignatureTests
 {

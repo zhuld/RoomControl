@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Media Mtx Process Service Tests相关行为及约束。</summary>
 public sealed class MediaMtxProcessServiceTests
@@ -120,7 +120,7 @@ public sealed class MediaMtxProcessServiceTests
         /// <summary>获取或设置EnvironmentName的当前值。</summary>
         public string EnvironmentName { get; set; } = Environments.Production;
         /// <summary>获取或设置ApplicationName的当前值。</summary>
-        public string ApplicationName { get; set; } = "RoomControl.Api.Tests";
+        public string ApplicationName { get; set; } = "RoomControl.Tests";
         /// <summary>获取或设置ContentRootPath的当前值。</summary>
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         /// <summary>获取或设置ContentRootFileProvider的当前值。</summary>

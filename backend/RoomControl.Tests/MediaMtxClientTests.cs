@@ -6,7 +6,7 @@ using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Media Mtx Client Tests相关行为及约束。</summary>
 public sealed class MediaMtxClientTests

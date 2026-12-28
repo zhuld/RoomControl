@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RoomControl.Api.Data;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>使用可控时钟与 SQLite 验证失败阈值、锁定时长、过期计数与重启持久化。</summary>
 public sealed class LoginThrottleTests

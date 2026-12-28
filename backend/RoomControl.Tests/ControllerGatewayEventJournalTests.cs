@@ -1,6 +1,6 @@
 using RoomControl.Gateway;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证独立网关配置移除与晚到状态事件不会产生陈旧状态。</summary>
 public sealed class ControllerGatewayEventJournalTests

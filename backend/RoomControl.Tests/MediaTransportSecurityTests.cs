@@ -1,6 +1,6 @@
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 public sealed class MediaTransportSecurityTests
 {

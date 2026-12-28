@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 public sealed class RemoteMediaServiceTests
 {

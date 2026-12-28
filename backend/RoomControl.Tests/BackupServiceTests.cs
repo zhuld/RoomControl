@@ -7,7 +7,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证一致性备份内容与保留份数清理。</summary>
 public sealed class BackupServiceTests

@@ -5,7 +5,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证日志保留天数的默认值、校验与过期记录清理。</summary>
 public sealed class AuditLogRetentionTests

@@ -8,7 +8,7 @@ using RoomControl.Gateway;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证状态写入管道按顺序合并更新，并让回放纠正等待此前更新落库。</summary>
 public sealed class JoinStatePipelineTests

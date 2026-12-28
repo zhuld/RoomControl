@@ -1,6 +1,6 @@
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证批量创建楼层时能从已有命名推导后缀。</summary>
 public sealed class FloorNamingTests

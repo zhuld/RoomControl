@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证数据库初始化创建当前结构并拒绝自动升级已有数据库。</summary>
 public sealed class DatabaseInitializerTests

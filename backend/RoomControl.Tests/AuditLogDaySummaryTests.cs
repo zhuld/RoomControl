@@ -1,6 +1,6 @@
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证有记录日期的汇总按调用方时区归并自然日。</summary>
 public sealed class AuditLogDaySummaryTests

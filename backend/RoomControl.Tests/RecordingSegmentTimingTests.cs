@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Recording Segment Timing Tests相关行为及约束。</summary>
 public sealed class RecordingSegmentTimingTests

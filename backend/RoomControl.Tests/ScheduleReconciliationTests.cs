@@ -5,7 +5,7 @@ using Quartz;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Schedule Reconciliation Tests相关行为及约束。</summary>
 /// <summary>验证Schedule Reconciliation Tests对应的测试场景及约束。</summary>

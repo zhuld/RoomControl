@@ -5,7 +5,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证多教室计划任务的创建、修改，以及目标减少后的删除行为。</summary>
 /// <summary>验证Schedule Group Tests相关行为及约束。</summary>

@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>启动 Quartz 调度器的测试共享同一宿主，并禁止与其他集合并行运行。</summary>
 /// <summary>表示Quartz Collection相关的数据和职责。</summary>

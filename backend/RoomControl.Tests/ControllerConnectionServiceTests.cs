@@ -10,7 +10,7 @@ using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 using RoomControl.Gateway;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证使能 Join 只限制手动操作，定时任务不受其影响。</summary>
 public sealed class ControllerConnectionServiceTests

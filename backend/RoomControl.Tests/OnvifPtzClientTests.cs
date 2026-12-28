@@ -4,7 +4,7 @@ using System.Xml.Linq;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Integrations;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证 ONVIF 服务发现、连续移动/停止 SOAP 内容与远端服务地址校验。</summary>
 public sealed class OnvifPtzClientTests

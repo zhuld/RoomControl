@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using RoomControl.Api.Integrations;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证海康摄像头 Digest/Basic 认证头的计算，避免长连接代理因算法偏差反复 401。</summary>
 public sealed class DigestAuthTests

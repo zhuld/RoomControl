@@ -5,7 +5,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证审计写入会截断超长字段，避免数据库列长度导致整条日志丢失。</summary>
 public sealed class AuditLogWriterTests

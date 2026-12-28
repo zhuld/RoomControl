@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Integrations;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Isapi Ptz Client Tests相关行为及约束。</summary>
 public sealed class IsapiPtzClientTests

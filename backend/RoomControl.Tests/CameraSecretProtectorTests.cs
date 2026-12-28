@@ -1,6 +1,6 @@
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证摄像头密码的加密格式、旧版明文兼容与损坏密文的降级行为。</summary>
 public sealed class CameraSecretProtectorTests

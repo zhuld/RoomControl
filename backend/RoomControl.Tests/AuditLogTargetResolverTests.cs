@@ -4,7 +4,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证审计日志能把路由中的对象 ID 转成可读名称。</summary>
 public sealed class AuditLogTargetResolverTests

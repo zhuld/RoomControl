@@ -1,6 +1,6 @@
 using RoomControl.Gateway;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证重连退避的指数增长、上限以及配置错误的分钟级重试。</summary>
 public sealed class ReconnectPolicyTests

@@ -1,7 +1,7 @@
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证通用 RTSP 地址校验、摄像头密钥保护与旧版配置兼容。</summary>
 public sealed class RoomCameraConfigTests

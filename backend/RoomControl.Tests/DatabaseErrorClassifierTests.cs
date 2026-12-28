@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证唯一约束冲突识别，确保并发写入返回 409 而不是 500。</summary>
 public sealed class DatabaseErrorClassifierTests

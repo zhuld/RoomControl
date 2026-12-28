@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Services;
 using RoomControl.Gateway;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证远程网关命令在不确定结果时不会自动重试。</summary>
 public sealed class RemoteControllerGatewayTests

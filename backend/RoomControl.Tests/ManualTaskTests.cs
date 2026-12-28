@@ -5,7 +5,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证手动任务的目标维护、批量下发结果与控制点删除后的清理。</summary>
 public sealed class ManualTaskTests

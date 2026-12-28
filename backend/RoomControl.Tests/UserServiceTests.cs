@@ -5,7 +5,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证用户输入、管理员保留规则、密码精确性及登录账号列表行为。</summary>
 public sealed class UserServiceTests

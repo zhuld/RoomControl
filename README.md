@@ -189,7 +189,7 @@ RoomControl/
 ## 验证
 
 ```powershell
-dotnet test backend\RoomControl.Api.Tests\RoomControl.Api.Tests.csproj
+dotnet test backend\RoomControl.Tests\RoomControl.Tests.csproj
 dotnet build backend\RoomControl.Gateway.Host\RoomControl.Gateway.Host.csproj -c Release
 dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release
 Set-Location web

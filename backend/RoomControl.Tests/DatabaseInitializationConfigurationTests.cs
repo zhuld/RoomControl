@@ -2,7 +2,7 @@ using Microsoft.Extensions.Configuration;
 using RoomControl.Api.Services;
 using RoomControl.Api.Startup;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 public sealed class DatabaseInitializationConfigurationTests
 {

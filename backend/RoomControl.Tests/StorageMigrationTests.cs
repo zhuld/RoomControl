@@ -1,7 +1,7 @@
 using Microsoft.Data.Sqlite;
 using RoomControl.Tray;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Storage Migration Tests相关行为及约束。</summary>
 public sealed class StorageMigrationTests : IDisposable

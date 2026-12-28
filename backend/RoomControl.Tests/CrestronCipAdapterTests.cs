@@ -4,7 +4,7 @@ using RoomControl.Api.Integrations;
 using RoomControl.Api.Services;
 using RoomControl.Gateway;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>使用本机 TCP 模拟器验证 CIP Raw 连接握手、命令发送和回报处理。</summary>
 public sealed class CrestronCipAdapterTests

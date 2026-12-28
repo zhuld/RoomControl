@@ -2,7 +2,7 @@ using RoomControl.Tray;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Tray Settings Store Tests相关行为及约束。</summary>
 public sealed class TraySettingsStoreTests : IDisposable

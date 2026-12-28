@@ -9,7 +9,7 @@ using RoomControl.Api.Hubs;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证 SignalR 房间分组操作会重新检查账号是否仍启用。</summary>
 public sealed class ControlHubTests

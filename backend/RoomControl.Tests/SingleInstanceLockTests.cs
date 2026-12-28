@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证同一数据库只允许一个进程持有实例锁。</summary>
 public sealed class SingleInstanceLockTests

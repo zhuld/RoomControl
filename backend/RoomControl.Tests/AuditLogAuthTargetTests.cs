@@ -3,7 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证登录日志：操作者为成功登录的账号，对象为来源 IP。</summary>
 public sealed class AuditLogAuthTargetTests

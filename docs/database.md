@@ -334,5 +334,5 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 1. 修改 `Models/` 中的实体属性（含中文注释）。
 2. 修改 `ControlDbContext.OnModelCreating`：键、关系、索引、长度与列名映射。
-3. 更新 `RoomControl.Api.Tests/DatabaseInitializerTests.cs`，验证新库建表以及已有库结构不匹配时被拒绝。
+3. 更新 `RoomControl.Tests/DatabaseInitializerTests.cs`，验证新库建表以及已有库结构不匹配时被拒绝。
 4. 更新本文档与 [docs/api.md](./api.md)（若对外字段有变化）。`EnsureCreated` 不会变更已有数据库；新增结构升级必须明确检查旧结构、先备份并测试失败回滚。

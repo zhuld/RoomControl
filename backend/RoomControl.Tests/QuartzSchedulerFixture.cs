@@ -11,7 +11,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>
 /// Quartz 的日志提供程序是进程级静态状态：多个测试各自 AddQuartz 并释放容器会让后建的调度器
@@ -102,7 +102,7 @@ public sealed class QuartzSchedulerFixture : IDisposable
         /// <summary>获取或设置EnvironmentName的当前值。</summary>
         public string EnvironmentName { get; set; } = Environments.Development;
         /// <summary>获取或设置ApplicationName的当前值。</summary>
-        public string ApplicationName { get; set; } = "RoomControl.Api.Tests";
+        public string ApplicationName { get; set; } = "RoomControl.Tests";
         /// <summary>获取或设置ContentRootPath的当前值。</summary>
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         /// <summary>获取或设置ContentRootFileProvider的当前值。</summary>

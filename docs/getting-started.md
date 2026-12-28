@@ -161,7 +161,7 @@ New-NetFirewallRule -DisplayName "RoomControl Dev API 5000" -Direction Inbound `
 
 ```powershell
 # 后端测试
-dotnet test backend\RoomControl.Api.Tests\RoomControl.Api.Tests.csproj
+dotnet test backend\RoomControl.Tests\RoomControl.Tests.csproj
 
 # 托盘管理器构建
 dotnet build backend\RoomControl.Tray\RoomControl.Tray.csproj -c Release

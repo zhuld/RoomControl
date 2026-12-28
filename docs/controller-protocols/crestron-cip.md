@@ -6,7 +6,7 @@
 
 控制器地址和端口由中控配置提供；默认 Raw 端口为 `41794`。连接使用配置的 IPID。当前仅实现 Raw 报文，不实现其他帧封装或摄像头、触摸屏管理能力。
 
-协议实现位于 [CrestronCipAdapter.cs](../../backend/RoomControl.Gateway/CrestronCipAdapter.cs) 和 [CipProtocolCodec.cs](../../backend/RoomControl.Gateway/CipProtocolCodec.cs)，TCP 交互测试位于 [CrestronCipAdapterTests.cs](../../backend/RoomControl.Api.Tests/CrestronCipAdapterTests.cs)。
+协议实现位于 [CrestronCipAdapter.cs](../../backend/RoomControl.Gateway/CrestronCipAdapter.cs) 和 [CipProtocolCodec.cs](../../backend/RoomControl.Gateway/CipProtocolCodec.cs)，TCP 交互测试位于 [CrestronCipAdapterTests.cs](../../backend/RoomControl.Tests/CrestronCipAdapterTests.cs)。
 
 ## TCP 报文格式
 

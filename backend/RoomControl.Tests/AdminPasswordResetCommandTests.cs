@@ -1,6 +1,6 @@
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证Admin Password Reset Command Tests相关行为及约束。</summary>
 public sealed class AdminPasswordResetCommandTests

@@ -6,7 +6,7 @@ using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
-namespace RoomControl.Api.Tests;
+namespace RoomControl.Tests;
 
 /// <summary>验证配置导出内容完整、导入整体替换配置，并保留账号与操作日志。</summary>
 /// <summary>验证Config Transfer Tests相关行为及约束。</summary>
