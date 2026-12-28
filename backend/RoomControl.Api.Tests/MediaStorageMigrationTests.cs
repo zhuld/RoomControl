@@ -169,6 +169,18 @@ public sealed class MediaStorageMigrationTests
     }
 
     [Fact]
+    public void MediaConnectionStringRejectsControlPathThatIsTheDerivedMediaDatabase()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"roomcontrol-{Guid.NewGuid():N}", "roomcontrol.media.db");
+        var configuration = new ConfigurationBuilder().Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            MediaStorageConnectionString.Resolve(configuration, $"Data Source={databasePath}"));
+
+        Assert.Contains("ConnectionStrings:RoomControl", exception.Message);
+    }
+
+    [Fact]
     public async Task RollbackRejectsMissingRoomWithoutModifyingEitherDatabase()
     {
         await using var controlConnection = new SqliteConnection("Data Source=:memory:");

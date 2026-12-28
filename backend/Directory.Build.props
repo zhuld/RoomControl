@@ -1,0 +1,27 @@
+<Project>
+  <PropertyGroup>
+    <!-- 后端各项目共用自动版本号：前两段手动维护，第三段取 Git 提交数（形如 1.7.253）。 -->
+    <VersionPrefix>1.7</VersionPrefix>
+  </PropertyGroup>
+
+  <Target Name="SetGitVersion" BeforeTargets="GetAssemblyVersion">
+    <Exec Command="git rev-list --count HEAD"
+          WorkingDirectory="$(MSBuildThisFileDirectory).."
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitCommitCount" />
+      <Output TaskParameter="ExitCode" PropertyName="_GitCommitCountExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <_GitCommitCountText>$([System.String]::Copy('$(_GitCommitCount)').Trim())</_GitCommitCountText>
+      <_GitCommitCountText Condition="'$(_GitCommitCountExitCode)' != '0'">0</_GitCommitCountText>
+    </PropertyGroup>
+    <PropertyGroup>
+      <Version>$(VersionPrefix).$(_GitCommitCountText)</Version>
+      <AssemblyVersion>$(Version)</AssemblyVersion>
+    </PropertyGroup>
+  </Target>
+</Project>

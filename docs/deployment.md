@@ -157,7 +157,7 @@ WebRTC 播放通过短时、限定到单间教室的令牌复用当前 RoomContr
 - `artifacts\RoomControl-<版本>-win-x64\`：可直接复制的发布目录
 - `artifacts\RoomControl-<版本>-win-x64.zip`：发布压缩包（脚本同时打印 SHA256）
 
-版本号默认取 `git describe --tags --always`，可用 `-Version` 指定，例如 `.\\publish.ps1 -Version 1.0.0`。
+版本号默认取 `git describe --tags --always`，可用 `-Version` 指定，例如 `.\\publish.ps1 -Version 1.0.0`（仅用于发布目录与压缩包命名）；程序集内展示的模块版本由 [backend/Directory.Build.props](../backend/Directory.Build.props) 按 Git 提交数自动生成。
 
 ### 2. 在目标机安装
 

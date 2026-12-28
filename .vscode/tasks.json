@@ -2,6 +2,57 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "build: backend",
+      "dependsOn": [
+        "build: api:all",
+        "build: gateway:all",
+        "build: media:all"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "build: api:all",
+      "dependsOn": [
+        "build: api",
+        "build: api:release"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "build: gateway:all",
+      "dependsOn": [
+        "build: gateway",
+        "build: gateway:release"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "build: media:all",
+      "dependsOn": [
+        "build: media",
+        "build: media:release"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "build: all",
+      "dependsOn": [
+        "build: api",
+        "build: tray",
+        "build: web"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
       "label": "build: api",
       "type": "process",
       "command": "dotnet",
@@ -10,17 +61,71 @@
         "${workspaceFolder}/backend/RoomControl.Api/RoomControl.Api.csproj"
       ],
       "problemMatcher": "$msCompile",
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      }
+      "group": "build"
+    },
+    {
+      "label": "build: api:release",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Api/RoomControl.Api.csproj",
+        "-c",
+        "Release"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build: gateway",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build: gateway:release",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj",
+        "-c",
+        "Release"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build: media",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build: media:release",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj",
+        "-c",
+        "Release"
+      ],
+      "problemMatcher": "$msCompile"
     },
     {
       "label": "build: web",
       "type": "npm",
       "script": "build",
       "path": "web",
-      "problemMatcher": []
+      "problemMatcher": [],
+      "group": "build"
     },
     {
       "label": "build: tray",
@@ -31,10 +136,7 @@
         "${workspaceFolder}/backend/RoomControl.Tray/RoomControl.Tray.csproj"
       ],
       "problemMatcher": "$msCompile",
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      }
+      "group": "build"
     }
   ]
 }

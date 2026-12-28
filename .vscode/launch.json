@@ -7,21 +7,24 @@
       "type": "dotnet",
       "request": "launch",
       "projectPath": "${workspaceFolder}/backend/RoomControl.Api/RoomControl.Api.csproj",
-      "launchConfigurationId": "RoomControl.Api (LAN)"
+      "launchConfigurationId": "RoomControl.Api (LAN)",
+      "preLaunchTask": "build: api:all"
     },
     {
       "name": "RoomControl Media Host (Dev)",
       "type": "dotnet",
       "request": "launch",
       "projectPath": "${workspaceFolder}/backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj",
-      "launchConfigurationId": "RoomControl.Media.Host"
+      "launchConfigurationId": "RoomControl.Media.Host",
+      "preLaunchTask": "build: media:all"
     },
     {
       "name": "RoomControl Gateway Host (Dev)",
       "type": "dotnet",
       "request": "launch",
       "projectPath": "${workspaceFolder}/backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj",
-      "launchConfigurationId": "RoomControl.Gateway.Host"
+      "launchConfigurationId": "RoomControl.Gateway.Host",
+      "preLaunchTask": "build: gateway:all"
     },
     {
       "name": "RoomControl Web (LAN)",
@@ -46,16 +49,18 @@
         "RoomControl Media Host (Dev)",
         "RoomControl Gateway Host (Dev)"
       ],
+      "preLaunchTask": "build: backend",
       "stopAll": true
     },
     {
       "name": "RoomControl Full Stack (LAN)",
       "configurations": [
         "RoomControl API (LAN)",
-        "RoomControl Media Host (Dev)",
         "RoomControl Gateway Host (Dev)",
+        "RoomControl Media Host (Dev)",
         "RoomControl Web (LAN)"
       ],
+      "preLaunchTask": "build: backend",
       "stopAll": true
     }
   ]

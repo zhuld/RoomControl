@@ -103,6 +103,8 @@ dotnet run --project backend\RoomControl.Api --urls http://localhost:5000
 各宿主项目的默认启动配置（`launchSettings.json`）会自动注入监听地址与共享密钥，两个宿主都会读取仓库根目录 `.env`；媒体库路径默认由 `ConnectionStrings:RoomControl` 推导，也可通过 `.env` 中的 `ConnectionStrings__Media` 显式指定（API 与媒体服务保持一致）。如需使用 `InProcess` 调试，可将 `appsettings.Development.json` 中对应 `Mode` 改为 `InProcess` 并避免启动对应宿主进程。也可以约定新的开发密钥覆盖（API 与宿主两边必须一致）：
 `MediaHost__SharedKey` / `ControllerGateway__SharedKey`、宿主侧 `MediaHost__SharedKey` / `Gateway__SharedKey`。
 
+后端各项目的版本号由 [backend/Directory.Build.props](../backend/Directory.Build.props) 按 Git 提交数自动生成（形如 `1.7.253`），无需逐个修改 csproj；提交后版本自动递增，调整主/次版本时修改其中的 `VersionPrefix`，没有 Git 信息时回退为 `1.7.0`。未提交改动不会改变版本号，同一提交的重复构建结果保持一致。前端 [vite.config.ts](../web/vite.config.ts) 按同一规则生成版本号（读取相同的 `VersionPrefix` 与 Git 提交数），因此状态页展示的各模块版本号一致。
+
 ---
 
 ## 4. 启动前端（Web）

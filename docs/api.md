@@ -252,7 +252,7 @@
 
 ### `GET /api/system/status`
 
-仅 `admin`。设置页「服务状态」子页面展示各服务模块的状态、版本号与关键运行信息；响应不缓存。独立媒体服务或独立 CIP 网关不可达时仍返回 `200`，对应模块标记为 `unavailable`，不会导致整个接口失败。Web 前端版本由页面构建期注入，不在此接口返回。
+仅 `admin`。设置页「服务状态」子页面展示各服务模块的状态、版本号与关键运行信息；响应不缓存。独立媒体服务或独立 CIP 网关不可达时仍返回 `200`，对应模块标记为 `unavailable`，不会导致整个接口失败。Web 前端版本由页面构建期注入（与后端同一自动版本号），不在此接口返回。
 
 ```json
 {
@@ -292,7 +292,7 @@
 }
 ```
 
-`media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`（两者默认均为 `Remote`）；进程内模式也使用对应宿主项目版本（构建时分别读取 [RoomControl.Media.Host.csproj](../backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj) 与 [RoomControl.Gateway.Host.csproj](../backend/RoomControl.Gateway.Host/RoomControl.Gateway.Host.csproj) 的 `<Version>` 并嵌入 API 程序集），独立进程模式通过内部状态端点获取版本与运行时长。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
+`media` 与 `controllerGateway` 的 `mode` 为 `InProcess` 或 `Remote`（两者默认均为 `Remote`）；后端各项目共用同一自动生成的构建版本（见 [backend/Directory.Build.props](../backend/Directory.Build.props)），进程内模式直接使用 API 程序集版本，独立进程模式通过内部状态端点获取版本与运行时长。`mediaMtx.status` 为 `available` 或 `unavailable`，`managed` 表示是否由 RoomControl 启动并托管该 MediaMTX 进程（对应 `Camera:MediaMtx:Enabled`）。
 
 ### `POST /api/system/modules/{moduleId}/control`
 
@@ -313,7 +313,7 @@
 
 ### `GET /api/version`
 
-匿名。返回后端版本号，取自 [RoomControl.Api.csproj](../backend/RoomControl.Api/RoomControl.Api.csproj) 的 `<Version>`。设置页「服务状态」通过 `GET /api/system/status` 统一展示 Web、API 与各服务模块版本；该端点保留给安装脚本与外部检查使用。
+匿名。返回后端版本号，由 [backend/Directory.Build.props](../backend/Directory.Build.props) 按 Git 提交数自动生成（形如 `1.7.253`，前两段由 `VersionPrefix` 手动维护；没有 Git 信息时回退为 `1.7.0`）。设置页「服务状态」通过 `GET /api/system/status` 统一展示 Web、API 与各服务模块版本；该端点保留给安装脚本与外部检查使用。
 
 ```json
 { "version": "1.2.0" }

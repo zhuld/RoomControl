@@ -28,8 +28,9 @@ public static class MediaStorageConnectionString
                 Path.GetFullPath(media.DataSource),
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
-            throw new InvalidOperationException(
-                "ConnectionStrings:Media 必须指向独立于 ConnectionStrings:RoomControl 的数据库文件。");
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(configured)
+                ? "ConnectionStrings:RoomControl 必须指向核心数据库，不能指向媒体库文件 roomcontrol.media.db。"
+                : "ConnectionStrings:Media 必须指向独立于 ConnectionStrings:RoomControl 的数据库文件。");
         }
 
         var dataSource = media.DataSource;
