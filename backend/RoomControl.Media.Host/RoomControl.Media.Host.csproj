@@ -7,4 +7,19 @@
   <ItemGroup>
     <ProjectReference Include="..\RoomControl.Api\RoomControl.Api.csproj" />
   </ItemGroup>
+
+  <!-- API 是 Web 项目，其 appsettings*.json 会随项目引用进入媒体宿主发布输出，与宿主同名配置冲突（NETSDK1152）；
+       发布时与媒体宿主项目内文件同相对路径的 API 文件以宿主自身文件为准，其余文件保持原样。 -->
+  <PropertyGroup>
+    <_ReferencedApiProjectDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\RoomControl.Api'))\</_ReferencedApiProjectDirectory>
+  </PropertyGroup>
+
+  <Target Name="ResolveReferencedApiPublishConflicts"
+          AfterTargets="ComputeFilesToPublish"
+          BeforeTargets="_HandleFileConflictsForPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="$([System.String]::Copy('%(ResolvedFileToPublish.FullPath)').StartsWith('$(_ReferencedApiProjectDirectory)')) and Exists('$(MSBuildProjectDirectory)\%(ResolvedFileToPublish.RelativePath)')" />
+    </ItemGroup>
+  </Target>
 </Project>
