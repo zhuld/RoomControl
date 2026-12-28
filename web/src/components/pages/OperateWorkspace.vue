@@ -1208,6 +1208,7 @@ function roomMenuLabel(room: Room) {
                         'is-disabled': gatingReason(join) !== null,
                         'is-sending': isSending(join),
                         'is-context-target': contextKey === `join-${join.id}`,
+                        'is-confirm-required': join.showConfirmationPopup
                       }">
                         <button type="button" class="command-main" :disabled="commandDisabled(join)"
                           :title="gatingReason(join) ?? `发送「${join.name}」指令\n发送数字Join： ${join.sendJoinNumber}\n状态数字Join： ${join.stateJoinNumber}\n使能数字Join： ${join.enableJoinNumber}`"
@@ -1215,10 +1216,7 @@ function roomMenuLabel(room: Room) {
                           <div class="command-top">
                             <span class="command-name">{{ join.name }}</span>
                             <span class="command-right">
-                              <span v-if="join.showConfirmationPopup" class="command-guard" title="下发前需二次确认"
-                                aria-label="下发前需二次确认">
-                                <UiIcon name="alert" :size="13" />
-                              </span>
+
                             </span>
                           </div>
                           <div class="command-foot">

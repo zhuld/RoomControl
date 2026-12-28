@@ -1031,7 +1031,7 @@ async function toggleTaskState(task: ScheduleGroup) {
               </button>
               <div v-if="room.controller?.joins.length" class="room-join-list">
                 <button v-for="join in room.controller.joins" :key="join.id" type="button" class="room-join"
-                  :class="{ 'is-on': join.stateSnapshot.digitalValue }" :disabled="joinCommandDisabled(room, join)"
+                  :class="{ 'is-on': join.stateSnapshot.digitalValue, 'is-confirm-required': join.showConfirmationPopup }" :disabled="joinCommandDisabled(room, join)"
                   :aria-label="`发送「${join.name}」指令至教室「${room.name}」`" :title="joinCommandTitle(room, join)"
                   @click.stop="emit('sendCommand', room, join)">
                   {{ join.name }}
