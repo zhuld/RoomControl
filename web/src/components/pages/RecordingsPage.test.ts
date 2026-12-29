@@ -12,8 +12,6 @@ async function renderPage(role: UserRole) {
     render: () => h(RecordingsPage, {
       // rooms 字段：存放供界面展示或处理的集合。
       rooms: [],
-      // selectedRoomId 字段：存放关联对象的唯一标识。
-      selectedRoomId: '',
       // currentUser 字段：存放current User对应的状态、配置或业务数据。
       currentUser: { username: role, role },
     }),

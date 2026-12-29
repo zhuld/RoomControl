@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
 import { useConfirm } from '../../lib/confirm'
 import { formatDateTime, localDayBounds } from '../../lib/format'
-import { buildingOf, floorOf } from '../../lib/rooms'
 import { showToast } from '../../lib/toast'
 import type { CameraRecordingListItem, CameraRecordingSegment, CurrentUser, Room, TrashedRecordingSegment } from '../../types'
 import DateField from '../ui/DateField.vue'
@@ -15,8 +14,6 @@ import { recordingRows } from './recordingRows'
 const props = defineProps<{
   // rooms 字段：存放供界面展示或处理的集合。
   rooms: Room[]
-  // selectedRoomId 字段：存放关联对象的唯一标识。
-  selectedRoomId: string
   // currentUser 字段：存放current User对应的状态、配置或业务数据。
   currentUser: CurrentUser | null
 }>()
@@ -30,14 +27,12 @@ const emit = defineEmits<{
 
 // allowed 常量：根据依赖状态实时派生allowed。
 const allowed = computed(() => props.currentUser?.role === 'admin' || props.currentUser?.role === 'operator')
-// initialRoom 常量：保存initial Room的当前状态或计算值。
-const initialRoom = props.rooms.find((room) => room.id === props.selectedRoomId)
-// filterRoomId 常量：保存关联对象的唯一标识。
-const filterRoomId = ref(initialRoom?.id ?? '')
+// filterRoomId 常量：保存关联对象的唯一标识。录像页默认展示全部教室的录像。
+const filterRoomId = ref('')
 // filterBuilding 常量：保存filter Building的响应式界面状态。
-const filterBuilding = ref(initialRoom ? buildingOf(initialRoom) : '')
+const filterBuilding = ref('')
 // filterFloor 常量：保存filter Floor的响应式界面状态。
-const filterFloor = ref(initialRoom ? floorOf(initialRoom) : '')
+const filterFloor = ref('')
 // filterDate 常量：保存相关事件或状态的时间值。
 const filterDate = ref('')
 // items 常量：保存待展示或处理的对象集合。

@@ -1402,7 +1402,7 @@ onBeforeUnmount(() => {
               @clear-receipts="clearReceipts" @watch-traffic="setTrafficTarget" />
 
             <RecordingsPage v-else-if="workspace === 'recordings' && canAccessWorkspace('recordings', currentUser?.role)"
-              :rooms="rooms" :selected-room-id="selectedRoomId" :current-user="currentUser"
+              :rooms="rooms" :current-user="currentUser"
               @select-room="selectedRoomId = $event" @open-room="openRoom" />
 
             <SettingsPage v-else-if="workspace === 'settings'" :rooms="rooms" :branding="branding" :theme="theme"
