@@ -582,25 +582,34 @@
   margin-top: 1px;
   transition: all var(--motion-base);
   animation: rise-in var(--motion-enter) var(--motion-stagger, 0ms) backwards;
+  cursor: pointer;
 }
 
-.room-card:hover {
+.room-card.can-operate:hover {
   border-color: var(--border-strong);
   background: var(--surface);
   box-shadow: var(--shadow-glass-md);
   transform: translateY(-2px);
 }
 
+.room-card.cannot-operate {
+  cursor: default;
+  opacity: 1;
+}
+
 .room-card.is-online {
   border-color: var(--success);
+  border-bottom-color: var(--success);
 }
 
 .room-card.is-offline {
   border-color: var(--danger);
+  border-bottom-color: var(--danger);
 }
 
 .room-card.is-unconfigured {
   border-color: var(--warning);
+  border-bottom-color: var(--warning);
 }
 
 .room-card-main {
@@ -616,24 +625,6 @@
   color: inherit;
   text-align: left;
   transition: all var(--motion-base);
-}
-
-/* 无可操作权限时只禁用交互，保留状态配色，避免整卡变灰后难以辨认在线状态。 */
-.room-card-main:disabled {
-  cursor: default;
-  opacity: 1;
-}
-
-.room-card.is-online {
-  border-bottom-color: var(--success);
-}
-
-.room-card.is-offline {
-  border-bottom-color: var(--danger);
-}
-
-.room-card.is-unconfigured {
-  border-bottom-color: var(--warning);
 }
 
 .room-card-tools {

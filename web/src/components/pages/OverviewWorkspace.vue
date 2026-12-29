@@ -1012,8 +1012,9 @@ async function toggleTaskState(task: ScheduleGroup) {
           <ContextMenu v-for="room in filteredRooms" :key="room.id" :items="roomMenuItems(room)"
             :label="`教室 ${room.name} 快捷操作`" @open-change="contextKey = $event ? `room-${room.id}` : ''">
             <article :id="`overview-room-${room.id}`" class="room-card"
-              :class="[`is-${roomStatus(room)}`, { 'is-context-target': contextKey === `room-${room.id}` }]">
-              <button type="button" class="room-card-main" :disabled="!canOperate" @click="emit('selectRoom', room.id)"
+              :class="[`is-${roomStatus(room)}`, { 'is-context-target': contextKey === `room-${room.id}` }, canOperate ? 'can-operate' : 'cannot-operate']"
+              @click="emit('selectRoom', room.id)">
+              <div class="room-card-main"
                 :title="room.controller ? `${room.controller.name}\n\r${room.controller.host}:${room.controller.port} · IPID ${room.controller.ipid}\n\r${buildingOf(room)} · ${floorOf(room)} · ${room.name}` : `${buildingOf(room)} · ${floorOf(room)} · ${room.name} · 尚未接入中控`">
                 <div class="room-card-head">
                   <div class="room-card-title">
@@ -1028,12 +1029,12 @@ async function toggleTaskState(task: ScheduleGroup) {
                         floorOf(room) }}</span>
                   </div>
                 </div>
-              </button>
+              </div>
               <div v-if="room.controller?.joins.length" class="room-join-list">
                 <button v-for="join in room.controller.joins" :key="join.id" type="button" class="room-join"
-                  :class="{ 'is-on': join.stateSnapshot.digitalValue, 'is-confirm-required': join.showConfirmationPopup }" :disabled="joinCommandDisabled(room, join)"
-                  :aria-label="`发送「${join.name}」指令至教室「${room.name}」`" :title="joinCommandTitle(room, join)"
-                  @click.stop="emit('sendCommand', room, join)">
+                  :class="{ 'is-on': join.stateSnapshot.digitalValue, 'is-confirm-required': join.showConfirmationPopup }"
+                  :disabled="joinCommandDisabled(room, join)" :aria-label="`发送「${join.name}」指令至教室「${room.name}」`"
+                  :title="joinCommandTitle(room, join)" @click.stop="emit('sendCommand', room, join)">
                   {{ join.name }}
                 </button>
               </div>
