@@ -781,7 +781,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': attentionFlash }">{{ attentionCountDisplay }}</strong>
-        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.attention"
+        <UiIcon :name="'chevron-down'" class="kpi-dots" :aria-expanded="!collapsedPanels.attention"
           aria-controls="overview-attention-panel" @click="toggleOverviewPanel('attention')" :size="24" />
       </article>
       <article class="kpi is-info" role="button" tabindex="0" :aria-expanded="!collapsedPanels.upcoming"
@@ -798,7 +798,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': activeTaskFlash }">{{ activeTaskDisplay }}</strong>
-        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.upcoming"
+        <UiIcon :name="'chevron-down'" class="kpi-dots" :aria-expanded="!collapsedPanels.upcoming"
           aria-controls="overview-upcoming-panel" @click="toggleOverviewPanel('upcoming')" :size="24" />
       </article>
       <article class="kpi is-info kpi-toggle" role="button" tabindex="0" :aria-expanded="!collapsedPanels.manual"
@@ -814,7 +814,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           </span>
         </div>
         <strong class="kpi-value" :class="{ 'is-bumped': manualTaskFlash }">{{ manualTaskDisplay }}</strong>
-        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.manual"
+        <UiIcon :name="'chevron-down'" class="kpi-dots" :aria-expanded="!collapsedPanels.manual"
           aria-controls="overview-manual-panel" @click="toggleOverviewPanel('manual')" :size="24" />
       </article>
     </section>

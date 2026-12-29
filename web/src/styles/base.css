@@ -22,7 +22,6 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -251,7 +250,6 @@ a:hover {
   font-size: var(--text-sm);
   font-weight: 750;
   letter-spacing: 0.04em;
-  user-select: none;
 }
 
 .brand-copy {
@@ -479,7 +477,7 @@ a:hover {
   width: 100%;
   min-height: 34px;
   padding: 0 15px;
-  margin-bottom: 2px;
+  margin-bottom: var(--space-1);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -570,8 +568,8 @@ a:hover {
 }
 
 .rail-avatar {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
   border-radius: var(--radius-sm);
   display: grid;
@@ -580,7 +578,6 @@ a:hover {
   color: var(--rail-text);
   font-size: var(--text-sm);
   font-weight: 650;
-  user-select: none;
   transition: transform var(--motion-base);
 }
 
@@ -590,7 +587,6 @@ a:hover {
   display: flex;
   flex-direction: column;
   line-height: 1.3;
-  user-select: none;
 }
 
 .rail-user-copy strong {
@@ -608,8 +604,9 @@ a:hover {
 
 .rail-logout {
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+  justify-content: center;
+  padding: 0 var(--space-4);
+  min-height: 34px;
   display: grid;
   place-items: center;
   border: 1px solid var(--rail-line);
@@ -770,7 +767,6 @@ a:hover {
   line-height: 1;
   white-space: nowrap;
   overflow-x: auto;
-  user-select: none;
   animation: fade-in var(--motion-base) 60ms backwards;
 }
 

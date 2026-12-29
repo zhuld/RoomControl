@@ -66,7 +66,6 @@
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   color: var(--text-secondary);
-  user-select: none;
   cursor: pointer;
 }
 
@@ -1231,7 +1230,6 @@ kbd {
   text-align: left;
   cursor: pointer;
   outline: none;
-  user-select: none;
   transition: background var(--motion-fast), color var(--motion-fast);
 }
 
@@ -1482,7 +1480,6 @@ kbd {
   text-align: left;
   cursor: default;
   outline: none;
-  user-select: none;
   transition: background var(--motion-fast), color var(--motion-fast);
 }
 

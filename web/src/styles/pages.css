@@ -1179,7 +1179,6 @@
   color: var(--text);
   font: inherit;
   touch-action: none;
-  user-select: none;
   transition: transform var(--motion-fast);
 }
 
@@ -2685,7 +2684,6 @@
 
 .join-drag-handle {
   cursor: grab;
-  user-select: none;
 }
 
 .join-kind {
