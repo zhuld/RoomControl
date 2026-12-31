@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 
@@ -216,6 +217,56 @@ public sealed class MediaMtxClient(
         return true;
     }
 
+    /// <summary>
+    /// 调用 MediaMTX 的同路径 WHEP 接口创建 WebRTC 播放会话。
+    /// 请求由服务端发起，播放令牌随查询串交给 MediaMTX 鉴权回调，不暴露给浏览器。
+    /// </summary>
+    /// <remarks>非成功状态码与错误响应体原样返回给调用方做中文映射；网络错误与超时抛 <see cref="CameraUnavailableException"/>。</remarks>
+    public async Task<MediaMtxWhepResult> CreateWhepSessionAsync(
+        Guid roomId,
+        string offerSdp,
+        string playbackToken,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var baseUrl = GetWebRtcUrl(roomId, request);
+        var whepUrl = $"{baseUrl}/whep?roomControlToken={Uri.EscapeDataString(playbackToken)}";
+        using var message = new HttpRequestMessage(HttpMethod.Post, whepUrl)
+        {
+            Content = new StringContent(offerSdp, Encoding.UTF8, "application/sdp")
+        };
+        using var response = await SendCoreAsync(message, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            return new MediaMtxWhepResult(response.StatusCode, null, null, errorBody);
+        }
+
+        var answerSdp = await response.Content.ReadAsStringAsync(cancellationToken);
+        Uri? sessionUrl = null;
+        if (response.Headers.Location is { } location)
+        {
+            sessionUrl = location.IsAbsoluteUri
+                ? location
+                : new Uri(message.RequestUri!, location);
+        }
+
+        return new MediaMtxWhepResult(response.StatusCode, answerSdp, sessionUrl, null);
+    }
+
+    /// <summary>关闭 MediaMTX 中对应的 WHEP 会话；上游错误仅返回给调用方记录日志，不影响本地资源释放。</summary>
+    public async Task<bool> CloseWhepSessionAsync(Uri sessionUrl, CancellationToken cancellationToken)
+    {
+        if (sessionUrl.Scheme is not ("http" or "https"))
+        {
+            return false;
+        }
+
+        using var message = new HttpRequestMessage(HttpMethod.Delete, sessionUrl);
+        using var response = await SendCoreAsync(message, cancellationToken);
+        return response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound;
+    }
+
     /// <summary>生成浏览器播放该教室 WebRTC 流的基础地址（含路径名）。</summary>
     /// <remarks>优先使用 <c>Camera:MediaMtxWebRtcUrl</c>；未配置时按当前请求的协议与主机推导 <c>:8889</c> 地址。基础地址必须是 http/https 且不含查询串或片段。</remarks>
     /// <exception cref="InvalidOperationException">无法推导主机，或配置的 WebRTC 基础地址不合法。</exception>
@@ -265,7 +316,7 @@ public sealed class MediaMtxClient(
         return uri.Uri.AbsoluteUri;
     }
 
-    /// <summary>向 MediaMTX Control API 发送 JSON 请求，并把超时与连接失败统一转换为 <see cref="CameraUnavailableException"/>。</summary>
+    /// <summary>向 MediaMTX 控制 API 发送 JSON 请求，并把超时与连接失败统一转换为 <see cref="CameraUnavailableException"/>。</summary>
     private async Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
         string url,
@@ -278,6 +329,14 @@ public sealed class MediaMtxClient(
             request.Content = JsonContent.Create(body);
         }
 
+        return await SendCoreAsync(request, cancellationToken);
+    }
+
+    /// <summary>发送 HTTP 请求并统一转换网络与超时异常；成功与非成功状态码都原样返回。</summary>
+    private async Task<HttpResponseMessage> SendCoreAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
         try
         {
             return await http.SendAsync(request, cancellationToken);
@@ -302,3 +361,10 @@ public sealed class MediaMtxClient(
         }
     }
 }
+
+/// <summary>MediaMTX WHEP 创建会话的原始结果；成功时包含应答 SDP 与上游会话地址，失败时包含状态码与错误正文。</summary>
+public sealed record MediaMtxWhepResult(
+    HttpStatusCode StatusCode,
+    string? AnswerSdp,
+    Uri? SessionUrl,
+    string? ErrorBody);

@@ -519,7 +519,7 @@ onBeforeUnmount(() => {
               <span v-if="log.statusCode > 0" class="log-status" :class="{ 'is-failed': log.statusCode >= 400 }">
                 <span class="dot" :class="log.statusCode >= 400 ? 'is-danger' : 'is-success'"></span>
                 {{ describeStatusLabel(log.statusCode) }}
-                <span class="log-status-code">{{ log.statusCode }}</span>
+                <span class="log-status-code" :title="`HTTP 状态码 ${log.statusCode}`">{{ log.statusCode }}</span>
               </span>
               <span v-else class="log-status is-pending">—</span>
             </div>
@@ -596,7 +596,7 @@ onBeforeUnmount(() => {
               <span v-if="detailLog.statusCode > 0" class="log-status" :class="{ 'is-failed': detailLog.statusCode >= 400 }">
                 <span class="dot" :class="detailLog.statusCode >= 400 ? 'is-danger' : 'is-success'"></span>
                 {{ describeStatusLabel(detailLog.statusCode) }}
-                <span class="log-status-code">{{ detailLog.statusCode }}</span>
+                <span class="log-status-code" :title="`HTTP 状态码 ${detailLog.statusCode}`">{{ detailLog.statusCode }}</span>
               </span>
               <span v-else class="muted">—</span>
             </dd>

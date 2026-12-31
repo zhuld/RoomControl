@@ -104,10 +104,6 @@ async function login() {
             <input name="username" v-model="username" class="input" :maxlength="MAX_USERNAME_LENGTH"
               autocomplete="off" required />
           </label>
-          <div class="login-role">
-            <strong>提示</strong>
-            <span>请联系管理员确认账号权限</span>
-          </div>
           <label class="field">
             密码
             <span class="login-password">
@@ -126,7 +122,7 @@ async function login() {
             {{ busy ? '正在登录…' : '登录平台' }}
           </button>
         </form>
-        <p class="login-footnote">账号由管理员分配；连续失败会触发登录限制。</p>
+        <p class="login-footnote">账号由管理员分配，角色权限请联系管理员确认；连续失败会触发登录限制。</p>
       </div>
     </section>
   </main>

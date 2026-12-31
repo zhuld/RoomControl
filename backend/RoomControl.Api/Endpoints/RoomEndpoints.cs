@@ -659,6 +659,8 @@ internal static class RoomEndpoints
             .Produces(StatusCodes.Status302Found)
             .RequireAuthorization("OperatorOrAdmin");
 
+        api.MapCameraWhepEndpoints();
+
         return api;
     }
 

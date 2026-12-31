@@ -185,19 +185,8 @@ public sealed class InProcessControllerGateway(
             {
                 logger.LogWarning(exception, "Controller {ControllerId} connection failed; retrying.", endpoint.Id);
                 connected = false;
-                // 提取面向管理员的失败原因；IO 内部 Socket 异常优先展示 SocketErrorCode。
-                var reason = exception switch
-                {
-                    IOException io when io.InnerException is SocketException socket =>
-                        $"无法连接中控（{socket.SocketErrorCode}）。",
-                    IOException io when io.InnerException is not null => io.InnerException.Message,
-                    SocketException socket => $"无法连接中控（{socket.SocketErrorCode}）。",
-                    OperationCanceledException => "连接中控超时或已取消。",
-                    _ => exception.Message
-                };
-                // 取消或超时归类为连接超时；曾连接成功后的失败统一称为断线。
-                var timedOut = exception is OperationCanceledException ||
-                    exception is SocketException { SocketErrorCode: SocketError.TimedOut };
+                // 将底层异常转换为中文原因，并据此把超时与断线、普通失败区分开。
+                var reason = ControllerConnectionErrorDescriber.Describe(exception, out var timedOut);
                 await RaiseActivityAsync(
                     endpoint.Id,
                     connectionEstablished ? $"连接断开：{reason}"

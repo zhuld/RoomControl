@@ -114,15 +114,17 @@ describe('视频服务状态', () => {
     expect(html).toContain(message)
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(html).not.toContain('<iframe')
+    expect(html).not.toContain('<video')
   })
 
   it('服务可用时显示播放器', async () => {
     // html 常量：保存html的当前状态或计算值。
     const html = await renderWorkspace('available')
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
-    expect(html).toContain('<iframe')
-    expect(html).toContain('/api/rooms/room-1/camera/webrtc?controls=true&amp;t=0')
-    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
+    expect(html).toContain('<video')
+    expect(html).toContain('control-video-stream')
+    expect(html).toContain('aria-label="教室 摄像头画面"')
+    expect(html).not.toContain('<iframe')
     expect(html).not.toContain('aria-label="录像列表"')
   })
 
@@ -144,6 +146,7 @@ describe('视频服务状态', () => {
     expect(html).not.toContain('视频服务暂不可用')
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(html).not.toContain('<iframe')
+    expect(html).not.toContain('<video')
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(html).toContain('开关')
   })

@@ -204,10 +204,12 @@ const attentionCount = computed(
   () => offlineRoomCount.value + unconfiguredRoomCount.value + overdueScheduleCount.value,
 )
 
-// 顶栏日期文案（月日与星期）。
-const clockDate = computed(() =>
-  currentDateTime.value.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }),
-)
+// 顶栏日期文案（月日与星期，中间留空格避免“日周”粘连）。
+const clockDate = computed(() => {
+  const date = currentDateTime.value.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })
+  const weekday = currentDateTime.value.toLocaleDateString('zh-CN', { weekday: 'short' })
+  return `${date} ${weekday}`
+})
 // 顶栏 24 小时制时间。
 const clockTime = computed(() => currentDateTime.value.toLocaleTimeString('zh-CN', { hour12: false }))
 

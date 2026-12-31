@@ -29,4 +29,20 @@ describe('设置页偏好兼容', () => {
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(preferences.settingsSection).toBe('branding')
   })
+
+  it('已下线的主题会回退到默认主题', async () => {
+    vi.stubGlobal('localStorage', { removeItem: vi.fn() })
+    vi.mocked(readJson).mockResolvedValue({ preferences: { theme: 'ocean' } })
+    const { preferences, loadUiPreferences } = useUiPreferences()
+    await loadUiPreferences()
+    expect(preferences.theme).toBe('pine')
+  })
+
+  it('保留的主题可正常加载', async () => {
+    vi.stubGlobal('localStorage', { removeItem: vi.fn() })
+    vi.mocked(readJson).mockResolvedValue({ preferences: { theme: 'graphite' } })
+    const { preferences, loadUiPreferences } = useUiPreferences()
+    await loadUiPreferences()
+    expect(preferences.theme).toBe('graphite')
+  })
 })

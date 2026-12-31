@@ -2036,6 +2036,102 @@
         }
       }
     },
+    "/api/rooms/{roomId}/camera/whep": {
+      "post": {
+        "tags": [
+          "RoomCameraWhepEndpoints"
+        ],
+        "summary": "建立摄像头 WebRTC 播放会话",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraPlaybackErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraPlaybackErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraPlaybackErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraPlaybackErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rooms/{roomId}/camera/whep/{sessionId}": {
+      "delete": {
+        "tags": [
+          "RoomCameraWhepEndpoints"
+        ],
+        "summary": "关闭摄像头 WebRTC 播放会话",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/schedules": {
       "get": {
         "tags": [
@@ -2698,6 +2794,25 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "CameraPlaybackErrorResponse": {
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
           }
         }
       },
@@ -4188,6 +4303,9 @@
     },
     {
       "name": "PublicEndpoints"
+    },
+    {
+      "name": "RoomCameraWhepEndpoints"
     }
   ]
 }

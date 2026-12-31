@@ -62,12 +62,12 @@
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   border-right: 1px solid var(--glass-border);
-  color: var(--rail-text);
+  color: var(--text-secondary);
   animation: fade-in var(--motion-base) 40ms backwards;
 }
 
 .login-intro .brand-copy strong {
-  color: var(--rail-text);
+  color: var(--text);
   font-size: var(--text-2xl);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -75,7 +75,7 @@
 }
 
 .login-intro .brand-copy span {
-  color: var(--rail-muted);
+  color: var(--text-muted);
   font-size: var(--text-lg);
 }
 
@@ -112,7 +112,7 @@
   align-items: center;
   gap: var(--space-3);
   font-size: var(--text-sm);
-  color: var(--rail-muted);
+  color: var(--text-muted);
   animation: rise-in var(--motion-enter) backwards;
   transition: transform var(--motion-fast);
 }
@@ -182,23 +182,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-}
-
-.login-role {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-gradient-surface);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
-.login-role strong {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
 }
 
 .login-error {
@@ -656,7 +639,7 @@
 
 .recording-status-error {
   padding: 8px 16px;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--text-sm);
 }
 
@@ -1080,8 +1063,10 @@
   }
 }
 
-/* 画面加载失败时把占位说明压到画面之上，避免只看到一张破图。 */
-.control-video-frame.is-error .control-video-empty {
+/* 画面加载、阻塞或失败时把占位说明压到画面之上，避免只看到一张黑屏。 */
+.control-video-frame.is-error .control-video-empty,
+.control-video-frame.is-loading .control-video-empty,
+.control-video-frame.is-blocked .control-video-empty {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -2392,6 +2377,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  max-width: 560px;
 }
 
 /* 操作日志保留设置 */

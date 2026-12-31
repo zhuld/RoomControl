@@ -80,6 +80,16 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     public HttpStatusCode MediaMtxHealthStatus { get; set; } = HttpStatusCode.OK;
     /// <summary>获取或设置MediaMtxPathGetStatus的当前值。</summary>
     public HttpStatusCode? MediaMtxPathGetStatus { get; set; }
+    /// <summary>模拟 MediaMTX WHEP POST 返回的状态码。</summary>
+    public HttpStatusCode WhepStatus { get; set; } = HttpStatusCode.Created;
+    /// <summary>模拟 MediaMTX WHEP 成功时的 SDP answer。</summary>
+    public string WhepAnswerSdp { get; set; } = "v=0\r\ns=answer";
+    /// <summary>模拟 MediaMTX WHEP 失败时的响应正文。</summary>
+    public string WhepErrorBody { get; set; } = "";
+    /// <summary>模拟 MediaMTX WHEP 成功响应中的上游会话地址。</summary>
+    public string? WhepLocation { get; set; } = "http://mediamtx.test:8889/upstream-session";
+    /// <summary>记录 MediaMTX 收到的所有外部请求（WHEP 与关闭会话）。</summary>
+    public List<(string Method, string Url, string? Body)> MediaMtxRequests { get; } = [];
     /// <summary>模拟托盘管道的命令记录与响应。</summary>
     public FakeTrayCommandClient TrayCommand { get; } = new();
 
@@ -99,9 +109,49 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
             services.Remove(reconciliation);
             services.RemoveAll<MediaMtxClient>();
             services.AddSingleton(provider => new MediaMtxClient(
-                new HttpClient(new MediaMtxStubHandler(() => MediaMtxHealthStatus, () => MediaMtxPathGetStatus)),
+                new HttpClient(new MediaMtxStubHandler(
+                    () => MediaMtxHealthStatus, () => MediaMtxPathGetStatus, HandleMediaMtxWhepAsync)),
                 provider.GetRequiredService<IConfiguration>()));
         });
+    }
+
+    /// <summary>处理 WHEP 模拟请求并记录请求内容，供断言上游地址、请求体与会话清理。</summary>
+    private async Task<HttpResponseMessage> HandleMediaMtxWhepAsync(HttpRequestMessage request)
+    {
+        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+        lock (MediaMtxRequests)
+        {
+            MediaMtxRequests.Add((request.Method.Method, request.RequestUri!.ToString(), body));
+        }
+
+        if (request.Method == HttpMethod.Post &&
+            request.RequestUri!.AbsolutePath.EndsWith("/whep", StringComparison.Ordinal))
+        {
+            if ((int)WhepStatus is >= 200 and < 300)
+            {
+                var response = new HttpResponseMessage(WhepStatus)
+                {
+                    Content = new StringContent(WhepAnswerSdp, Encoding.UTF8, "application/sdp")
+                };
+                if (!string.IsNullOrEmpty(WhepLocation))
+                {
+                    response.Headers.Location = new Uri(WhepLocation, UriKind.RelativeOrAbsolute);
+                }
+                return response;
+            }
+
+            return new HttpResponseMessage(WhepStatus)
+            {
+                Content = new StringContent(WhepErrorBody, Encoding.UTF8, "application/json")
+            };
+        }
+
+        if (request.Method == HttpMethod.Delete)
+        {
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 
     /// <summary>释放Dispose。</summary>
@@ -186,7 +236,8 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     /// <summary>执行Media Mtx Stub Handler的具体处理。</summary>
     private sealed class MediaMtxStubHandler(
         Func<HttpStatusCode> healthStatus,
-        Func<HttpStatusCode?> pathGetStatus) : HttpMessageHandler
+        Func<HttpStatusCode?> pathGetStatus,
+        Func<HttpRequestMessage, Task<HttpResponseMessage>> externalHandler) : HttpMessageHandler
     {
         private readonly Dictionary<string, (bool Record, string RecordPath)> _paths = [];
 
@@ -208,7 +259,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
             if (path == "/v3/paths/list")
                 return new HttpResponseMessage(healthStatus());
             if (!path.StartsWith("/v3/config/paths/", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
+                return await externalHandler(request);
 
             // name：用于匹配或展示的名称。
             var name = path[(path.LastIndexOf('/') + 1)..];
@@ -1176,6 +1227,120 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             .SingleAsync();
         Assert.StartsWith("dp:v1:", stored);
         Assert.DoesNotContain("Camera#2024", stored);
+    }
+
+    /// <summary>验证同源 WHEP 代理转发 SDP、隐藏上游地址并返回中文错误与会话关闭。</summary>
+    [Fact]
+    public async Task CameraWhepProxy_ProxiesSdpMapsChineseErrorsAndClosesSession()
+    {
+        using var client = await LoginAsync();
+        var building = $"流媒体楼-{Guid.NewGuid():N}";
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        var floor = await ReadSingleFloorAsync(client, building);
+        var roomName = $"流媒体教室-{Guid.NewGuid():N}";
+        using var roomResponse = JsonDocument.Parse(await (await client.PostAsJsonAsync(
+            "/api/rooms",
+            new { name = roomName, building, floor })).Content.ReadAsStringAsync());
+        var roomId = roomResponse.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await client.PutAsJsonAsync(
+                $"/api/rooms/{roomId}/camera",
+                new { rtspUrl = "rtsp://192.168.1.64:554/Streaming/Channels/102", username = "camera-admin", password = "Camera#2024" }))
+            .StatusCode);
+
+        var previousStatus = factory.WhepStatus;
+        var previousAnswer = factory.WhepAnswerSdp;
+        var previousError = factory.WhepErrorBody;
+        var previousLocation = factory.WhepLocation;
+        try
+        {
+            var whepPath = $"/api/rooms/{roomId}/camera/whep";
+            factory.WhepStatus = HttpStatusCode.Created;
+            factory.WhepAnswerSdp = "v=0\r\ns=whep-answer";
+            factory.WhepLocation = "http://mediamtx.test:8889/upstream-session";
+            factory.MediaMtxRequests.Clear();
+            using var success = await client.PostAsync(
+                whepPath,
+                new StringContent("v=0\r\no=offer", Encoding.UTF8, "application/sdp"));
+            Assert.Equal(HttpStatusCode.Created, success.StatusCode);
+            Assert.Equal("application/sdp", success.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("v=0\r\ns=whep-answer", await success.Content.ReadAsStringAsync());
+            var location = success.Headers.Location?.ToString();
+            Assert.NotNull(location);
+            Assert.StartsWith($"/api/rooms/{roomId}/camera/whep/", location);
+            Assert.DoesNotContain("roomControlToken", location);
+            Assert.DoesNotContain("mediamtx.test", location);
+
+            (string Method, string Url, string? Body)[] sent;
+            lock (factory.MediaMtxRequests)
+            {
+                sent = [.. factory.MediaMtxRequests];
+            }
+            var post = Assert.Single(sent);
+            Assert.Equal("POST", post.Method);
+            Assert.Contains($"/room-{roomId:N}/whep?roomControlToken=", post.Url);
+            Assert.Equal("v=0\r\no=offer", post.Body);
+
+            using var closed = await client.DeleteAsync(location);
+            Assert.Equal(HttpStatusCode.NoContent, closed.StatusCode);
+            lock (factory.MediaMtxRequests)
+            {
+                Assert.Contains(factory.MediaMtxRequests, item =>
+                    item.Method == "DELETE" && item.Url == "http://mediamtx.test:8889/upstream-session");
+            }
+            using var closedAgain = await client.DeleteAsync(location);
+            Assert.Equal(HttpStatusCode.NoContent, closedAgain.StatusCode);
+
+            factory.WhepStatus = HttpStatusCode.Unauthorized;
+            factory.WhepErrorBody = "{\"status\":\"error\",\"error\":\"authentication error\"}";
+            using var authFailed = await client.PostAsync(
+                whepPath, new StringContent("v=0\r\no=bad", Encoding.UTF8, "application/sdp"));
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, authFailed.StatusCode);
+            using (var error = JsonDocument.Parse(await authFailed.Content.ReadAsStringAsync()))
+            {
+                Assert.Equal("camera_auth_failed", error.RootElement.GetProperty("code").GetString());
+                var message = error.RootElement.GetProperty("message").GetString()!;
+                Assert.Contains("鉴权失败", message);
+                Assert.DoesNotContain("authentication error", message);
+                Assert.True(error.RootElement.GetProperty("retryable").GetBoolean());
+            }
+
+            factory.WhepStatus = HttpStatusCode.GatewayTimeout;
+            factory.WhepErrorBody = "connection timed out";
+            using var timedOut = await client.PostAsync(
+                whepPath, new StringContent("v=0\r\no=slow", Encoding.UTF8, "application/sdp"));
+            Assert.Equal(HttpStatusCode.GatewayTimeout, timedOut.StatusCode);
+            using (var error = JsonDocument.Parse(await timedOut.Content.ReadAsStringAsync()))
+            {
+                Assert.Equal("camera_stream_timeout", error.RootElement.GetProperty("code").GetString());
+                Assert.Contains("超时", error.RootElement.GetProperty("message").GetString()!);
+            }
+
+            using var invalidOffer = await client.PostAsync(
+                whepPath, new StringContent("not-sdp", Encoding.UTF8, "application/sdp"));
+            Assert.Equal(HttpStatusCode.BadRequest, invalidOffer.StatusCode);
+            using (var error = JsonDocument.Parse(await invalidOffer.Content.ReadAsStringAsync()))
+            {
+                Assert.Equal("invalid_offer", error.RootElement.GetProperty("code").GetString());
+                Assert.Contains("播放请求无效", error.RootElement.GetProperty("message").GetString()!);
+            }
+
+            using var anonymous = factory.CreateClient();
+            using var unauthorized = await anonymous.PostAsync(
+                whepPath, new StringContent("v=0\r\no=offer", Encoding.UTF8, "application/sdp"));
+            Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        }
+        finally
+        {
+            factory.WhepStatus = previousStatus;
+            factory.WhepAnswerSdp = previousAnswer;
+            factory.WhepErrorBody = previousError;
+            factory.WhepLocation = previousLocation;
+            factory.MediaMtxRequests.Clear();
+        }
     }
 
     /// <summary>执行Camera Config_Preserves Dahua Stream Parameters的具体处理。</summary>

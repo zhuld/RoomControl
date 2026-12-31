@@ -22,10 +22,10 @@
   --font-data: var(--font-mono);
   --tracking-label: 0.12em;
 
-  /* 字号体系：微调让标题更有层次感，正文更易读。 */
-  --text-2xs: 10px;
-  --text-xs: 11px;
-  --text-sm: 12px;
+  /* 字号体系：以 13px 为界面基准，12px 为元信息下限，相邻档位保持可辨差异。 */
+  --text-2xs: 12px;
+  --text-xs: 12px;
+  --text-sm: 13px;
   --text-md: 13px;
   --text-lg: 15px;
   --text-xl: 18px;
@@ -110,7 +110,7 @@
   /* 渐变背景色：全部基于语义色令牌，随主题自动适配。
    * 使用 color-mix 将主题色与表面色混合，避免在深色主题下出现过于刺眼的纯色块。
    */
-  --bg-gradient-accent: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 70%, var(--surface)) 100%);
+  --bg-gradient-accent: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
   --bg-gradient-surface: radial-gradient(circle at center, var(--surface-subtle) 0%, var(--surface) 65%, var(--canvas) 100%);
   --bg-gradient-success: linear-gradient(135deg, var(--success) 0%, color-mix(in srgb, var(--success) 65%, var(--surface)) 100%);
   --bg-gradient-warning: linear-gradient(135deg, var(--warning) 0%, color-mix(in srgb, var(--warning) 65%, var(--surface)) 100%);
@@ -122,9 +122,7 @@
 }
 
 [data-theme='graphite'],
-[data-theme='midnight'],
-[data-theme='slate'],
-[data-theme='charcoal'] {
+[data-theme='midnight'] {
   --glass-bg: rgba(255, 255, 255, 0.08);
   --glass-border: rgba(255, 255, 255, 0.12);
 }

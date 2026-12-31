@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatClock, formatRelative } from '../../lib/format'
 import { readJson, request, toErrorMessage } from '../../api'
 import { useConfirm } from '../../lib/confirm'
@@ -15,6 +15,12 @@ import {
 import { receiptStatuses } from '../../types'
 import { copyTextNotice } from '../../lib/clipboard'
 import { isRecordingInterrupted } from '../../lib/camera'
+import {
+  createCameraWhepPlayer,
+  type CameraPlaybackError,
+  type CameraPlaybackPhase,
+  type CameraWhepPlayer,
+} from '../../lib/whep'
 import { menuSeparator, type MenuItem } from '../../lib/menu'
 import { showToast } from '../../lib/toast'
 import type {
@@ -89,12 +95,21 @@ const controller = computed(() => selectedRoom.value?.controller ?? null)
 const joins = computed(() => controller.value?.joins ?? [])
 const canViewTraffic = computed(() => canManage.value && controller.value !== null)
 
-// MediaMTX 提供内置 WebRTC 播放页；key 递增用于重新创建播放器。
+// 摄像头画面通过同源 WHEP 代理建立，服务端负责转发 SDP 并把 MediaMTX 错误转换为中文。
 const camera = computed(() => selectedRoom.value?.camera ?? null)
-// 递增后重新创建 iframe，实现视频重连/刷新。
-const cameraStreamKey = ref(0)
-// iframe 加载失败标记。
-const cameraError = ref(false)
+// 当前教室的 WHEP 代理地址；同源请求无需暴露 MediaMTX 地址与播放令牌。
+const cameraWhepUrl = computed(() =>
+  selectedRoom.value ? `/api/rooms/${selectedRoom.value.id}/camera/whep` : '',
+)
+// 视频元素引用与 WebRTC 播放器实例。
+const videoEl = ref<HTMLVideoElement | null>(null)
+let cameraPlayer: CameraWhepPlayer | null = null
+let cameraPlayerVideo: HTMLVideoElement | null = null
+// 播放阶段与重置后仍保留的错误详情。
+const cameraPlaybackState = ref<CameraPlaybackPhase>('idle')
+const cameraErrorInfo = ref<CameraPlaybackError | null>(null)
+// 仅在浏览器端挂载后才允许启动播放，避免 SSR 访问 WebRTC API。
+let cameraPlaybackMounted = false
 // 摄像头是否支持 PTZ（由能力探测接口返回）。
 const cameraPtzSupported = ref(false)
 // 云台控制面板是否展开。
@@ -135,24 +150,63 @@ let ptzRefreshTask: Promise<void> | null = null
 let ptzRefreshTimer: number | null = null
 // PTZ 能力探测请求版本号，避免旧教室的探测结果覆盖当前状态。
 let ptzProbeVersion = 0
-// iframe 地址附加 controls=true 与递增时间戳，避免浏览器缓存旧播放器。
-const cameraStreamSrc = computed(() => {
-  const current = camera.value
-  if (!current) return ''
-  return `${current.cameraWebRtcUrl}?controls=true&t=${cameraStreamKey.value}`
-})
+// 播放器状态回调：连接中/播放中/自动播放被阻止/失败都同步到界面。
+function handleCameraPlaybackState(phase: CameraPlaybackPhase, error?: CameraPlaybackError) {
+  cameraPlaybackState.value = phase
+  cameraErrorInfo.value = phase === 'error' ? error ?? null : null
+}
 
-// 切换教室时停止云台动作，并清空上一个教室的视频错误、能力与录像状态。
+// 停止当前播放并清理 MediaMTX WHEP 会话。
+function stopCameraPlayback() {
+  cameraPlayer?.stop()
+  cameraPlayer = null
+  cameraPlayerVideo = null
+  cameraPlaybackState.value = 'idle'
+  cameraErrorInfo.value = null
+}
+
+// 根据教室、摄像头配置与媒体服务状态启动或停止播放。
+async function startCameraPlayback() {
+  if (!cameraPlaybackMounted) return
+  if (!selectedRoom.value || !camera.value || props.mediaMtxState !== 'available') {
+    stopCameraPlayback()
+    return
+  }
+  await nextTick()
+  const video = videoEl.value
+  if (!video) return
+  if (cameraPlayer && cameraPlayerVideo !== video) {
+    cameraPlayer.stop()
+    cameraPlayer = null
+  }
+  if (!cameraPlayer) {
+    cameraPlayer = createCameraWhepPlayer(video, { onState: handleCameraPlaybackState })
+    cameraPlayerVideo = video
+  }
+  cameraPlaybackState.value = 'connecting'
+  cameraErrorInfo.value = null
+  cameraPlayer.start(cameraWhepUrl.value)
+}
+
+// 切换教室时停止云台动作，并清空上一个教室的视频状态、能力与录像状态。
 watch(
   () => props.selectedRoomId,
   () => {
     stopCameraMove()
-    cameraError.value = false
+    stopCameraPlayback()
     cameraPtzSupported.value = false
-    cameraStreamKey.value = 0
     cameraRecordingRequestVersion += 1
     cameraRecordingStatus.value = null
   },
+)
+
+// 切换教室或媒体服务恢复后重新建立播放连接；服务不可用时保持占位提示。
+watch(
+  [() => props.selectedRoomId, () => cameraWhepUrl.value, () => props.mediaMtxState],
+  () => {
+    if (cameraPlaybackMounted) void startCameraPlayback()
+  },
+  { flush: 'post' },
 )
 
 // 切换教室或摄像头配置变化时关闭云台面板，重新探测 PTZ 支持并刷新录像状态。
@@ -194,14 +248,14 @@ watch(
   { immediate: true },
 )
 
-watch(() => props.mediaMtxState, (state) => {
-  if (state === 'available') cameraError.value = false
-})
-
-// 递增 key 重建 iframe 并清除错误态，相当于重连摄像头播放器。
+// 重新连接：递增播放器代次会关闭旧会话并重新发起 WHEP 请求。
 function reloadCamera() {
-  cameraError.value = false
-  cameraStreamKey.value += 1
+  void startCameraPlayback()
+}
+
+// 浏览器阻止自动播放时，由用户手势恢复播放。
+function resumeCameraPlayback() {
+  void cameraPlayer?.resume()
 }
 
 // 读取当前教室录像状态；若活动录像中途消失则提示中断。轮询与切换教室都会调用。
@@ -529,6 +583,8 @@ function stopCameraMoveOnBlur() {
 }
 
 onMounted(() => {
+  cameraPlaybackMounted = true
+  void startCameraPlayback()
   document.addEventListener('fullscreenchange', updateCameraFullscreen)
   document.addEventListener('visibilitychange', stopCameraMoveWhenHidden)
   document.addEventListener('pointerdown', handlePtzOutsidePointerDown)
@@ -587,6 +643,8 @@ watch(canManage, (canView) => {
 })
 
 onBeforeUnmount(() => {
+  cameraPlaybackMounted = false
+  stopCameraPlayback()
   cameraRecordingRequestVersion += 1
   document.removeEventListener('fullscreenchange', updateCameraFullscreen)
   document.removeEventListener('visibilitychange', stopCameraMoveWhenHidden)
@@ -923,14 +981,16 @@ function roomMenuLabel(room: Room) {
           <div class="operate-panel" :class="{ 'is-rail-open': receiptRailOpen, 'is-traffic-open': trafficPanelOpen }">
             <section class="panel operate-panel" aria-label="设备控制">
               <div v-if="joins.length" class="panel-body control-stage" :class="{ 'no-camera': !camera }">
-                <!-- 视频区：MediaMTX 将 RTSP 转为 WebRTC 后提供播放页。 -->
+                <!-- 视频区：同源 WHEP 代理将 RTSP 转成 WebRTC，并由前端统一展示中文错误状态。 -->
                 <figure v-if="camera" class="control-video" aria-label="教室视频画面">
                   <div ref="cameraFrame" class="control-video-frame has-camera"
-                    :class="{ 'is-error': cameraError || mediaMtxState !== 'available' }">
-                    <iframe v-if="mediaMtxState === 'available'" :key="cameraStreamKey" class="control-video-stream"
-                      :src="cameraStreamSrc" :title="`${selectedRoom.name} 摄像头画面`"
-                      allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"
-                      @error="cameraError = true" @load="cameraError = false" />
+                    :class="{
+                      'is-error': mediaMtxState !== 'available' || cameraPlaybackState === 'error',
+                      'is-loading': mediaMtxState === 'available' && cameraPlaybackState === 'connecting',
+                      'is-blocked': mediaMtxState === 'available' && cameraPlaybackState === 'blocked',
+                    }">
+                    <video v-if="mediaMtxState === 'available'" ref="videoEl" class="control-video-stream"
+                      muted autoplay playsinline :aria-label="`${selectedRoom.name} 摄像头画面`" />
                     <div v-if="cameraPtzPanelOpen" class="camera-ptz-dismiss-layer" aria-hidden="true" />
                     <span v-if="mediaMtxState !== 'available'" class="control-video-empty" role="status">
                       <UiIcon name="video" :size="26" />
@@ -939,17 +999,33 @@ function roomMenuLabel(room: Room) {
                         ? '请联系管理员检查 MediaMTX 服务，恢复后将自动重新连接。'
                         : '请检查平台连接，服务恢复后将自动重新连接。' }}</span>
                     </span>
-                    <span v-else-if="cameraError" class="control-video-empty">
+                    <span v-else-if="cameraPlaybackState === 'connecting' || cameraPlaybackState === 'idle'"
+                      class="control-video-empty" role="status">
+                      <UiIcon name="video" :size="26" />
+                      <strong>正在连接摄像头画面…</strong>
+                      <span>正在通过视频服务建立实时连接，请稍候。</span>
+                    </span>
+                    <span v-else-if="cameraPlaybackState === 'error'" class="control-video-empty" role="alert">
                       <UiIcon name="video" :size="26" />
                       <strong>摄像头画面无法显示</strong>
-                      <span>请确认摄像头 RTSP 地址、账号密码以及 MediaMTX 服务状态。</span>
-                      <button type="button" class="btn btn-outline btn-sm" @click="reloadCamera">
+                      <span>{{ cameraErrorInfo?.message || '请稍后重试；若持续失败请联系管理员检查摄像头与视频服务。' }}</span>
+                      <button v-if="cameraErrorInfo?.retryable !== false" type="button" class="btn btn-outline btn-sm"
+                        @click="reloadCamera">
                         重新连接
+                      </button>
+                    </span>
+                    <span v-else-if="cameraPlaybackState === 'blocked'" class="control-video-empty" role="status">
+                      <UiIcon name="video" :size="26" />
+                      <strong>浏览器阻止了视频自动播放</strong>
+                      <span>请点击下方按钮开始播放摄像头画面。</span>
+                      <button type="button" class="btn btn-outline btn-sm" @click="resumeCameraPlayback">
+                        播放画面
                       </button>
                     </span>
                     <div class="control-video-toolbar">
                       <span class="control-video-caption">{{ selectedRoom.name }}</span>
-                      <button v-if="camera && canOperate && mediaMtxState === 'available' && !cameraError" type="button"
+                      <button v-if="camera && canOperate && mediaMtxState === 'available'
+                        && (cameraPlaybackState === 'playing' || cameraRecordingStatus?.isRecording)" type="button"
                         class="control-video-retry" :class="{ 'is-recording': cameraRecordingStatus?.isRecording }"
                         :title="cameraRecordingStatus?.isRecording ? '停止录像' : '开始录像'"
                         :aria-label="cameraRecordingStatus?.isRecording ? '停止录像' : '开始录像'"
@@ -964,11 +1040,11 @@ function roomMenuLabel(room: Room) {
                         :aria-expanded="cameraPtzPanelOpen" @click="toggleCameraPtzPanel">
                         <UiIcon name="ptz" :size="16" />
                       </button>
-                      <button v-if="camera && mediaMtxState === 'available' && !cameraError" type="button"
+                      <button v-if="camera && mediaMtxState === 'available' && cameraPlaybackState === 'playing'" type="button"
                         class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头" @click="reloadCamera">
                         <UiIcon name="refresh" :size="14" />
                       </button>
-                      <button v-if="camera && (isCameraFullscreen || (mediaMtxState === 'available' && !cameraError))"
+                      <button v-if="camera && (isCameraFullscreen || (mediaMtxState === 'available' && cameraPlaybackState === 'playing'))"
                         type="button" class="control-video-retry" :title="isCameraFullscreen ? '退出全屏' : '全屏播放'"
                         :aria-label="isCameraFullscreen ? '退出全屏' : '全屏播放'" @click="toggleCameraFullscreen">
                         <UiIcon :name="isCameraFullscreen ? 'minimize' : 'maximize'" :size="14" />

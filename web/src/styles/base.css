@@ -337,7 +337,7 @@ a:hover {
 
 .topbar-search {
   position: relative;
-  width: 200px;
+  width: 224px;
 }
 
 .topbar-search .input {
@@ -372,7 +372,7 @@ a:hover {
   background: var(--surface-inset);
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--text-2xs);
   line-height: 1;
   pointer-events: none;
 }
@@ -681,7 +681,7 @@ a:hover {
     min-width: var(--space-4);
     height: var(--space-4);
     padding: 0 4px;
-    font-size: 9px;
+    font-size: var(--text-2xs);
   }
 
   .app-shell.is-rail-collapsed .rail-user {
@@ -806,7 +806,7 @@ a:hover {
 }
 
 .statusbar .mono {
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }
 
 .workspace-actions {
@@ -1013,7 +1013,7 @@ html[data-motion='off'] .dot.is-pulse {
 
 @media (max-width: 1180px) {
   .topbar-search {
-    width: 140px;
+    width: 160px;
   }
 
   .topbar-search kbd {

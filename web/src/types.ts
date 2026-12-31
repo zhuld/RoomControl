@@ -395,17 +395,12 @@ export const receiptStatuses = [
   { value: 'failed', label: '发送失败', tone: 'danger' },
 ] as const satisfies readonly { value: string; label: string; tone: FeedbackTone }[]
 
-// 主题的唯一定义来源：新增或调整主题只需修改这里。
-// 每个主题包含评分，用于主题配色评分排名
-// 移除低分主题（score <= 2），保留评分前3名的主题
+// 主题的唯一定义来源：只保留 4 套代表性主题（2 浅色 + 2 深色）。
 export const themeOptions = [
-  { value: 'pine', label: '天际青', swatch: 'var(--swatch-pine)', score: 5 },
-  { value: 'ocean', label: '紫藤梦', swatch: 'var(--swatch-ocean)', score: 5 },
-  { value: 'midnight', label: '星夜蓝', swatch: 'var(--swatch-midnight)', score: 5 },
-  { value: 'sand', label: '暖阳沙', swatch: 'var(--swatch-sand)', score: 4 },
-  { value: 'iris', label: '深海蓝', swatch: 'var(--swatch-iris)', score: 4 },
-  { value: 'graphite', label: '幽墨石', swatch: 'var(--swatch-graphite)', score: 4 },
-
+  { value: 'pine', label: '天际青', swatch: 'var(--swatch-pine)' },
+  { value: 'sand', label: '暖阳沙', swatch: 'var(--swatch-sand)' },
+  { value: 'midnight', label: '星夜蓝', swatch: 'var(--swatch-midnight)' },
+  { value: 'graphite', label: '幽墨石', swatch: 'var(--swatch-graphite)' },
 ] as const
 
 // 可选主题名称。

@@ -442,6 +442,7 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton(siteTimeZone);
         builder.Services.AddSingleton<LoginThrottle>();
         builder.Services.AddSingleton<MediaMtxPlaybackTokenStore>();
+        builder.Services.AddSingleton<CameraWhepSessionStore>();
         builder.Services.AddScoped<UserService>();
         builder.Services.AddSingleton<AuditLogWriter>();
         builder.Services.AddSingleton<AuditLogRetentionService>();
