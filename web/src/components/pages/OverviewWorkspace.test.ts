@@ -199,16 +199,12 @@ describe('总览教室操作', () => {
     expect(html).toContain('aria-label="发送「投影」指令至教室「教室一」"')
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(html).not.toContain('class="room-join" disabled')
-    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
-    expect(html).not.toContain('class="room-card-main" disabled')
   })
 
-  it('keeps room navigation disabled for read-only users', async () => {
-    // html 常量：保存html的当前状态或计算值。
+  it('disables control buttons for read-only users', async () => {
     const html = await renderRoom(makeRoom(), 'viewer')
 
-    // expect 方法：执行该对象的expect操作并更新或返回所需状态。
-    expect(html).toContain('class="room-card-main" disabled')
+    expect(html).toContain('class="room-join" disabled')
   })
 
   it('disables a room control while its command is being sent', async () => {

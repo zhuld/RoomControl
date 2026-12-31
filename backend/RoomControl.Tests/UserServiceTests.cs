@@ -232,6 +232,27 @@ public sealed class UserServiceTests
                 "admin"));
     }
 
+    /// <summary>重置管理员密码会清除登录锁定记录，使被恶意锁定的管理员可立即恢复登录。</summary>
+    [Fact]
+    public async Task ResetAdminPassword_ClearsLoginLockout()
+    {
+        await using var fixture = await UserServiceFixture.CreateAsync();
+        fixture.Service.CreateUser(new CreateUserRequest("admin", "secret123456", UserRoleExtensions.AdminName, true));
+        fixture.Db.LoginAttempts.Add(new LoginAttempt
+        {
+            Username = "admin",
+            FailureCount = 0,
+            LastFailureAtUtc = DateTimeOffset.UtcNow,
+            LockedUntilUtc = DateTimeOffset.UtcNow.AddMinutes(5),
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        });
+        await fixture.Db.SaveChangesAsync();
+
+        Assert.True(fixture.Service.ResetAdminPassword("admin", "replacement-admin-password"));
+
+        Assert.False(fixture.Db.LoginAttempts.Any(item => item.Username == "admin"));
+    }
+
     /// <summary>表示User Service Fixture相关的数据和职责。</summary>
     private sealed class UserServiceFixture : IAsyncDisposable
     {
@@ -239,14 +260,17 @@ public sealed class UserServiceTests
         private readonly SqliteConnection _connection;
 
         /// <summary>在请求管道中启用r Service Fixture。</summary>
-        private UserServiceFixture(SqliteConnection connection, UserService service)
+        private UserServiceFixture(SqliteConnection connection, UserService service, ControlDbContext db)
         {
             _connection = connection;
             Service = service;
+            Db = db;
         }
 
         /// <summary>获取或设置Service的当前值。</summary>
         public UserService Service { get; }
+        /// <summary>获取测试共享的数据库上下文。</summary>
+        public ControlDbContext Db { get; }
 
         /// <summary>创建Create。</summary>
         public static async Task<UserServiceFixture> CreateAsync()
@@ -261,7 +285,7 @@ public sealed class UserServiceTests
             // db：新创建的 数据库上下文或当前数据库操作句柄。
             var db = new ControlDbContext(options);
             await db.Database.EnsureCreatedAsync();
-            return new UserServiceFixture(connection, new UserService(db));
+            return new UserServiceFixture(connection, new UserService(db), db);
         }
 
         /// <summary>释放Dispose。</summary>

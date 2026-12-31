@@ -29,6 +29,11 @@ public sealed class CameraRecordingService(
     MediaOperationCoordinator coordinator,
     ILogger<CameraRecordingService> logger) : IMediaService
 {
+    /// <summary>单次录像列表最多返回的最新会话数，避免长期运行后一次加载全部历史与分段。</summary>
+    private const int MaxListedRecordings = 1000;
+    /// <summary>单次回收站列表最多返回的最新条目数。</summary>
+    private const int MaxListedTrashItems = 1000;
+
     /// <summary>按楼栋、楼层、教室与开始时间筛选录像会话列表。</summary>
     /// <param name="building">楼栋名称筛选，空表示不限；特殊值“未分配楼栋”匹配空楼栋。</param>
     /// <param name="floor">楼层名称筛选，空表示不限；特殊值“未分配楼层”匹配空楼层。</param>
@@ -51,9 +56,7 @@ public sealed class CameraRecordingService(
             throw new ArgumentException("录像查询的开始时间必须早于结束时间。");
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var query = db.CameraRecordings.AsNoTracking()
-            .Include(item => item.Segments)
-            .AsQueryable();
+        var query = db.CameraRecordings.AsNoTracking().AsQueryable();
         if (roomId.HasValue)
             query = query.Where(item => item.RoomId == roomId.Value);
         if (startUtc.HasValue)
@@ -61,29 +64,40 @@ public sealed class CameraRecordingService(
         if (endUtc.HasValue)
             query = query.Where(item => item.StartedAtUtc < endUtc.Value);
 
-        var recordings = await query.OrderByDescending(item => item.StartedAtUtc).ToListAsync(cancellationToken);
-        var rooms = (await roomCatalog.FindManyAsync(
-                recordings.Select(item => item.RoomId), cancellationToken))
+        // 先只读取涉及到的教室目录，把楼栋/楼层筛选下推到数据库条件，再只加载命中房间的最新会话及分段。
+        var roomIdsWithRecordings = await query.Select(item => item.RoomId)
+            .Distinct().ToListAsync(cancellationToken);
+        var rooms = (await roomCatalog.FindManyAsync(roomIdsWithRecordings, cancellationToken))
             .ToDictionary(room => room.Id);
-        return recordings
-            .Where(item => rooms.ContainsKey(item.RoomId))
-            .Where(item => string.IsNullOrEmpty(building) ||
-                MatchesLocation(rooms[item.RoomId].Building, building, "未分配楼栋"))
-            .Where(item => string.IsNullOrEmpty(floor) ||
-                MatchesLocation(rooms[item.RoomId].Floor, floor, "未分配楼层"))
-            .Select(item =>
-            {
-                var room = rooms[item.RoomId];
-                return new CameraRecordingListItemResponse(
-                    item.RoomId,
-                    room.Name,
-                    room.Building,
-                    room.Floor,
-                    // 正在录像的会话不可删除；非管理员只能删除自己发起的录像。
-                    item.Status != CameraRecordingStatus.Recording &&
-                    (access.IsAdmin || item.OwnerUserId == access.UserId),
-                    ToResponse(item));
-            }).ToArray();
+        var filteredRoomIds = rooms.Values
+            .Where(room => string.IsNullOrEmpty(building) ||
+                MatchesLocation(room.Building, building, "未分配楼栋"))
+            .Where(room => string.IsNullOrEmpty(floor) ||
+                MatchesLocation(room.Floor, floor, "未分配楼层"))
+            .Select(room => room.Id)
+            .ToArray();
+        if (filteredRoomIds.Length == 0)
+            return [];
+
+        var recordings = await query
+            .Where(item => filteredRoomIds.Contains(item.RoomId))
+            .Include(item => item.Segments)
+            .OrderByDescending(item => item.StartedAtUtc)
+            .Take(MaxListedRecordings)
+            .ToListAsync(cancellationToken);
+        return recordings.Select(item =>
+        {
+            var room = rooms[item.RoomId];
+            return new CameraRecordingListItemResponse(
+                item.RoomId,
+                room.Name,
+                room.Building,
+                room.Floor,
+                // 正在录像的会话不可删除；非管理员只能删除自己发起的录像。
+                item.Status != CameraRecordingStatus.Recording &&
+                (access.IsAdmin || item.OwnerUserId == access.UserId),
+                ToResponse(item));
+        }).ToArray();
     }
 
     /// <summary>读取教室当前录像状态及该教室全部录像会话（含片段）。</summary>
@@ -104,6 +118,7 @@ public sealed class CameraRecordingService(
             .Include(item => item.Segments)
             .Where(item => item.RoomId == roomId)
             .OrderByDescending(item => item.StartedAtUtc)
+            .Take(MaxListedRecordings)
             .ToListAsync(cancellationToken);
         return new CameraRecordingStatusResponse(
             active is not null,
@@ -573,8 +588,11 @@ public sealed class CameraRecordingService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var days = await GetTrashRetentionDaysAsync(cancellationToken);
+        // 仅加载最近的一批回收站条目，避免历史积累导致单次响应无限增大。
         var items = await db.TrashedRecordingSegments.AsNoTracking()
-            .OrderByDescending(item => item.DeletedAtUtc).ToListAsync(cancellationToken);
+            .OrderByDescending(item => item.DeletedAtUtc)
+            .Take(MaxListedTrashItems)
+            .ToListAsync(cancellationToken);
         // 教室已删除的回收站条目不可恢复，前端据 CanRestore 标志禁用恢复按钮。
         var roomIds = (await roomCatalog.FindManyAsync(
                 items.Select(item => item.RoomId), cancellationToken))

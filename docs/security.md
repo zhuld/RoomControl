@@ -77,9 +77,14 @@
 - `RateLimiting:LoginPermitLimit`
 - `RateLimiting:ApiPermitLimit`
 
+### 数据量限制
+
+- 录像列表与回收站列表单次最多返回最近 1000 条，楼栋/楼层筛选在数据库查询阶段完成，避免单次请求加载全部历史数据。
+
 ### 账号级登录保护
 
 - 同一账号在 15 分钟内连续失败 5 次后锁定 5 分钟；同一账号的登录尝试串行执行，并发请求无法在失败记录落库前绕过阈值。
+- 管理员修改账号密码或本地维护命令重置管理员密码时，会同时清除该账号的登录锁定记录；管理员可用此方式立即解除疑似账号锁定攻击。
 - 锁定期间与凭据错误一样返回 `401`，不暴露账号状态。
 - 登录成功即清除失败计数。
 - 匿名品牌、版本与健康探针使用 `public` 独立限流（默认每 IP 每分钟 120 次）；MediaMTX 鉴权回调使用 `mediamtx-auth` 独立限流（默认每 IP 每分钟 120 次），均可通过 `RateLimiting:*PermitLimit` 覆盖。
@@ -150,7 +155,7 @@ Security__AllowedOrigins__0=https://room.example.com
 
 - 摄像头登录密码在数据库中加密保存，配置导出默认脱敏。
 - RTSP 源账号密码由 RoomControl 加密落库，但会传给 MediaMTX 以拉取视频；MediaMTX Control API 应仅绑定本机回环地址。
-- WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号。
+- WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号。播放令牌默认有效期 60 分钟，可通过 `Camera:MediaMtx:PlaybackTokenLifetimeMinutes` 调整（1–480），内存中最多保留 4096 个令牌条目。
 - 鉴权回调默认仅接受本机回环地址的 MediaMTX 实例；跨主机部署必须配置 `Camera:MediaMtx:AllowRemoteAuth=true` 且回调使用 HTTPS，并建议在防火墙层限制来源地址。Control API 仅在本机监听并从回调中排除。
 - 摄像头主机的域名解析结果在每次建立 HTTP 连接时重新校验并过滤回环、链路本地、未指定和多播地址，避免通过主机名或 DNS 重绑定访问本机与云元数据服务。
 - RTSP URL 不允许包含凭据或片段；仅大华常见路径 `/cam/realmonitor` 允许数字 `channel` 和 `subtype` 查询参数，避免其他查询参数中的凭据明文落库。
@@ -165,6 +170,7 @@ Security__AllowedOrigins__0=https://room.example.com
 - 服务端返回带随机数绑定的响应签名，客户端校验通过后才处理响应；时间戳窗口外的请求和重复随机数会被拒绝。
 - 非 TLS HTTP 仅允许 loopback 地址通信；跨主机部署必须使用 HTTPS。
 - 安装脚本限制程序目录与数据目录 ACL：普通本机用户无法读取共享密钥或替换程序文件；服务账户仅对程序目录具有读取/执行权限。
+- 托盘命名管道使用显式 ACL，仅允许当前交互用户、本机管理员、LocalSystem、LocalService 与 NetworkService 访问，其他普通用户无法发送模块控制命令。
 - 媒体服务与 CIP 网关的共享密钥保存在受 ACL 限制的 `appsettings.Production.json` 中，并应随安装目录一起限制访问。
 
 ---

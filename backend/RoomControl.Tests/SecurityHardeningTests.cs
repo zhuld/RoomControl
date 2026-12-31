@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RoomControl.Api.Data;
 using RoomControl.Api.Models;
@@ -89,6 +90,33 @@ public sealed class SecurityHardeningTests
         }
     }
 
+    /// <summary>播放令牌按配置的有效期过期，并且不能跨教室复用。</summary>
+    [Fact]
+    public void PlaybackToken_ExpiresAfterConfiguredLifetimeAndRejectsOtherRooms()
+    {
+        var time = new AdjustableTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Camera:MediaMtx:PlaybackTokenLifetimeMinutes"] = "10"
+            })
+            .Build();
+        var store = new MediaMtxPlaybackTokenStore(time, configuration);
+        var roomId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var token = store.Issue(roomId, userId, "stamp");
+
+        Assert.True(store.TryGetGrant(token, roomId, out var grantUserId, out var stamp));
+        Assert.Equal(userId, grantUserId);
+        Assert.Equal("stamp", stamp);
+        Assert.False(store.TryGetGrant(token, Guid.NewGuid(), out _, out _));
+
+        time.Advance(TimeSpan.FromMinutes(9));
+        Assert.True(store.TryGetGrant(token, roomId, out _, out _));
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.False(store.TryGetGrant(token, roomId, out _, out _));
+    }
+
     /// <summary>用于测试的独立内存 SQLite 数据库与上下文工厂。</summary>
     private sealed class ThrottleFixture : IAsyncDisposable
     {
@@ -130,5 +158,15 @@ public sealed class SecurityHardeningTests
             await _services.DisposeAsync();
             await _connection.DisposeAsync();
         }
+    }
+
+    /// <summary>测试用可推进时钟，用于验证令牌过期而不等待真实时间。</summary>
+    private sealed class AdjustableTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan delta) => _now += delta;
     }
 }

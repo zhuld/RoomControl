@@ -170,8 +170,9 @@ public sealed class UserService
             var password = request.Password!;
             // 按变更后的角色校验：把普通账号提升为管理员时同样要求更长的密码。
             EnsurePasswordLength(password, newRole ?? user.Role);
-            // 重算哈希并轮换安全戳，使旧 Cookie 会话立即失效。
+            // 重算哈希并轮换安全戳，使旧 Cookie 会话立即失效；同时清除登录锁定，便于管理员解锁账号。
             SetPassword(user, password);
+            _db.LoginAttempts.RemoveRange(_db.LoginAttempts.Where(attempt => attempt.Username == user.Username));
         }
 
         // 应用角色与启用状态的部分更新。
@@ -254,8 +255,9 @@ public sealed class UserService
 
         EnsurePasswordLength(password, user.Role);
 
-        // 修改密码即轮换安全戳，使此前签发的所有 Cookie 会话立即失效。
+        // 修改密码即轮换安全戳，使此前签发的所有 Cookie 会话立即失效，并清除失败的登录锁定记录。
         SetPassword(user, password);
+        _db.LoginAttempts.RemoveRange(_db.LoginAttempts.Where(attempt => attempt.Username == user.Username));
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
         // 同步断开该用户所有实时连接。
@@ -308,6 +310,8 @@ public sealed class UserService
         var password = newPassword ?? string.Empty;
         EnsurePasswordLength(password, UserRole.Admin);
         SetPassword(user, password);
+        // 本地维护重置密码时一并清除该账号的登录锁定，避免因锁定记录继续拒绝恢复后的登录。
+        _db.LoginAttempts.RemoveRange(_db.LoginAttempts.Where(attempt => attempt.Username == user.Username));
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
         // 轮换安全戳后立即断开旧会话连接。

@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
@@ -109,6 +111,27 @@ namespace RoomControl.Tray
             }
         }
 
+        /// <summary>构造托盘管道的显式安全描述符；只授予当前交互用户、管理员和本机服务账号完全控制权。</summary>
+        private static PipeSecurity CreatePipeSecurity()
+        {
+            var security = new PipeSecurity();
+            void Allow(SecurityIdentifier sid)
+            {
+                security.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.FullControl, AccessControlType.Allow));
+            }
+
+            var currentUser = WindowsIdentity.GetCurrent().User;
+            if (currentUser is not null)
+            {
+                Allow(currentUser);
+            }
+            Allow(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null));
+            Allow(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+            Allow(new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null));
+            Allow(new SecurityIdentifier(WellKnownSidType.NetworkServiceSid, null));
+            return security;
+        }
+
         /// <summary>串行接受命名管道连接，逐行读取命令并写回响应。</summary>
         /// <remarks>管道最大实例数为 1，一次只处理一个请求；消息帧为 UTF-8 文本行（以换行符分隔），读写均使用 <c>leaveOpen</c> 以便同一连接先读后写。</remarks>
         private void ListenLoop()
@@ -117,13 +140,19 @@ namespace RoomControl.Tray
             {
                 try
                 {
-                    // 每次只创建一个服务端实例，处理完即释放并重新创建，避免旧连接状态影响下一次请求。
-                    using (var pipe = new NamedPipeServerStream(
+                    // 每次只创建一个服务端实例，处理完即释放并重新创建；显式 ACL 仅允许当前用户、
+                    // 管理员与本机服务账号（LocalService/NetworkService/LocalSystem）连接，拒绝其他普通用户。
+                    using (var pipe = NamedPipeServerStreamAcl.Create(
                         TrayConstants.ActivatePipeName,
                         PipeDirection.InOut,
                         1,
                         PipeTransmissionMode.Byte,
-                        PipeOptions.None))
+                        PipeOptions.None,
+                        4096,
+                        4096,
+                        CreatePipeSecurity(),
+                        HandleInheritability.None,
+                        0))
                     {
                         lock (_syncRoot)
                         {
