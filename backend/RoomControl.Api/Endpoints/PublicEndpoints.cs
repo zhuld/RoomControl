@@ -59,8 +59,8 @@ internal static class PublicEndpoints
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        // POST /internal/mediamtx/auth：MediaMTX 播放鉴权回调（匿名但限流、不进 OpenAPI）。
-        // 仅允许读取 WebRTC 路径 room-{房间Id} 且教室已配置摄像头；非回环来源必须使用 HTTPS。
+        // POST /internal/mediamtx/auth：MediaMTX 鉴权回调（匿名但限流、不进 OpenAPI）。
+        // 放行管理接口动作；仅允许本机回环 RTSP 中转或 WebRTC 读取路径 room-{房间Id}，且教室已配置摄像头；非回环来源必须使用 HTTPS。
         // 优先校验 roomControlToken 播放令牌与用户安全戳，否则回退校验用户名密码（仅 Admin/Operator 可播放），失败统一 401。
         app.MapPost("/internal/mediamtx/auth", async (
             MediaMtxAuthRequest request,
@@ -72,14 +72,28 @@ internal static class PublicEndpoints
             IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
+            // MediaMTX v1.23 起弃用 authHTTPExclude，管理接口鉴权也统一回调到本端点。
+            // 与原排除规则保持一致：放行 api / metrics / pprof 动作，其访问控制依赖 Control API 仅监听回环地址。
+            var action = request.Action?.ToLowerInvariant();
+            if (action is "api" or "metrics" or "pprof")
+            {
+                return Results.Ok();
+            }
+
             var isLocalRequest = context.Connection.RemoteIpAddress is { } remoteAddress &&
                 IPAddress.IsLoopback(remoteAddress);
             // 默认只接受同机 MediaMTX 回调；跨主机部署需显式启用 AllowRemoteAuth 且必须使用 HTTPS。
             var allowRemoteAuth = configuration.GetValue("Camera:MediaMtx:AllowRemoteAuth", false);
+            var isWebRtcRead = string.Equals(action, "read", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(request.Protocol, "webrtc", StringComparison.OrdinalIgnoreCase);
+            // 录像路径经 MediaMTX 本机回环 RTSP 读取预览路径；仅接受回环来源 IP 且无凭据的 RTSP 读请求。
+            var isLocalRtspRelayRead = string.Equals(action, "read", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(request.Protocol, "rtsp", StringComparison.OrdinalIgnoreCase) &&
+                IPAddress.TryParse(request.Ip, out var sourceIp) &&
+                IPAddress.IsLoopback(sourceIp);
             // 同时校验来源传输安全、请求动作/协议、路径格式及教室摄像头配置，任一不满足都按未授权处理。
             if ((!isLocalRequest && (!allowRemoteAuth || !context.Request.IsHttps)) ||
-                !string.Equals(request.Action, "read", StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(request.Protocol, "webrtc", StringComparison.OrdinalIgnoreCase) ||
+                !(isWebRtcRead || isLocalRtspRelayRead) ||
                 !TryGetRoomId(request.Path, out var roomId) ||
                 !await db.Rooms.AsNoTracking().AnyAsync(
                     room => room.Id == roomId &&
@@ -87,6 +101,12 @@ internal static class PublicEndpoints
                     cancellationToken))
             {
                 return Results.Unauthorized();
+            }
+
+            // 录像中转读取仅依赖本机回环来源校验，不参与播放令牌与账号密码验证。
+            if (isLocalRtspRelayRead)
+            {
+                return Results.Ok();
             }
 
             var query = QueryHelpers.ParseQuery(request.Query ?? string.Empty);
@@ -155,7 +175,8 @@ internal static class PublicEndpoints
         string? Action,
         string? Path,
         string? Protocol,
-        string? Query);
+        string? Query,
+        string? Ip);
 
     /// <summary>就绪检查：数据库不可连接返回 503；数据库所在磁盘剩余空间低于配置阈值也返回 503；无法判断磁盘时仍视为就绪。</summary>
     private static async Task<IResult> CheckReadyAsync(

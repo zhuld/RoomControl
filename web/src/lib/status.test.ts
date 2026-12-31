@@ -22,7 +22,7 @@ function createStatus(
     },
     mediaMtx: {
       status: 'available',
-      version: 'v1.22.1',
+      version: 'v1.23.0',
       managed: options.mediaMtxManaged ?? true,
     },
   }

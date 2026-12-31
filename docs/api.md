@@ -287,7 +287,7 @@
   },
   "mediaMtx": {
     "status": "available",
-    "version": "v1.22.1",
+    "version": "v1.23.0",
     "managed": true
   },
   "controllers": {
@@ -326,7 +326,7 @@
 
 ### `GET /api/mediamtx/version`
 
-任意登录用户。返回当前 MediaMTX 控制接口报告的版本，例如 `{ "version": "v1.22.1" }`；成功响应不缓存。服务不可达或版本响应无效时返回 `503`。
+任意登录用户。返回当前 MediaMTX 控制接口报告的版本，例如 `{ "version": "v1.23.0" }`；成功响应不缓存。服务不可达或版本响应无效时返回 `503`。
 
 ### `GET /api/branding`
 

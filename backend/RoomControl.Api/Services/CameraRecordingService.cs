@@ -204,15 +204,16 @@ public sealed class CameraRecordingService(
                 : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
             try
             {
-                await mediaMtx.SetRecordingAsync(
+                // 数据库中保存的是加密密码，发给 MediaMTX 前解密；旧版明文会原样返回。
+                var cameraPassword = secretProtector.Unprotect(room.CameraPassword);
+                // 先确保预览路径已按当前摄像头配置存在，独立录像路径通过 MediaMTX 本机 RTSP 中转读取它。
+                await mediaMtx.SetPathAsync(
                     roomId,
                     rtspUrl,
                     room.CameraUsername,
-                    // 数据库中保存的是加密密码，发给 MediaMTX 前解密；旧版明文会原样返回。
-                    secretProtector.Unprotect(room.CameraPassword),
-                    recordPath,
-                    true,
+                    cameraPassword,
                     cancellationToken);
+                await mediaMtx.SetRecordingAsync(roomId, recordPath, cancellationToken);
             }
             catch
             {

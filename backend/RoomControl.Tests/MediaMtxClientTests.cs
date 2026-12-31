@@ -62,7 +62,7 @@ public sealed class MediaMtxClientTests
 
     [Theory]
     /// <summary>获取Version Async_Returns Running Instance Version。</summary>
-    [InlineData("{\"version\":\"v1.22.1\"}", "v1.22.1")]
+    [InlineData("{\"version\":\"v1.23.0\"}", "v1.23.0")]
     /// <summary>获取Version Async_Returns Running Instance Version。</summary>
     [InlineData("{\"version\":\"custom-build\"}", "custom-build")]
     public async Task GetVersionAsync_ReturnsRunningInstanceVersion(string body, string expected)
@@ -193,25 +193,34 @@ public sealed class MediaMtxClientTests
             @"C:\RoomControl\data\recordings\room",
             new Room { Building = "教学楼", Floor = "三层", Name = "301" });
 
-        await client.SetRecordingAsync(
-            roomId,
-            "rtsp://192.168.1.64:554/stream",
-            "admin",
-            "secret",
-            recordPath,
-            true,
-            CancellationToken.None);
+        await client.SetRecordingAsync(roomId, recordPath, CancellationToken.None);
 
-        // body：保存body值。
-        using var body = JsonDocument.Parse(requests[1].Body!);
-        Assert.True(body.RootElement.GetProperty("record").GetBoolean());
-        Assert.False(body.RootElement.GetProperty("sourceOnDemand").GetBoolean());
-        // template：保存template值。
-        var template = body.RootElement.GetProperty("recordPath").GetString()!;
-        Assert.Contains("/%path/", template);
-        Assert.EndsWith("/教学楼_三层_301_%Y-%m-%d_%H-%M-%S-%f", template);
-        Assert.DoesNotContain(".mp4", template);
-        Assert.Equal("fmp4", body.RootElement.GetProperty("recordFormat").GetString());
+        Assert.Collection(
+            requests,
+            request =>
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.EndsWith($"/v3/config/paths/get/recording-{roomId:N}", request.Path);
+            },
+            request =>
+            {
+                Assert.Equal(HttpMethod.Post, request.Method);
+                Assert.EndsWith($"/v3/config/paths/add/recording-{roomId:N}", request.Path);
+                // body：保存body值。
+                using var body = JsonDocument.Parse(request.Body!);
+                Assert.True(body.RootElement.GetProperty("record").GetBoolean());
+                Assert.False(body.RootElement.GetProperty("sourceOnDemand").GetBoolean());
+                // 录像路径经本机回环 RTSP 中转读取预览路径，不直接连接摄像头，也不会改动预览路径配置。
+                Assert.Equal(
+                    $"rtsp://127.0.0.1:8554/room-{roomId:N}",
+                    body.RootElement.GetProperty("source").GetString());
+                // template：保存template值。
+                var template = body.RootElement.GetProperty("recordPath").GetString()!;
+                Assert.Contains("/%path/", template);
+                Assert.EndsWith("/教学楼_三层_301_%Y-%m-%d_%H-%M-%S-%f", template);
+                Assert.DoesNotContain(".mp4", template);
+                Assert.Equal("fmp4", body.RootElement.GetProperty("recordFormat").GetString());
+            });
     }
 
     /// <summary>执行Recording Path_Sanitizes Unsafe Names And Bounds Filename Length的具体处理。</summary>
@@ -245,22 +254,22 @@ public sealed class MediaMtxClientTests
         Assert.Throws<ArgumentException>(() => CameraRecordingService.BuildRecordPath("recordings", room));
     }
 
-    /// <summary>执行停止Recording_Restores On Demand Source处理。</summary>
+    /// <summary>停止录像删除独立录像路径，不改动预览路径。</summary>
     [Fact]
-    public async Task StopRecording_RestoresOnDemandSource()
+    public async Task StopRecording_DeletesIndependentRecordingPath()
     {
         // requests：保存requests值。
         var requests = new List<(HttpMethod Method, string Path, string? Body)>();
         // http：保存http值。
         using var http = new HttpClient(new RecordingHandler(requests, HttpStatusCode.OK));
-        Assert.True(await CreateClient(http).StopRecordingAsync(Guid.NewGuid(), CancellationToken.None));
+        // roomId：当前教室的唯一标识。
+        var roomId = Guid.NewGuid();
+        Assert.True(await CreateClient(http).StopRecordingAsync(roomId, CancellationToken.None));
         // request：当前请求或待发送请求。
         var request = Assert.Single(requests);
-        Assert.Equal(HttpMethod.Patch, request.Method);
-        // body：保存body值。
-        using var body = JsonDocument.Parse(request.Body!);
-        Assert.False(body.RootElement.GetProperty("record").GetBoolean());
-        Assert.True(body.RootElement.GetProperty("sourceOnDemand").GetBoolean());
+        Assert.Equal(HttpMethod.Delete, request.Method);
+        Assert.EndsWith($"/v3/config/paths/delete/recording-{roomId:N}", request.Path);
+        Assert.Null(request.Body);
     }
 
     /// <summary>执行停止Recording_Missing Path Returns False_But Other Failures Throw处理。</summary>

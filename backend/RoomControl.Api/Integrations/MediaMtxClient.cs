@@ -123,20 +123,19 @@ public sealed class MediaMtxClient(
         }
     }
 
-    /// <summary>配置教室路径的录像开关与录像输出目录。</summary>
-    /// <param name="recording">为 <c>true</c> 时开启录像并切为常驻拉流；为 <c>false</c> 时关闭录像并恢复按需拉流。</param>
+    /// <summary>创建或更新独立的录像路径并开启录像。</summary>
     /// <param name="recordPath">录像根目录，传给 MediaMTX 前会统一为斜杠分隔。</param>
-    /// <remarks>录像格式固定为 fmp4，分段 1 小时、分片 1 秒；路径不存在时先创建再配置。</remarks>
+    /// <remarks>
+    /// 录像使用独立路径 <c>recording-{房间Id}</c>，源为 MediaMTX 本机回环 RTSP 中转的预览路径。
+    /// 这样开始/停止录像不会修改预览路径配置，MediaMTX 不会重建正在播放的路径并断开 WebRTC 会话。
+    /// 录像格式固定为 fmp4，分段 1 小时、分片 1 秒；录像路径不存在时先创建再配置。
+    /// </remarks>
     public async Task SetRecordingAsync(
         Guid roomId,
-        string rtspUrl,
-        string username,
-        string password,
         string recordPath,
-        bool recording,
         CancellationToken cancellationToken)
     {
-        var path = Uri.EscapeDataString(PathName(roomId));
+        var path = Uri.EscapeDataString(RecordingPathName(roomId));
         var pathUrl = $"{_apiUrl}/v3/config/paths/get/{path}";
         using var current = await SendAsync(HttpMethod.Get, pathUrl, null, cancellationToken);
         if (current.StatusCode != HttpStatusCode.NotFound)
@@ -146,7 +145,8 @@ public sealed class MediaMtxClient(
         var method = current.StatusCode == HttpStatusCode.NotFound ? HttpMethod.Post : HttpMethod.Patch;
         var operation = method == HttpMethod.Post ? "add" : "patch";
         var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
-        var source = AddCredentials(rtspUrl, username, password);
+        // 经 MediaMTX 本机回环 RTSP 中转读取预览路径，避免为录制再向摄像头建立第二条连接。
+        var source = $"rtsp://127.0.0.1:8554/{PathName(roomId)}";
         var normalizedPath = recordPath.Replace('\\', '/');
         using var response = await SendAsync(
             method,
@@ -154,9 +154,9 @@ public sealed class MediaMtxClient(
             new
             {
                 source,
-                sourceOnDemand = !recording,
+                sourceOnDemand = false,
                 rtspTransport = "tcp",
-                record = recording,
+                record = true,
                 recordPath = normalizedPath,
                 recordFormat = "fmp4",
                 recordSegmentDuration = "1h",
@@ -166,13 +166,13 @@ public sealed class MediaMtxClient(
         EnsureSuccess(response, "配置录像");
     }
 
-    /// <summary>判断教室路径当前是否已开启录像，且录像目录位于指定会话目录下。</summary>
+    /// <summary>判断教室独立录像路径当前是否已开启录像，且录像目录位于指定会话目录下。</summary>
     /// <param name="sessionDirectory">当前媒体存储的会话根目录。</param>
-    /// <returns>路径存在、已开启录像且 <c>recordPath</c> 匹配 <c>{sessionDirectory}/%path/</c> 前缀时为 <c>true</c>；路径不存在时为 <c>false</c>。</returns>
+    /// <returns>录像路径存在、已开启录像且 <c>recordPath</c> 匹配 <c>{sessionDirectory}/%path/</c> 前缀时为 <c>true</c>；路径不存在时为 <c>false</c>。</returns>
     /// <remarks>Windows 文件系统不区分大小写，其他平台使用区分大小写比较；配置字段缺失或 JSON 无效时抛出 <see cref="CameraUnavailableException"/>。</remarks>
     public async Task<bool> IsRecordingAsync(Guid roomId, string sessionDirectory, CancellationToken cancellationToken)
     {
-        var path = Uri.EscapeDataString(PathName(roomId));
+        var path = Uri.EscapeDataString(RecordingPathName(roomId));
         using var response = await SendAsync(
             HttpMethod.Get, $"{_apiUrl}/v3/config/paths/get/{path}", null, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -199,15 +199,16 @@ public sealed class MediaMtxClient(
     /// <summary>MediaMTX 路径配置响应中用于判断录像状态的字段。</summary>
     private sealed record RecordingPathConfig(bool? Record, string? RecordPath);
 
-    /// <summary>关闭教室路径录像并恢复按需拉流。</summary>
-    /// <returns>路径存在且更新成功时为 <c>true</c>；路径不存在（404）时为 <c>false</c>。</returns>
+    /// <summary>删除教室的独立录像路径以停止录像并释放其 RTSP 中转读取。</summary>
+    /// <returns>录像路径存在且删除成功时为 <c>true</c>；路径不存在（404）时为 <c>false</c>。</returns>
+    /// <remarks>只删除 <c>recording-{房间Id}</c>，不会影响正在播放的预览路径。</remarks>
     public async Task<bool> StopRecordingAsync(Guid roomId, CancellationToken cancellationToken)
     {
-        var path = Uri.EscapeDataString(PathName(roomId));
+        var path = Uri.EscapeDataString(RecordingPathName(roomId));
         using var response = await SendAsync(
-            HttpMethod.Patch,
-            $"{_apiUrl}/v3/config/paths/patch/{path}",
-            new { record = false, sourceOnDemand = true },
+            HttpMethod.Delete,
+            $"{_apiUrl}/v3/config/paths/delete/{path}",
+            null,
             cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return false;
@@ -242,8 +243,11 @@ public sealed class MediaMtxClient(
         return $"{baseUrl}/{PathName(roomId)}";
     }
 
-    /// <summary>返回教室在 MediaMTX 中使用的稳定路径名 <c>room-{Guid:N}</c>，同时用于鉴权请求中的 path 字段。</summary>
+    /// <summary>返回教室在 MediaMTX 中使用的稳定预览路径名 <c>room-{Guid:N}</c>，同时用于鉴权请求中的 path 字段。</summary>
     public static string PathName(Guid roomId) => $"room-{roomId:N}";
+
+    /// <summary>返回教室在 MediaMTX 中使用的独立录像路径名 <c>recording-{Guid:N}</c>，与预览路径分离。</summary>
+    public static string RecordingPathName(Guid roomId) => $"recording-{roomId:N}";
 
     /// <summary>把摄像头账号密码以 URL 编码形式嵌入 RTSP 地址；两者均为空时原样返回。</summary>
     private static string AddCredentials(string rtspUrl, string username, string password)

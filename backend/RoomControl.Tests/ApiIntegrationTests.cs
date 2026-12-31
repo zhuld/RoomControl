@@ -199,7 +199,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
             {
                 return new HttpResponseMessage(healthStatus())
                 {
-                    Content = JsonContent.Create(new { version = "v1.22.1" })
+                    Content = JsonContent.Create(new { version = "v1.23.0" })
                 };
             }
 
@@ -311,7 +311,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.True(response.Headers.CacheControl?.NoStore);
         // body：保存body值。
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("v1.22.1", body.RootElement.GetProperty("version").GetString());
+        Assert.Equal("v1.23.0", body.RootElement.GetProperty("version").GetString());
     }
 
     /// <summary>执行Media Mtx Version_When Control Api Fails_Returns Unavailable的具体处理。</summary>
@@ -1097,6 +1097,29 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.Unauthorized, insecureRemoteMediaMtxAuth.StatusCode);
 
         mediaMtxAuthClient.DefaultRequestHeaders.Add("X-Test-MediaMtx-Loopback", "true");
+        // 管理接口动作由回调直接放行，替代 MediaMTX v1.23 已弃用的 authHTTPExclude。
+        foreach (var managementAction in new[] { "api", "metrics", "pprof" })
+        {
+            using var managementAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+                mediaMtxAuthPath,
+                new { action = managementAction });
+            Assert.Equal(HttpStatusCode.OK, managementAuth.StatusCode);
+        }
+        // 未列入放行范围的动作仍需完整播放鉴权，缺少读取路径时返回 401。
+        using var unsupportedActionAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new { action = "publish", path = $"room-{roomId:N}", protocol = "rtsp" });
+        Assert.Equal(HttpStatusCode.Unauthorized, unsupportedActionAuth.StatusCode);
+        // 独立录像路径通过本机回环 RTSP 读取预览路径，无需播放令牌。
+        using var localRtspRelayAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new { action = "read", path = $"room-{roomId:N}", protocol = "rtsp", ip = "127.0.0.1" });
+        Assert.Equal(HttpStatusCode.OK, localRtspRelayAuth.StatusCode);
+        // 非回环来源的 RTSP 读取仍被拒绝，不能借录像中转规则绕过播放鉴权。
+        using var remoteRtspRelayAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new { action = "read", path = $"room-{roomId:N}", protocol = "rtsp", ip = "203.0.113.50" });
+        Assert.Equal(HttpStatusCode.Unauthorized, remoteRtspRelayAuth.StatusCode);
         // viewerMediaMtxAuth：保存viewer Media Mtx Auth值。
         using var viewerMediaMtxAuth = await mediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
@@ -2486,7 +2509,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal("ok", root.GetProperty("controllerGateway").GetProperty("status").GetString());
         Assert.Equal(HostVersions.Gateway, root.GetProperty("controllerGateway").GetProperty("version").GetString());
         Assert.Equal("available", root.GetProperty("mediaMtx").GetProperty("status").GetString());
-        Assert.Equal("v1.22.1", root.GetProperty("mediaMtx").GetProperty("version").GetString());
+        Assert.Equal("v1.23.0", root.GetProperty("mediaMtx").GetProperty("version").GetString());
         Assert.True(root.GetProperty("controllers").TryGetProperty("online", out _));
         Assert.True(root.GetProperty("controllers").TryGetProperty("total", out _));
     }

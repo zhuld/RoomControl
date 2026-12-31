@@ -33,21 +33,19 @@ function Assert-BuildRequirements {
 }
 
 function Assert-MediaMtxAuthConfiguration {
-    # 确认 MediaMTX 配置启用了 RoomControl 的 HTTP 鉴权回调和必需的管理接口排除项。
+    # 确认 MediaMTX 配置启用了 RoomControl 的 HTTP 鉴权回调；管理接口动作由回调直接放行。
     # $ConfigPath 是需要检查的 MediaMTX YAML 配置文件路径。
     param([Parameter(Mandatory = $true)][string]$ConfigPath)
 
     # $configuration 是配置文件全文；$requiredSettings 保存各条必需配置的正则表达式。
     $configuration = Get-Content -LiteralPath $ConfigPath -Raw
     $requiredSettings = @(
+        '(?m)^rtspAddress:\s*127\.0\.0\.1:8554\s*$',
         '(?m)^authMethod:\s*http\s*$',
-        '(?m)^authHTTPAddress:\s*https?://\S+/internal/mediamtx/auth\s*$',
-        '(?m)^\s*-\s*action:\s*api\s*$',
-        '(?m)^\s*-\s*action:\s*metrics\s*$',
-        '(?m)^\s*-\s*action:\s*pprof\s*$'
+        '(?m)^authHTTPAddress:\s*https?://\S+/internal/mediamtx/auth\s*$'
     )
-    # 若任意模式未在配置文本中匹配，说明该配置缺少必要的鉴权行为。
+    # 若任意模式未在配置文本中匹配，说明该配置缺少必要的鉴权或回环 RTSP 设置。
     if (@($requiredSettings | Where-Object { $configuration -notmatch $_ }).Count -gt 0) {
-        throw "MediaMTX 配置缺少 RoomControl HTTP 鉴权回调或必需的 API 排除项：$ConfigPath。请执行 scripts\Get-MediaMtx.ps1 更新默认配置，或将 scripts\mediamtx.yml 中的鉴权设置合并到该配置后重试。"
+        throw "MediaMTX 配置缺少 RoomControl HTTP 鉴权回调或本机回环 RTSP 设置：$ConfigPath。请执行 scripts\Get-MediaMtx.ps1 更新默认配置，或将 scripts\mediamtx.yml 中的 rtspAddress、authMethod、authHTTPAddress 合并到该配置后重试。"
     }
 }

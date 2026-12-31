@@ -491,17 +491,15 @@ if (-not (Test-Path -LiteralPath $mediaMtxConfigPath)) {
     }
     Copy-Item -LiteralPath $configToPreserve -Destination $mediaMtxConfigPath -Force
 }
-# $mediaMtxConfiguration 是数据目录配置全文；$requiredMediaMtxAuthSettings 列出必须存在的鉴权及管理接口规则。
+# $mediaMtxConfiguration 是数据目录配置全文；$requiredMediaMtxAuthSettings 列出必须存在的鉴权规则。
 $mediaMtxConfiguration = Get-Content -LiteralPath $mediaMtxConfigPath -Raw
 $requiredMediaMtxAuthSettings = @(
+    '(?m)^rtspAddress:\s*127\.0\.0\.1:8554\s*$',
     '(?m)^authMethod:\s*http\s*$',
-    '(?m)^authHTTPAddress:\s*https?://\S+/internal/mediamtx/auth\s*$',
-    '(?m)^\s*-\s*action:\s*api\s*$',
-    '(?m)^\s*-\s*action:\s*metrics\s*$',
-    '(?m)^\s*-\s*action:\s*pprof\s*$'
+    '(?m)^authHTTPAddress:\s*https?://\S+/internal/mediamtx/auth\s*$'
 )
 if (@($requiredMediaMtxAuthSettings | Where-Object { $mediaMtxConfiguration -notmatch $_ }).Count -gt 0) {
-    throw "数据目录中的 MediaMTX 配置缺少 RoomControl 鉴权设置：$mediaMtxConfigPath。请将发布目录 mediamtx\mediamtx.yml 中的 authMethod、authHTTPAddress 和 authHTTPExclude 合并到该配置后重试；现有服务尚未停止。"
+    throw "数据目录中的 MediaMTX 配置缺少 RoomControl 鉴权或本机回环 RTSP 设置：$mediaMtxConfigPath。请将发布目录 mediamtx\mediamtx.yml 中的 rtspAddress、authMethod、authHTTPAddress 合并到该配置后重试；现有服务尚未停止。"
 }
 # 升级前停止服务与占用安装目录的旧进程，避免覆盖正在使用的 DLL。
 # $existingService 是按服务名查询到的服务对象；$restartExistingService 记录普通升级结束后是否恢复服务。

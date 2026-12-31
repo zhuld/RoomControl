@@ -14,7 +14,8 @@ public sealed class MediaMtxProcessService(
     IConfiguration configuration,
     IHttpClientFactory httpClientFactory,
     IHostEnvironment environment,
-    ILogger<MediaMtxProcessService> logger) : IHostedService
+    ILogger<MediaMtxProcessService> logger,
+    IHostApplicationLifetime? applicationLifetime = null) : IHostedService
 {
     /// <summary>启动后等待 MediaMTX Control API 就绪的最长时间（15 秒）。</summary>
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(15);
@@ -23,6 +24,8 @@ public sealed class MediaMtxProcessService(
         @"(?i)(rtsps?://)[^/\s@]+@",
         RegexOptions.Compiled);
 
+    /// <summary>宿主应用生命周期；仅在依赖注入创建时提供，测试直接实例化时为 null 并同步启动。</summary>
+    private readonly IHostApplicationLifetime? _applicationLifetime = applicationLifetime;
     /// <summary>串行化进程启动、停止与重启操作。</summary>
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     /// <summary>当前托管的 MediaMTX 进程引用；外部模式或未运行时为 null。</summary>
@@ -39,7 +42,10 @@ public sealed class MediaMtxProcessService(
     /// <summary>宿主启动入口：仅在托管模式下启动 MediaMTX 进程，外部实例模式直接忽略。</summary>
     /// <param name="cancellationToken">启动取消令牌。</param>
     /// <returns>启动流程完成的任务。</returns>
-    /// <remarks>文件缺失、进程启动失败或 Control API 未就绪时抛出异常，导致宿主启动失败。</remarks>
+    /// <remarks>
+    /// 文件缺失、进程启动失败或 Control API 未就绪时抛出异常，导致宿主启动失败。
+    /// 通过依赖注入运行时延迟到宿主开始监听后再启动，避免 MediaMTX 管理接口的鉴权回调依赖尚未启动的 API。
+    /// </remarks>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         if (!IsManaged)
@@ -49,6 +55,38 @@ public sealed class MediaMtxProcessService(
             return;
         }
 
+        if (_applicationLifetime is not null)
+        {
+            _applicationLifetime.ApplicationStarted.Register(() =>
+                _ = StartAfterApplicationStartedAsync(_applicationLifetime.ApplicationStopping));
+            return;
+        }
+
+        await StartManagedCoreAsync(cancellationToken);
+    }
+
+    /// <summary>在宿主应用开始监听后启动 MediaMTX；失败时记录关键日志并停止宿主。</summary>
+    private async Task StartAfterApplicationStartedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await StartManagedCoreAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 宿主在启动完成前退出，无需记录错误。
+        }
+        catch (Exception exception)
+        {
+            logger.LogCritical(exception, "MediaMTX 启动失败，宿主将停止。");
+            Environment.ExitCode = 1;
+            _applicationLifetime?.StopApplication();
+        }
+    }
+
+    /// <summary>在生命周期锁内启动托管 MediaMTX 进程并等待 Control API 就绪。</summary>
+    private async Task StartManagedCoreAsync(CancellationToken cancellationToken)
+    {
         await _lifecycleLock.WaitAsync(cancellationToken);
         try
         {

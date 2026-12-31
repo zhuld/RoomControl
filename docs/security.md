@@ -156,7 +156,7 @@ Security__AllowedOrigins__0=https://room.example.com
 - 摄像头登录密码在数据库中加密保存，配置导出默认脱敏。
 - RTSP 源账号密码由 RoomControl 加密落库，但会传给 MediaMTX 以拉取视频；MediaMTX Control API 应仅绑定本机回环地址。
 - WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号。播放令牌默认有效期 60 分钟，可通过 `Camera:MediaMtx:PlaybackTokenLifetimeMinutes` 调整（1–480），内存中最多保留 4096 个令牌条目。
-- 鉴权回调默认仅接受本机回环地址的 MediaMTX 实例；跨主机部署必须配置 `Camera:MediaMtx:AllowRemoteAuth=true` 且回调使用 HTTPS，并建议在防火墙层限制来源地址。Control API 仅在本机监听并从回调中排除。
+- 鉴权回调默认仅接受本机回环地址的 MediaMTX 实例；跨主机部署必须配置 `Camera:MediaMtx:AllowRemoteAuth=true` 且回调使用 HTTPS，并建议在防火墙层限制来源地址。Control API 仅在本机监听，鉴权回调仅放行其 `api`、`metrics`、`pprof` 管理动作（替代已弃用的 `authHTTPExclude`）。MediaMTX 的 RTSP 监听固定在 `127.0.0.1:8554`，仅用于独立录像路径在媒体服务本机回环读取预览路径，回调只放行回环来源的 RTSP 读取。
 - 摄像头主机的域名解析结果在每次建立 HTTP 连接时重新校验并过滤回环、链路本地、未指定和多播地址，避免通过主机名或 DNS 重绑定访问本机与云元数据服务。
 - RTSP URL 不允许包含凭据或片段；仅大华常见路径 `/cam/realmonitor` 允许数字 `channel` 和 `subtype` 查询参数，避免其他查询参数中的凭据明文落库。
 - 密钥环通过 `DataProtection:KeysPath` 持久化，安装包指向 `<数据目录>\keys`。

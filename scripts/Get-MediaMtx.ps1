@@ -11,10 +11,10 @@ param(
 # 让任何失败立即中止下载、校验或复制流程。
 $ErrorActionPreference = "Stop"
 # $version 固定所用 MediaMTX 发布版本；$assetName 是该版本的 Windows x64 压缩包文件名。
-$version = "1.22.1"
+$version = "1.23.0"
 $assetName = "mediamtx_v${version}_windows_amd64.zip"
 # $expectedSha256 固定该归档的预期摘要，防止安装未校验的上游文件。
-$expectedSha256 = "6e089bab90e6bc95ac1493665935c27c6f0c317df085785f14ed704c366b80a2"
+$expectedSha256 = "4bd2a2d5347c9644faa1479aacfb6bd7d376870f4b27a60de829ac8d3c5a1534"
 # $downloadUrl 是与固定版本、Windows x64 资产名对应的上游下载 URL。
 $downloadUrl = "https://github.com/bluenviron/mediamtx/releases/download/v${version}/${assetName}"
 # $repositoryRoot、$configTemplate 和 $temporaryDirectory 分别定位仓库、默认配置模板及本进程的临时工作区。

@@ -52,7 +52,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 安装时列出可用盘符供选择；假设选择 `X:\`，默认程序目录为 `X:\RoomControl\Program`，SQLite 数据库、日志、备份和密钥环位于 `X:\RoomControl\Data`，新录像位于 `X:\RoomControl\Recordings`。
 - `-InstallDir`、`-DataDir` 和 `-RecordingDir` 可分别覆盖默认路径。若同时指定程序和数据目录，则不提示选择盘符；未指定录像目录时使用程序所在盘符的默认录像目录。
 - 升级时选择原安装盘符或显式指定原程序和数据目录；旧版默认路径为 `C:\Program Files\RoomControl` 和 `C:\ProgramData\RoomControl`。升级保留原有录像配置，不自动迁移数据或录像。
-- 安装时从 `backend\RoomControl.Api\mediamtx` 复制 MediaMTX 文件到安装目录的 `mediamtx` 子目录，不会联网下载；源目录必须包含版本为 1.22.1 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`。
+- 安装时从 `backend\RoomControl.Api\mediamtx` 复制 MediaMTX 文件到安装目录的 `mediamtx` 子目录，不会联网下载；源目录必须包含版本为 1.23.0 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。
 - 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 - 在程序目录生成 `appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）；独立媒体服务与 CIP 网关的生产配置分别写入 `mediahost\appsettings.Production.json` 与 `gateway\appsettings.Production.json`，并生成或沿用 API 与各独立服务之间的随机共享密钥。
@@ -100,17 +100,14 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 摄像头配置使用完整 RTSP URL。RoomControl 不再调用海康 ISAPI，而是通过随发布包提供的 MediaMTX Control API 为每间教室动态注册按需 RTSP 源；网页播放 MediaMTX 提供的 WebRTC 页面。API 启动时启动 MediaMTX，API 正常停止、托盘停止或 Windows 服务停止时也会停止 MediaMTX。
 
-Windows 使用固定版本 MediaMTX v1.22.1（Windows x64），并随包包含其 MIT 许可证。源码安装和发布包构建均从 `backend\RoomControl.Api\mediamtx` 复制本地文件，不会联网下载 MediaMTX。首次部署会把默认配置复制到 `<数据目录>\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
+Windows 使用固定版本 MediaMTX v1.23.0（Windows x64），并随包包含其 MIT 许可证。源码安装和发布包构建均从 `backend\RoomControl.Api\mediamtx` 复制本地文件，不会联网下载 MediaMTX。首次部署会把默认配置复制到 `<数据目录>\mediamtx.yml`；升级时保留该文件中的自定义设置。修改后重启 RoomControl 即可应用。默认配置为：
 
 ```yaml
 api: yes
 apiAddress: 127.0.0.1:9997
+rtspAddress: 127.0.0.1:8554
 authMethod: http
 authHTTPAddress: http://127.0.0.1:5000/internal/mediamtx/auth
-authHTTPExclude:
-  - action: api
-  - action: metrics
-  - action: pprof
 webrtc: yes
 webrtcAddress: 0.0.0.0:8889
 webrtcLocalUDPAddress: :8189
@@ -122,7 +119,9 @@ paths: {}
 
 若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
 
-WebRTC 播放通过短时、限定到单间教室的令牌复用当前 RoomControl 会话，不会再次提示输入密码；令牌最长有效 8 小时，账号停用、角色降为 viewer 或密码更改后，后续播放鉴权会立即失效。只有管理员和操作员可以播放。MediaMTX HTTP 鉴权回调仍须保留；同机部署可通过本机 HTTP 回调，若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输播放令牌。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。升级时部署脚本保留现有 `mediamtx.yml`，需将上述鉴权设置合并到现有配置；不要移除 `authMethod`、`authHTTPAddress` 或 `authHTTPExclude`。
+WebRTC 播放通过短时、限定到单间教室的令牌复用当前 RoomControl 会话，不会再次提示输入密码；令牌最长有效 8 小时，账号停用、角色降为 viewer 或密码更改后，后续播放鉴权会立即失效。只有管理员和操作员可以播放。MediaMTX HTTP 鉴权回调仍须保留；同机部署可通过本机 HTTP 回调，若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输播放令牌。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。升级时部署脚本保留现有 `mediamtx.yml`，需将上述鉴权与回环 RTSP 设置合并到现有配置；不要移除 `rtspAddress`、`authMethod` 或 `authHTTPAddress`。MediaMTX v1.23.0 已弃用 `authHTTPExclude`，`api`、`metrics`、`pprof` 动作由 RoomControl 鉴权回调直接放行，新配置不再需要该参数；旧配置保留它仍可运行但会输出弃用警告。
+
+手动录像使用独立的 MediaMTX 录像路径 `recording-{教室Id}`，通过本机回环 RTSP（`127.0.0.1:8554`）读取预览路径 `room-{教室Id}`，不会为录制再次连接摄像头，也不会修改或重建正在预览的路径。因此开始/停止录像不会断开 WebRTC 预览；停止录像只删除独立录像路径。鉴权回调仅允许本机回环来源的 RTSP 读取，RTSP 监听地址必须固定为 `127.0.0.1:8554`，不要暴露到网络。
 
 防火墙应只向需要预览的客户端开放 MediaMTX 的 TCP 8889 和 UDP 8189；TCP 9997 的 Control API 保持在本机回环地址，不要暴露到局域网或公网。MediaMTX 所在主机还需能访问摄像头的 RTSP 端口（通常为 TCP 554）。MediaMTX 负责协议转发，不会转码；为保证浏览器兼容性，摄像头应输出 WebRTC 浏览器支持的编码（通常为 H.264）。
 
@@ -146,7 +145,7 @@ WebRTC 播放通过短时、限定到单间教室的令牌复用当前 RoomContr
 
 ### 1. 在打包机构建
 
-打包机需要 Windows、.NET 10 SDK 和 Node.js 20.19+。打包前须在 `backend\RoomControl.Api\mediamtx` 准备版本为 1.22.1 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`；打包时直接复制这些文件，不会下载 MediaMTX。前端及 .NET 依赖还原仍可能需要网络。在项目根目录运行：
+打包机需要 Windows、.NET 10 SDK 和 Node.js 20.19+。打包前须在 `backend\RoomControl.Api\mediamtx` 准备版本为 1.23.0 的 `mediamtx.exe`、`mediamtx.yml` 和 `LICENSE`；打包时直接复制这些文件，不会下载 MediaMTX。前端及 .NET 依赖还原仍可能需要网络。在项目根目录运行：
 
 ```powershell
 .\publish.ps1

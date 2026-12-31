@@ -51,8 +51,8 @@ Assert-MediaMtxAuthConfiguration -ConfigPath (Join-Path $mediaMtxDirectory "medi
 # $mediaMtxVersion 读取自本地可执行文件的产品版本，用于确认资产版本固定且兼容。
 $mediaMtxVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo(
     (Join-Path $mediaMtxDirectory "mediamtx.exe")).ProductVersion
-if ($mediaMtxVersion -notmatch "(?<!\d)v?1\.22\.1(?!\d)") {
-    throw "本地 MediaMTX 版本不正确，要求 1.22.1，实际版本：$mediaMtxVersion。"
+if ($mediaMtxVersion -notmatch "(?<!\d)v?1\.23\.0(?!\d)") {
+    throw "本地 MediaMTX 版本不正确，要求 1.23.0，实际版本：$mediaMtxVersion。"
 }
 
 Assert-BuildRequirements
