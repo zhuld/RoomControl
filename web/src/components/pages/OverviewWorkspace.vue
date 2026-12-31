@@ -5,8 +5,10 @@ import { useConfirm } from '../../lib/confirm'
 import { formatClock, formatRelative, isOverdue } from '../../lib/format'
 import {
   buildingOf,
+  controllerAddress,
   countRooms,
   floorOf,
+  roomLocationLabel,
   roomStatus,
   roomStatusFilters,
   roomStatusLabel,
@@ -429,12 +431,6 @@ async function copyValue(value: string, label: string) {
   emit('notify', await copyTextNotice(value, label))
 }
 
-// 中控地址摘要：host:port 与 IPID。
-function roomAddress(room: Room) {
-  const controller = room.controller
-  return controller ? `${controller.host}:${controller.port} · IPID ${controller.ipid}` : ''
-}
-
 // 总览快捷按钮的禁用判定：未接入/停用/离线/只读/未使能/正在下发时不可点击。
 function joinCommandDisabled(room: Room, join: JoinMapping) {
   const controller = room.controller
@@ -475,7 +471,7 @@ function roomMenuItems(room: Room): MenuItem[] {
       key: 'copy-room',
       label: '复制教室信息',
       icon: 'copy',
-      onSelect: () => copyValue(`${buildingOf(room)} / ${floorOf(room)} / ${room.name}`, '教室信息'),
+      onSelect: () => copyValue(roomLocationLabel(room, ' / '), '教室信息'),
     },
     {
       key: 'copy-address',
@@ -483,7 +479,7 @@ function roomMenuItems(room: Room): MenuItem[] {
       icon: 'connection',
       disabled: !controller,
       onSelect: () => {
-        if (controller) void copyValue(roomAddress(room), '中控地址')
+        if (controller) void copyValue(controllerAddress(controller), '中控地址')
       },
     },
     menuSeparator('sep-device'),
@@ -762,7 +758,7 @@ async function toggleTaskState(task: ScheduleGroup) {
             </ContextMenu>
           </div>
           <EmptyState v-else icon="calendar" title="没有已启用的定时任务"
-            :description="canOperate ? '进入配置与接入 · 定时任务，为教室控制点安排一次性或每周计划。' : '管理员尚未安排定时任务。'">
+            :description="canOperate ? '进入系统配置 · 定时任务，为教室控制点安排一次性或每周计划。' : '管理员尚未安排定时任务。'">
             <button v-if="canOperate" type="button" class="btn btn-primary btn-sm empty-action"
               @click="emit('openAutomation')">
               创建任务
@@ -808,7 +804,7 @@ async function toggleTaskState(task: ScheduleGroup) {
               </ContextMenu>
             </div>
           </div>
-          <EmptyState v-else icon="bolt" title="还没有手动任务" description="进入配置与接入 · 手动任务，把多间教室的同名控制点聚合为一个总览按钮。">
+          <EmptyState v-else icon="bolt" title="还没有手动任务" description="进入系统配置 · 手动任务，把多间教室的同名控制点聚合为一个总览按钮。">
             <button type="button" class="btn btn-primary btn-sm empty-action"
               @click="emit('openSettings', 'manual-tasks')">
               创建手动任务
@@ -861,14 +857,13 @@ async function toggleTaskState(task: ScheduleGroup) {
               :class="[`is-${roomStatus(room)}`, { 'is-context-target': contextKey === `room-${room.id}` }, canOperate ? 'can-operate' : 'cannot-operate']"
               @click="emit('selectRoom', room.id)">
               <div class="room-card-main"
-                :title="room.controller ? `${room.controller.name}\n\r${room.controller.host}:${room.controller.port} · IPID ${room.controller.ipid}\n\r${buildingOf(room)} · ${floorOf(room)} · ${room.name}` : `${buildingOf(room)} · ${floorOf(room)} · ${room.name} · 尚未接入中控`">
+                :title="room.controller ? `${room.controller.name}\n\r${controllerAddress(room.controller)}\n\r${roomLocationLabel(room)}` : `${roomLocationLabel(room)} · 尚未接入中控`">
                 <div class="room-card-head">
                   <div class="room-card-title">
                     <h3>{{ room.name }}</h3>
                     <h3>{{ room.controller?.name || '未接入' }}</h3>
                     <span v-if="preferences.overviewRoomView === 'list'" class="text-sm muted">
-                      {{ room.controller ? room.controller.host + ':' + room.controller.port + ' · IPID ' +
-                        room.controller.ipid : '' }}
+                      {{ room.controller ? controllerAddress(room.controller) : '' }}
                     </span>
                     <span v-if="preferences.overviewRoomView === 'list'" class="text-sm muted">{{ buildingOf(room) }} ·
                       {{

@@ -1397,8 +1397,7 @@
   background: var(--surface-subtle);
 }
 
-.command-card.is-disabled .command-name,
-.command-card.is-disabled .command-guard {
+.command-card.is-disabled .command-name {
   color: var(--text-faint);
 }
 
@@ -1457,12 +1456,6 @@
   color: var(--text);
   overflow-wrap: anywhere;
   transition: color var(--motion-base);
-}
-
-.command-guard {
-  display: inline-flex;
-  flex: none;
-  color: var(--info-text);
 }
 
 .command-foot {
@@ -2022,7 +2015,7 @@
   color: var(--text-muted);
 }
 
-/* 配置与接入 */
+/* 系统配置 */
 .settings-layout {
   display: grid;
   grid-template-columns: var(--room-finder-width) minmax(0, 1fr);

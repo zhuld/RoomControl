@@ -35,13 +35,6 @@
   }
 }
 
-@keyframes slide-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
-}
-
 @keyframes shake-in {
   0%,
   100% {

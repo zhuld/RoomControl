@@ -204,7 +204,7 @@ Security__AllowedOrigins__0=https://room.example.com
 
 - 默认保留 60 天，每天凌晨 3 点（站点时区）自动清理，应用启动时也会清理一次。
 - 设为 `0` 表示永久保留。
-- 管理员可在「配置与接入 · 站点设置」或通过 `PUT /api/logs/settings` 修改保留天数。
+- 管理员可在「系统配置 · 站点设置」或通过 `PUT /api/logs/settings` 修改保留天数。
 
 ---
 

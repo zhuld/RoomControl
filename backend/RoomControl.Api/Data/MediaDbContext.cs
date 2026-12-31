@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Data;
@@ -22,18 +21,8 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options) : D
     /// <param name="modelBuilder">EF Core 模型构建器。</param>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // 与核心库保持一致，DateTimeOffset 统一以 UTC ticks 存储。
-        var utcTicksConverter = new ValueConverter<DateTimeOffset, long>(
-            value => value.UtcDateTime.Ticks,
-            ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
-        foreach (var property in modelBuilder.Model.GetEntityTypes()
-                     .SelectMany(entity => entity.GetProperties())
-                     .Where(property =>
-                         property.ClrType == typeof(DateTimeOffset) ||
-                         property.ClrType == typeof(DateTimeOffset?)))
-        {
-            property.SetValueConverter(utcTicksConverter);
-        }
+        // 与核心库保持一致，DateTimeOffset 统一按 UTC ticks 存储。
+        UtcTicksValueConverter.Apply(modelBuilder);
 
         // 媒体库不包含教室表，忽略指向核心库实体 Room 的导航属性。
         modelBuilder.Entity<CameraRecording>().Ignore(recording => recording.Room);

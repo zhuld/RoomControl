@@ -11,7 +11,7 @@ RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                   网页控制台 (Vue 3 + TypeScript)            │
-│  控制台（状态查看、脉冲发送、手动任务） │ 配置（9 步接入流程）  │
+│ 系统总览 / 教室操作 / 系统配置（9 步）/ 视频录像 / 操作记录      │
 └──────────────────────┬──────────────────────────────────────┘
                        │ HTTP / SignalR (WS)
 ┌──────────────────────▼──────────────────────────────────────┐
@@ -46,7 +46,7 @@ RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程
 | API / 后台 | .NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR、Serilog | REST 接口、定时调度、实时推送、结构化日志 |
 | CIP 网关 | .NET 10 Worker / ASP.NET Core Minimal API（`RoomControl.Gateway.Host`） | 默认独立进程持有 CIP 设备连接；API 仍负责数据库和业务状态 |
 | 媒体服务 | .NET 10 ASP.NET Core Minimal API（`RoomControl.Media.Host`） | 默认独立进程持有媒体数据库写入与录像文件读写；API 通过带 HMAC 签名的内部 HTTP 接口访问 |
-| 前端 | Vue 3、TypeScript、Vite | 单页应用，控制台与配置两大部分 |
+| 前端 | Vue 3、TypeScript、Vite | 单页应用，包含系统总览、教室操作、系统配置、视频录像与操作记录五个工作区 |
 | 托盘管理器 | .NET 10 WPF（仅 Windows） | 通知区域常驻，启停平台、维护本机设置 |
 | 数据库 | SQLite (WAL 模式) | 核心库与媒体库独立文件，无需单独安装数据库服务 |
 
@@ -157,7 +157,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 ### 认证与会话
 
-- 登录成功后下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时；HTTPS 下附带 `Secure`。
+- 登录成功后下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时，并受默认 24 小时的绝对会话寿命限制（`Authentication:AbsoluteSessionLifetimeHours`，1–168 小时）；HTTPS 下附带 `Secure`。
 - 每次请求重新校验账号是否存在且启用；密码修改或重置会轮换安全戳，旧 Cookie 立即失效。
 - 密码使用 PBKDF2-SHA256（210,000 次迭代、每账号独立随机盐）存储；固定时间比较避免时序攻击。
 

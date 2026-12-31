@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { formatClockMs } from '../../lib/format'
 import type { ControllerInfo, ControllerTrafficEntry } from '../../types'
 import UiIcon from '../ui/UiIcon.vue'
 
@@ -44,14 +45,6 @@ function isHeartbeat(entry: ControllerTrafficEntry) {
   return entry.summary
     .split('；')
     .every((part) => part === '心跳请求' || part === '心跳应答')
-}
-
-// 显示到毫秒的本地时间，无效时间戳以破折号占位。
-function formatTrafficTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  const clock = date.toLocaleTimeString('zh-CN', { hour12: false })
-  return `${clock}.${String(date.getMilliseconds()).padStart(3, '0')}`
 }
 
 // 在 DOM 更新后把报文列表滚动到底部。
@@ -138,7 +131,7 @@ onMounted(scrollToLatest)
         </p>
         <div v-for="entry in visibleEntries" :key="entry.sequence" class="traffic-row"
           :class="entry.direction === 'out' ? 'is-out' : entry.direction === 'in' ? 'is-in' : 'is-event'">
-          <span class="traffic-time mono">{{ formatTrafficTime(entry.timestampUtc) }}</span>
+          <span class="traffic-time mono">{{ formatClockMs(entry.timestampUtc) }}</span>
           <span class="traffic-direction">{{ entry.direction === 'out' ? '发' : entry.direction === 'in' ? '收' : '事件'
           }}</span>
           <div class="traffic-body">

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { formatBytes, formatRelative, formatUptime, isOverdue, localDayBounds } from './format'
+import { formatBytes, formatClockMs, formatRelative, formatUptime, isOverdue, localDayBounds } from './format'
 
 // now 常量：保存now的当前状态或计算值。
 const now = new Date('2026-12-11T08:00:00Z').getTime()
@@ -71,5 +71,11 @@ describe('service status formatting', () => {
     expect(formatUptime(3 * 3600 + 5 * 60)).toBe('3 小时 5 分钟')
     expect(formatUptime(2 * 86_400 + 3600)).toBe('2 天 1 小时')
     expect(formatUptime(null)).toBe('—')
+  })
+
+  it('formats clock values with millisecond precision', () => {
+    expect(formatClockMs(null)).toBe('—')
+    expect(formatClockMs('not-a-date')).toBe('—')
+    expect(formatClockMs('2026-12-11T08:00:00.123Z')).toMatch(/^\d{2}:\d{2}:\d{2}\.123$/)
   })
 })

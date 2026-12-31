@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Data;
@@ -93,19 +92,8 @@ public sealed class ControlDbContext(
     /// <param name="modelBuilder">EF Core 模型构建器。</param>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // SQLite 不原生支持 DateTimeOffset；以 UTC ticks 存储可保持精度和时区语义。
-        var utcTicksConverter = new ValueConverter<DateTimeOffset, long>(
-            value => value.UtcDateTime.Ticks,
-            ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
-        // 将所有 DateTimeOffset 属性统一转换为 UTC ticks 存储。
-        foreach (var property in modelBuilder.Model.GetEntityTypes()
-                     .SelectMany(entity => entity.GetProperties())
-                     .Where(property =>
-                         property.ClrType == typeof(DateTimeOffset) ||
-                         property.ClrType == typeof(DateTimeOffset?)))
-        {
-            property.SetValueConverter(utcTicksConverter);
-        }
+        // SQLite 不原生支持 DateTimeOffset；统一转换为 UTC ticks 存储。
+        UtcTicksValueConverter.Apply(modelBuilder);
 
         // 删除教室时级联删除中控；删除映射时任务脱离映射但执行记录继续保留。
         modelBuilder.Entity<Room>()

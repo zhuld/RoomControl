@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
@@ -160,7 +159,7 @@ app.MapGet("/internal/media/v1/status", async (
     return Results.Ok(new
     {
         version = mediaHostVersion,
-        uptimeSeconds = GetUptimeSeconds(),
+        uptimeSeconds = ProcessUptime.Seconds(),
         mediaDatabase = new
         {
             status = databaseConnected ? "ok" : "unavailable",
@@ -311,22 +310,6 @@ app.MapGet("/internal/media/v1/backup", async (
 });
 
 await app.RunAsync();
-
-/// <summary>
-/// 获取当前进程的运行时间（秒），获取失败时返回 0。
-/// </summary>
-static long GetUptimeSeconds()
-{
-    try
-    {
-        using var process = Process.GetCurrentProcess();
-        return Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
-    }
-    catch (Exception)
-    {
-        return 0;
-    }
-}
 
 /// <summary>
 /// 根据操作类型打开媒体文件下载流。

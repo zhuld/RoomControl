@@ -6,6 +6,7 @@ import { useConfirm } from '../../lib/confirm'
 import {
   buildingOf,
   collator,
+  controllerAddress,
   floorOf,
   groupRoomsByBuilding,
   roomLocationLabel,
@@ -803,7 +804,7 @@ function roomMenuItems(room: Room): MenuItem[] {
       icon: 'connection',
       disabled: !controller,
       onSelect: () => {
-        if (controller) void copyValue(`${controller.host}:${controller.port} · IPID ${controller.ipid}`, '中控地址')
+        if (controller) void copyValue(controllerAddress(controller), '中控地址')
       },
     },
     menuSeparator('sep-config'),
@@ -917,8 +918,7 @@ function roomMenuLabel(room: Room) {
                   <StatusPill v-else tone="danger" label="实时同步断开" dot />
                 </span>
                 <template v-if="controller">
-                  <span class="meta-item mono">{{ controller.name }} {{ controller.host }}:{{ controller.port }} IPID {{
-                    controller.ipid }}</span>
+                  <span class="meta-item mono">{{ controller.name }} {{ controllerAddress(controller) }}</span>
                 </template>
                 <span v-else class="meta-item">状态不可知，等待接入中控</span>
               </div>

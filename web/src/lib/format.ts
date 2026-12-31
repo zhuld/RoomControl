@@ -29,6 +29,14 @@ export function formatClock(value: string | Date | null | undefined): string {
   return date ? date.toLocaleTimeString('zh-CN', { hour12: false }) : '—'
 }
 
+// 格式化为带毫秒的本地时刻文本；通讯监视等需要毫秒精度时使用。
+export function formatClockMs(value: string | Date | null | undefined): string {
+  const date = toDate(value)
+  if (!date) return '—'
+  const clock = date.toLocaleTimeString('zh-CN', { hour12: false })
+  return `${clock}.${String(date.getMilliseconds()).padStart(3, '0')}`
+}
+
 // formatBytes：把字节数格式化为易读的大小文本。
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '—'

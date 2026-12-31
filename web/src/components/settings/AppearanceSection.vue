@@ -45,7 +45,7 @@ onBeforeUnmount(() => reducedMotionQuery.removeEventListener('change', handleRed
       <div class="settings-section-head is-flush">
         <div>
           <h3>主题</h3>
-          <p class="panel-sub">切换后立即对所有页面生效，并保存在当前浏览器。</p>
+          <p class="panel-sub">切换后立即对所有页面生效，并保存在当前账号。</p>
         </div>
       </div>
       <div class="theme-grid" role="radiogroup" aria-label="主题">
@@ -66,7 +66,7 @@ onBeforeUnmount(() => reducedMotionQuery.removeEventListener('change', handleRed
         <div>
           <h3>显示密度</h3>
           <p class="panel-sub">
-            紧凑模式压缩行高与字号，并隐藏工作区页头、把页头操作并入顶部栏；保存在当前浏览器。
+            紧凑模式压缩行高与字号，并隐藏工作区页头、把页头操作并入顶部栏；保存在当前账号。
           </p>
         </div>
       </div>
@@ -86,7 +86,7 @@ onBeforeUnmount(() => reducedMotionQuery.removeEventListener('change', handleRed
         <div>
           <h3>界面动效</h3>
           <p class="panel-sub">
-            「跟随系统」会尊重操作系统的减少动态效果；现场机器关闭系统动画时，可改为始终播放。保存在当前浏览器。
+            「跟随系统」会尊重操作系统的减少动态效果；现场机器关闭系统动画时，可改为始终播放。保存在当前账号。
           </p>
         </div>
       </div>

@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
 import { useConfirm } from '../../lib/confirm'
-import { formatDateTime, localDayBounds } from '../../lib/format'
+import { formatBytes, formatDateTime, localDayBounds } from '../../lib/format'
 import { formatMediaTime, parseMediaTime } from '../../lib/mediaTime'
 import { showToast } from '../../lib/toast'
 import type { CameraRecordingListItem, CameraRecordingSegment, CurrentUser, Room, TrashedRecordingSegment } from '../../types'
@@ -311,14 +311,6 @@ async function clearTrash() {
   }
 }
 
-// formatSize：将输入格式化为对应的界面文本。
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
-}
-
 // fileName：处理与file Name相关的输入并更新或返回调用方所需状态。
 function fileName(path: string) {
   return path.split(/[\\/]/).pop() || path
@@ -540,7 +532,7 @@ function submitPreviewJump() {
               {{ statusLabel(item.recording.status) }}
             </span>
           </div>
-          <div class="recording-cell recording-size" data-label="文件大小">{{ segment ? formatSize(segment.sizeBytes) :
+          <div class="recording-cell recording-size" data-label="文件大小">{{ segment ? formatBytes(segment.sizeBytes) :
             '—' }}
           </div>
           <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
@@ -600,7 +592,7 @@ function submitPreviewJump() {
           <div class="recording-cell" data-label="教室">{{ item.building }} · {{ item.floor }} · {{ item.roomName }}</div>
           <div class="recording-cell recording-segment-name" data-label="录像文件">{{ fileName(item.fileName) }}</div>
           <div class="recording-cell" data-label="到期时间">{{ formatDateTime(item.expiresAtUtc) }}</div>
-          <div class="recording-cell" data-label="大小">{{ formatSize(item.sizeBytes) }}</div>
+          <div class="recording-cell" data-label="大小">{{ formatBytes(item.sizeBytes) }}</div>
           <div class="recording-cell" data-label="删除时间">{{ formatDateTime(item.deletedAtUtc) }}</div>
           <div class="recording-cell recording-actions" data-label="操作">
             <button v-if="item.canRestore" type="button" class="btn btn-quiet btn-sm" :disabled="!!deletingId || trashClearing"

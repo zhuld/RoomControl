@@ -7,9 +7,6 @@ import {
   type Workspace,
 } from '../types'
 
-// 每个角色可访问的配置步骤；数组顺序同时决定默认落在哪一步。
-
-
 // 判断角色是否可以访问指定配置步骤；未识别的角色按观看员处理。
 export function canAccessSettingsSection(
   // 要检查的配置步骤。

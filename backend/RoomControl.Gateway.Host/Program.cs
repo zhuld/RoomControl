@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Text;
 using RoomControl.Gateway;
 
 // 网关宿主程序入口。作为独立进程运行，负责 CIP 设备长连接、重连、命令转发，
@@ -20,22 +18,9 @@ builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Gat
 // 加载 .env 环境变量文件（如存在），用于开发或部署时的配置覆盖。
 DotEnvConfiguration.LoadIfPresent(builder);
 
-// 验证内部 API 调用使用的共享密钥（Gateway:SharedKey），要求至少 32 个 UTF-8 字节。
-var sharedKey = builder.Configuration["Gateway:SharedKey"];
-if (string.IsNullOrWhiteSpace(sharedKey) || Encoding.UTF8.GetByteCount(sharedKey) < 32)
-{
-    throw new InvalidOperationException("必须设置 Gateway:SharedKey，且至少包含 32 个 UTF-8 字节。");
-}
-var normalizedSharedKey = sharedKey.Trim();
-if (normalizedSharedKey.StartsWith("replace-with", StringComparison.OrdinalIgnoreCase) ||
-    normalizedSharedKey.StartsWith("change-me", StringComparison.OrdinalIgnoreCase) ||
-    normalizedSharedKey.StartsWith("changeme", StringComparison.OrdinalIgnoreCase) ||
-    normalizedSharedKey.StartsWith("example-secret", StringComparison.OrdinalIgnoreCase) ||
-    normalizedSharedKey.StartsWith("your-secret", StringComparison.OrdinalIgnoreCase) ||
-    normalizedSharedKey.StartsWith("placeholder", StringComparison.OrdinalIgnoreCase))
-{
-    throw new InvalidOperationException("Gateway:SharedKey 不能使用示例占位符，请替换为随机生成的密钥。");
-}
+// 验证内部 API 调用使用的共享密钥（Gateway:SharedKey），与 API/媒体宿主共用同一强度与占位符规则。
+var sharedKey = InternalHttpSecurity.ValidateSharedKey(
+    builder.Configuration["Gateway:SharedKey"], "Gateway:SharedKey");
 
 // 验证并解析网关监听地址，默认 http://127.0.0.1:5091。
 var listenUrl = builder.Configuration["Gateway:ListenUrl"] ?? "http://127.0.0.1:5091";
@@ -135,7 +120,7 @@ app.MapPost("/internal/v1/controllers/{controllerId:guid}/refresh", async (
 /// <summary>
 /// 获取网关版本与运行时间。
 /// </summary>
-app.MapGet("/internal/v1/status", () => Results.Ok(new { version = gatewayVersion, uptimeSeconds = GetUptimeSeconds() }));
+app.MapGet("/internal/v1/status", () => Results.Ok(new { version = gatewayVersion, uptimeSeconds = ProcessUptime.Seconds() }));
 
 /// <summary>
 /// 获取所有控制器的当前快照。
@@ -184,22 +169,6 @@ app.MapPost("/internal/v1/controllers/{controllerId:guid}/serial", async (
         () => gateway.SendSerialAsync(controllerId, command.JoinNumber, command.Value, cancellationToken)));
 
 await app.RunAsync();
-
-/// <summary>
-/// 获取当前进程的运行时间（秒），获取失败时返回 0。
-/// </summary>
-static long GetUptimeSeconds()
-{
-    try
-    {
-        using var process = Process.GetCurrentProcess();
-        return Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
-    }
-    catch (Exception)
-    {
-        return 0;
-    }
-}
 
 /// <summary>
 /// 发送控制器命令的通用封装：执行发送操作，捕获设备不可用异常并返回 503。

@@ -6,6 +6,7 @@ import { useConfirm } from '../../lib/confirm'
 import { cameraAddressFromUrl, cameraBrandOptions, cameraRtspUrl, cameraStreamOptions } from '../../lib/camera'
 import {
   buildingOf,
+  controllerAddress,
   floorOf,
   groupRoomsByBuilding,
   roomStatusLabel,
@@ -591,10 +592,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             <h3>{{ configuredRoom.name }}</h3>
             <p class="panel-sub">
               <template v-if="configuredRoom.controller">
-                {{ configuredRoom.controller.name }} · {{ configuredRoom.controller.host }}:{{
-                  configuredRoom.controller.port
-                }}
-                · IPID {{ configuredRoom.controller.ipid }}
+                {{ configuredRoom.controller.name }} · {{ controllerAddress(configuredRoom.controller) }}
               </template>
               <template v-else>尚未接入中控</template>
             </p>

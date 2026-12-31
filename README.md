@@ -2,7 +2,7 @@
 
 **教室 / 会议室集中控制平台** — 面向单站点内网部署的中控管理系统。
 
-RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指令、实时状态推送、定时任务与手动任务，并可接入任意兼容 RTSP 的网络摄像头，通过 MediaMTX 转为 WebRTC 在操作台预览画面。
+RoomControl 包含教室与 CIP 控制点管理、状态快照、网页指令、实时状态推送、定时任务与手动任务、操作日志，并可接入任意兼容 RTSP 的网络摄像头，通过 MediaMTX 转为 WebRTC 在操作台预览画面、录制录像并管理回收站。
 
 平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + SignalR** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端。核心业务与录像媒体数据分别使用独立的 **SQLite (WAL)** 文件；单站点部署无需单独安装数据库服务。另提供仅适用于 Windows 的 **.NET 10 WPF 托盘管理器**。
 
@@ -13,7 +13,7 @@ RoomControl 首期包含教室与 CIP 控制点管理、状态快照、网页指
 | 层 | 技术栈 | 职责 |
 |---|---|---|
 | API / 后台服务 | .NET 10、ASP.NET Core (Minimal API)、EF Core、Quartz.NET、SignalR | REST 接口、定时任务调度、实时状态推送、配置与权限管理 |
-| 网页控制台 | Vue 3、TypeScript、Vite | 单页应用，分为「控制台」与「配置」两大部分 |
+| 网页控制台 | Vue 3、TypeScript、Vite | 单页应用，包含系统总览、教室操作、系统配置、视频录像与操作记录五个工作区 |
 | 托盘管理器 | .NET 10 WPF | 通知区域常驻，启停平台、维护端口与本机设置 |
 | 媒体服务 | .NET 10（`RoomControl.Media.Host`） | 独立进程承载媒体数据库写入与录像文件读写，默认启用 |
 | 数据库 | SQLite (WAL 模式) | 核心业务库与媒体库独立存储，无需单独安装数据库服务 |
@@ -31,7 +31,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 ### 安全与可观测性
 
-- **认证**：HttpOnly + `SameSite=Strict` Cookie 会话，8 小时滑动过期，PBKDF2-SHA256（210,000 次迭代）存储密码。
+- **认证**：HttpOnly + `SameSite=Strict` Cookie 会话，8 小时滑动过期并受默认 24 小时的绝对会话寿命限制（`Authentication:AbsoluteSessionLifetimeHours`，1–168 小时），PBKDF2-SHA256（210,000 次迭代）存储密码。
 - **角色**：`admin`（管理员）、`operator`（操作员）、`viewer`（观看员），细粒度权限控制。
 - **限流**：登录按 IP 限流，账号连续失败 5 次锁定 5 分钟。
 - **日志**：Serilog 结构化日志，请求关联 ID，管理端 `GET /api/diagnostics`，`/health/live`、`/health/ready` 探针。
@@ -149,7 +149,7 @@ RoomControl/
 │   ├── src/
 │   │   ├── api-types.ts           # 由 OpenAPI 契约自动生成
 │   │   ├── components/            # Vue 组件
-│   │   │   └── pages/             # 登录、总览、操作、配置和日志页面
+│   │   │   └── pages/             # 登录、总览、操作、配置、录像和日志页面
 │   │   ├── lib/                   # 状态管理与工具函数
 │   │   └── styles/                # 设计系统令牌与样式
 │   └── package.json
@@ -181,7 +181,7 @@ RoomControl/
 | [docs/api.md](./docs/api.md) | REST 端点、SignalR 事件、数据模型、错误码 | 开发者 / 集成方 |
 | [docs/database.md](./docs/database.md) | 表结构、索引、删除行为、数据库初始化 | 数据库管理员 |
 | [docs/tray.md](./docs/tray.md) | 托盘管理器安装、设置、故障排查 | 现场运维 |
-| [docs/user-guide.md](./docs/user-guide.md) | 登录、教室操作、配置与接入、操作记录 | 最终用户 |
+| [docs/user-guide.md](./docs/user-guide.md) | 登录、教室操作、系统配置、视频录像、操作记录 | 最终用户 |
 | [docs/controller-protocols/](./docs/controller-protocols/) | 中控协议说明 (CIP Raw 等) | 集成开发者 |
 
 ---

@@ -1,4 +1,4 @@
-import type { FeedbackTone, Room } from '../types'
+import type { ControllerInfo, FeedbackTone, Room } from '../types'
 
 // 教室状态、位置名称与分组排序在总览、操作和配置页共用同一套口径。
 export type RoomStatus = Exclude<StatusFilter, 'all'>
@@ -64,6 +64,13 @@ export function roomStatusTone(room: Room): FeedbackTone {
 /** 教室完整位置，例如「A楼 · 3F · A301」；未分配的楼栋/楼层显示占位文案。 */
 export function roomLocationLabel(room: Room, separator = ' · '): string {
   return [buildingOf(room), floorOf(room), room.name].join(separator)
+}
+
+/** 中控地址摘要：host:port 与 IPID，供总览、操作台与配置页共用。 */
+export function controllerAddress(
+  controller: Pick<ControllerInfo, 'host' | 'port' | 'ipid'>,
+): string {
+  return `${controller.host}:${controller.port} · IPID ${controller.ipid}`
 }
 
 /** 教室名称的紧凑列表，超过上限时以「等」收尾。 */

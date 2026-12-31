@@ -95,7 +95,8 @@ function readLegacyPreferences(): UiPreferences {
     legacy.motion = resolveMotionPreference(localStorage.getItem('roomcontrol.motion'))
     legacy.railCollapsed = localStorage.getItem('roomcontrol.rail.collapsed') === '1'
     const workspace = localStorage.getItem('roomcontrol.workspace')
-    if (workspace === 'overview' || workspace === 'operate' || workspace === 'settings' || workspace === 'audit') {
+    if (workspace === 'overview' || workspace === 'operate' || workspace === 'recordings' ||
+        workspace === 'settings' || workspace === 'audit') {
       legacy.workspace = workspace
     }
     legacy.room = localStorage.getItem('roomcontrol.room') ?? ''

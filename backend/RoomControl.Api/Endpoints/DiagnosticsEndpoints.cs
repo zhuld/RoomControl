@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -7,6 +6,7 @@ using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Services;
+using RoomControl.Gateway;
 
 namespace RoomControl.Api.Endpoints;
 
@@ -42,11 +42,9 @@ internal static class DiagnosticsEndpoints
                 ? freeBytes
                 : null;
 
-            var uptimeSeconds = GetUptimeSeconds();
-
             return Results.Ok(new
             {
-                uptimeSeconds,
+                uptimeSeconds = ProcessUptime.Seconds(),
                 controllers = new { online = onlineControllers, total = totalControllers },
                 pulses = new { success = snapshot.PulseSuccess, failure = snapshot.PulseFailure },
                 joinUpdates = snapshot.JoinUpdates,
@@ -76,7 +74,7 @@ internal static class DiagnosticsEndpoints
             // 状态数据实时变化，禁止浏览器或代理缓存。
             context.Response.Headers.CacheControl = "no-store";
             var apiVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-            var uptimeSeconds = GetUptimeSeconds();
+            var uptimeSeconds = ProcessUptime.Seconds();
 
             var dataSource = db.Database.GetDbConnection().DataSource;
             var databaseConnected = await db.Database.CanConnectAsync(cancellationToken);
@@ -304,21 +302,6 @@ internal static class DiagnosticsEndpoints
 
     private static RemoteProbeResult UnavailableProbe(string mode, string failureDetail) =>
         new(ServiceStatus(mode, "unavailable", null, null, failureDetail), null);
-
-    // 读取当前进程启动至今的秒数；受限环境无法访问启动时间时降级返回 0。
-    private static long GetUptimeSeconds()
-    {
-        try
-        {
-            using var process = Process.GetCurrentProcess();
-            return Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalSeconds);
-        }
-        catch (Exception)
-        {
-            // 个别受限环境不允许读取进程启动时间；诊断接口降级为 0，不影响其它字段。
-            return 0;
-        }
-    }
 
     private sealed record RemoteModuleStatus(
         string? Version,

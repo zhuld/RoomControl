@@ -71,8 +71,7 @@
   --swatch-midnight: #818cf8;
   --swatch-graphite: #4fbf94;
 
-  /* 主题显示名称，供 UI 界面展示。 */
-  --theme-name: 天际青;
+
 }
 
 [data-theme='sand'] {
@@ -132,8 +131,7 @@
   --rail-hover: #2b241c;
   --rail-active: #3d3226;
 
-  /* 主题显示名称，供 UI 界面展示。 */
-  --theme-name: 暖阳沙;
+
 }
 
 [data-theme='graphite'] {
@@ -199,8 +197,7 @@
   --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.85);
   --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.9);
 
-  /* 主题显示名称，供 UI 界面展示。 */
-  --theme-name: 幽墨石;
+
 }
 
 [data-theme='midnight'] {
@@ -266,6 +263,5 @@
   --shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.85);
   --shadow-lg: 0 24px 52px -24px rgba(0, 0, 0, 0.9);
 
-  /* 主题显示名称，供 UI 界面展示。 */
-  --theme-name: 星夜蓝;
+
 }

@@ -45,7 +45,7 @@
 
 ### 2.1 会话
 
-- 登录成功后服务端下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时；HTTPS 请求下附带 `Secure`。生产环境默认拒绝非 HTTPS 请求（回环访问除外）；非回环 HTTP 仅可通过显式配置 `Authentication:AllowInsecureHttp=true` 启用，此时密码和会话 Cookie 可能被网络窃听。设置 `Authentication:RequireHttps=true` 可强制 Cookie 始终附带 `Secure`。
+- 登录成功后服务端下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时，并受默认 24 小时的绝对会话寿命限制（`Authentication:AbsoluteSessionLifetimeHours`，1–168 小时）；HTTPS 请求下附带 `Secure`。生产环境默认拒绝非 HTTPS 请求（回环访问除外）；非回环 HTTP 仅可通过显式配置 `Authentication:AllowInsecureHttp=true` 启用，此时密码和会话 Cookie 可能被网络窃听。设置 `Authentication:RequireHttps=true` 可强制 Cookie 始终附带 `Secure`。
 - 除标注 **匿名** 的端点外，所有 `/api` 端点与 `/hubs/control` 都要求有效会话。
 - 每次请求都会重新校验账号是否仍然存在且启用：账号被禁用或删除后会话立即失效（返回 `401`），角色被调整后新权限立即生效。
 - 密码修改或管理员重置密码会轮换账号安全戳，此前签发的 Cookie 立即失效（返回 `401`），需要重新登录。
@@ -1342,7 +1342,7 @@
 
 - `retentionDays` 取值 `0–3650`；`0` 表示永久保留。超出范围返回 `400`。
 - 响应返回保存后的值，形如 `{ "retentionDays": 30 }`。
-- 清理任务每天凌晨 3 点（站点时区）执行，应用启动时也会清理一次；保留天数在「配置与接入 · 站点设置」中设置。
+- 清理任务每天凌晨 3 点（站点时区）执行，应用启动时也会清理一次；保留天数在「系统配置 · 站点设置」中设置。
 
 ## 16. 配置导入导出
 
