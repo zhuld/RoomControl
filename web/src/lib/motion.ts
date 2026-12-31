@@ -54,22 +54,3 @@ export function useTweenedNumber(source: () => number, duration = 420) {
   onBeforeUnmount(stop)
   return display
 }
-
-/** 值变化时返回一段短时的 true，用于挂载一次性强调类；首次渲染不触发。 */
-export function useChangeFlash(source: () => unknown, hold = 600) {
-  const flashing = ref(false)
-  let timer = 0
-
-  watch(source, () => {
-    flashing.value = true
-    // 连续变化时重新计时，避免提前熄灭。
-    window.clearTimeout(timer)
-    timer = window.setTimeout(() => {
-      flashing.value = false
-    }, hold)
-  })
-
-  // 组件卸载时清理定时器。
-  onBeforeUnmount(() => window.clearTimeout(timer))
-  return flashing
-}

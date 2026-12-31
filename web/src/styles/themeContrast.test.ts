@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { themeOptions } from '../types'
 
 const themesCss = readFileSync(new URL('./themes.css', import.meta.url), 'utf8')
-const tokensCss = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 
 // 主题 CSS 块解析：根块视为默认主题 pine，其余取 [data-theme] 名称。
 function parseThemes(css: string): Record<string, Record<string, string>> {
@@ -51,14 +50,6 @@ function contrastRatio(foreground: string, background: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-// 与浏览器 sRGB 渐变一致，按通道线性插值取样颜色。
-function mixHex(from: string, to: string, ratio: number): string {
-  const a = channels(from)
-  const b = channels(to)
-  const mixed = a.map((channel, index) => Math.round((channel * (1 - ratio) + b[index] * ratio) * 255))
-  return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
-}
-
 const themes = parseThemes(themesCss)
 const surfaces = ['--canvas', '--surface', '--surface-subtle', '--surface-raised', '--surface-inset', '--surface-hover']
 const textTokens = ['--text', '--text-secondary', '--text-muted', '--text-faint']
@@ -73,11 +64,6 @@ const statusTokens = [
 describe('主题语义色对比度', () => {
   it('主题定义与主题选项保持同步', () => {
     expect(Object.keys(themes).sort()).toEqual(themeOptions.map((option) => option.value).sort())
-  })
-
-  it('主按钮渐变只使用通过对比度校验的 accent 端点', () => {
-    const gradient = /--bg-gradient-accent:\s*([^;]+);/.exec(tokensCss)?.[1] ?? ''
-    expect(gradient).toBe('linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%)')
   })
 
   it.each(themeOptions.map((option) => option.value))('%s 主题所有前景/背景组合达标', (themeName) => {
@@ -112,14 +98,6 @@ describe('主题语义色对比度', () => {
     for (const accent of ['--accent', '--accent-strong']) {
       for (const background of [...surfaces, '--accent-soft']) check(accent, background, 4.5)
       check('--accent-contrast', accent, 4.5)
-    }
-    // 渐变按 0/25/50/75/100 取样，确保主按钮文字全程满足 4.5:1。
-    for (let step = 0; step <= 4; step += 1) {
-      const sample = mixHex(tokens['--accent'], tokens['--accent-strong'], step / 4)
-      const ratio = contrastRatio(tokens['--accent-contrast'], sample)
-      if (ratio < 4.5) {
-        failures.push(`--accent-contrast on 渐变 ${Math.round((step / 4) * 100)}% = ${ratio.toFixed(2)} < 4.5`)
-      }
     }
     // 红底徽标、侧栏文字与控件边框。
     check('--danger-contrast', '--danger', 4.5)

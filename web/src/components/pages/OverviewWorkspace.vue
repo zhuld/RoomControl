@@ -17,7 +17,7 @@ import {
   type StatusFilter,
 } from '../../lib/rooms'
 import { groupSchedules, type ScheduleGroup } from '../../lib/schedules'
-import { useChangeFlash, useTweenedNumber } from '../../lib/motion'
+import { useTweenedNumber } from '../../lib/motion'
 import { copyTextNotice } from '../../lib/clipboard'
 import { menuSeparator, type MenuItem } from '../../lib/menu'
 import { useUiPreferences } from '../../composables/useUiPreferences'
@@ -277,22 +277,13 @@ const floorCount = computed(
   () => new Set(props.rooms.map((room) => `${buildingOf(room)}/${floorOf(room)}`)).size,
 )
 
-// 首次渲染直接显示真实值，之后的变化才滚动补间；变化期间给读数加一次短暂强调。
+// 首次渲染直接显示真实值，之后的变化才滚动补间。
 const roomCountDisplay = useTweenedNumber(() => props.rooms.length)
 const onlineCountDisplay = useTweenedNumber(() => onlineRooms.value.length)
 const configuredCountDisplay = useTweenedNumber(() => configuredRooms.value.length)
 const attentionCountDisplay = useTweenedNumber(() => attentionCount.value)
 const activeTaskDisplay = useTweenedNumber(() => activeTaskCount.value)
 const manualTaskDisplay = useTweenedNumber(() => props.manualTasks.length)
-
-// 数值变化时的短暂强调标记。
-const roomCountFlash = useChangeFlash(() => props.rooms.length)
-const onlineCountFlash = useChangeFlash(
-  () => `${onlineRooms.value.length}/${configuredRooms.value.length}`,
-)
-const attentionFlash = useChangeFlash(() => attentionCount.value)
-const activeTaskFlash = useChangeFlash(() => activeTaskCount.value)
-const manualTaskFlash = useChangeFlash(() => props.manualTasks.length)
 
 // 教室按楼栋/楼层/名称排序后的展示列表。
 const sortedRooms = computed(() => sortRoomsByLocation(props.rooms))
@@ -596,7 +587,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           <span class="kpi-label">教室</span>
           <span class="kpi-detail">{{ buildingCount }} 栋 · {{ floorCount }} 个楼层</span>
         </div>
-        <strong class="kpi-value" :class="{ 'is-bumped': roomCountFlash }">{{ roomCountDisplay }}</strong>
+        <strong class="kpi-value">{{ roomCountDisplay }}</strong>
       </article>
       <article class="kpi" :class="onlineRooms.length === configuredRooms.length ? 'is-success' : 'is-warning'">
         <span class="kpi-icon">
@@ -606,7 +597,7 @@ async function toggleTaskState(task: ScheduleGroup) {
           <span class="kpi-label">在线中控</span>
           <span class="kpi-detail">{{ offlineRooms.length }} 离线 · {{ unconfiguredRooms.length }} 未接入</span>
         </div>
-        <strong class="kpi-value" :class="{ 'is-bumped': onlineCountFlash }">{{ onlineCountDisplay }}<span
+        <strong class="kpi-value">{{ onlineCountDisplay }}<span
             class="text-sm muted">/{{ configuredCountDisplay }}</span></strong>
       </article>
       <article class="kpi " :class="attentionCount ? 'is-danger' : 'is-success'" role="button" tabindex="0"
@@ -616,15 +607,15 @@ async function toggleTaskState(task: ScheduleGroup) {
           <UiIcon name="alert" :size="17" />
         </span>
 
-        <div class="kpi-copy">
+        <div class="kpi-copy" @click="toggleOverviewPanel('attention')">
           <span class="kpi-label">需要处理</span>
           <span class="kpi-detail">
             {{ !rooms.length ? '先完成教室接入' : attentionCount ? '按严重程度排序' : '当前没有待处理项' }}
           </span>
         </div>
-        <strong class="kpi-value" :class="{ 'is-bumped': attentionFlash }">{{ attentionCountDisplay }}</strong>
-        <UiIcon :name="'chevron-down'" class="kpi-dots" :aria-expanded="!collapsedPanels.attention"
-          aria-controls="overview-attention-panel" @click="toggleOverviewPanel('attention')" :size="24" />
+        <strong class="kpi-value">{{ attentionCountDisplay }}</strong>
+        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.attention"
+          aria-controls="overview-attention-panel" :size="24" />
       </article>
       <article class="kpi is-info" role="button" tabindex="0" :aria-expanded="!collapsedPanels.upcoming"
         aria-controls="overview-upcoming-panel" :aria-label="collapsedPanels.upcoming ? '展开「定时任务」面板' : '收起「定时任务」面板'"
@@ -632,16 +623,16 @@ async function toggleTaskState(task: ScheduleGroup) {
         <span class="kpi-icon">
           <UiIcon name="automation" :size="17" />
         </span>
-        <div class="kpi-copy">
+        <div class="kpi-copy" @click="toggleOverviewPanel('upcoming')">
           <span class="kpi-label">定时任务</span>
           <span class="kpi-detail">
             {{ upcomingGroups[0] ? `下次 ${formatRelative(upcomingGroups[0].nextRunAtUtc, now.getTime())}` :
               '暂无计划执行' }}
           </span>
         </div>
-        <strong class="kpi-value" :class="{ 'is-bumped': activeTaskFlash }">{{ activeTaskDisplay }}</strong>
-        <UiIcon :name="'chevron-down'" class="kpi-dots" :aria-expanded="!collapsedPanels.upcoming"
-          aria-controls="overview-upcoming-panel" @click="toggleOverviewPanel('upcoming')" :size="24" />
+        <strong class="kpi-value">{{ activeTaskDisplay }}</strong>
+        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.upcoming"
+          aria-controls="overview-upcoming-panel" :size="24" />
       </article>
       <article class="kpi is-info kpi-toggle" role="button" tabindex="0" :aria-expanded="!collapsedPanels.manual"
         aria-controls="overview-manual-panel" :aria-label="collapsedPanels.manual ? '展开「手动任务」面板' : '收起「手动任务」面板'"
@@ -649,15 +640,15 @@ async function toggleTaskState(task: ScheduleGroup) {
         <span class="kpi-icon">
           <UiIcon name="play" :size="17" />
         </span>
-        <div class="kpi-copy">
+        <div class="kpi-copy" @click="toggleOverviewPanel('manual')">
           <span class="kpi-label">手动任务</span>
           <span class="kpi-detail">
             {{ manualTasks.length ? '点击按钮批量下发' : '尚未配置手动任务' }}
           </span>
         </div>
-        <strong class="kpi-value" :class="{ 'is-bumped': manualTaskFlash }">{{ manualTaskDisplay }}</strong>
-        <UiIcon :name="'chevron-down'" class="kpi-dots" :aria-expanded="!collapsedPanels.manual"
-          aria-controls="overview-manual-panel" @click="toggleOverviewPanel('manual')" :size="24" />
+        <strong class="kpi-value">{{ manualTaskDisplay }}</strong>
+        <UiIcon :name="'chevron-up'" class="kpi-dots" :aria-expanded="!collapsedPanels.manual"
+          aria-controls="overview-manual-panel" :size="24" />
       </article>
     </section>
 

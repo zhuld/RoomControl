@@ -551,7 +551,7 @@ function submitPreviewJump() {
               下载
             </a>
             <button v-if="segment && item.canDelete && item.recording.status !== 'Recording'" type="button"
-              class="btn btn-quiet btn-sm" :disabled="!!deletingId || !!stoppingRecordingId" @click="deleteRecording(item, segment)">
+              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId || !!stoppingRecordingId" @click="deleteRecording(item, segment)">
               删除文件
             </button>
             <span v-else-if="!segment && item.recording.status !== 'Recording'" class="muted">—</span>

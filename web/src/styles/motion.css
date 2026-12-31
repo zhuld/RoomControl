@@ -1,261 +1,12 @@
 /*
- * 动效层：跨页面复用的关键帧、错峰与 Vue 过渡。
- * 入场只做透明度与短位移，离场更短；不依赖宽高变化，避免触发重排。
+ * 动效层：只保留弹层、抽屉、菜单与视图切换所需的短过渡。
+ * 页面与卡片不做统一入场或错峰动画，避免操作界面出现模板化的“依次浮现”效果。
  */
 
 @keyframes fade-in {
   from {
     opacity: 0;
   }
-}
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-@keyframes status-card-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-
-@keyframes shake-in {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-
-  20% {
-    transform: translateX(-4px);
-  }
-
-  40% {
-    transform: translateX(3px);
-  }
-
-  60% {
-    transform: translateX(-2px);
-  }
-
-  80% {
-    transform: translateX(1px);
-  }
-}
-
-/* 错峰只覆盖前 12 项：更长列表从第 13 项起同步入场，避免串行等待。
-   延迟由 base.css 的 reduced-motion 规则统一归零。 */
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(2) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 1);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(3) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 2);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(4) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 3);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(5) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 4);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(6) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 5);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(7) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 6);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(8) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 7);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(9) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 8);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(10) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 9);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(11) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 10);
-}
-
-:is(
-    .kpi-grid,
-    .overview-grid,
-    .room-grid,
-    .manual-task-grid,
-    .attention-list,
-    .location-list,
-    .health-list,
-    .status-grid,
-    .settings-section-body,
-    .table-wrap,
-    .command-list,
-    .room-picker
-  )
-  > :nth-child(12) {
-  --motion-stagger: calc(var(--motion-stagger-step) * 11);
 }
 
 /* 确认框与日志详情：保留既有入场动画，只补 120ms 离场。 */
@@ -274,14 +25,14 @@
 
 .modal-leave-to .dialog {
   opacity: 0;
-  transform: translateY(4px) scale(0.99);
+  transform: translateY(4px);
 }
 
 /* 日期弹层与选择器保持同一套展开/收起手感。 */
 .date-popover-enter-from,
 .select-popover-enter-from {
   opacity: 0;
-  transform: scale(0.97) translateY(-4px);
+  transform: translateY(-3px);
 }
 
 .date-popover-enter-active,
@@ -298,7 +49,7 @@
 .date-popover-leave-to,
 .select-popover-leave-to {
   opacity: 0;
-  transform: scale(0.98) translateY(-2px);
+  transform: translateY(-2px);
 }
 
 .camera-ptz-panel-enter-active {
@@ -315,10 +66,10 @@
 .camera-ptz-panel-enter-from,
 .camera-ptz-panel-leave-to {
   opacity: 0;
-  transform: translateY(-4px) scale(0.97);
+  transform: translateY(-3px);
 }
 
-/* 右键菜单入场沿用 action-menu-in，离场补一段短淡出。 */
+/* 右键菜单离场补一段短淡出。 */
 .action-menu-leave-active {
   pointer-events: none;
   transition: opacity var(--motion-exit), transform var(--motion-exit);
@@ -326,7 +77,7 @@
 
 .action-menu-leave-to {
   opacity: 0;
-  transform: translateY(-2px) scale(0.985);
+  transform: translateY(-2px);
 }
 
 /* 操作台侧栏：开合时统一淡入淡出并沿右侧短距离滑动。 */

@@ -8,7 +8,6 @@ import {
   type CurrentUser,
 } from '../../types'
 import BrandLogo from '../ui/BrandLogo.vue'
-import CanvasNest from '../ui/CanvasNest.vue'
 import UiIcon from '../ui/UiIcon.vue'
 
 // 登录页自行管理表单与请求，成功后把会话身份交给根组件继续加载站点数据。
@@ -66,31 +65,18 @@ async function login() {
 
 <template>
   <main class="login-screen">
-    <CanvasNest />
     <section class="login-shell">
       <div class="login-intro">
-        <div class="row">
+        <div class="login-brand-row">
           <BrandLogo class="login-brand" :logo-data-url="branding.logoDataUrl" :label="branding.displayName" />
-          <span class="brand-copy">
+          <div class="login-brand-copy">
             <strong>{{ branding.displayName }}</strong>
-            <span>{{ branding.subtitle || 'ROOM CONTROL PLATFORM' }}</span>
-          </span>
+            <span>{{ branding.subtitle || '教室中控平台' }}</span>
+          </div>
         </div>
-
-        <ul class="login-features">
-          <li class="login-feature">
-            <UiIcon name="connection" :size="16" />
-            <div><strong>实时状态</strong><span>中控连接与 Join 回报通过实时通道同步。</span></div>
-          </li>
-          <li class="login-feature">
-            <UiIcon name="shield" :size="16" />
-            <div><strong>受控操作</strong><span>高风险指令可要求二次确认，角色权限即时生效。</span></div>
-          </li>
-          <li class="login-feature">
-            <UiIcon name="audit" :size="16" />
-            <div><strong>可追溯</strong><span>每次下发都有会话回执，服务端保留操作记录。</span></div>
-          </li>
-        </ul>
+        <p class="login-description">
+          集中管理教室中控连接、控制指令、定时任务与视频录像。登录后按账号角色进入对应工作区。
+        </p>
       </div>
 
       <div class="login-card">

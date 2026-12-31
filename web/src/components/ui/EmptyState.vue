@@ -13,7 +13,7 @@ withDefaults(
 </script>
 
 <template>
-  <div class="empty-state bg-gradient-surface">
+  <div class="empty-state">
     <span class="empty-icon"><UiIcon :name="icon" :size="22" /></span>
     <h3>{{ title }}</h3>
     <p v-if="description">{{ description }}</p>

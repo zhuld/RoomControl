@@ -54,7 +54,7 @@ src/
 - `src/components/settings/StatusSection.vue`：Web、API、数据库、媒体服务、CIP 网关与 MediaMTX 的运行状态、版本号与模块启停控制。
 - `src/components/pages/RecordingsPage.vue`：录像与回收站列表，支持按楼栋/楼层/教室/日期筛选、删除、恢复、清空与下载；预览弹窗提供播放/暂停、倍速、±10 秒、进度条拖动和跳转到指定时间。`recordingRows.ts` 负责把录像分段整理为列表行。
 - `src/components/pages/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器（有记录的日期在日历中带圆点标记），分页用本地页码列表渲染页码与首尾跳转。页面使用 `workspace-scroll.is-fill` 占满可视高度：工具栏、表头与分页页脚固定，只有记录列表内部滚动。行右键菜单可复制对象/操作、按操作者或分类筛选，并打开日志详情弹窗。
-- `src/components/ui/`：`ConfirmDialog`、`ContextMenu`、`RoomTree`、`RoomCascader`、`SelectField`、`DateField`、`ToastHost`、`StatusPill`、`EmptyState`、`UiIcon`、`BrandLogo`、`CanvasNest` 等共享原语；对话框、树、选择器、日期与提示的键盘行为和 ARIA 都由本项目实现，不依赖第三方 UI 库。
+- `src/components/ui/`：`ConfirmDialog`、`ContextMenu`、`RoomTree`、`RoomCascader`、`SelectField`、`DateField`、`ToastHost`、`StatusPill`、`EmptyState`、`UiIcon`、`BrandLogo` 等共享原语；对话框、树、选择器、日期与提示的键盘行为和 ARIA 都由本项目实现，不依赖第三方 UI 库。
 - `src/components/ui/ContextMenu.vue`：统一的右键菜单，条目定义来自 `lib/menu.ts`；页面同时保留可见的行操作按钮，右键只作为加速入口。
 - `src/lib/`：`action.ts`（分区统一 busy 与提示）、`confirm.ts`（确认框状态）、`menu.ts`（菜单条目）、`rooms.ts`（位置分组/排序与中控地址摘要）、`clipboard.ts`、`toast.ts`（模块级提示队列）、`motion.ts`（读数补间与减少动态效果判断）、`format.ts`（时间、大小与相对时间格式化）、`mediaTime.ts`（录像预览时间解析）、`camera.ts`（RTSP 地址生成/解析）、`whep.ts`（同源 WHEP 播放器与错误映射）、`status.ts`（服务模块控制状态）、`sliding-indicator.ts`、`layout.ts`、`settings.ts`、`schedules.ts`。
 
@@ -72,8 +72,8 @@ src/
 - 组件只使用语义令牌（如 `--success-text`、`--surface`、`--gap`），不写死颜色或魔法间距。
 - 新增主题只需覆写 `[data-theme]` 中的色板；组件样式不随主题变化。
 - 状态色限定为 success / warning / danger / info / neutral 五类语义。
-- 视觉语言为「桌面控制台」：控件 36px、表格行 38px、面板头 48px（紧凑密度各减 4px）；圆角体系为控件 6px、卡片 8px、浮层 12px。面板只用 1px 发丝线与极短投影分层，面板/配置页标题前使用 4px 竖条刻度，读数统一用 `font-variant-numeric: tabular-nums`。登录页保留低透明度粒子背景，卡片按桌面窗口处理。
-- 桌面外壳：56px 顶栏（品牌、面包屑、全局教室搜索与实时状态）、可收起导航、28px 底部状态栏（实时通道 / 在线中控 / 最近事件）。`Ctrl+K` 聚焦顶栏教室搜索。
+- 视觉语言为「桌面控制台」：控件 36px、表格行 38px、面板头 48px（紧凑密度各减 4px）；圆角体系为控件 6px、卡片 8px、浮层 8px、大面板 10px。表面使用实色分层与 1px 发丝线，不使用毛玻璃与装饰性渐变；面板与配置页标题不加装饰刻度，读数统一用 `font-variant-numeric: tabular-nums`。登录页使用与主界面一致的实色卡片，不放粒子或营销功能列表。
+- 桌面外壳：60px 顶栏（品牌、当前工作区、全局教室搜索与实时状态）、可收起导航、32px 底部状态栏（实时通道 / 在线中控 / 最近事件）。`Ctrl+K` 聚焦顶栏教室搜索。
 - 右键菜单统一使用 `ContextMenu`，并遵循角色权限：观看员与非管理员不会看到不可用动作。右键命中行会以 `is-context-target` 高亮。`ContextMenu` 克隆插槽元素并附加 `contextmenu` / `keydown`，因此表格行与卡片都能直接作为触发元素；教室树节点的右键菜单由 `RoomTree` 自绘（固定定位在光标处），节点按钮保持为树的直接子元素。
 - 复制类操作统一走 `lib/clipboard.ts`：先尝试异步剪贴板 API；内网常见的普通 HTTP 部署（非安全上下文）下自动回退到隐藏 textarea + `execCommand('copy')`，仅当两者都失败时才提示手动复制。
 - 字体不引外部字体：`--font-sans` 优先系统无衬线（Segoe UI Variable / 苹方 / 微软雅黑），`--font-data` 只用于序号、计数等机器读数，零号优先选无斜线的字面（Consolas / SF Mono）。
@@ -82,7 +82,7 @@ src/
 - 顶栏搜索框不显示候选下拉：输入教室名称或「楼栋 / 楼层 / 教室」后回车跳转，按完整路径、教室名精确匹配优先，再做包含匹配；`Ctrl+K`（macOS 为 `Cmd+K`）可随时聚焦搜索框。
 - 左侧任务栏桌面端宽 208px，可手动收起为 60px 图标栏，折叠状态保存在当前账号；窄屏（≤900px）使用抽屉式导航。
 - 选中指示器统一由 `lib/sliding-indicator.ts` 提供：侧栏菜单、配置步骤与教室列表的选中块都按激活项的实际布局定位并滑动，配置步骤在窄屏改成横向排列后同样会横向滑动；由隐藏恢复显示时直接出现在目标位置，不播放滑动动画。
-- 动效统一取 `--motion-fast / --motion-base / --motion-slow` 与 `--motion-enter / --motion-exit`：入场只做淡入与 ≤6px 位移，离场更短；跨页面复用的关键帧、错峰与弹层离场集中在 `styles/motion.css`。工作区、配置分区、登录页、启动页与数据面板播放入场，卡片与表格行按前 12 项错峰（`--motion-stagger`，之后同步入场），悬停只抬升 1px，按下轻微收缩；通讯报文只做入场以避免滚动抖动。确认框、日志详情、日期选择器与右键菜单补离场/收起过渡。总览 KPI 读数经 `lib/motion.ts` 的 `useTweenedNumber` 过渡到新值，状态标签与计数徽标在变化时短暂强调；登录页 `CanvasNest` 粒子在关闭动效时停止移动并保留静态画面。「外观与显示 · 界面动效」提供跟随系统 / 始终播放 / 关闭动效；跟随系统尊重 `prefers-reduced-motion`，关闭动效时上述动效与错峰延迟全部归零，仅保留加载转圈与在线指示灯。
+- 动效统一取 `--motion-fast / --motion-base / --motion-slow` 与 `--motion-enter / --motion-exit`：页面与卡片不做统一入场、错峰或悬停位移，只在确认框、日志详情、日期选择器、右键菜单、提示与视图切换上保留短过渡，避免模板化的“依次浮现”效果。确认框、日志详情、日期选择器与右键菜单补离场/收起过渡。总览 KPI 读数经 `lib/motion.ts` 的 `useTweenedNumber` 过渡到新值。「外观与显示 · 界面动效」提供跟随系统 / 始终播放 / 关闭动效；跟随系统尊重 `prefers-reduced-motion`，关闭动效时上述过渡与补间全部归零，仅保留加载转圈。
 
 ### 交互原语（自实现）
 

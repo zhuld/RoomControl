@@ -564,7 +564,7 @@ function executionLabel(status: string) {
                 <button type="button" class="btn btn-quiet btn-sm" @click="clearRooms">清空</button>
               </div>
             </div>
-            <div>
+            <div class="form-section">
               <div class="field">
                 控制点（所选教室共有）
                 <SelectField v-model="form.joinName" :options="joinNameOptions" label="控制点" placeholder="选择控制点"

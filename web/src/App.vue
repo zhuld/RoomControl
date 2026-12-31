@@ -3,7 +3,6 @@ import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { readCurrentUser, readJson, request, toErrorMessage } from './api'
 import LoginScreen from './components/pages/LoginScreen.vue'
-import CanvasNest from './components/ui/CanvasNest.vue'
 import LogsPage from './components/pages/LogsPage.vue'
 import OperateWorkspace from './components/pages/OperateWorkspace.vue'
 import RecordingsPage from './components/pages/RecordingsPage.vue'
@@ -1158,10 +1157,9 @@ onBeforeUnmount(() => {
 <template>
   <div @contextmenu.prevent>
     <main v-if="backendStatus !== 'connected'" class="loading-screen connection-screen" role="status" aria-live="polite">
-      <CanvasNest />
       <section class="connection-card">
         <div class="connection-mark"><span class="spinner"></span></div>
-        <span class="connection-eyebrow">ROOM CONTROL · CONNECTION</span>
+        <span class="connection-eyebrow">平台连接</span>
         <h1>正在连接平台</h1>
         <span>{{ backendStatus === 'disconnected' ? '暂时无法连接平台，正在自动重试。' : '正在检查平台服务，请稍候。' }}</span>
         <div class="connection-address">
@@ -1183,7 +1181,6 @@ onBeforeUnmount(() => {
         <button type="button" class="btn btn-primary" @click="bootstrap">重试连接</button>
       </div>
       <template v-else>
-        <CanvasNest />
         <span class="spinner"></span>
         <span>正在连接控制平台…</span>
       </template>
