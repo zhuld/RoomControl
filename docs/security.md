@@ -11,8 +11,9 @@
 - 登录成功后服务端下发 Cookie `RoomControl.Auth`：
   - `HttpOnly`：JavaScript 无法读取，防止 XSS 窃取。
   - `SameSite=Strict`：跨站请求不发送 Cookie，防止 CSRF。
-  - 滑动过期 8 小时：每次请求重置过期时间。
+  - 滑动过期 8 小时：每次请求重置过期时间；另设绝对会话寿命 24 小时（`Authentication:AbsoluteSessionLifetimeHours`，范围 1–168），活跃请求不会无限续期。
   - HTTPS 请求下附带 `Secure`：仅通过加密通道传输。
+- 退出登录会轮换账号安全戳并清除 Cookie，使该账号此前签发的全部会话 Cookie 和播放令牌立即失效，同时断开其 SignalR 连接。
 - 生产环境默认拒绝非 HTTPS 请求（回环访问除外）。如需启用非回环 HTTP，必须显式配置 `Authentication:AllowInsecureHttp=true`，此时密码和会话 Cookie 可能被网络窃听。
 - 设置 `Authentication:RequireHttps=true` 可强制 Cookie 始终附带 `Secure`。
 
@@ -78,9 +79,10 @@
 
 ### 账号级登录保护
 
-- 同一账号在 15 分钟内连续失败 5 次后锁定 5 分钟。
+- 同一账号在 15 分钟内连续失败 5 次后锁定 5 分钟；同一账号的登录尝试串行执行，并发请求无法在失败记录落库前绕过阈值。
 - 锁定期间与凭据错误一样返回 `401`，不暴露账号状态。
 - 登录成功即清除失败计数。
+- 匿名品牌、版本与健康探针使用 `public` 独立限流（默认每 IP 每分钟 120 次）；MediaMTX 鉴权回调使用 `mediamtx-auth` 独立限流（默认每 IP 每分钟 120 次），均可通过 `RateLimiting:*PermitLimit` 覆盖。
 - 失败记录持久化到 `LoginAttempts` 表，服务重启后锁定仍然有效。
 - 不存在的用户名同样累计失败，避免通过锁定行为判断账号是否存在。
 
@@ -148,11 +150,14 @@ Security__AllowedOrigins__0=https://room.example.com
 
 - 摄像头登录密码在数据库中加密保存，配置导出默认脱敏。
 - RTSP 源账号密码由 RoomControl 加密落库，但会传给 MediaMTX 以拉取视频；MediaMTX Control API 应仅绑定本机回环地址。
-- WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号，同机回调使用本机地址，远程回调必须使用 HTTPS。Control API 仅在本机监听并从回调中排除。
+- WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号。
+- 鉴权回调默认仅接受本机回环地址的 MediaMTX 实例；跨主机部署必须配置 `Camera:MediaMtx:AllowRemoteAuth=true` 且回调使用 HTTPS，并建议在防火墙层限制来源地址。Control API 仅在本机监听并从回调中排除。
+- 摄像头主机的域名解析结果在每次建立 HTTP 连接时重新校验并过滤回环、链路本地、未指定和多播地址，避免通过主机名或 DNS 重绑定访问本机与云元数据服务。
 - RTSP URL 不允许包含凭据或片段；仅大华常见路径 `/cam/realmonitor` 允许数字 `channel` 和 `subtype` 查询参数，避免其他查询参数中的凭据明文落库。
 - 密钥环通过 `DataProtection:KeysPath` 持久化，安装包指向 `<数据目录>\keys`。
 - **该目录必须与数据库一起备份**。密钥丢失后，既有会话失效且摄像头密码无法解密。
-- 导出配置时，`includeSecrets=true` 才包含明文摄像头密码，此类文件应按敏感资料保管。
+- 导出配置时，`includeSecrets=true` 才包含明文摄像头密码，此类文件应按敏感资料保管；配置导出请求（含默认脱敏导出）都会写入操作审计日志。
+- 站点 Logo 仅接受 PNG、JPG、GIF、WebP 的 base64 Data URL，解码后校验大小与文件头，拒绝 SVG 与伪造格式内容。
 
 ### 进程间内部通信
 

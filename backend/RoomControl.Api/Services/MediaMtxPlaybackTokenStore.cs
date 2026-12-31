@@ -8,6 +8,8 @@ public sealed class MediaMtxPlaybackTokenStore(TimeProvider timeProvider)
 {
     /// <summary>播放令牌有效期（8 小时），由注入的 TimeProvider 计算过期时间。</summary>
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(8);
+    /// <summary>内存中播放授权条目的软上限；达到上限时清理过期或最早过期的条目，防止长期运行无限增长。</summary>
+    private const int MaxGrants = 4096;
     /// <summary>线程安全的令牌字典，键为 URL 安全的随机令牌，值为授权信息。</summary>
     private readonly ConcurrentDictionary<string, PlaybackGrant> _grants = new(StringComparer.Ordinal);
 
@@ -25,6 +27,18 @@ public sealed class MediaMtxPlaybackTokenStore(TimeProvider timeProvider)
         foreach (var (token, grant) in _grants)
         {
             if (grant.ExpiresAtUtc <= now)
+            {
+                _grants.TryRemove(token, out _);
+            }
+        }
+
+        // 过期清理后仍达到容量上限时淘汰最早过期的少量条目，保证单实例内存占用有界。
+        if (_grants.Count >= MaxGrants)
+        {
+            foreach (var (token, _) in _grants
+                         .OrderBy(item => item.Value.ExpiresAtUtc)
+                         .Take(_grants.Count - MaxGrants + 1)
+                         .ToArray())
             {
                 _grants.TryRemove(token, out _);
             }

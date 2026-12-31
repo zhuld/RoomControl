@@ -24,7 +24,7 @@ public sealed class AuditLogMiddleware(
     {
         var method = context.Request.Method;
         var path = context.Request.Path.Value ?? string.Empty;
-        if (!IsAuditedRequest(method, path))
+        if (!IsAuditedRequest(context))
         {
             await next(context);
             return;
@@ -164,17 +164,31 @@ public sealed class AuditLogMiddleware(
         return AuditLogActions.ResolvePtz(route, direction, moving, presetId);
     }
 
-    /// <summary>判断请求是否需要审计：仅 /api/ 下的写操作参与，跳过界面偏好设置。</summary>
-    /// <param name="method">HTTP 方法。</param>
-    /// <param name="path">请求路径。</param>
+    /// <summary>判断请求是否需要审计：/api/ 下的写操作，以及会读取敏感配置的导出请求；跳过界面偏好设置。</summary>
+    /// <param name="context">当前 HTTP 上下文。</param>
     /// <returns>需要审计时返回 <c>true</c>。</returns>
-    private static bool IsAuditedRequest(string method, string path) =>
-        !path.Equals("/api/auth/ui-preferences", StringComparison.OrdinalIgnoreCase) &&
-        path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
-        (HttpMethods.IsPost(method) ||
-         HttpMethods.IsPut(method) ||
-         HttpMethods.IsPatch(method) ||
-         HttpMethods.IsDelete(method));
+    private static bool IsAuditedRequest(HttpContext context)
+    {
+        var method = context.Request.Method;
+        var path = context.Request.Path.Value ?? string.Empty;
+        if (path.Equals("/api/auth/ui-preferences", StringComparison.OrdinalIgnoreCase) ||
+            !path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (HttpMethods.IsPost(method) ||
+            HttpMethods.IsPut(method) ||
+            HttpMethods.IsPatch(method) ||
+            HttpMethods.IsDelete(method))
+        {
+            return true;
+        }
+
+        // 导出配置可能包含明文摄像头密码，虽然是 GET 读取也必须留下审计记录。
+        return HttpMethods.IsGet(method) &&
+            path.Equals("/api/config/export", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>按路由前缀把写操作归入认证、摄像头、任务、控制或配置分类。</summary>
     /// <param name="path">请求路径。</param>

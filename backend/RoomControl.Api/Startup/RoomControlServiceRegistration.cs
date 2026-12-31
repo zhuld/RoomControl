@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -220,6 +221,9 @@ public static class RoomControlServiceRegistration
     /// <param name="builder">Web 应用构建器。</param>
     private static void AddCookieAuthentication(WebApplicationBuilder builder)
     {
+        // 滑动过期之外再设置绝对会话寿命，避免活跃会话无限续期；默认 24 小时，可配置为 1–168 小时。
+        var absoluteSessionLifetime = TimeSpan.FromHours(Math.Clamp(
+            builder.Configuration.GetValue("Authentication:AbsoluteSessionLifetimeHours", 24), 1, 168));
         // Cookie 在每次请求时重新核验账号状态和角色，使管理员变更立即生效。
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
@@ -284,8 +288,26 @@ public static class RoomControlServiceRegistration
                         return;
                     }
 
+                    // 绝对会话寿命不随滑动续期延长；旧版 Cookie 缺少签发时间时在本次校验中补写当前时间。
+                    var now = DateTimeOffset.UtcNow;
+                    var issuedClaim = context.Principal?.FindFirst(UserService.SessionIssuedClaimType)?.Value;
+                    var hasIssuedAt = long.TryParse(
+                        issuedClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var issuedUnix) &&
+                        issuedUnix <= now.ToUnixTimeSeconds() + 60;
+                    if (issuedClaim is not null &&
+                        (!hasIssuedAt || now - DateTimeOffset.FromUnixTimeSeconds(issuedUnix) > absoluteSessionLifetime))
+                    {
+                        context.RejectPrincipal();
+                        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return;
+                    }
+
+                    var issuedValue = hasIssuedAt
+                        ? issuedClaim!
+                        : now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+
                     if (context.Principal?.FindFirst(ClaimTypes.Role)?.Value == roleName &&
-                        cookieStamp is not null && cookieUserId == userId)
+                        cookieStamp is not null && cookieUserId == userId && hasIssuedAt)
                     {
                         return;
                     }
@@ -297,6 +319,7 @@ public static class RoomControlServiceRegistration
                             new Claim(ClaimTypes.NameIdentifier, userId),
                             new Claim(ClaimTypes.Role, roleName),
                             new Claim(UserService.SecurityStampClaimType, session.Value.SecurityStamp),
+                            new Claim(UserService.SessionIssuedClaimType, issuedValue),
                         ],
                         CookieAuthenticationDefaults.AuthenticationScheme,
                         ClaimTypes.Name,
@@ -315,6 +338,11 @@ public static class RoomControlServiceRegistration
         var loginPermitLimit = Math.Max(1, builder.Configuration.GetValue("RateLimiting:LoginPermitLimit", 20));
         // 通用 API 每分钟每 IP 的请求上限，配置下限为 1 防止误配置为 0 导致全部请求被拒。
         var apiPermitLimit = Math.Max(1, builder.Configuration.GetValue("RateLimiting:ApiPermitLimit", 300));
+        // 匿名品牌、版本与健康探针单独限流，避免绕过受保护的 API 配额耗尽数据库或探活资源。
+        var publicPermitLimit = Math.Max(1, builder.Configuration.GetValue("RateLimiting:PublicPermitLimit", 120));
+        // MediaMTX 鉴权回调独立限流，避免占满通用 API 配额或与普通接口互相影响。
+        var mediaMtxAuthPermitLimit = Math.Max(1,
+            builder.Configuration.GetValue("RateLimiting:MediaMtxAuthPermitLimit", 120));
 
         // 对公开登录入口限流，避免凭据被高频尝试。
         builder.Services.AddRateLimiter(options =>
@@ -326,6 +354,26 @@ public static class RoomControlServiceRegistration
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = loginPermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+            // 匿名公共端点独立限流，防止未认证流量消耗数据库、磁盘探活与媒体探活资源。
+            options.AddPolicy("public", context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = publicPermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+            // MediaMTX 鉴权回调独立限流；合法播放回调通常来自回环地址，不与外部接口共享额度。
+            options.AddPolicy("mediamtx-auth", context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = mediaMtxAuthPermitLimit,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     }));

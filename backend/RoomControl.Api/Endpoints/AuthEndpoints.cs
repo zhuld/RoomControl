@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -24,8 +25,10 @@ internal static class AuthEndpoints
             LoginThrottle loginThrottle,
             HttpContext context) =>
         {
-            // 锁定期间返回与凭据错误一致的 401，避免暴露账号是否存在或已触发锁定。
-            if (await loginThrottle.IsBlockedAsync(request.Username, context.RequestAborted))
+            // 同一账号的登录尝试串行执行：锁定检查、密码校验与结果记录之间不会被并发请求穿透。
+            using var attempt = await loginThrottle.TryBeginAttemptAsync(
+                request.Username, context.RequestAborted);
+            if (attempt is null)
             {
                 return Results.Unauthorized();
             }
@@ -33,11 +36,12 @@ internal static class AuthEndpoints
             var authResult = userService.Authenticate(request.Username, request.Password);
             if (authResult is null)
             {
-                await loginThrottle.RecordFailureAsync(request.Username, context.RequestAborted);
+                // 失败计数不随请求取消而丢失，避免客户端主动断开绕过账号限流。
+                await attempt.RecordFailureAsync(CancellationToken.None);
                 return Results.Unauthorized();
             }
 
-            await loginThrottle.ResetAsync(request.Username, context.RequestAborted);
+            await attempt.RecordSuccessAsync(CancellationToken.None);
             var (role, username, securityStamp, userId) = authResult.Value;
             // 登录成功后当前请求尚未带上身份，把账号交给审计日志记录到对象栏。
             context.Items[AuditLogAuthTarget.UsernameItemKey] = username;
@@ -48,6 +52,9 @@ internal static class AuthEndpoints
                 new(ClaimTypes.NameIdentifier, userId.ToString()),
                 new(ClaimTypes.Role, role.ToName()),
                 new(UserService.SecurityStampClaimType, securityStamp),
+                // 记录签发时间，每次请求复核绝对会话寿命时使用；滑动续期不会刷新该时间。
+                new(UserService.SessionIssuedClaimType,
+                    DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
             };
             var identity = new ClaimsIdentity(
                 claims,
@@ -65,9 +72,15 @@ internal static class AuthEndpoints
     /// <summary>在需要登录的 <c>/api</c> 分组下注册会话、界面偏好与修改密码端点。</summary>
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder api)
     {
-        // POST /api/auth/logout：需已登录；清除 Cookie 会话，返回 204。
-        api.MapPost("/auth/logout", async (HttpContext context) =>
+        // POST /api/auth/logout：需已登录；轮换安全戳吊销该账号全部会话并清除 Cookie，返回 204。
+        api.MapPost("/auth/logout", async (HttpContext context, UserService userService) =>
         {
+            var username = context.User.Identity?.Name;
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                userService.RevokeSessions(username!);
+            }
+
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });

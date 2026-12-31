@@ -13,6 +13,8 @@ public sealed class UserService
 {
     /// <summary>认证 Cookie 中的安全戳声明；密码变更后与服务端不一致即拒绝旧会话。</summary>
     public const string SecurityStampClaimType = "security_stamp";
+    /// <summary>认证 Cookie 中的会话签发时间声明（Unix 秒），用于强制绝对会话寿命上限。</summary>
+    public const string SessionIssuedClaimType = "session_issued";
 
     /// <summary>PBKDF2-HMAC-SHA256 迭代次数；与 16 字节随机盐、32 字节输出配合。</summary>
     private const int Iterations = 210_000;
@@ -261,6 +263,29 @@ public sealed class UserService
         return true;
     }
 
+    /// <summary>注销指定账号的全部会话：轮换安全戳并断开其 SignalR 连接。</summary>
+    /// <param name="username">要注销会话的账号名。</param>
+    /// <returns>账号存在并完成注销时返回 true。</returns>
+    public bool RevokeSessions(string username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return false;
+        }
+
+        var user = _db.Users.SingleOrDefault(account => account.Username == username);
+        if (user is null)
+        {
+            return false;
+        }
+
+        user.SecurityStamp = NewSecurityStamp();
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+        _db.SaveChanges();
+        _connections?.RevokeUser(user.Username);
+        return true;
+    }
+
     /// <summary>本机维护流程重置现有启用管理员的密码；目标不是启用管理员时返回 <c>false</c>。</summary>
     /// <param name="username">管理员用户名。</param>
     /// <param name="newPassword">新密码，需满足管理员长度规则。</param>
@@ -337,9 +362,10 @@ public sealed class UserService
             return null;
         }
 
-        // 只查询一次账号；随后在 IsPasswordMatch 内对不存在账号执行占位哈希。
+        // 只查询一次账号；无论账号不存在还是已禁用，都执行相同次数的 KDF 与固定时间比较，避免时序枚举。
         var user = _db.Users.AsNoTracking().SingleOrDefault(u => u.Username == username.Trim());
-        return user is { IsActive: true } && IsPasswordMatch(user, password) ? user : null;
+        var passwordMatches = IsPasswordMatch(user, password);
+        return user is { IsActive: true } && passwordMatches ? user : null;
     }
 
     /// <summary>校验密码是否与账号哈希匹配；不存在用户时也执行固定占位哈希与固定时间比较。</summary>
@@ -390,8 +416,11 @@ public sealed class UserService
         // 写入哈希、盐并轮换安全戳，使旧会话失效。
         user.PasswordHash = HashPassword(password, salt);
         user.PasswordSalt = salt;
-        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.SecurityStamp = NewSecurityStamp();
     }
+
+    /// <summary>生成新的会话安全戳，用于密码变更或退出登录后吊销既有 Cookie。</summary>
+    private static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
 
     /// <summary>将用户实体映射为不含密码字段的接口响应。</summary>
     private static UserDto ToDto(User user) =>

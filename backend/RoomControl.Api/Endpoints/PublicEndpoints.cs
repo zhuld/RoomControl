@@ -32,15 +32,18 @@ internal static class PublicEndpoints
                 // 任务时间按站点时区解释，界面据此提示用户。
                 TimeZoneId = siteTimeZone.Id
             });
-        }).AllowAnonymous();
+        }).AllowAnonymous().RequireRateLimiting("public");
 
         // GET /api/version：匿名返回 API 版本，供前端状态栏核对升级是否生效。
-        app.MapGet("/api/version", () => Results.Ok(new { version = apiVersion })).AllowAnonymous();
+        app.MapGet("/api/version", () => Results.Ok(new { version = apiVersion }))
+            .AllowAnonymous()
+            .RequireRateLimiting("public");
 
         // 健康检查用于安装脚本与反向代理探活。live 只表示进程存活，ready 额外验证数据库与磁盘。
-        app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+        app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }))
+            .RequireRateLimiting("public");
         // GET /health/ready：检查数据库可连接及数据库所在磁盘剩余空间，不满足时返回 503。
-        app.MapGet("/health/ready", CheckReadyAsync);
+        app.MapGet("/health/ready", CheckReadyAsync).RequireRateLimiting("public");
         // GET /health/mediamtx：匿名探测 MediaMTX 控制 API 可用性，禁止缓存，不可用时返回 503 Problem。
         app.MapGet("/health/mediamtx", async (
             HttpContext context,
@@ -52,6 +55,7 @@ internal static class PublicEndpoints
                 ? (IResult)Results.Ok(new { status = "ok" })
                 : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "MediaMTX unavailable");
         }).AllowAnonymous()
+            .RequireRateLimiting("public")
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
@@ -65,12 +69,15 @@ internal static class PublicEndpoints
             LoginThrottle loginThrottle,
             MediaMtxPlaybackTokenStore playbackTokens,
             ControlDbContext db,
+            IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
             var isLocalRequest = context.Connection.RemoteIpAddress is { } remoteAddress &&
                 IPAddress.IsLoopback(remoteAddress);
+            // 默认只接受同机 MediaMTX 回调；跨主机部署需显式启用 AllowRemoteAuth 且必须使用 HTTPS。
+            var allowRemoteAuth = configuration.GetValue("Camera:MediaMtx:AllowRemoteAuth", false);
             // 同时校验来源传输安全、请求动作/协议、路径格式及教室摄像头配置，任一不满足都按未授权处理。
-            if ((!isLocalRequest && !context.Request.IsHttps) ||
+            if ((!isLocalRequest && (!allowRemoteAuth || !context.Request.IsHttps)) ||
                 !string.Equals(request.Action, "read", StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(request.Protocol, "webrtc", StringComparison.OrdinalIgnoreCase) ||
                 !TryGetRoomId(request.Path, out var roomId) ||
@@ -104,7 +111,8 @@ internal static class PublicEndpoints
             }
 
             // 回退路径使用与登录相同的失败节流，防止通过 MediaMTX 回调暴力猜测密码。
-            if (await loginThrottle.IsBlockedAsync(request.User, cancellationToken))
+            using var attempt = await loginThrottle.TryBeginAttemptAsync(request.User, cancellationToken);
+            if (attempt is null)
             {
                 return Results.Unauthorized();
             }
@@ -112,21 +120,21 @@ internal static class PublicEndpoints
             var user = userService.Authenticate(request.User, request.Password);
             if (user is null)
             {
-                await loginThrottle.RecordFailureAsync(request.User, cancellationToken);
+                await attempt.RecordFailureAsync(CancellationToken.None);
                 return Results.Unauthorized();
             }
 
-            await loginThrottle.ResetAsync(request.User, cancellationToken);
+            await attempt.RecordSuccessAsync(CancellationToken.None);
             return user.Value.Role is UserRole.Admin or UserRole.Operator
                 ? Results.Ok()
                 : Results.Unauthorized();
         })
             .AllowAnonymous()
-            .RequireRateLimiting("api")
+            .RequireRateLimiting("mediamtx-auth")
             .ExcludeFromDescription();
 
         // 保留原有 /health 语义，兼容现有安装脚本与反向代理探针。
-        app.MapGet("/health", CheckReadyAsync);
+        app.MapGet("/health", CheckReadyAsync).RequireRateLimiting("public");
 
         return app;
     }
@@ -174,12 +182,12 @@ internal static class PublicEndpoints
                     detail: $"数据库所在磁盘剩余空间不足 {minimumFreeMb} MB。");
             }
 
+            // 匿名就绪探针只返回状态，不暴露服务器磁盘容量细节。
             return Results.Ok(new
             {
                 status = "ok",
                 database = "ok",
-                disk = "ok",
-                freeDiskBytes = freeBytes
+                disk = "ok"
             });
         }
 

@@ -64,6 +64,8 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         SetEnvironment("Camera__MediaMtxWebRtcUrl", "http://mediamtx.test:8889");
         SetEnvironment("Camera__RecordingRoot", Path.Combine(_root, "recordings"));
         SetEnvironment("Camera__MediaMtx__Enabled", "false");
+        // 测试模拟跨主机 HTTPS 回调，需要显式开启远程鉴权回调。
+        SetEnvironment("Camera__MediaMtx__AllowRemoteAuth", "true");
         // 集成测试共用一个客户端 IP；放宽登录限流，避免用例数量增长后互相误伤。
         SetEnvironment("RateLimiting__LoginPermitLimit", "500");
         // 避免开发者本地的 .env 影响测试配置。
@@ -2628,6 +2630,80 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             ? Directory.GetFiles(factory.LogDirectory, "api-*.log")
             : [];
         Assert.NotEmpty(files);
+    }
+
+    /// <summary>超过绝对会话寿命的 Cookie 即使账号状态与安全戳仍有效也必须被拒绝。</summary>
+    [Fact]
+    public async Task Session_RejectsCookieBeyondAbsoluteLifetime()
+    {
+        using var admin = await LoginAsync();
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+            .CreateDbContextAsync();
+        var user = await db.Users.AsNoTracking().SingleAsync(item => item.Username == "admin");
+        var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.Name, user.Username),
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Role, "admin"),
+            new(UserService.SecurityStampClaimType, user.SecurityStamp),
+            new(UserService.SessionIssuedClaimType,
+                DateTimeOffset.UtcNow.AddHours(-25).ToUnixTimeSeconds().ToString()),
+        };
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var cookie = options.TicketDataFormat.Protect(new AuthenticationTicket(
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(10) },
+            CookieAuthenticationDefaults.AuthenticationScheme));
+
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        request.Headers.Add("Cookie", $"{options.Cookie.Name}={cookie}");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(request)).StatusCode);
+    }
+
+    /// <summary>退出登录后，先前复制的会话 Cookie 必须立即失效。</summary>
+    [Fact]
+    public async Task Logout_RevokesPreviouslyIssuedSessionCookie()
+    {
+        using var loginClient = factory.CreateClient(
+            new WebApplicationFactoryClientOptions { HandleCookies = false });
+        using var login = await loginClient.PostAsJsonAsync(
+            "/api/auth/login",
+            new { username = "admin", password = RoomControlApiFactory.AdminPassword });
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        var cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+
+        using var stolenClient = factory.CreateClient(
+            new WebApplicationFactoryClientOptions { HandleCookies = false });
+        using (var before = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            before.Headers.Add("Cookie", cookie);
+            Assert.Equal(HttpStatusCode.OK, (await stolenClient.SendAsync(before)).StatusCode);
+        }
+
+        using (var logout = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout"))
+        {
+            logout.Headers.Add("Cookie", cookie);
+            Assert.Equal(HttpStatusCode.NoContent, (await stolenClient.SendAsync(logout)).StatusCode);
+        }
+
+        using var after = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        after.Headers.Add("Cookie", cookie);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stolenClient.SendAsync(after)).StatusCode);
+    }
+
+    /// <summary>配置导出（即使是不含密钥的默认导出）也应写入操作审计日志。</summary>
+    [Fact]
+    public async Task ConfigExport_IsRecordedInAuditLogs()
+    {
+        using var admin = await LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/config/export")).StatusCode);
+
+        var logs = await admin.GetStringAsync(
+            $"/api/logs?limit=100&q={Uri.EscapeDataString("导出配置")}");
+        Assert.Contains("导出配置", logs);
     }
 
     /// <summary>执行执行登录Login处理。</summary>

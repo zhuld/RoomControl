@@ -52,7 +52,7 @@ public static class RoomCameraConfig
         {
             throw new ArgumentException($"{subject}的摄像头主机地址格式非法，仅允许主机名或 IPv4 地址。");
         }
-        if (IPAddress.TryParse(host, out var address) && IsBlockedCameraAddress(address))
+        if (IPAddress.TryParse(host, out var address) && CameraNetworkPolicy.IsBlocked(address))
         {
             throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或链路本地地址。");
         }
@@ -224,25 +224,15 @@ public static class RoomCameraConfig
             }
         }
 
+        // 拒绝 localhost 及其子域，避免在连接前就明确指向本机回环接口。
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         // 拒绝空标签、前导/尾随点或连字符形式的非法主机名。
         return host != "." && !host.StartsWith('.') && !host.EndsWith('.') &&
             !host.StartsWith('-') && !host.EndsWith('-');
-    }
-
-    /// <summary>拒绝回环、链路本地（含云元数据）、多播与未指定地址；允许摄像头常用私有网段。</summary>
-    private static bool IsBlockedCameraAddress(IPAddress address)
-    {
-        // 仅处理 IPv4；IPv6 与其他地址族一律拒绝。
-        if (address.AddressFamily != AddressFamily.InterNetwork)
-        {
-            return true;
-        }
-
-        // 拒绝回环、0.0.0.0/8、169.254/16 链路本地及 224+ 多播/保留地址；允许常见私有网段。
-        var ipv4 = address.GetAddressBytes();
-        return IPAddress.IsLoopback(address)
-            || ipv4[0] == 0
-            || (ipv4[0] == 169 && ipv4[1] == 254)
-            || ipv4[0] >= 224;
     }
 }

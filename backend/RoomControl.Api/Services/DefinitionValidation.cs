@@ -46,17 +46,66 @@ internal static class DefinitionValidation
             throw new ArgumentException($"副标题不能超过 {Limits.MaxSubtitleLength} 个字符。");
         }
 
-        // 只接受浏览器上传产生的 data:image/ 内联图片，避免引入外部链接或超大内容。
+        // 只接受限定栅格格式的 base64 Data URL，并校验解码后的文件头与大小，拒绝 SVG/HTML 等内容。
         var logo = string.IsNullOrWhiteSpace(logoDataUrl) ? null : logoDataUrl;
-        if (logo is not null &&
-            (logo.Length > Limits.MaxLogoLength ||
-             !logo.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
+        if (logo is not null && !IsValidLogoDataUrl(logo))
         {
             throw new ArgumentException(
-                $"Logo 必须是上传的图片且不能超过 {Limits.MaxLogoImageKilobytes} KB。");
+                $"Logo 必须是 PNG、JPG、GIF 或 WebP 图片且不能超过 {Limits.MaxLogoImageKilobytes} KB。");
         }
 
         return (name, normalizedSubtitle, logo);
+    }
+
+    /// <summary>校验 Logo 为指定栅格图片格式的 base64 Data URL，解码后不超过大小限制且文件头与声明格式一致。</summary>
+    private static bool IsValidLogoDataUrl(string logo)
+    {
+        if (logo.Length > Limits.MaxLogoLength)
+        {
+            return false;
+        }
+
+        var comma = logo.IndexOf(',');
+        if (comma <= 0 || !logo[..comma].EndsWith(";base64", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var mime = logo[..comma][..^";base64".Length];
+        string? format = mime.ToLowerInvariant() switch
+        {
+            "data:image/png" => "png",
+            "data:image/jpeg" or "data:image/jpg" => "jpeg",
+            "data:image/gif" => "gif",
+            "data:image/webp" => "webp",
+            _ => null
+        };
+        if (format is null)
+        {
+            return false;
+        }
+
+        var payload = logo[(comma + 1)..];
+        if (payload.Length == 0 || payload.Length > Limits.MaxLogoImageKilobytes * 1024 * 2)
+        {
+            return false;
+        }
+
+        var buffer = new byte[Limits.MaxLogoImageKilobytes * 1024];
+        if (!Convert.TryFromBase64String(payload, buffer, out var written) || written == 0)
+        {
+            return false;
+        }
+
+        var bytes = buffer.AsSpan(0, written);
+        return format switch
+        {
+            "png" => bytes.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+            "jpeg" => bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]),
+            "gif" => bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8),
+            "webp" => bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("WEBP"u8),
+            _ => false
+        };
     }
 
     /// <summary>校验中控定义并返回匹配的适配器选项。</summary>

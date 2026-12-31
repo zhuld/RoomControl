@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace RoomControl.Gateway;
 
@@ -226,12 +227,25 @@ public static class InternalHttpAuthenticationExtensions
         // 记录已使用 nonce 及其过期时间戳（Unix 秒），用于拒绝重放请求。
         var nonceCache = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
         var requestCount = 0L;
+        // 内部接口只传输小体积命令与目录查询，限制请求体避免在验签前被大包占用内存。
+        const long maxInternalBodyBytes = 1024 * 1024;
         return app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments(prefix))
             {
                 await next(context);
                 return;
+            }
+
+            if (context.Request.ContentLength is > maxInternalBodyBytes)
+            {
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                return;
+            }
+
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySizeFeature)
+            {
+                bodySizeFeature.MaxRequestBodySize = maxInternalBodyBytes;
             }
 
             // 未启用 HTTPS 时仅允许本机回环地址，避免内部接口暴露给远程主机。

@@ -121,8 +121,8 @@ function onLogoSelected(event: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  if (!file.type.startsWith('image/')) {
-    emit('notify', { message: '请选择 PNG、JPG、SVG 或 WebP 图片。', isError: true })
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+    emit('notify', { message: '请选择 PNG、JPG、GIF 或 WebP 图片。', isError: true })
     return
   }
   if (file.size > MAX_LOGO_BYTES) {
@@ -334,7 +334,7 @@ async function confirmImport() {
         <div class="logo-actions">
           <label class="btn btn-outline btn-sm">
             上传 Logo
-            <input name="logo" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden
+            <input name="logo" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden
               @change="onLogoSelected" />
           </label>
           <button v-if="brandingForm.logoDataUrl" type="button" class="btn btn-danger-quiet btn-sm"

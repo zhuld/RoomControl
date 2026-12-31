@@ -7,6 +7,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using RoomControl.Api.Contracts;
+using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Integrations;
 
@@ -42,11 +43,7 @@ public sealed class OnvifPtzClient : IDisposable
 
     /// <summary>创建默认实例：使用不自动跳转、连接超时 5 秒的 HTTP 处理器，请求超时由每次调用单独控制。</summary>
     public OnvifPtzClient()
-        : this(new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            ConnectTimeout = TimeSpan.FromSeconds(5)
-        })
+        : this(CameraNetworkPolicy.CreateHttpHandler(TimeSpan.FromSeconds(5)))
     {
     }
 

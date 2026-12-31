@@ -5,6 +5,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using RoomControl.Api.Contracts;
+using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Integrations;
 
@@ -24,7 +25,7 @@ public sealed class IsapiPtzClient : IDisposable
 
     /// <summary>创建默认实例：使用不自动跳转、连接超时 5 秒的 HTTP 处理器，并在移动 5 秒后自动停止。</summary>
     public IsapiPtzClient(ILogger<IsapiPtzClient> logger)
-        : this(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) },
+        : this(CameraNetworkPolicy.CreateHttpHandler(TimeSpan.FromSeconds(5)),
             logger, TimeSpan.FromSeconds(5))
     {
     }
