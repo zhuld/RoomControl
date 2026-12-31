@@ -5,21 +5,23 @@ using System.Windows.Controls;
 
 namespace RoomControl.Tray
 {
-    /// <summary>表示Settings Window相关的数据和职责。</summary>
+    /// <summary>托盘“设置”对话框：编辑安装目录、数据目录、录像目录、监听配置和自启动选项。</summary>
     public partial class SettingsWindow : Window
     {
-        /// <summary>获取或设置Settings的当前值。</summary>
+        /// <summary>用户确认保存后的新配置副本；仅在点击保存并通过校验后更新。</summary>
         public TraySettings Settings { get; private set; }
-        /// <summary>保存所属实例的config Path状态。</summary>
+        /// <summary>配置文件路径，仅用于在窗口底部展示。</summary>
         private readonly string _configPath;
-        /// <summary>保存所属实例的initial Install Dir状态。</summary>
+        /// <summary>打开窗口时的安装目录文本，用于判断是否显示目录变更需重启的提示。</summary>
         private readonly string _initialInstallDir;
-        /// <summary>保存所属实例的initial Data Dir状态。</summary>
+        /// <summary>打开窗口时的数据目录文本。</summary>
         private readonly string _initialDataDir;
-        /// <summary>保存所属实例的initial Recording Root状态。</summary>
+        /// <summary>打开窗口时显示的录像目录文本。</summary>
         private readonly string _initialRecordingRoot;
 
-        /// <summary>设置tings Window。</summary>
+        /// <summary>克隆传入配置并填充控件，同时记录初始目录以监听目录变化。</summary>
+        /// <param name="settings">当前运行配置，不会被直接修改。</param>
+        /// <param name="configPath">配置文件绝对路径。</param>
         public SettingsWindow(TraySettings settings, string configPath)
         {
             InitializeComponent();
@@ -34,7 +36,7 @@ namespace RoomControl.Tray
             RecordingRootTextBox.TextChanged += OnDirectoryChanged;
         }
 
-        /// <summary>处理On Directory Changed事件并执行相应副作用。</summary>
+        /// <summary>任一目录文本与打开时不同（忽略大小写、斜杠方向和末尾分隔符）时显示“保存后需重启平台”提示。</summary>
         private void OnDirectoryChanged(object sender, TextChangedEventArgs e)
         {
             DirectoryRestartHint.Visibility =
@@ -45,13 +47,13 @@ namespace RoomControl.Tray
                     : Visibility.Visible;
         }
 
-        /// <summary>判断两个目录是否指向同一位置。</summary>
+        /// <summary>比较两个目录文本是否指向同一位置，忽略大小写和末尾分隔符。</summary>
         private static bool SameDirectory(string first, string second) =>
             string.Equals(Path.TrimEndingDirectorySeparator(first.Trim().Replace('/', '\\')),
                 Path.TrimEndingDirectorySeparator(second.Trim().Replace('/', '\\')),
                 StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>加载Settings。</summary>
+        /// <summary>将配置值加载到输入控件；录像目录为空时显示当前有效录像目录而非留空。</summary>
         private void LoadSettings(TraySettings settings)
         {
             InstallDirTextBox.Text = settings.InstallDir;
@@ -60,6 +62,7 @@ namespace RoomControl.Tray
                 ? settings.EffectiveRecordingRoot()
                 : settings.RecordingRoot;
             PortTextBox.Text = settings.Port.ToString();
+            // 仅提供常用的两种监听地址，同时允许 ComboBox 接受手动输入的其他地址。
             ListenHostComboBox.Items.Add("0.0.0.0");
             ListenHostComboBox.Items.Add("127.0.0.1");
             ListenHostComboBox.Text = settings.ListenHost;
@@ -68,28 +71,27 @@ namespace RoomControl.Tray
             ConfigPathTextBlock.Text = "配置文件：" + _configPath;
         }
 
-        /// <summary>处理On Browse Install Dir事件并执行相应副作用。</summary>
+        /// <summary>浏览并选择包含 <c>RoomControl.Api.dll</c> 的安装目录。</summary>
         private void OnBrowseInstallDir(object sender, RoutedEventArgs e)
         {
             BrowseFolder("选择 RoomControl 安装目录", InstallDirTextBox);
         }
 
-        /// <summary>处理On Browse Data Dir事件并执行相应副作用。</summary>
+        /// <summary>浏览并选择数据目录。</summary>
         private void OnBrowseDataDir(object sender, RoutedEventArgs e)
         {
             BrowseFolder("选择 RoomControl 数据目录", DataDirTextBox);
         }
 
-        /// <summary>处理On Browse Recording Root事件并执行相应副作用。</summary>
+        /// <summary>浏览并选择服务器上的录像保存目录。</summary>
         private void OnBrowseRecordingRoot(object sender, RoutedEventArgs e)
         {
             BrowseFolder("选择录像保存目录", RecordingRootTextBox);
         }
 
-        /// <summary>打开目录选择窗口并返回所选路径。</summary>
+        /// <summary>打开 WinForms 文件夹选择对话框（以当前 WPF 窗口为所有者），确认后写回目标文本框。</summary>
         private void BrowseFolder(string description, TextBox target)
         {
-            // dialog：保存dialog值。
             using var dialog = new System.Windows.Forms.FolderBrowserDialog
             {
                 Description = description,
@@ -98,18 +100,18 @@ namespace RoomControl.Tray
             if (Directory.Exists(target.Text))
                 dialog.SelectedPath = target.Text;
 
-            // wrapper：保存wrapper值。
+            // FolderBrowserDialog 需要 IWin32Window 作为所有者才能正确置于 WPF 对话框之上并保持模态。
             var wrapper = new WindowWrapper(new System.Windows.Interop.WindowInteropHelper(this).Handle);
             if (dialog.ShowDialog(wrapper) == System.Windows.Forms.DialogResult.OK)
                 target.Text = dialog.SelectedPath;
         }
 
-        /// <summary>处理On Save Clicked事件并执行相应副作用。</summary>
+        /// <summary>校验并确认设置：保存到 <see cref="Settings"/> 并关闭窗口；校验失败时在窗口内显示错误信息。</summary>
+        /// <remarks>校验安装目录存在且包含 API 程序集、数据目录非空可创建、录像目录为长度不超过 2048 的绝对路径且不含 <c>%</c>（避免被 MediaMTX 当作路径模板）、监听地址非空；非法端口在规范化时回退默认端口。</remarks>
         private void OnSaveClicked(object sender, RoutedEventArgs e)
         {
             try
             {
-                // candidate：新创建的 待验证或选择的候选值。
                 var candidate = new TraySettings
                 {
                     InstallDir = InstallDirTextBox.Text,
@@ -148,28 +150,27 @@ namespace RoomControl.Tray
                 DialogResult = true;
                 Close();
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 ErrorTextBlock.Text = ex.Message;
             }
         }
 
-        /// <summary>处理On Cancel Clicked事件并执行相应副作用。</summary>
+        /// <summary>取消编辑并以 <c>false</c> 关闭对话框。</summary>
         private void OnCancelClicked(object sender, RoutedEventArgs e)
         {
             DialogResult = false;
             Close();
         }
 
-        /// <summary>表示Window Wrapper相关的数据和职责。</summary>
+        /// <summary>将 WPF 窗口句柄包装成 WinForms 对话框所需的 <see cref="System.Windows.Forms.IWin32Window"/>。</summary>
         private sealed class WindowWrapper : System.Windows.Forms.IWin32Window
         {
-            /// <summary>保存所属实例的handle状态。</summary>
+            /// <summary>WPF 窗口的 HWND。</summary>
             private readonly IntPtr _handle;
-            /// <summary>执行Window Wrapper的具体处理。</summary>
+            /// <summary>使用指定窗口句柄创建包装。</summary>
             public WindowWrapper(IntPtr handle) => _handle = handle;
-            /// <summary>获取或设置Handle的当前值。</summary>
+            /// <summary>返回被包装的窗口句柄。</summary>
             public IntPtr Handle => _handle;
         }
     }

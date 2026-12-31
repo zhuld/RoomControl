@@ -16,5 +16,6 @@ public sealed record ControllerEndpoint(
 /// <summary>中控报文封装方式；当前仅支持 CIP Raw。</summary>
 public enum CipFraming
 {
+    /// <summary>原始 CIP 消息：3 字节头（Type、保留、负载长度）后直接跟随负载。</summary>
     Raw
 }

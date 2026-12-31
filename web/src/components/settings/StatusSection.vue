@@ -19,14 +19,16 @@ import UiIcon from '../ui/UiIcon.vue'
 // 每个模块的采集间隔；页面隐藏时暂停，回到前台立即刷新。
 const AUTO_REFRESH_MS = 10_000
 
-// webVersion 常量：当前加载的前端构建版本，由构建期注入。
+// 当前加载的前端构建版本，由 Vite 在构建期注入。
 const webVersion = __APP_VERSION__
 
+// 状态卡片中的一行键值信息（如运行方式、运行时长、数据大小）。
 interface StatusMetaLine {
   label: string
   value: string
 }
 
+// 状态页单个模块卡片的完整展示与控制模型。
 interface StatusModuleCard extends ModuleControlState {
   id: string
   label: string
@@ -35,33 +37,41 @@ interface StatusModuleCard extends ModuleControlState {
   statusLabel: string
   version: string | null
   meta: StatusMetaLine[]
+  // 是否纳入顶部汇总的异常判定（中控设备仅展示，不计入模块异常）。
   monitored: boolean
   toggle: ModuleToggleButton
 }
 
+// 向设置页父组件上报本页汇总状态，用于侧边步骤条的完成/异常提示。
 const emit = defineEmits<{
   summary: [payload: { done: boolean; summary: string }]
 }>()
 
+// 最近一次成功获取的服务状态与加载/操作状态。
 const status = ref<SystemStatus | null>(null)
 const loading = ref(false)
 const loadError = ref('')
 const lastUpdatedAt = ref<Date | null>(null)
+// 正在执行启停/重启操作的模块 ID；非空时禁用所有模块按钮。
 const busyModuleId = ref<string | null>(null)
+// API 重启后的等待恢复阶段，此时暂停轮询并展示提示横幅。
 const recovering = ref(false)
 let refreshTimer: ReturnType<typeof setInterval> | undefined
+// 请求序号用于丢弃过期响应：切换/卸载或新请求发出后旧响应不再覆盖状态。
 let requestToken = 0
 let inFlight = false
 let unmounted = false
 
 const busy = computed(() => busyModuleId.value !== null || recovering.value)
 
+// 统一版本号展示格式，缺少 v 前缀时自动补齐；空版本返回 null。
 function formattedVersion(version: string | null | undefined): string | null {
   const value = version?.trim()
   if (!value) return null
   return /^v/i.test(value) ? value : `v${value}`
 }
 
+// 将独立媒体服务/CIP 网关的状态响应转换为卡片公共字段（可控性由调用方另行合并）。
 function serviceCard(
   id: string,
   label: string,
@@ -90,6 +100,7 @@ function serviceCard(
   }
 }
 
+// 中控设备汇总色调：未知/未接入为中性，全部在线成功，全部离线危险，其余警告。
 function controllerTone(controllers: SystemStatus['controllers']): FeedbackTone {
   if (controllers.online === null || controllers.total === null || controllers.total === 0) return 'neutral'
   if (controllers.online === controllers.total) return 'success'
@@ -103,6 +114,7 @@ function controllerStatusLabel(controllers: SystemStatus['controllers']): string
   return controllers.online === 0 ? '全部离线' : '部分离线'
 }
 
+// 将接口返回的各模块状态映射为页面卡片，并合并对应模块的启停权限。
 const modules = computed<StatusModuleCard[]>(() => {
   const data = status.value
   if (!data) return []
@@ -211,6 +223,7 @@ const modules = computed<StatusModuleCard[]>(() => {
   }))
 })
 
+// 汇总文本/完成态/色调供顶部状态胶囊展示；读取失败与正常结果都回传给父组件。
 const issues = computed(() => modules.value.filter((item) => item.monitored && item.tone !== 'success'))
 const summaryText = computed(() => {
   if (loadError.value) return '状态读取失败'
@@ -236,6 +249,7 @@ watch(
   { immediate: true },
 )
 
+// 读取 /api/system/status；silent=true 用于定时刷新，避免闪烁加载状态或并发重复请求。
 async function loadStatus(silent = false) {
   if (recovering.value) return
   if (inFlight && silent) return
@@ -244,6 +258,7 @@ async function loadStatus(silent = false) {
   const token = ++requestToken
   try {
     const data = await readJson<SystemStatus>('/api/system/status')
+    // 卸载或已有更新的请求发出时丢弃当前响应，避免旧数据覆盖新状态。
     if (unmounted || token !== requestToken) return
     status.value = data
     loadError.value = ''
@@ -263,6 +278,7 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+// API 重启/停止后页面会暂时失联，这里按 1.5 秒间隔探测状态接口，最多等待约 90 秒。
 async function waitForApiRecovery() {
   recovering.value = true
   loadError.value = ''
@@ -289,13 +305,16 @@ async function waitForApiRecovery() {
   }
 }
 
+// 执行模块启停/重启：先二次确认，再调用控制接口；API 自身操作走单独的结果处理流程。
 async function controlModule(item: StatusModuleCard, action: ModuleAction) {
   if (!item.controllable || busy.value) return
+  // 仅停止运行中的模块或重启运行中的模块需要确认，启动与重启已停止模块直接执行。
   const confirmation = moduleActionConfirmation(item.id, item.label, action, item.canStop)
   if (confirmation && !(await confirmAction(confirmation, { actionLabel: '确认执行' }))) return
 
   busyModuleId.value = item.id
   try {
+    // 启停操作可能涉及等待目标进程退出或健康检查，超时时间设得比普通请求更长。
     const response = await request(`/api/system/modules/${item.id}/control`, {
       method: 'POST',
       body: JSON.stringify({ action }),
@@ -308,6 +327,7 @@ async function controlModule(item: StatusModuleCard, action: ModuleAction) {
       return
     }
     if (item.id === 'api' && action === 'stop') {
+      // API 停止后当前页面的后续请求都会失败，仅保留提示，不再刷新状态。
       await sleep(1200)
       return
     }
@@ -326,6 +346,7 @@ async function controlModule(item: StatusModuleCard, action: ModuleAction) {
   }
 }
 
+// 页面从后台切回前台时立即补一次刷新；隐藏期间由自动刷新定时器跳过。
 function handleVisibilityChange() {
   if (!document.hidden && !inFlight) void loadStatus(true)
 }

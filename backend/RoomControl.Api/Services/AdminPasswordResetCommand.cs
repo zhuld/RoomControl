@@ -3,14 +3,21 @@ namespace RoomControl.Api.Services;
 /// <summary>解析并读取仅供服务器本机使用的管理员密码重置命令。</summary>
 internal static class AdminPasswordResetCommand
 {
-    /// <summary>编译时常量；初始化值为 "--reset-admin-password"。</summary>
+    /// <summary>触发管理员密码重置模式的命令行参数名。</summary>
     public const string ArgumentName = "--reset-admin-password";
 
-    /// <summary>判断是否满足Is Requested条件。</summary>
+    /// <summary>判断命令行参数中是否出现管理员密码重置命令（不区分大小写）。</summary>
+    /// <param name="args">进程启动参数。</param>
+    /// <returns>出现重置命令时返回 <c>true</c>。</returns>
     public static bool IsRequested(string[] args) =>
         args.Any(argument => string.Equals(argument, ArgumentName, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>尝试Parse Arguments；失败时返回失败状态而不抛出预期外异常。</summary>
+    /// <summary>解析管理员密码重置命令及其用户名参数。</summary>
+    /// <param name="args">进程启动参数。</param>
+    /// <param name="username">解析成功时输出的管理员用户名。</param>
+    /// <param name="error">命令存在但格式错误时输出的用法说明。</param>
+    /// <returns>未出现重置命令时返回 <c>false</c> 且 <paramref name="error"/> 为 null；命令格式正确时返回 <c>true</c>。</returns>
+    /// <remarks>只接受“命令 + 用户名”两个参数，避免误解析其他启动选项。</remarks>
     public static bool TryParseArguments(string[] args, out string? username, out string? error)
     {
         username = null;
@@ -32,7 +39,10 @@ internal static class AdminPasswordResetCommand
         return true;
     }
 
-    /// <summary>读取Hidden Password并返回结果。</summary>
+    /// <summary>从交互式终端读取不回显的密码输入。</summary>
+    /// <param name="prompt">输入提示文本。</param>
+    /// <returns>输入的密码；用户按 Esc 放弃时返回 null。</returns>
+    /// <remarks>输入被重定向时无法逐键读取且避免密码留在管道中，因此直接抛出 <see cref="InvalidOperationException"/>。</remarks>
     public static string? ReadHiddenPassword(string prompt)
     {
         if (Console.IsInputRedirected)
@@ -41,11 +51,11 @@ internal static class AdminPasswordResetCommand
         }
 
         Console.Write(prompt);
-        // characters：保存characters值。
+        // 仅在本机内存中累积按键，退格时移除末尾字符。
         var characters = new List<char>();
         while (true)
         {
-            // key：用于查找、加密或签名的键。
+            // intercept 为 true 时按键不会回显到终端。
             var key = Console.ReadKey(intercept: true);
             if (key.Key == ConsoleKey.Enter)
             {

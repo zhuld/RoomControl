@@ -15,14 +15,12 @@ internal static class DefinitionValidation
     /// <returns>去除空白后的名称。</returns>
     public static string RequiredName(string? value, int maxLength, string label)
     {
-        // trimmed：保存trimmed值。
         var trimmed = value?.Trim() ?? string.Empty;
         if (trimmed.Length == 0 || trimmed.Length > maxLength)
         {
             throw new ArgumentException($"{label}名称必填且不能超过 {maxLength} 个字符。");
         }
 
-        // trimmed：保存trimmed值。
         return trimmed;
     }
 
@@ -36,21 +34,19 @@ internal static class DefinitionValidation
         string? subtitle,
         string? logoDataUrl)
     {
-        // name：用于匹配或展示的名称。
         var name = displayName?.Trim() ?? string.Empty;
         if (name.Length == 0 || name.Length > Limits.MaxDisplayNameLength)
         {
             throw new ArgumentException($"站点名称必填且不能超过 {Limits.MaxDisplayNameLength} 个字符。");
         }
 
-        // normalizedSubtitle：保存normalized Subtitle值。
         var normalizedSubtitle = subtitle?.Trim() ?? string.Empty;
         if (normalizedSubtitle.Length > Limits.MaxSubtitleLength)
         {
             throw new ArgumentException($"副标题不能超过 {Limits.MaxSubtitleLength} 个字符。");
         }
 
-        // logo：保存logo值。
+        // 只接受浏览器上传产生的 data:image/ 内联图片，避免引入外部链接或超大内容。
         var logo = string.IsNullOrWhiteSpace(logoDataUrl) ? null : logoDataUrl;
         if (logo is not null &&
             (logo.Length > Limits.MaxLogoLength ||
@@ -75,16 +71,13 @@ internal static class DefinitionValidation
         string? host,
         int port,
         int ipid,
-        // subject：保存subject值。
         string subject = "")
     {
-        // prefix：保存prefix值。
+        // subject 是错误提示中的对象前缀（如“教室A的”），为空时不加前缀。
         var prefix = string.IsNullOrEmpty(subject) ? string.Empty : $"{subject}的";
-        // adapterType：保存adapter Type值。
         var adapterType = ControllerAdapterTypes.Find(adapterTypeKey)
             ?? throw new ArgumentException($"{prefix}中控类型「{adapterTypeKey}」不受支持。");
 
-        // trimmedHost：保存主机地址。
         var trimmedHost = host?.Trim() ?? string.Empty;
         if (trimmedHost.Length == 0)
         {
@@ -100,12 +93,12 @@ internal static class DefinitionValidation
                 $"{prefix}中控端口需在 1–{Limits.MaxTcpPort} 之间，IPID 需在 0–{Limits.MaxIpid} 之间。");
         }
 
+        // 主机地址若为 IP 字面量，拒绝广播、链路本地、多播等危险网段，防止被用作 SSRF 跳板。
         if (IPAddress.TryParse(trimmedHost, out var hostAddress) && ControllerAddressPolicy.IsBlocked(hostAddress))
         {
             throw new ArgumentException($"{prefix}中控主机地址不能是 0.0.0.0/8、链路本地、多播、240.0.0.0/4 或 IPv6 地址。");
         }
 
-        // adapterType：保存adapter Type值。
         return adapterType;
     }
 
@@ -121,20 +114,16 @@ internal static class DefinitionValidation
         int sendJoinNumber,
         int stateJoinNumber,
         int? enableJoinNumber,
-        // subject：保存subject值。
         string subject = "",
-        // kind：保存kind值。
         JoinKind kind = JoinKind.Digital)
     {
-        // prefix：保存prefix值。
         var prefix = string.IsNullOrEmpty(subject) ? string.Empty : $"{subject}的";
-        // trimmed：保存trimmed值。
         var trimmed = name?.Trim() ?? string.Empty;
         if (trimmed.Length == 0 || trimmed.Length > Limits.MaxNameLength)
         {
             throw new ArgumentException($"{prefix}控制点名称必填且不能超过 {Limits.MaxNameLength} 个字符。");
         }
-        // maxJoinNumber：保存max Join Number值。
+        // 数字 Join 按 Crestron 约定上限为 32768；模拟与串口 Join 可使用完整的 16 位无符号范围。
         var maxJoinNumber = kind == JoinKind.Digital ? Limits.MaxJoinNumber : ushort.MaxValue + 1;
         if (!Enum.IsDefined(kind) ||
             sendJoinNumber is < Limits.MinJoinNumber || sendJoinNumber > maxJoinNumber ||
@@ -147,7 +136,6 @@ internal static class DefinitionValidation
                 : $"{prefix}模拟与串口 Join 需在 {Limits.MinJoinNumber}–{maxJoinNumber} 之间，且不能配置使能 Join。");
         }
 
-        // trimmed：保存trimmed值。
         return trimmed;
     }
 

@@ -75,6 +75,10 @@ app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }));
 app.UseInternalRequestAuthentication("/internal/v1", sharedKey);
 
 var gateway = app.Services.GetRequiredService<IControllerGateway>();
+
+/// <summary>
+/// 批量应用控制器配置：注册控制器并下发配置到设备。
+/// </summary>
 app.MapPost("/internal/v1/controllers/apply", async (
     IReadOnlyCollection<ControllerEndpoint> controllers) =>
 {
@@ -82,6 +86,10 @@ app.MapPost("/internal/v1/controllers/apply", async (
     await gateway.ApplyAsync(controllers, app.Lifetime.ApplicationStopping);
     return Results.NoContent();
 });
+
+/// <summary>
+/// 刷新所有在线控制器的状态；设备断开时只记录调试日志，不影响整体请求。
+/// </summary>
 app.MapPost("/internal/v1/controllers/refresh", async (CancellationToken cancellationToken) =>
 {
     var snapshot = journal.GetSnapshot();
@@ -102,6 +110,10 @@ app.MapPost("/internal/v1/controllers/refresh", async (CancellationToken cancell
 
     return Results.Accepted();
 });
+
+/// <summary>
+/// 刷新指定控制器的状态。
+/// </summary>
 app.MapPost("/internal/v1/controllers/{controllerId:guid}/refresh", async (
     Guid controllerId,
     CancellationToken cancellationToken) =>
@@ -109,23 +121,51 @@ app.MapPost("/internal/v1/controllers/{controllerId:guid}/refresh", async (
     await gateway.RequestStateRefreshAsync(controllerId, cancellationToken);
     return Results.Accepted();
 });
+
+/// <summary>
+/// 获取网关版本与运行时间。
+/// </summary>
 app.MapGet("/internal/v1/status", () => Results.Ok(new { version = gatewayVersion, uptimeSeconds = GetUptimeSeconds() }));
+
+/// <summary>
+/// 获取所有控制器的当前快照。
+/// </summary>
 app.MapGet("/internal/v1/snapshot", () => Results.Ok(journal.GetSnapshot()));
+
+/// <summary>
+/// 获取指定序列号之后的控制器网关事件列表。
+/// </summary>
 app.MapGet("/internal/v1/events", (long after) => Results.Ok(journal.GetEvents(after)));
+
+/// <summary>
+/// 查询指定控制器的连接状态。
+/// </summary>
 app.MapGet("/internal/v1/controllers/{controllerId:guid}/connected", (Guid controllerId) =>
     Results.Ok(new ConnectionResponse(gateway.IsConnected(controllerId))));
+
+/// <summary>
+/// 向指定控制器发送数字脉冲命令（Join）。
+/// </summary>
 app.MapPost("/internal/v1/controllers/{controllerId:guid}/pulse", async (
     Guid controllerId,
     JoinCommand command,
     CancellationToken cancellationToken) =>
     await SendCommandAsync(
         () => gateway.SendDigitalPulseAsync(controllerId, command.JoinNumber, cancellationToken)));
+
+/// <summary>
+/// 向指定控制器发送模拟量命令。
+/// </summary>
 app.MapPost("/internal/v1/controllers/{controllerId:guid}/analog", async (
     Guid controllerId,
     AnalogCommand command,
     CancellationToken cancellationToken) =>
     await SendCommandAsync(
         () => gateway.SendAnalogAsync(controllerId, command.JoinNumber, command.Value, cancellationToken)));
+
+/// <summary>
+/// 向指定控制器发送串行命令。
+/// </summary>
 app.MapPost("/internal/v1/controllers/{controllerId:guid}/serial", async (
     Guid controllerId,
     SerialCommand command,
@@ -135,6 +175,9 @@ app.MapPost("/internal/v1/controllers/{controllerId:guid}/serial", async (
 
 await app.RunAsync();
 
+/// <summary>
+/// 获取当前进程的运行时间（秒），获取失败时返回 0。
+/// </summary>
 static long GetUptimeSeconds()
 {
     try
@@ -148,6 +191,10 @@ static long GetUptimeSeconds()
     }
 }
 
+/// <summary>
+/// 发送控制器命令的通用封装：执行发送操作，捕获设备不可用异常并返回 503。
+/// </summary>
+/// <param name="send">发送操作委托。</param>
 static async Task<IResult> SendCommandAsync(Func<Task> send)
 {
     try
@@ -178,9 +225,24 @@ static async Task<IResult> SendCommandAsync(Func<Task> send)
     }
 }
 
+/// <summary>
+/// 控制器连接状态响应。
+/// </summary>
 internal sealed record ConnectionResponse(bool IsConnected);
+
+/// <summary>
+/// 数字脉冲命令请求（Join 号）。
+/// </summary>
 internal sealed record JoinCommand(int JoinNumber);
+
+/// <summary>
+/// 模拟量命令请求（Join 号与数值）。
+/// </summary>
 internal sealed record AnalogCommand(int JoinNumber, ushort Value);
+
+/// <summary>
+/// 串行命令请求（Join 号与字符串数值）。
+/// </summary>
 internal sealed record SerialCommand(int JoinNumber, string Value);
 
 public partial class Program;

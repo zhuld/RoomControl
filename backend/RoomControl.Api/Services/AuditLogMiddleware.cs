@@ -16,11 +16,13 @@ public sealed class AuditLogMiddleware(
     /// <summary>处理 HTTP 请求并记录审计日志。</summary>
     /// <param name="context">HTTP 上下文。</param>
     /// <param name="targetResolver">审计目标解析器。</param>
+    /// <remarks>
+    /// 只拦截写操作；在响应开始写出前，于 <c>OnStarting</c> 回调中记录最终状态码与操作对象。
+    /// 审计属于旁路能力，任何解析或写库失败都只记日志，不影响原请求的正常响应。
+    /// </remarks>
     public async Task InvokeAsync(HttpContext context, AuditLogTargetResolver targetResolver)
     {
-        // method：保存method值。
         var method = context.Request.Method;
-        // path：文件或资源的完整路径。
         var path = context.Request.Path.Value ?? string.Empty;
         if (!IsAuditedRequest(method, path))
         {
@@ -28,30 +30,26 @@ public sealed class AuditLogMiddleware(
             return;
         }
 
-        // category：保存category值。
         var category = GetCategory(path);
-        // route：保存route值。
         var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? path;
-        // ptzAction：保存ptz Action值。
+        // 云台请求的动作细节在请求体中，需要提前缓冲读取后再交给后续处理。
         var ptzAction = await ResolvePtzActionAsync(context, route);
         // 在操作执行前解析对象，删除请求也能记录被删除的控制点/教室名称。
         var routeTarget = await ResolveTargetAsync(context, targetResolver);
 
+        // 响应开始写出前回调，此时状态码和 Location 头已确定。
         context.Response.OnStarting(async () =>
         {
             try
             {
                 // 创建类请求优先记录新建对象（响应 Location），否则记录路由中的对象。
                 var createdTarget = await ResolveLocationAsync(context, targetResolver);
-                // target：保存target值。
                 var target = createdTarget ?? routeTarget;
                 // 认证类请求：操作者记录成功登录的账号，对象记录来源 IP。
                 var isAuth = category == AuditLogCategories.Authentication;
-                // targetLabel：保存target Label值。
                 var targetLabel = isAuth
                     ? AuditLogAuthTarget.Build(context)
                     : target?.Label ?? string.Empty;
-                // actor：保存actor值。
                 var actor = isAuth
                     ? AuditLogAuthTarget.ResolveActor(context)
                     : context.User.Identity?.Name ?? "anonymous";
@@ -62,7 +60,6 @@ public sealed class AuditLogMiddleware(
                     actor,
                     context.Response.StatusCode);
             }
-            // exception：当前捕获并用于诊断的异常对象。
             catch (Exception exception)
             {
                 // 日志失败不能影响原请求的响应。
@@ -77,7 +74,10 @@ public sealed class AuditLogMiddleware(
         }
     }
 
-    /// <summary>执行解析或确定Target处理。</summary>
+    /// <summary>在操作执行前解析路由对应的日志对象；失败时降级为只记录动作。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <param name="targetResolver">审计目标解析器。</param>
+    /// <returns>操作对象；解析失败时返回 null。</returns>
     private async Task<AuditTarget?> ResolveTargetAsync(HttpContext context, AuditLogTargetResolver targetResolver)
     {
         // 日志是旁路能力：解析失败时只记录动作，不影响原请求。
@@ -85,7 +85,6 @@ public sealed class AuditLogMiddleware(
         {
             return await targetResolver.ResolveAsync(context);
         }
-        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Failed to resolve audit log target.");
@@ -93,14 +92,16 @@ public sealed class AuditLogMiddleware(
         }
     }
 
-    /// <summary>执行解析或确定Location处理。</summary>
+    /// <summary>创建类请求在响应开始阶段用 Location 头解析新建对象；失败时返回 null。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <param name="targetResolver">审计目标解析器。</param>
+    /// <returns>新建对象；无法解析时返回 null。</returns>
     private async Task<AuditTarget?> ResolveLocationAsync(HttpContext context, AuditLogTargetResolver targetResolver)
     {
         try
         {
             return await targetResolver.ResolveLocationAsync(context.Response.Headers.Location.ToString());
         }
-        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Failed to resolve audit log target from response location.");
@@ -108,10 +109,13 @@ public sealed class AuditLogMiddleware(
         }
     }
 
-    /// <summary>执行解析或确定Ptz Action处理。</summary>
+    /// <summary>从云台请求体与路由值提取方向、动作和预置位编号，生成更精确的审计动作。</summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <param name="route">匹配到的路由模板。</param>
+    /// <returns>非云台请求返回 null。</returns>
+    /// <remarks>读取请求体前启用缓冲并在读取后复位流位置，保证后续模型绑定仍能读取原始 JSON。</remarks>
     private static async Task<string?> ResolvePtzActionAsync(HttpContext context, string route)
     {
-        // path：文件或资源的完整路径。
         var path = context.Request.Path.Value;
         if (string.IsNullOrEmpty(path) ||
             !path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase))
@@ -119,9 +123,7 @@ public sealed class AuditLogMiddleware(
             return null;
         }
 
-        // direction：保存direction值。
         string? direction = null;
-        // moving：保存moving值。
         bool? moving = null;
         if (HttpMethods.IsPost(context.Request.Method) &&
             context.Request.ContentLength is not 0)
@@ -130,10 +132,9 @@ public sealed class AuditLogMiddleware(
             {
                 context.Request.EnableBuffering();
                 context.Request.Body.Position = 0;
-                // document：异步操作返回的 已解析的结构化文档。
                 using var document = await JsonDocument.ParseAsync(context.Request.Body);
-                // root：目录或查找范围的根路径。
                 var root = document.RootElement;
+                // direction 可能是数字枚举或字符串，统一保留原始文本交由动作解析层翻译。
                 if (root.TryGetProperty("direction", out var directionElement))
                 {
                     direction = directionElement.ValueKind == JsonValueKind.String
@@ -149,11 +150,11 @@ public sealed class AuditLogMiddleware(
             }
             catch (JsonException)
             {
+                // 请求体非法 JSON 时仍复位流，让后续处理给出原本的 400 响应。
                 context.Request.Body.Position = 0;
             }
         }
 
-        // presetId：preset Id唯一标识。
         int? presetId = null;
         if (context.Request.RouteValues.TryGetValue("presetId", out var rawPresetId) &&
             int.TryParse(rawPresetId?.ToString(), out var parsedPresetId))
@@ -163,7 +164,10 @@ public sealed class AuditLogMiddleware(
         return AuditLogActions.ResolvePtz(route, direction, moving, presetId);
     }
 
-    /// <summary>判断是否满足Is Audited Request条件。</summary>
+    /// <summary>判断请求是否需要审计：仅 /api/ 下的写操作参与，跳过界面偏好设置。</summary>
+    /// <param name="method">HTTP 方法。</param>
+    /// <param name="path">请求路径。</param>
+    /// <returns>需要审计时返回 <c>true</c>。</returns>
     private static bool IsAuditedRequest(string method, string path) =>
         !path.Equals("/api/auth/ui-preferences", StringComparison.OrdinalIgnoreCase) &&
         path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
@@ -172,7 +176,9 @@ public sealed class AuditLogMiddleware(
          HttpMethods.IsPatch(method) ||
          HttpMethods.IsDelete(method));
 
-    /// <summary>获取Category。</summary>
+    /// <summary>按路由前缀把写操作归入认证、摄像头、任务、控制或配置分类。</summary>
+    /// <param name="path">请求路径。</param>
+    /// <returns>日志分类常量。</returns>
     internal static string GetCategory(string path)
     {
         if (path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase))

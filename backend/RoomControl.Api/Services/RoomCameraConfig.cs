@@ -10,6 +10,13 @@ namespace RoomControl.Api.Services;
 public static class RoomCameraConfig
 {
     /// <summary>应用通用 RTSP 配置；地址不含认证信息，凭据单独加密保存。</summary>
+    /// <param name="room">要更新摄像头字段的教室实体。</param>
+    /// <param name="rtspUrl">RTSP 地址；为空表示清空摄像头配置。</param>
+    /// <param name="username">摄像头登录用户名。</param>
+    /// <param name="password">摄像头登录密码；为空表示沿用已保存的加密密码。</param>
+    /// <param name="secretProtector">摄像头密码加密保护器。</param>
+    /// <param name="subject">错误消息中的对象名称（如教室名）。</param>
+    /// <exception cref="ArgumentException">地址、主机、端口或凭据字段不合法时抛出。</exception>
     public static void ApplyRtsp(
         Room room,
         string? rtspUrl,
@@ -18,7 +25,7 @@ public static class RoomCameraConfig
         ICameraSecretProtector secretProtector,
         string subject)
     {
-        // trimmedUrl：trimmed Url资源地址。
+        // 空地址表示移除摄像头配置并恢复到未接入状态。
         var trimmedUrl = rtspUrl?.Trim() ?? string.Empty;
         if (trimmedUrl.Length == 0)
         {
@@ -26,6 +33,7 @@ public static class RoomCameraConfig
             return;
         }
 
+        // 禁止内嵌账号密码与片段；仅放行大华 /cam/realmonitor 的 channel/subtype 查询参数。
         if (trimmedUrl.Length > Limits.MaxCameraRtspUrlLength ||
             !Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var uri) ||
             !string.Equals(uri.Scheme, "rtsp", StringComparison.OrdinalIgnoreCase) ||
@@ -38,7 +46,7 @@ public static class RoomCameraConfig
                 $"{subject}的摄像头地址必须是有效的 RTSP URL，不能包含账号、密码或片段；仅大华常见地址允许通道和码流查询参数。");
         }
 
-        // host：目标主机名或 IP 地址。
+        // 主机必须为合法主机名或点分十进制 IPv4，拒绝回环、链路本地等危险地址。
         var host = uri.IdnHost;
         if (host.Length > Limits.MaxHostLength || !IsValidCameraHost(host))
         {
@@ -49,14 +57,14 @@ public static class RoomCameraConfig
             throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或链路本地地址。");
         }
 
-        // port：目标 TCP/UDP 端口。
+        // 未显式指定端口时使用默认 RTSP 端口 554。
         var port = uri.IsDefaultPort ? RoomCameraDefaults.Port : uri.Port;
         if (port is < 1 or > Limits.MaxCameraPort)
         {
             throw new ArgumentException($"{subject}的摄像头 RTSP 端口需在 1–{Limits.MaxCameraPort} 之间。");
         }
 
-        // trimmedUsername：保存trimmed Username值。
+        // 用户名可为空，超长时拒绝。
         var trimmedUsername = username?.Trim() ?? string.Empty;
         if (trimmedUsername.Length > Limits.MaxCameraUsernameLength)
         {
@@ -64,7 +72,7 @@ public static class RoomCameraConfig
                 $"{subject}的摄像头用户名不能超过 {Limits.MaxCameraUsernameLength} 个字符。");
         }
 
-        // trimmedPassword：保存trimmed Password值。
+        // 密码为空表示不修改已保存密文，非空时校验长度后加密保存。
         var trimmedPassword = password ?? string.Empty;
         if (trimmedPassword.Length > Limits.MaxCameraPasswordLength)
         {
@@ -72,9 +80,9 @@ public static class RoomCameraConfig
                 $"{subject}的摄像头密码不能超过 {Limits.MaxCameraPasswordLength} 个字符。");
         }
 
-        // path：文件或资源的完整路径。
+        // 提取转义后的路径并按固定格式重建规范 URL，去除账号信息与默认端口歧义。
         var path = uri.GetComponents(UriComponents.Path, UriFormat.UriEscaped);
-        // normalizedUrl：normalized Url资源地址。
+        // 规范化地址不含认证信息，可安全展示、保存或导出。
         var normalizedUrl = $"rtsp://{host}:{port}/{path}{uri.Query}";
         if (normalizedUrl.Length > Limits.MaxCameraRtspUrlLength)
         {
@@ -96,12 +104,25 @@ public static class RoomCameraConfig
     }
 
     /// <summary>将旧版海康字段转换为常见的 RTSP 通道 URL，供旧配置导入与数据库迁移使用。</summary>
+    /// <param name="host">摄像头主机名或 IP。</param>
+    /// <param name="channel">通道号（1–99）。</param>
+    /// <param name="stream">码流号：1 主码流，2 子码流。</param>
+    /// <returns>海康通道 RTSP 地址；主机为空时返回空字符串。</returns>
     public static string LegacyRtspUrl(string host, int channel, int stream) =>
         string.IsNullOrWhiteSpace(host)
             ? string.Empty
             : $"rtsp://{host}:{RoomCameraDefaults.Port}/Streaming/Channels/{channel * 100 + stream}";
 
     /// <summary>兼容旧版配置文档中的海康主机/通道字段。</summary>
+    /// <param name="room">要更新摄像头字段的教室实体。</param>
+    /// <param name="host">旧版海康摄像头主机；为空表示清空配置。</param>
+    /// <param name="port">旧版端口，校验后保留以兼容往返导入导出。</param>
+    /// <param name="channel">通道号（1–99）。</param>
+    /// <param name="stream">码流号：1 主码流，2 子码流。</param>
+    /// <param name="username">摄像头用户名。</param>
+    /// <param name="password">摄像头密码；为空表示沿用已保存密码。</param>
+    /// <param name="secretProtector">摄像头密码加密保护器。</param>
+    /// <param name="subject">错误消息中的对象名称。</param>
     public static void ApplyLegacy(
         Room room,
         string? host,
@@ -113,7 +134,7 @@ public static class RoomCameraConfig
         ICameraSecretProtector secretProtector,
         string subject)
     {
-        // trimmedHost：保存主机地址。
+        // 主机为空时清空摄像头配置。
         var trimmedHost = host?.Trim() ?? string.Empty;
         if (trimmedHost.Length == 0)
         {
@@ -133,6 +154,7 @@ public static class RoomCameraConfig
             throw new ArgumentException($"{subject}的摄像头码流只能是主码流或子码流。");
         }
 
+        // 复用通用 RTSP 校验与密码加密规则。
         ApplyRtsp(
             room,
             LegacyRtspUrl(trimmedHost, channel, stream),
@@ -158,20 +180,24 @@ public static class RoomCameraConfig
         room.CameraRtspUrl = string.Empty;
     }
 
-    /// <summary>判断是否满足Is Allowed Query条件。</summary>
+    /// <summary>仅允许大华 /cam/realmonitor 查询串携带 channel（1–99）与 subtype（0/1）两个参数。</summary>
+    /// <param name="uri">待校验的 RTSP 地址。</param>
+    /// <returns>查询串为空或恰好为合法大华参数时返回 true。</returns>
     private static bool IsAllowedQuery(Uri uri)
     {
+        // 无查询参数直接允许。
         if (uri.Query.Length == 0)
         {
             return true;
         }
 
+        // 只有大华常见取流路径才允许查询参数，避免任意参数进入设备地址。
         if (!string.Equals(uri.AbsolutePath, "/cam/realmonitor", StringComparison.Ordinal))
         {
             return false;
         }
 
-        // query：组合后的查询或筛选条件。
+        // 必须且仅包含合法的 channel 与 subtype 各一个值。
         var query = QueryHelpers.ParseQuery(uri.Query);
         return query.Count == 2 &&
             query.TryGetValue("channel", out var channel) && channel.Count == 1 &&
@@ -189,7 +215,7 @@ public static class RoomCameraConfig
             return false;
         }
 
-        // ch：当前循环迭代出的元素。
+        // 仅允许字母数字、点与连字符，阻止路径、端口或凭据注入。
         foreach (var ch in host)
         {
             if (!char.IsLetterOrDigit(ch) && ch != '.' && ch != '-')
@@ -198,6 +224,7 @@ public static class RoomCameraConfig
             }
         }
 
+        // 拒绝空标签、前导/尾随点或连字符形式的非法主机名。
         return host != "." && !host.StartsWith('.') && !host.EndsWith('.') &&
             !host.StartsWith('-') && !host.EndsWith('-');
     }
@@ -205,12 +232,13 @@ public static class RoomCameraConfig
     /// <summary>拒绝回环、链路本地（含云元数据）、多播与未指定地址；允许摄像头常用私有网段。</summary>
     private static bool IsBlockedCameraAddress(IPAddress address)
     {
+        // 仅处理 IPv4；IPv6 与其他地址族一律拒绝。
         if (address.AddressFamily != AddressFamily.InterNetwork)
         {
             return true;
         }
 
-        // ipv4：保存ipv4值。
+        // 拒绝回环、0.0.0.0/8、169.254/16 链路本地及 224+ 多播/保留地址；允许常见私有网段。
         var ipv4 = address.GetAddressBytes();
         return IPAddress.IsLoopback(address)
             || ipv4[0] == 0

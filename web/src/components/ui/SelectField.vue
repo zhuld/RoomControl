@@ -6,133 +6,97 @@ import UiIcon from './UiIcon.vue'
 // 选项可携带可选的 swatch，用于在下拉项与触发器中渲染颜色块预览（如主题选择）。
 const props = withDefaults(
   defineProps<{
-    // modelValue 字段：存放model Value对应的状态、配置或业务数据。
     modelValue: string
-    // options 字段：存放供界面展示或处理的集合。
     options: { value: string; label: string; swatch?: string }[]
-    // label 字段：存放label对应的状态、配置或业务数据。
     label: string
-    // placeholder 字段：存放placeholder对应的状态、配置或业务数据。
     placeholder?: string
-    // disabled 字段：存放disabled对应的状态、配置或业务数据。
     disabled?: boolean
   }>(),
   { placeholder: '请选择', disabled: false },
 )
 
-// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
-// triggerEl 常量：保存trigger El的响应式界面状态。
+// triggerEl/popoverEl 用于定位与判断点击是否在浮层内；position 为浮层在视口内的坐标与宽度。
 const triggerEl = ref<HTMLButtonElement | null>(null)
-// popoverEl 常量：保存popover El的响应式界面状态。
 const popoverEl = ref<HTMLElement | null>(null)
-// open 常量：表示对应条件是否成立或功能是否启用。
 const open = ref(false)
-// position 常量：保存position的响应式界面状态。
 const position = ref({ x: 0, y: 0, width: 160 })
 
-// selectedIndex 常量：保存当前选中项或应用状态。
+// 由受控的 modelValue 反查当前选项的下标、显示文字与色块预览。
 const selectedIndex = computed(() => props.options.findIndex((option) => option.value === props.modelValue))
-// selectedLabel 常量：保存当前选中项或应用状态。
 const selectedLabel = computed(() => props.options.find((option) => option.value === props.modelValue)?.label ?? '')
-// selectedSwatch 常量：保存当前选中项或应用状态。
 const selectedSwatch = computed(() => props.options.find((option) => option.value === props.modelValue)?.swatch)
-// positionStyle 常量：根据依赖状态实时派生position Style。
 const positionStyle = computed(() => ({
-  // left 字段：存放left对应的状态、配置或业务数据。
   left: `${position.value.x}px`,
-  // top 字段：存放top对应的状态、配置或业务数据。
   top: `${position.value.y}px`,
-  // minWidth 字段：存放min Width对应的状态、配置或业务数据。
   minWidth: `${position.value.width}px`,
 }))
 
-// optionButtons：处理与option Buttons相关的输入并更新或返回调用方所需状态。
 function optionButtons() {
   return popoverEl.value ? [...popoverEl.value.querySelectorAll<HTMLButtonElement>('.select-option')] : []
 }
 
-// clampPosition：处理与clamp Position相关的输入并更新或返回调用方所需状态。
+// 按触发器位置与浮层实际尺寸做视口夹取：横向左右留 8px，下方空间不足时翻到触发器上方。
 function clampPosition() {
-  // trigger 常量：保存trigger的当前状态或计算值。
   const trigger = triggerEl.value
-  // popover 常量：保存popover的当前状态或计算值。
   const popover = popoverEl.value
   if (!trigger || !popover) return
-  // rect 常量：保存rect的当前状态或计算值。
   const rect = trigger.getBoundingClientRect()
-  // size 常量：保存筛选或汇总后的数量。
   const size = popover.getBoundingClientRect()
-  // margin 常量：保存margin的当前状态或计算值。
   const margin = 8
-  // x 常量：保存x的当前状态或计算值。
   const x = Math.max(margin, Math.min(rect.left, window.innerWidth - size.width - margin))
-  // maxY 常量：保存max Y的当前状态或计算值。
   const maxY = window.innerHeight - size.height - margin
-  // y 常量：保存y的当前状态或计算值。
   const y = rect.bottom + 4 > maxY ? Math.max(margin, rect.top - size.height - 4) : rect.bottom + 4
   position.value = { x, y, width: rect.width }
 }
 
-// openPopover：处理与open Popover相关的输入并更新或返回调用方所需状态。
+// 打开时先按触发器下方估算定位，渲染后夹取到视口内，并聚焦当前选中项（否则聚焦第一项）。
 async function openPopover() {
   if (props.disabled || open.value) return
-  // rect 常量：保存rect的当前状态或计算值。
   const rect = triggerEl.value?.getBoundingClientRect()
   position.value = { x: rect?.left ?? 0, y: (rect?.bottom ?? 0) + 4, width: rect?.width ?? 160 }
   open.value = true
-  // attachListeners 方法：执行该对象的attach Listeners操作并更新或返回所需状态。
   attachListeners()
   await nextTick()
-  // clampPosition 方法：执行该对象的clamp Position操作并更新或返回所需状态。
   clampPosition()
-  // optionButtons 方法：执行该对象的option Buttons操作并更新或返回所需状态。
   optionButtons()[Math.max(0, selectedIndex.value)]?.focus()
 }
 
-// closePopover：处理与close Popover相关的输入并更新或返回调用方所需状态。
+// 关闭浮层并移除全局监听；默认把焦点还给触发器。
 function closePopover(restoreFocus = true) {
   if (!open.value) return
   open.value = false
-  // detachListeners 方法：执行该对象的detach Listeners操作并更新或返回所需状态。
   detachListeners()
   if (restoreFocus) triggerEl.value?.focus()
 }
 
-// choose：处理与choose相关的输入并更新或返回调用方所需状态。
 function choose(value: string) {
-  // closePopover 方法：执行该对象的close Popover操作并更新或返回所需状态。
   closePopover()
   if (value !== props.modelValue) emit('update:modelValue', value)
 }
 
-// toggle：处理与toggle相关的输入并更新或返回调用方所需状态。
 function toggle() {
   if (open.value) closePopover()
   else void openPopover()
 }
 
-// handleTriggerKeydown：响应对应事件并同步应用状态。
 function handleTriggerKeydown(event: KeyboardEvent) {
   if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     void openPopover()
   } else if (event.key === 'Escape' && open.value) {
     event.preventDefault()
-    // closePopover 方法：执行该对象的close Popover操作并更新或返回所需状态。
     closePopover()
   }
 }
 
-// handleListKeydown：响应对应事件并同步应用状态。
+// 浮层内键盘导航：方向键循环移动、Home/End 跳首尾、Esc 关闭并阻止冒泡、Tab 关闭不抢焦点。
 function handleListKeydown(event: KeyboardEvent) {
-  // buttons 常量：保存buttons的当前状态或计算值。
   const buttons = optionButtons()
   if (!buttons.length) return
-  // index 常量：保存index的当前状态或计算值。
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
   if (event.key === 'ArrowDown') {
     event.preventDefault()
@@ -149,41 +113,33 @@ function handleListKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
-    // closePopover 方法：执行该对象的close Popover操作并更新或返回所需状态。
     closePopover()
   } else if (event.key === 'Tab') {
-    // closePopover 方法：执行该对象的close Popover操作并更新或返回所需状态。
     closePopover(false)
   }
 }
 
-// handlePointerDown：响应对应事件并同步应用状态。
 function handlePointerDown(event: PointerEvent) {
-  // target 常量：保存target的当前状态或计算值。
   const target = event.target as Node | null
   if (!target) return
   if (popoverEl.value?.contains(target) || triggerEl.value?.contains(target)) return
-  // closePopover 方法：执行该对象的close Popover操作并更新或返回所需状态。
   closePopover(false)
 }
 
 // 滚动与缩放只关闭“浮层之外”引起的位移；浮层自身滚动（长列表）必须保留。
 function handleGlobalClose(event: Event) {
-  // target 常量：保存target的当前状态或计算值。
   const target = event.target
   if (target instanceof Node && popoverEl.value?.contains(target)) return
-  // closePopover 方法：执行该对象的close Popover操作并更新或返回所需状态。
   closePopover(false)
 }
 
-// attachListeners：处理与attach Listeners相关的输入并更新或返回调用方所需状态。
+// 打开期间监听全局指针按下、滚动与窗口缩放，任一外部交互都会收起浮层。
 function attachListeners() {
   window.addEventListener('pointerdown', handlePointerDown, true)
   window.addEventListener('scroll', handleGlobalClose, true)
   window.addEventListener('resize', handleGlobalClose)
 }
 
-// detachListeners：处理与detach Listeners相关的输入并更新或返回调用方所需状态。
 function detachListeners() {
   window.removeEventListener('pointerdown', handlePointerDown, true)
   window.removeEventListener('scroll', handleGlobalClose, true)
@@ -197,8 +153,8 @@ watch(
   },
 )
 
+// 卸载时兜底移除全局监听；disabled 变为 true 时也立即收起浮层。
 onBeforeUnmount(() => {
-  // detachListeners 方法：执行该对象的detach Listeners操作并更新或返回所需状态。
   detachListeners()
 })
 </script>

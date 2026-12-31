@@ -6,17 +6,20 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public sealed class SiteTimeZone
 {
-    /// <summary>执行Site Time Zone的具体处理。</summary>
+    /// <summary>使用已解析的时区创建站点时区实例。</summary>
+    /// <param name="timeZone">目标时区信息。</param>
     private SiteTimeZone(TimeZoneInfo timeZone)
     {
         TimeZone = timeZone;
         Id = timeZone.Id;
     }
 
-    /// <summary>执行Site Time Zone的具体处理。</summary>
+    /// <summary>从配置 Site:TimeZoneId 读取站点时区；未配置时沿用服务器本地时区。</summary>
+    /// <param name="configuration">应用配置。</param>
+    /// <exception cref="InvalidOperationException">配置了无法识别的时区 ID 时抛出。</exception>
     public SiteTimeZone(IConfiguration configuration)
     {
-        // configured：从配置中读取的值。
+        // 未配置时保持旧部署行为，直接使用服务器本地时区。
         var configured = configuration["Site:TimeZoneId"];
         if (string.IsNullOrWhiteSpace(configured))
         {
@@ -25,6 +28,7 @@ public sealed class SiteTimeZone
             return;
         }
 
+        // 支持 IANA 与 Windows 时区 ID；无效配置在启动阶段即失败。
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(configured.Trim(), out var timeZone))
         {
             throw new InvalidOperationException(
@@ -35,19 +39,24 @@ public sealed class SiteTimeZone
         Id = timeZone.Id;
     }
 
-    /// <summary>获取或设置TimeZone的当前值。</summary>
+    /// <summary>站点当前生效的时区信息。</summary>
     public TimeZoneInfo TimeZone { get; }
 
     /// <summary>实际生效的时区 ID，便于诊断与界面展示。</summary>
     public string Id { get; }
 
-    /// <summary>执行For Time Zone的具体处理。</summary>
+    /// <summary>为测试或内部调用直接基于指定时区创建实例。</summary>
+    /// <param name="timeZone">目标时区信息。</param>
+    /// <returns>使用该时区的站点时区实例。</returns>
     public static SiteTimeZone ForTimeZone(TimeZoneInfo timeZone) => new(timeZone);
 
     /// <summary>把界面上填写的墙上时间按站点时区转换为 UTC；不存在的 DST 时间直接拒绝。</summary>
+    /// <param name="localWallTime">界面填写的本地墙上时间，忽略其原有 Kind。</param>
+    /// <returns>对应的 UTC 时间。</returns>
+    /// <exception cref="ArgumentException">本地时间处于夏令时跳过的区间而不存在时抛出。</exception>
     public DateTimeOffset ToUtc(DateTime localWallTime)
     {
-        // unspecified：保存unspecified值。
+        // 输入按墙上时间处理为 Unspecified，再由站点时区赋予偏移。
         var unspecified = DateTime.SpecifyKind(localWallTime, DateTimeKind.Unspecified);
         if (TimeZone.IsInvalidTime(unspecified))
         {

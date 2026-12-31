@@ -18,11 +18,10 @@ public sealed class AuditLogTargetResolver(
     /// <returns>操作对象，无法解析时为 null。</returns>
     public async Task<AuditTarget?> ResolveAsync(HttpContext context)
     {
-        // values：保存values值。
         var values = context.Request.RouteValues;
+        // 回收站片段在媒体库中，需要额外查询所属教室与原始文件名。
         if (TryGetId(values, "trashId", out var trashId))
         {
-            // item：异步操作返回的 本次正在处理的集合元素。
             if (mediaService is null)
                 return new AuditTarget($"回收站录像 {trashId}");
             var item = await mediaService.GetTrashAuditInfoAsync(trashId, CancellationToken.None);
@@ -81,10 +80,9 @@ public sealed class AuditLogTargetResolver(
             return null;
         }
 
-        // segments：待处理或已查询的录像片段集合。
+        // 取路径各段，期望形如 /api/{resource}/{id}。
         var segments = (uri.IsAbsoluteUri ? uri.AbsolutePath : location)
             .Split('/', StringSplitOptions.RemoveEmptyEntries);
-        // 期望形如 /api/{resource}/{id}
         if (segments.Length < 3 || !Guid.TryParse(segments[^1], out var id))
         {
             return null;
@@ -92,10 +90,12 @@ public sealed class AuditLogTargetResolver(
         return await ResolveAsync(segments[^2].ToLowerInvariant(), id);
     }
 
-    /// <summary>执行解析或确定Resolve处理。</summary>
+    /// <summary>按资源类型与对象主键查询数据库，拼出可读的审计对象标签。</summary>
+    /// <param name="resource">资源名（路由中的复数段，如 joins、rooms）。</param>
+    /// <param name="id">对象主键。</param>
+    /// <returns>可读标签；资源类型未知时返回 null，对象已不存在时退化为“类型 + ID”。</returns>
     private async Task<AuditTarget?> ResolveAsync(string resource, Guid id)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await dbContextFactory.CreateDbContextAsync(CancellationToken.None);
         switch (resource)
         {
@@ -114,7 +114,6 @@ public sealed class AuditLogTargetResolver(
                 }
             case "schedules":
                 {
-                    // schedule：异步操作返回的 当前计划或计划项。
                     var schedule = await db.Schedules.AsNoTracking()
                         .Where(item => item.Id == id)
                         .Select(item => new { item.Name, item.RoomName })
@@ -125,7 +124,6 @@ public sealed class AuditLogTargetResolver(
                 }
             case "manual-tasks":
                 {
-                    // task：异步操作返回的 当前待执行或正在执行的任务。
                     var task = await db.ManualTasks.AsNoTracking()
                         .Where(item => item.Id == id)
                         .Select(item => new
@@ -139,7 +137,7 @@ public sealed class AuditLogTargetResolver(
                         return new AuditTarget($"手动任务 {id}");
                     }
 
-                    // scope：保存scope值。
+                    // 多间教室时概括为“首间教室等 N 间”，单间直接显示教室名。
                     var scope = task.RoomNames.Count > 1
                         ? $"教室「{task.RoomNames[0]}」等 {task.RoomNames.Count} 间"
                         : $"教室「{task.RoomNames.FirstOrDefault() ?? "—"}」";
@@ -147,7 +145,6 @@ public sealed class AuditLogTargetResolver(
                 }
             case "controllers":
                 {
-                    // controller：异步操作返回的 当前控制器对象。
                     var controller = await db.Controllers.AsNoTracking()
                         .Where(item => item.Id == id)
                         .Select(item => new { item.Name, Room = item.Room })
@@ -161,7 +158,6 @@ public sealed class AuditLogTargetResolver(
                 return await ResolveScheduleGroupAsync(id);
             case "rooms":
                 {
-                    // room：异步操作返回的 当前关联的教室。
                     var room = await db.Rooms.AsNoTracking()
                         .Where(item => item.Id == id)
                         .SingleOrDefaultAsync();
@@ -171,7 +167,6 @@ public sealed class AuditLogTargetResolver(
                 }
             case "buildings":
                 {
-                    // name：异步操作返回的 用于匹配或展示的名称。
                     var name = await db.Buildings.AsNoTracking()
                         .Where(item => item.Id == id)
                         .Select(item => item.Name)
@@ -180,7 +175,6 @@ public sealed class AuditLogTargetResolver(
                 }
             case "floors":
                 {
-                    // floor：保存floor值。
                     var floor = await db.Floors.AsNoTracking()
                         .Where(item => item.Id == id)
                         .Select(item => new { item.Name, BuildingName = item.Building.Name })
@@ -191,7 +185,6 @@ public sealed class AuditLogTargetResolver(
                 }
             case "users":
                 {
-                    // username：保存username值。
                     var username = await db.Users.AsNoTracking()
                         .Where(item => item.Id == id)
                         .Select(item => item.Username)
@@ -204,11 +197,11 @@ public sealed class AuditLogTargetResolver(
     }
 
     /// <summary>计划任务按组操作时，用组内任一目标拼出任务名与教室范围。</summary>
+    /// <param name="groupId">计划任务分组标识。</param>
+    /// <returns>任务标签；组内无记录时退化为“定时任务 + 分组 ID”。</returns>
     private async Task<AuditTarget?> ResolveScheduleGroupAsync(Guid groupId)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await dbContextFactory.CreateDbContextAsync(CancellationToken.None);
-        // schedules：保存schedules值。
         var schedules = await db.Schedules.AsNoTracking()
             .WhereGroup(groupId)
             .Select(item => new { item.Name, item.RoomName })
@@ -218,9 +211,8 @@ public sealed class AuditLogTargetResolver(
             return new AuditTarget($"定时任务 {groupId}");
         }
 
-        // first：保存first值。
+        // 同一任务按教室拆成多条记录；条目数即覆盖的教室数。
         var first = schedules[0];
-        // scope：保存scope值。
         var scope = schedules.Count > 1
             ? $"教室「{first.RoomName}」等 {schedules.Count} 间"
             : $"教室「{first.RoomName}」";

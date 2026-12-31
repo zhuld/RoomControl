@@ -20,13 +20,9 @@ import {
   MAX_JOIN_NUMBER,
   MAX_NAME_LENGTH,
   MIN_JOIN_NUMBER,
-  // ControllerTypeOption 类型：限定Controller Type Option可用的数据形状或取值。
   type ControllerTypeOption,
-  // JoinMapping 类型：限定Join Mapping可用的数据形状或取值。
   type JoinMapping,
-  // Room 类型：限定Room可用的数据形状或取值。
   type Room,
-  // SettingsSection 类型：限定Settings Section可用的数据形状或取值。
   type SettingsSection,
 } from '../../types'
 import ContextMenu from '../ui/ContextMenu.vue'
@@ -38,114 +34,85 @@ import StatusPill from '../ui/StatusPill.vue'
 import UiIcon from '../ui/UiIcon.vue'
 
 import { menuSeparator, type MenuItem } from '../../lib/menu'
-// props 常量：保存props的当前状态或计算值。
 const props = defineProps<{
-  // rooms 字段：存放供界面展示或处理的集合。
   rooms: Room[]
-  // controllerTypes 字段：存放controller Types对应的状态、配置或业务数据。
   controllerTypes: ControllerTypeOption[]
-  // modelValue 字段：存放model Value对应的状态、配置或业务数据。
   modelValue: string
 }>()
 
-// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
   'update:modelValue': [roomId: string]
-  // roomsChanged 字段：存放rooms Changed对应的状态、配置或业务数据。
   roomsChanged: []
-  // notify 字段：存放notify对应的状态、配置或业务数据。
   notify: [payload: { message: string; isError: boolean }]
-  // navigate 字段：存放navigate对应的状态、配置或业务数据。
   navigate: [section: SettingsSection]
-  // selectRoom 字段：存放select Room对应的状态、配置或业务数据。
   selectRoom: [roomId: string]
 }>()
 
-// busy、run 常量：分别保存解构或声明所得的字段或状态。
+// busy/run 统一管理请求中状态和成功/失败通知；危险操作共用全局确认框。
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
-// confirmAction 常量：保存confirm Action的当前状态或计算值。
 const confirmAction = useConfirm({ actionLabel: '确认执行' })
 
-// configuredRoomId 常量：保存关联对象的唯一标识。
+// 当前正在配置的教室 ID，以 v-model 方式受控读写父级选中项。
 const configuredRoomId = computed({
-  // get 字段：存放get对应的状态、配置或业务数据。
   get: () => props.modelValue,
-  // set 字段：存放set对应的状态、配置或业务数据。
   set: (roomId: string) => emit('update:modelValue', roomId),
 })
 
-// controllerForm 常量：保存controller Form的当前状态或计算值。
+// 中控连接表单：adapterType 对应服务端能力列表，host/port/ipid 可被类型默认值补齐。
 const controllerForm = reactive({
-  // adapterType 字段：存放adapter Type对应的状态、配置或业务数据。
   adapterType: '',
-  // host 字段：存放host对应的状态、配置或业务数据。
   host: '',
-  // port 字段：存放port对应的状态、配置或业务数据。
   port: 0,
-  // ipid 字段：存放关联对象的唯一标识。
   ipid: 0,
-  // enabled 字段：表示对应条件是否成立或功能是否启用。
   enabled: true,
 })
 
 // 密码不回显，留空即沿用已保存的密码。
 const cameraForm = reactive({
   ...cameraAddressFromUrl(''),
-  // username 字段：存放username对应的状态、配置或业务数据。
   username: '',
-  // password 字段：存放password对应的状态、配置或业务数据。
   password: '',
 })
 
-// generatedCameraUrl 常量：根据依赖状态实时派生generated Camera Url。
+// 根据品牌、地址、端口、通道与码流实时拼出 RTSP 地址；自定义品牌直接使用手填 URL。
 const generatedCameraUrl = computed(() => cameraRtspUrl(cameraForm))
 
-// adapterTypeOptions 常量：保存界面选项及展示元数据。
+// 把服务端中控类型能力列表转换成下拉选项。
 const adapterTypeOptions = computed(() =>
   props.controllerTypes.map((type) => ({ value: type.key, label: type.displayName })),
 )
 // 添加与编辑共用同一份表单状态，joinDialogTargetId 为空表示新建。
 const joinForm = reactive({
-  // name 字段：存放name对应的状态、配置或业务数据。
   name: '',
-  // sendJoinNumber 字段：存放send Join Number对应的状态、配置或业务数据。
   sendJoinNumber: 1,
-  // stateJoinNumber 字段：存放state Join Number对应的状态、配置或业务数据。
   stateJoinNumber: 2,
-  // enableJoinNumber 字段：存放enable Join Number对应的状态、配置或业务数据。
   enableJoinNumber: 0 as number | null,
-  // showConfirmationPopup 字段：存放show Confirmation Popup对应的状态、配置或业务数据。
   showConfirmationPopup: true,
 })
-// joinDialogOpen 常量：表示对应条件是否成立或功能是否启用。
+// 控制点新增/编辑弹窗状态：targetId 为空表示新建，version 为编辑时提交的乐观锁版本。
 const joinDialogOpen = ref(false)
-// joinDialogTargetId 常量：保存关联对象的唯一标识。
 const joinDialogTargetId = ref('')
-// joinDialogVersion 常量：保存join Dialog Version的响应式界面状态。
 const joinDialogVersion = ref<number | null>(null)
-// copyingJoin 常量：保存copying Join的响应式界面状态。
+// 复制弹窗状态：copyingJoin 非空表示复制单个控制点，copyingAll 表示复制当前中控全部控制点；
+// copyTargetControllerIds 保存目标教室的中控 ID。
 const copyingJoin = ref<JoinMapping | null>(null)
-// copyingAll 常量：保存copying All的响应式界面状态。
 const copyingAll = ref(false)
-// copyTargetControllerIds 常量：保存关联对象标识的集合。
 const copyTargetControllerIds = ref<string[]>([])
 
 // 控制点顺序以接口返回的 SortOrder 为准，拖拽时先更新本地列表再保存。
 const joinRows = ref<JoinMapping[]>([])
-// draggingJoinId 常量：保存关联对象的唯一标识。
+// draggingJoinId 为拖拽来源控制点，dragOverJoinId 为当前悬停目标，用于拖拽样式反馈。
 const draggingJoinId = ref('')
-// dragOverJoinId 常量：保存关联对象的唯一标识。
 const dragOverJoinId = ref('')
 
-// sortedRooms 常量：保存待展示或处理的对象集合。
 const sortedRooms = computed(() => sortRoomsByLocation(props.rooms))
 // 中控页使用楼栋 → 楼层 → 教室三级选择，并保留列表快速浏览。
 const controllerGroups = computed(() => groupRoomsByBuilding(sortedRooms.value))
-// configuredRoom 常量：根据依赖状态实时派生configured Room。
+// 按选中 ID 定位教室对象（含其中控、控制点与摄像头配置），不存在时为空。
 const configuredRoom = computed(
   () => props.rooms.find((room) => room.id === configuredRoomId.value) ?? null,
 )
-// copyTargetRooms 常量：保存待展示或处理的对象集合。
+// 可复制的目标教室：仅包含已接入中控、且不是当前教室中控的其他教室。
 const copyTargetRooms = computed(() =>
   sortedRooms.value.filter(
     (room) => room.controller && room.controller.id !== configuredRoom.value?.controller?.id,
@@ -161,7 +128,6 @@ const sendJoinConflict = computed(() =>
 
 // 控制点名称同样在同一中控内唯一。
 const duplicateJoinName = computed(() => {
-  // name 常量：保存name的当前状态或计算值。
   const name = joinForm.name.trim()
   if (!name) return null
   return joinRows.value.find(
@@ -169,12 +135,11 @@ const duplicateJoinName = computed(() => {
   ) ?? null
 })
 
+// 切换教室时分别用该教室的中控连接与摄像头配置重置两份表单。
 watch(
   configuredRoomId,
   () => {
-    // fillControllerForm 方法：执行该对象的fill Controller Form操作并更新或返回所需状态。
     fillControllerForm()
-    // fillCameraForm 方法：执行该对象的fill Camera Form操作并更新或返回所需状态。
     fillCameraForm()
   },
   { immediate: true },
@@ -189,6 +154,7 @@ watch(
   { immediate: true },
 )
 
+// 教室或中控数据刷新时，把服务端控制点列表复制到本地可拖拽排序的 joinRows。
 watch(
   () => configuredRoom.value?.controller?.joins,
   (joins) => {
@@ -197,11 +163,9 @@ watch(
   { immediate: true },
 )
 
-// fillControllerForm：处理与fill Controller Form相关的输入并更新或返回调用方所需状态。
+// 用当前教室已保存的中控连接回填表单；尚未接入时采用首个中控类型的默认主机/端口/IPID。
 function fillControllerForm() {
-  // controller 常量：保存controller的当前状态或计算值。
   const controller = configuredRoom.value?.controller
-  // adapterType 常量：保存adapter Type的当前状态或计算值。
   const adapterType =
     props.controllerTypes.find((type) => type.key === controller?.adapterType) ?? props.controllerTypes[0]
   controllerForm.adapterType = controller?.adapterType ?? adapterType?.key ?? ''
@@ -211,13 +175,11 @@ function fillControllerForm() {
   controllerForm.enabled = controller?.enabled ?? true
 }
 
-// fillCameraForm：处理与fill Camera Form相关的输入并更新或返回调用方所需状态。
+// 将当前教室的摄像头配置解析回品牌、地址、通道、码流与账号表单。
 function fillCameraForm() {
-  // applyCameraForm 方法：执行该对象的apply Camera Form操作并更新或返回所需状态。
   applyCameraForm(configuredRoom.value?.camera ?? null)
 }
 
-// applyCameraForm：处理与apply Camera Form相关的输入并更新或返回调用方所需状态。
 function applyCameraForm(camera: Room['camera']) {
   Object.assign(cameraForm, cameraAddressFromUrl(camera?.cameraRtspUrl ?? ''))
   cameraForm.username = camera?.cameraUsername ?? ''
@@ -225,114 +187,87 @@ function applyCameraForm(camera: Room['camera']) {
   cameraForm.password = ''
 }
 
-// saveController：处理与save Controller相关的输入并更新或返回调用方所需状态。
+// 保存中控连接：已有中控走 PUT 更新，首次接入通过 /api/rooms/:id/controller POST 创建；
+// 成功后通知父级重新加载教室数据，后台会按新配置自动重连。
 async function saveController() {
-  // room 常量：保存room的当前状态或计算值。
   const room = configuredRoom.value
   if (!room) return
   // 中控类型来自服务端能力列表，为空时不再由原生 required 拦截，这里对齐同样的提示。
   if (!controllerForm.adapterType) {
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '请选择中控类型。', isError: true })
     return
   }
-  // controller 常量：保存controller的当前状态或计算值。
   const controller = room.controller
   await run(async () => {
     // 已有连接使用 PUT 更新；首次接入则通过房间子资源创建。
     if (controller) {
       await request(`/api/controllers/${controller.id}`, {
-        // method 字段：存放method对应的状态、配置或业务数据。
         method: 'PUT',
-        // body 字段：存放body对应的状态、配置或业务数据。
         body: JSON.stringify(controllerForm),
       })
     } else {
       await request(`/api/rooms/${room.id}/controller`, {
-        // method 字段：存放method对应的状态、配置或业务数据。
         method: 'POST',
-        // body 字段：存放body对应的状态、配置或业务数据。
         body: JSON.stringify({
-          // adapterType 字段：存放adapter Type对应的状态、配置或业务数据。
           adapterType: controllerForm.adapterType,
-          // host 字段：存放host对应的状态、配置或业务数据。
           host: controllerForm.host,
-          // port 字段：存放port对应的状态、配置或业务数据。
           port: controllerForm.port,
-          // ipid 字段：存放关联对象的唯一标识。
           ipid: controllerForm.ipid,
         }),
       })
     }
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
   }, controller ? `中控「${controller.name}」配置已更新` : '中控接入配置已保存，后台正在连接')
 }
 
-// saveCamera：处理与save Camera相关的输入并更新或返回调用方所需状态。
+// 保存摄像头：提交实时生成的 RTSP 地址（为空即移除）与账号密码；成功后清空密码输入。
 async function saveCamera() {
-  // room 常量：保存room的当前状态或计算值。
   const room = configuredRoom.value
   if (!room) return
-  // rtspUrl 常量：保存rtsp Url的当前状态或计算值。
   const rtspUrl = generatedCameraUrl.value
   await run(async () => {
     await request(`/api/rooms/${room.id}/camera`, {
-      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'PUT',
-      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify({
         rtspUrl,
-        // username 字段：存放username对应的状态、配置或业务数据。
         username: cameraForm.username.trim(),
-        // password 字段：存放password对应的状态、配置或业务数据。
         password: cameraForm.password,
       }),
     })
     cameraForm.password = ''
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
   }, rtspUrl ? `教室「${room.name}」摄像头配置已保存` : `教室「${room.name}」摄像头已移除`)
 }
 
-// clearCamera：清空相应状态、选择或提示。
+// 移除摄像头：确认后提交空 rtspUrl，重置摄像头表单并通知父级。
 async function clearCamera() {
-  // room 常量：保存room的当前状态或计算值。
   const room = configuredRoom.value
   if (!room) return
   if (!(await confirmAction(`移除教室「${room.name}」的网络摄像头配置？操作台将不再显示画面。`))) return
   await run(async () => {
     await request(`/api/rooms/${room.id}/camera`, {
-      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'PUT',
-      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify({ rtspUrl: '' }),
     })
-    // applyCameraForm 方法：执行该对象的apply Camera Form操作并更新或返回所需状态。
     applyCameraForm(null)
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
   }, `教室「${room.name}」摄像头已移除`)
 }
 
-// deleteController：移除相应数据或状态。
+// 移除中控及其控制点与关联定时任务，需二次确认。
 async function deleteController() {
-  // controller 常量：保存controller的当前状态或计算值。
   const controller = configuredRoom.value?.controller
   if (!controller) return
   if (!(await confirmAction(`移除中控「${controller.name}」及其控制点？关联的定时任务会一并删除。`))) return
   await run(async () => {
     await request(`/api/controllers/${controller.id}`, { method: 'DELETE' })
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
   }, `中控「${controller.name}」已移除`)
 }
 
-// nextAvailableSendJoinNumber：处理与next Available Send Join Number相关的输入并更新或返回调用方所需状态。
+// 从最小 Join 号开始查找首个未被占用的发送 Join，用于新建控制点默认值。
 function nextAvailableSendJoinNumber(): number {
-  // used 常量：保存used的当前状态或计算值。
   const used = new Set(joinRows.value.map((join) => join.sendJoinNumber))
-  // candidate 变量：保存相关事件或状态的时间值。
   let candidate = MIN_JOIN_NUMBER
   while (used.has(candidate) && candidate < MAX_JOIN_NUMBER) {
     candidate += 1
@@ -340,7 +275,6 @@ function nextAvailableSendJoinNumber(): number {
   return candidate
 }
 
-// openCreateJoin：处理与open Create Join相关的输入并更新或返回调用方所需状态。
 function openCreateJoin() {
   joinDialogTargetId.value = ''
   joinDialogVersion.value = null
@@ -353,7 +287,7 @@ function openCreateJoin() {
   joinDialogOpen.value = true
 }
 
-// openEditJoin：处理与open Edit Join相关的输入并更新或返回调用方所需状态。
+// 打开编辑弹窗：记录 ID 与版本号并回填控制点配置。
 function openEditJoin(join: JoinMapping) {
   joinDialogTargetId.value = join.id
   joinDialogVersion.value = join.version
@@ -365,20 +299,19 @@ function openEditJoin(join: JoinMapping) {
   joinDialogOpen.value = true
 }
 
-// closeJoinDialog：处理与close Join Dialog相关的输入并更新或返回调用方所需状态。
+// 关闭控制点弹窗并清除编辑目标与版本。
 function closeJoinDialog() {
   joinDialogOpen.value = false
   joinDialogTargetId.value = ''
   joinDialogVersion.value = null
 }
 
-// submitJoin：处理与submit Join相关的输入并更新或返回调用方所需状态。
+// 提交控制点：校验名称、Join 号范围、发送 Join 冲突与重名；
+// 编辑时携带 version 走 PUT，新建走 POST 并关闭弹窗。
 async function submitJoin() {
   if (busy.value) return
-  // controller 常量：保存controller的当前状态或计算值。
   const controller = configuredRoom.value?.controller
   if (!controller) return
-  // name 常量：保存name的当前状态或计算值。
   const name = joinForm.name.trim()
   if (
     !name ||
@@ -387,46 +320,33 @@ async function submitJoin() {
     !isValidOptionalJoinNumber(joinForm.enableJoinNumber)
   ) {
     emit('notify', {
-      // message 字段：存放操作失败信息或提示文本。
       message: `请填写控制点名称，并确保发送、状态 Join 在 ${MIN_JOIN_NUMBER} 到 ${MAX_JOIN_NUMBER} 之间；使能 Join 可为 0 或 ${MIN_JOIN_NUMBER} 到 ${MAX_JOIN_NUMBER}。`,
-      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: true,
     })
     return
   }
   if (sendJoinConflict.value) {
     emit('notify', {
-      // message 字段：存放操作失败信息或提示文本。
       message: `发送 Join ${joinForm.sendJoinNumber} 已被控制点「${sendJoinConflict.value.name}」占用，请改用其他发送 Join。`,
-      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: true,
     })
     return
   }
   if (duplicateJoinName.value) {
     emit('notify', {
-      // message 字段：存放操作失败信息或提示文本。
       message: `控制点「${duplicateJoinName.value.name}」已存在，请使用其他名称。`,
-      // isError 字段：表示对应条件是否成立或功能是否启用。
       isError: true,
     })
     return
   }
 
-  // targetId 常量：保存关联对象的唯一标识。
   const targetId = joinDialogTargetId.value
-  // payload 常量：保存payload的当前状态或计算值。
   const payload = {
     name,
-    // sendJoinNumber 字段：存放send Join Number对应的状态、配置或业务数据。
     sendJoinNumber: joinForm.sendJoinNumber,
-    // stateJoinNumber 字段：存放state Join Number对应的状态、配置或业务数据。
     stateJoinNumber: joinForm.stateJoinNumber,
-    // enableJoinNumber 字段：存放enable Join Number对应的状态、配置或业务数据。
     enableJoinNumber: Number(joinForm.enableJoinNumber) || 0,
-    // showConfirmationPopup 字段：存放show Confirmation Popup对应的状态、配置或业务数据。
     showConfirmationPopup: joinForm.showConfirmationPopup,
-    // version 字段：存放version对应的状态、配置或业务数据。
     version: targetId ? joinDialogVersion.value : undefined,
   }
   await run(async () => {
@@ -435,87 +355,65 @@ async function submitJoin() {
     } else {
       await request(`/api/controllers/${controller.id}/joins`, { method: 'POST', body: JSON.stringify(payload) })
     }
-    // closeJoinDialog 方法：执行该对象的close Join Dialog操作并更新或返回所需状态。
     closeJoinDialog()
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
   }, targetId ? `控制点「${name}」已更新` : `控制点「${name}」已添加`)
 }
 
-// deleteJoin：移除相应数据或状态。
+// 删除控制点：确认后按 version 删除，关联定时任务会一并删除。
 async function deleteJoin(join: JoinMapping) {
   if (!(await confirmAction(`删除控制点「${join.name}」？关联的定时任务会一并删除。`,
     { title: '删除手动任务', actionLabel: '确认删除', tone: 'danger' },
   ))) return
   await run(async () => {
     await request(`/api/joins/${join.id}?version=${join.version}`, { method: 'DELETE' })
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
   }, `控制点「${join.name}」已删除`)
 }
 
 
-// testJoin：处理与test Join相关的输入并更新或返回调用方所需状态。
+// 测试控制点：确认后向中控发送一次脉冲指令，仅在线中控可用。
 async function testJoin(join: JoinMapping) {
   if (!(await confirmAction(`测试控制点「${join.name}」？将发送一次脉冲指令。`))) return
   await run(async () => {
     await request(`/api/joins/${join.id}/pulse`, { method: 'POST' })
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: `已测试控制点「${join.name}」`, isError: false })
   }, `控制点「${join.name}」测试已发送`)
 }
 
-// joinContextMenuItems：处理与join Context Menu Items相关的输入并更新或返回调用方所需状态。
+// 控制点行右键菜单：复制到其他教室、编辑、测试（中控在线才可用）、删除。
 function joinContextMenuItems(join: JoinMapping): MenuItem[] {
   return [
     {
-      // key 字段：存放key对应的状态、配置或业务数据。
       key: `join-copy-${join.id}`,
-      // label 字段：存放label对应的状态、配置或业务数据。
       label: '复制到教室',
-      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'copy',
-      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => openCopyJoin(join),
     },
     {
-      // key 字段：存放key对应的状态、配置或业务数据。
       key: `join-edit-${join.id}`,
-      // label 字段：存放label对应的状态、配置或业务数据。
       label: '编辑',
-      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'edit',
-      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => openEditJoin(join),
     },
     {
-      // key 字段：存放key对应的状态、配置或业务数据。
       key: `join-test-${join.id}`,
-      // label 字段：存放label对应的状态、配置或业务数据。
       label: '测试',
-      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'play',
-      // disabled 字段：存放disabled对应的状态、配置或业务数据。
       disabled: !configuredRoom.value?.controller?.isOnline,
-      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => void testJoin(join),
     },
     menuSeparator('sep-delete'),
     {
-      // key 字段：存放key对应的状态、配置或业务数据。
       key: `join-delete-${join.id}`,
-      // label 字段：存放label对应的状态、配置或业务数据。
       label: '删除',
-      // icon 字段：存放icon对应的状态、配置或业务数据。
       icon: 'x',
-      // danger 字段：存放danger对应的状态、配置或业务数据。
       danger: true,
-      // onSelect 字段：存放on Select对应的状态、配置或业务数据。
       onSelect: () => void deleteJoin(join),
     },
   ]
 }
-// startJoinDrag：处理与start Join Drag相关的输入并更新或返回调用方所需状态。
+// 控制点拖拽排序：dragstart 记录来源并写入 dataTransfer，dragover 标记目标，drop 后重排保存。
 function startJoinDrag(event: DragEvent, join: JoinMapping) {
   draggingJoinId.value = join.id
   dragOverJoinId.value = ''
@@ -525,7 +423,7 @@ function startJoinDrag(event: DragEvent, join: JoinMapping) {
   }
 }
 
-// dragJoinOver：处理与drag Join Over相关的输入并更新或返回调用方所需状态。
+// 仅允许把拖拽项放到其他控制点上，标记悬停目标供样式高亮。
 function dragJoinOver(event: DragEvent, join: JoinMapping) {
   if (!draggingJoinId.value || draggingJoinId.value === join.id) return
   event.preventDefault()
@@ -533,33 +431,25 @@ function dragJoinOver(event: DragEvent, join: JoinMapping) {
   dragOverJoinId.value = join.id
 }
 
-// clearJoinDragOver：清空相应状态、选择或提示。
 function clearJoinDragOver(join: JoinMapping) {
   if (dragOverJoinId.value === join.id) dragOverJoinId.value = ''
 }
 
-// endJoinDrag：处理与end Join Drag相关的输入并更新或返回调用方所需状态。
 function endJoinDrag() {
   draggingJoinId.value = ''
   dragOverJoinId.value = ''
 }
 
-// dropJoin：处理与drop Join相关的输入并更新或返回调用方所需状态。
+// 放置控制点：把来源项移到目标位置，先更新本地列表再异步保存完整顺序。
 function dropJoin(event: DragEvent, target: JoinMapping) {
   event.preventDefault()
-  // sourceId 常量：保存关联对象的唯一标识。
   const sourceId = draggingJoinId.value
-  // endJoinDrag 方法：执行该对象的end Join Drag操作并更新或返回所需状态。
   endJoinDrag()
   if (!sourceId || sourceId === target.id) return
 
-  // previous 常量：保存previous的当前状态或计算值。
   const previous = [...joinRows.value]
-  // rows 常量：保存rows的当前状态或计算值。
   const rows = [...previous]
-  // from 常量：保存from的当前状态或计算值。
   const from = rows.findIndex((join) => join.id === sourceId)
-  // to 常量：保存to的当前状态或计算值。
   const to = rows.findIndex((join) => join.id === target.id)
   if (from < 0 || to < 0) return
 
@@ -568,120 +458,98 @@ function dropJoin(event: DragEvent, target: JoinMapping) {
   void saveJoinOrder(previous)
 }
 
-// saveJoinOrder：处理与save Join Order相关的输入并更新或返回调用方所需状态。
+// 保存控制点顺序（提交 mappingIds）：成功后通知父级刷新，失败恢复到拖拽前顺序。
 async function saveJoinOrder(previous: JoinMapping[]) {
-  // controller 常量：保存controller的当前状态或计算值。
   const controller = configuredRoom.value?.controller
   if (!controller) return
   busy.value = true
   try {
     await request(`/api/controllers/${controller.id}/joins/order`, {
-      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'PUT',
-      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify({ mappingIds: joinRows.value.map((join) => join.id) }),
     })
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: '控制点顺序已更新', isError: false })
   } catch (error) {
     // 保存失败时恢复拖拽前的顺序，避免界面与服务端不一致。
     joinRows.value = previous
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: toErrorMessage(error), isError: true })
   } finally {
     busy.value = false
   }
 }
 
-// openCopyJoin：处理与open Copy Join相关的输入并更新或返回调用方所需状态。
+// 打开「复制单个控制点」弹窗并清空目标选择。
 function openCopyJoin(join: JoinMapping) {
   copyingJoin.value = join
   copyingAll.value = false
   copyTargetControllerIds.value = []
 }
 
-// openCopyAll：处理与open Copy All相关的输入并更新或返回调用方所需状态。
+// 打开「复制全部控制点」弹窗并清空目标选择。
 function openCopyAll() {
   copyingJoin.value = null
   copyingAll.value = true
   copyTargetControllerIds.value = []
 }
 
-// selectAllCopyTargets：将当前可用集合全部加入选择范围。
 function selectAllCopyTargets() {
   copyTargetControllerIds.value = copyTargetRooms.value
     .map((room) => room.controller?.id)
     .filter((id): id is string => Boolean(id))
 }
 
-// clearCopyTargets：清空相应状态、选择或提示。
 function clearCopyTargets() {
   copyTargetControllerIds.value = []
 }
 
-// closeCopyJoin：处理与close Copy Join相关的输入并更新或返回调用方所需状态。
+// 关闭复制弹窗并清空复制模式与目标选择。
 function closeCopyJoin() {
   copyingJoin.value = null
   copyingAll.value = false
   copyTargetControllerIds.value = []
 }
 
-// copyJoin：处理与copy Join相关的输入并更新或返回调用方所需状态。
+// 执行复制：单个控制点走 /api/joins/:id/copy，全部走 /api/controllers/:id/joins/copy-all，
+// 请求体为目标中控 ID 列表；成功后关闭弹窗、通知父级并按返回数量提示。
 async function copyJoin() {
   if (copyTargetControllerIds.value.length === 0) return
   if (!copyingJoin.value && !copyingAll.value) return
-  // joinName 常量：保存join Name的当前状态或计算值。
   const joinName = copyingJoin.value?.name
-  // controller 常量：保存controller的当前状态或计算值。
   const controller = configuredRoom.value?.controller
   if (!controller) return
-  // isCopyAll 常量：表示对应条件是否成立或功能是否启用。
   const isCopyAll = copyingAll.value
   busy.value = true
   try {
-    // path 常量：保存path的当前状态或计算值。
     const path = copyingJoin.value
       ? `/api/joins/${copyingJoin.value.id}/copy`
       : `/api/controllers/${controller.id}/joins/copy-all`
-    // response 常量：保存response的当前状态或计算值。
     const response = await request(path, {
-      // method 字段：存放method对应的状态、配置或业务数据。
       method: 'POST',
-      // body 字段：存放body对应的状态、配置或业务数据。
       body: JSON.stringify({ controllerIds: copyTargetControllerIds.value }),
     })
-    // result 常量：保存result的当前状态或计算值。
     const result = (await response.json()) as { copiedCount: number; controlPointCount?: number }
-    // closeCopyJoin 方法：执行该对象的close Copy Join操作并更新或返回所需状态。
     closeCopyJoin()
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('roomsChanged')
     if (isCopyAll) {
       emit('notify', {
-        // message 字段：存放操作失败信息或提示文本。
         message: `已向 ${result.copiedCount} 个教室复制全部 ${result.controlPointCount ?? 0} 个控制点`,
-        // isError 字段：表示对应条件是否成立或功能是否启用。
         isError: false,
       })
     } else {
       emit('notify', {
-        // message 字段：存放操作失败信息或提示文本。
         message: `控制点“${joinName}”已复制到 ${result.copiedCount} 个教室`,
-        // isError 字段：表示对应条件是否成立或功能是否启用。
         isError: false,
       })
     }
   } catch (error) {
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('notify', { message: toErrorMessage(error), isError: true })
   } finally {
     busy.value = false
   }
 }
 
-// isValidJoinNumber：判断输入是否满足相应条件并返回布尔结果。
+// 合法 Join 号须为 MIN_JOIN_NUMBER–MAX_JOIN_NUMBER 之间的整数。
 function isValidJoinNumber(value: unknown): value is number {
   return (
     typeof value === 'number' &&

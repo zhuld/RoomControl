@@ -10,7 +10,7 @@ public static class AuditLogFormatting
     /// <returns>格式化后的教室描述。</returns>
     public static string FormatRoom(Room room)
     {
-        // parts：保存parts值。
+        // 跳过未填写的楼栋/楼层，只拼接有值的部分。
         var parts = new[] { room.Building, room.Floor, room.Name }
             .Where(part => !string.IsNullOrWhiteSpace(part));
         return $"教室「{string.Join(" · ", parts)}」";
@@ -23,7 +23,7 @@ public static class AuditLogFormatting
     /// <returns>格式化后的控制点目标描述。</returns>
     public static string FormatJoinTarget(Room? room, IReadOnlyCollection<string> joinNames, int joinNumber)
     {
-        // pointLabel：保存point Label值。
+        // 控制点尚未关联映射时退化为 Join 号，保证日志仍可定位。
         var pointLabel = joinNames.Count > 0
             ? $"控制点「{string.Join("、", joinNames)}」"
             : $"Join {joinNumber}";

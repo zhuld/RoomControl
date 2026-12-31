@@ -6,17 +6,18 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
-/// <summary>定义Log Endpoints相关的 HTTP API。</summary>
+/// <summary>操作记录（审计日志）查询接口：分页列表、分类计数、按日汇总及保留天数设置。</summary>
 internal static class LogEndpoints
 {
     // 服务端强制分页，避免长期运行后一次返回全部保留日志。
     private const int DefaultPageSize = 200;
-    /// <summary>编译时常量；初始化值为 500。</summary>
+    // 单页最多返回 500 条，防止一次查询占用过多内存与带宽。
     private const int MaxPageSize = 500;
 
-    /// <summary>注册Log Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>注册操作记录相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapLogEndpoints(this IEndpointRouteBuilder api)
     {
+        // GET /api/logs：按分类、关键字（动作/对象/操作人）与时间区间筛选，按发生时间倒序分页返回。
         api.MapGet("/logs", async (
             string? category,
             string? q,
@@ -28,17 +29,13 @@ internal static class LogEndpoints
             CancellationToken cancellationToken) =>
         {
             ValidateFilters(category, from, to);
-            // query：组合后的查询或筛选条件。
             var query = ApplyFilters(db.AuditLogs.AsNoTracking(), category, q, from, to);
 
-            // pageSize：保存page Size值。
+            // limit/offset 越界时分别收敛到 [1, MaxPageSize] 与 >= 0。
             var pageSize = Math.Clamp(limit ?? DefaultPageSize, 1, MaxPageSize);
-            // skip：保存skip值。
             var skip = Math.Max(offset ?? 0, 0);
-            // total：保存total值。
             var total = await query.CountAsync(cancellationToken);
 
-            // logs：保存logs值。
             var logs = await query
                 .OrderByDescending(log => log.OccurredAtUtc)
                 .ThenByDescending(log => log.Id)
@@ -73,6 +70,7 @@ internal static class LogEndpoints
             .RequireAuthorization("OperatorOrAdmin");
 
         // 分类计数与列表使用同一组筛选条件，避免分页后只能统计当前页。
+        // GET /api/logs/counts：忽略分类筛选，返回关键字/时间范围内的总数与各分类计数。
         api.MapGet("/logs/counts", async (
             string? q,
             DateTimeOffset? from,
@@ -81,11 +79,8 @@ internal static class LogEndpoints
             CancellationToken cancellationToken) =>
         {
             ValidateFilters(null, from, to);
-            // query：组合后的查询或筛选条件。
             var query = ApplyFilters(db.AuditLogs.AsNoTracking(), null, q, from, to);
-            // total：保存total值。
             var total = await query.CountAsync(cancellationToken);
-            // categories：保存categories值。
             var categories = await query
                 .GroupBy(log => log.Category)
                 .Select(group => new AuditLogCategoryCountResponse(group.Key, group.Count()))
@@ -111,7 +106,7 @@ internal static class LogEndpoints
             {
                 throw new ArgumentException("开始时间不能晚于结束时间。");
             }
-            // offsetMinutes：保存offset Minutes值。
+            // 调用方传入浏览器本地时区相对 UTC 的偏移分钟数，缺省按 UTC 汇总。
             var offsetMinutes = utcOffsetMinutes ?? 0;
             if (offsetMinutes is < -Limits.MaxTimezoneOffsetMinutes or > Limits.MaxTimezoneOffsetMinutes)
             {
@@ -130,15 +125,16 @@ internal static class LogEndpoints
                 cancellationToken));
         }).RequireAuthorization("OperatorOrAdmin");
 
+        // GET /api/logs/settings：读取当前日志保留天数（仅管理员）。
         api.MapGet("/logs/settings", async (
             AuditLogRetentionService retentionService,
             CancellationToken cancellationToken) =>
         {
-            // retentionDays：保存retention Days值。
             var retentionDays = await retentionService.GetRetentionDaysAsync(cancellationToken);
             return Results.Ok(new { RetentionDays = retentionDays });
         }).RequireAuthorization("AdminOnly");
 
+        // PUT /api/logs/settings：更新保留天数并立即清理过期记录；天数非法时返回 400。
         api.MapPut("/logs/settings", async (
             UpdateLogSettingsRequest request,
             AuditLogRetentionService retentionService,
@@ -151,18 +147,16 @@ internal static class LogEndpoints
                 await retentionService.PurgeExpiredAsync(cancellationToken);
                 return Results.Ok(new { RetentionDays = request.RetentionDays });
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (ArgumentException ex)
             {
                 return Results.BadRequest(new { detail = ex.Message });
             }
         }).RequireAuthorization("AdminOnly");
 
-        // api：保存api值。
         return api;
     }
 
-    /// <summary>验证Filters是否满足约束。</summary>
+    /// <summary>校验收到的筛选参数：分类必须在已知集合中，且时间区间起点不能晚于终点。</summary>
     private static void ValidateFilters(string? category, DateTimeOffset? from, DateTimeOffset? to)
     {
         if (!string.IsNullOrWhiteSpace(category) && !AuditLogCategories.Contains(category))
@@ -175,7 +169,7 @@ internal static class LogEndpoints
         }
     }
 
-    /// <summary>应用Filters并更新当前状态。</summary>
+    /// <summary>将分类、关键字与时间区间条件追加到审计日志查询。</summary>
     private static IQueryable<AuditLog> ApplyFilters(
         IQueryable<AuditLog> query,
         string? category,
@@ -204,7 +198,6 @@ internal static class LogEndpoints
                 log.Target.ToLower().Contains(term) ||
                 log.Actor.ToLower().Contains(term));
         }
-        // query：组合后的查询或筛选条件。
         return query;
     }
 }

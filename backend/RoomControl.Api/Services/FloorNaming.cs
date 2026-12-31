@@ -13,21 +13,17 @@ public static partial class FloorNaming
     /// <returns>推导出的后缀。</returns>
     public static string InferSuffix(string? sample)
     {
-        // trimmed：保存trimmed值。
         var trimmed = sample?.Trim();
         if (string.IsNullOrEmpty(trimmed))
         {
-            // DefaultSuffix：保存Default Suffix值。
             return DefaultSuffix;
         }
 
-        // match：正则匹配或地址匹配结果。
         var match = NumberPrefix().Match(trimmed);
         return match.Success ? match.Groups["suffix"].Value.Trim() : DefaultSuffix;
     }
 
-    /// <summary>匹配楼层名开头数字并提取后缀的正则表达式。</summary>
-    /// <summary>执行Number Prefix的具体处理。</summary>
+    /// <summary>匹配楼层名开头数字并提取后缀的正则表达式（同时支持“1F”“第2层”“三楼”等写法）。</summary>
     [GeneratedRegex(@"^(?:第)?[0-9一二三四五六七八九十百千万零〇]*(?<suffix>[^0-9一二三四五六七八九十百千万零〇].*)$")]
     private static partial Regex NumberPrefix();
 }

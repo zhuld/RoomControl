@@ -1,48 +1,48 @@
 // 前端视图状态、API 数据结构和配置选项的共享类型定义。
 import type { components } from './api-types'
 
-// Schemas 类型：限定Schemas可用的数据形状或取值。
+// OpenAPI 生成类型中的 components.schemas 别名。
 type Schemas = components['schemas']
 
 // openapi-typescript 会把整数标记为 integer | string；界面始终按数字处理，这里收紧。
 export type AuditLog =
   Omit<Schemas['AuditLogEntryResponse'], 'statusCode'> & { statusCode: number }
 
-// AuditLogPage 类型：限定Audit Log Page可用的数据形状或取值。
+// 审计日志分页结果。
 export type AuditLogPage =
   Omit<Schemas['AuditLogPageResponse'], 'items' | 'total' | 'limit' | 'offset'> & {
-    // items 字段：存放供界面展示或处理的集合。
+    // 当前页日志条目。
     items: AuditLog[]
-    // total 字段：存放筛选或汇总后的数量。
+    // 符合筛选条件的日志总数。
     total: number
-    // limit 字段：存放limit对应的状态、配置或业务数据。
+    // 每页条数。
     limit: number
-    // offset 字段：存放offset对应的状态、配置或业务数据。
+    // 已跳过的条目数。
     offset: number
   }
 
-// AuditLogCounts 类型：限定Audit Log Counts可用的数据形状或取值。
+// 审计日志总条数与按分类统计的条数。
 export type AuditLogCounts =
   Omit<Schemas['AuditLogCountsResponse'], 'total' | 'categories'> & {
-    // total 字段：存放筛选或汇总后的数量。
+    // 日志总条数。
     total: number
-    // categories 字段：存放categories对应的状态、配置或业务数据。
+    // 各分类及其日志数量。
     categories: (Omit<Schemas['AuditLogCategoryCountResponse'], 'count'> & { count: number })[]
   }
 
-// ScheduleKind 类型：限定Schedule Kind可用的数据形状或取值。
+// 定时任务重复方式：按周或一次性。
 export type ScheduleKind = (typeof scheduleKinds)[number]['value']
 // 工作区按操作员任务流划分，而不是按页面划分。
 export type Workspace = (typeof workspaces)[number]['value']
-// Density 类型：限定Density可用的数据形状或取值。
+// 界面显示密度：标准或紧凑。
 export type Density = (typeof densityOptions)[number]['value']
-// FeedbackTone 类型：限定Feedback Tone可用的数据形状或取值。
+// 提示、状态标签通用的语义色调。
 export type FeedbackTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
-// MediaMtxState 类型：限定Media Mtx State可用的数据形状或取值。
+// MediaMTX 控制接口的可用性状态。
 export type MediaMtxState = 'unknown' | 'available' | 'unavailable'
 // 角色取值由 userRoles 单一定义推导，避免类型与选项两处维护。
 export type UserRole = (typeof userRoles)[number]['value']
-// SettingsSection 类型：限定Settings Section可用的数据形状或取值。
+// 系统配置页中的步骤标识。
 export type SettingsSection = (typeof settingsSections)[number]['value']
 
 // SystemServiceStatus 接口：约束独立或进程内服务模块的状态、模式与版本。
@@ -89,95 +89,95 @@ export interface SystemStatus {
 
 // 从操作台或总览跳转定时任务时携带的上下文，token 用于重复触发同一目标。
 export interface AutomationTarget {
-  // token 字段：存放token对应的状态、配置或业务数据。
+  // 每次跳转递增的触发标记，值变化时页面重新定位到目标。
   token: number
-  // roomId 字段：存放关联对象的唯一标识。
+  // 要定位的教室 ID。
   roomId?: string
-  // joinId 字段：存放关联对象的唯一标识。
+  // 要定位的控制点映射 ID。
   joinId?: string
-  // scheduleId 字段：存放关联对象的唯一标识。
+  // 要定位的定时任务 ID。
   scheduleId?: string
 }
 
-// ReceiptStatus 类型：限定Receipt Status可用的数据形状或取值。
+// 当前浏览器会话内命令回执的状态。
 export type ReceiptStatus = (typeof receiptStatuses)[number]['value']
 
 // 命令回执是当前浏览器会话内可追踪的操作记录，与后端审计日志互补。
 export interface CommandReceipt {
-  // id 字段：存放关联对象的唯一标识。
+  // 回执唯一标识，用于更新发送状态。
   id: string
-  // at 字段：存放相关事件或状态的时间。
+  // 操作发生时间（ISO 时间字符串）。
   at: string
-  // roomId 字段：存放关联对象的唯一标识。
+  // 目标教室 ID。
   roomId: string
-  // roomName 字段：存放room Name对应的状态、配置或业务数据。
+  // 目标教室名称，便于在回执列表直接展示。
   roomName: string
-  // joinId 字段：存放关联对象的唯一标识。
+  // 目标控制点映射 ID。
   joinId: string
-  // joinName 字段：存放join Name对应的状态、配置或业务数据。
+  // 目标控制点名称。
   joinName: string
-  // status 字段：存放status对应的状态、配置或业务数据。
+  // 当前发送状态。
   status: ReceiptStatus
-  // message 字段：存放操作失败信息或提示文本。
+  // 失败原因或补充提示；无则为 null。
   message: string | null
 }
 
-// User 接口：约束User所需的数据结构及字段类型。
+// 系统用户账号信息。
 export interface User {
-  // id 字段：存放关联对象的唯一标识。
+  // 用户唯一标识。
   id: string
-  // username 字段：存放username对应的状态、配置或业务数据。
+  // 登录用户名。
   username: string
-  // role 字段：存放role对应的状态、配置或业务数据。
+  // 角色标识。
   role: UserRole
-  // roleDisplayName 字段：存放role Display Name对应的状态、配置或业务数据。
+  // 角色的中文显示名称。
   roleDisplayName: string
-  // isActive 字段：表示对应条件是否成立或功能是否启用。
+  // 账号是否启用。
   isActive: boolean
-  // createdAt 字段：存放相关事件或状态的时间。
+  // 账号创建时间（ISO 时间字符串）。
   createdAt: string
 }
 
-// CurrentUser 接口：约束Current User所需的数据结构及字段类型。
+// 当前登录用户的身份信息。
 export interface CurrentUser {
-  // username 字段：存放username对应的状态、配置或业务数据。
+  // 登录用户名。
   username: string
-  // role 字段：存放role对应的状态、配置或业务数据。
+  // 当前用户角色。
   role: UserRole
 }
 
-// AuditLogDayCount 接口：约束Audit Log Day Count所需的数据结构及字段类型。
+// 审计日志按日期汇总的条数。
 export interface AuditLogDayCount {
-  // date 字段：存放相关事件或状态的时间。
+  // 日期（YYYY-MM-DD）。
   date: string
-  // count 字段：存放筛选或汇总后的数量。
+  // 当日日志条数。
   count: number
 }
 
 // 角色的唯一定义来源：新增或调整角色只需修改这里。
 export const userRoles = [
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 角色标识，与后端权限判断一致。
     value: 'admin',
-    // label 字段：存放label对应的状态、配置或业务数据。
+    // 界面展示的角色名称。
     label: '管理员',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 角色权限说明。
     description: '拥有全部权限，可管理用户、站点配置与教室中控。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 角色标识，与后端权限判断一致。
     value: 'operator',
-    // label 字段：存放label对应的状态、配置或业务数据。
+    // 界面展示的角色名称。
     label: '操作员',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 角色权限说明。
     description: '仅可查看状态并发送控制指令，不可进入配置页管理用户。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 角色标识，与后端权限判断一致。
     value: 'viewer',
-    // label 字段：存放label对应的状态、配置或业务数据。
+    // 界面展示的角色名称。
     label: '观看员',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 角色权限说明。
     description: '仅可查看教室状态与中控在线情况，不可发送指令或修改配置。',
   },
 ] as const
@@ -189,151 +189,151 @@ export const userRoles = [
 // overview: 系统总览权限（所有用户均可访问）
 // settings 还需该角色在 settingsSubPermissions 中至少有一个可访问步骤，否则入口不显示。
 export const userPermissions: Record<UserRole, Workspace[]> = {
-  // admin 字段：存放admin对应的状态、配置或业务数据。
+  // 管理员可访问全部工作区。
   admin: ['operate', 'recordings', 'audit', 'settings', 'overview'],
-  // operator 字段：存放operator对应的状态、配置或业务数据。
+  // 操作员可操作教室、查看录像/审计并进入部分配置页。
   operator: ['operate', 'recordings', 'audit', 'settings', 'overview'],
-  // viewer 字段：存放viewer对应的状态、配置或业务数据。
+  // 观看员仅可进入总览和有权限的配置步骤，不能操作教室。
   viewer: ['settings', 'overview'],
 }
 
 // 配置步骤的唯一定义来源：数组顺序即侧栏顺序，新增或调整步骤只需修改这里。
 export const settingsSections = [
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'branding',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '站点设置',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '站点设置',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'globe',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '维护站点信息、日志设置及配置导入导出。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'locations',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '教室层级',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '楼栋与楼层',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'building',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '先定义楼栋与楼层，教室只能从已配置项中选择；重命名会同步更新已有教室。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'rooms',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '教室',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '教室管理',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'room',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '维护教室名称与所在位置。定时任务按服务器本地时间执行。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'controllers',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '教室设备',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '教室设备',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'connection',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '为教室接入中控并配置数字 Join 映射；保存后后台会自动重连并同步状态。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'automation',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '定时任务',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '定时任务',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'automation',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '一次任务可覆盖多间教室的同名控制点，也可随时修改时间、范围与目标。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'manual-tasks',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '手动任务',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '手动任务',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'play',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '把多间教室的同名控制点聚合为一个按钮，显示在系统总览，点击即批量下发；拖动任务名称可调整总览按钮顺序。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'users',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '用户与权限',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '用户与权限',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'users',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '管理员可管理配置与账号，操作员可下发指令，观看员仅可查看状态。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'appearance',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '显示偏好',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '外观与显示',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'palette',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '调整主题、显示密度与界面偏好；自动保存到当前账号，管理员、操作员和观看员均可修改。',
   },
   {
-    // value 字段：存放value对应的状态、配置或业务数据。
+    // 步骤唯一标识，用于路由 hash 与权限判断。
     value: 'status',
-    // eyebrow 字段：存放eyebrow对应的状态、配置或业务数据。
+    // 步骤分组上方的小标题。
     eyebrow: '运行状态',
-    // title 字段：存放title对应的状态、配置或业务数据。
+    // 步骤主标题。
     title: '服务状态',
-    // icon 字段：存放icon对应的状态、配置或业务数据。
+    // 步骤图标的名称。
     icon: 'activity',
-    // description 字段：存放description对应的状态、配置或业务数据。
+    // 步骤功能说明。
     description: '查看 Web、API、数据库、媒体服务、CIP 网关与 MediaMTX 的运行状态和版本号。',
   },
 ] as const
 
 // Settings 的子权限定义：决定 settings 页面中哪个步骤是可见的
 export const settingsSubPermissions: Record<UserRole, SettingsSection[]> = {
-  // admin 字段：存放admin对应的状态、配置或业务数据。
+  // 管理员可访问全部配置步骤。
   admin: settingsSections.map((section) => section.value),
-  // operator 字段：存放operator对应的状态、配置或业务数据。
+  // 操作员只能访问自动化、手动任务与外观显示步骤。
   operator: ['automation', 'manual-tasks', 'appearance'],
-  // viewer 字段：存放viewer对应的状态、配置或业务数据。
+  // 观看员没有可见的配置步骤，因此不显示配置入口。
   viewer: [],
 }
-// settingsSectionMeta 常量：保存当前选中项或应用状态。
+// 按步骤标识索引的配置步骤定义，便于按 value 查找标题与图标。
 export const settingsSectionMeta = Object.fromEntries(
   settingsSections.map((section) => [section.value, section] as const),
 ) as Record<SettingsSection, (typeof settingsSections)[number]>
 
 // 工作区的唯一定义来源：数组顺序即侧栏顺序。
 export interface WorkspaceDefinition {
-  // value 字段：存放value对应的状态、配置或业务数据。
+  // 工作区标识。
   readonly value: string
-  // label 字段：存放label对应的状态、配置或业务数据。
+  // 侧栏显示名称。
   readonly label: string
-  // icon 字段：存放icon对应的状态、配置或业务数据。
+  // 侧栏图标名称。
   readonly icon: string
 }
 
-// workspaces 常量：保存当前选中项或应用状态。
+// 工作区列表（顺序即侧栏顺序）。
 export const workspaces = [
   { value: 'overview', label: '系统总览', icon: 'overview' },
   { value: 'operate', label: '教室操作', icon: 'operate' },
@@ -342,7 +342,7 @@ export const workspaces = [
   { value: 'audit', label: '操作记录', icon: 'audit' },
 ] as const satisfies readonly WorkspaceDefinition[]
 
-// workspaceMeta 常量：保存当前选中项或应用状态。
+// 按工作区标识索引的工作区定义。
 export const workspaceMeta = Object.fromEntries(
   workspaces.map((item) => [item.value, item] as const),
 ) as Record<Workspace, WorkspaceDefinition>
@@ -365,7 +365,7 @@ export const overviewRoomViews = [
   { value: 'list', label: '列表', icon: 'list' },
 ] as const
 
-// OverviewRoomView 类型：限定Overview Room View可用的数据形状或取值。
+// 总览页教室列表的显示方式：网格或列表。
 export type OverviewRoomView = (typeof overviewRoomViews)[number]['value']
 
 // 界面动效的唯一定义来源：默认跟随系统，也可以按站点显式覆盖。
@@ -375,15 +375,15 @@ export const motionOptions = [
   { value: 'off', label: '关闭动效' },
 ] as const
 
-// MotionPreference 类型：限定Motion Preference可用的数据形状或取值。
+// 界面动效偏好：跟随系统、始终播放或关闭。
 export type MotionPreference = (typeof motionOptions)[number]['value']
 
-// 未知或缺失的动效偏好回退到始终播放。
+// 判断值是否为合法的动效偏好选项。
 function isMotionPreference(value: string | null): value is MotionPreference {
   return value !== null && motionOptions.some((option) => option.value === value)
 }
 
-// resolveMotionPreference：处理与resolve Motion Preference相关的输入并更新或返回调用方所需状态。
+// 将存储或接口返回的动效偏好规范化为合法取值；未知或缺失时回退到始终播放。
 export function resolveMotionPreference(value: string | null): MotionPreference {
   return isMotionPreference(value) ? value : 'on'
 }
@@ -408,408 +408,408 @@ export const themeOptions = [
 
 ] as const
 
-// ThemeName 类型：限定Theme Name可用的数据形状或取值。
+// 可选主题名称。
 export type ThemeName = (typeof themeOptions)[number]['value']
 
-// 未知或缺失的主题名回退到默认主题。
+// 判断值是否为合法的主题名称。
 function isThemeName(value: string | null): value is ThemeName {
   return value !== null && themeOptions.some((option) => option.value === value)
 }
 
-// resolveThemeName：处理与resolve Theme Name相关的输入并更新或返回调用方所需状态。
+// 将存储或接口返回的主题名规范化为合法取值；未知或缺失时回退到默认主题 pine。
 export function resolveThemeName(value: string | null): ThemeName {
   return isThemeName(value) ? value : 'pine'
 }
 
-// JoinSnapshot 接口：约束Join Snapshot所需的数据结构及字段类型。
+// 单个数字 Join 的实时值快照。
 export interface JoinSnapshot {
-  // digitalValue 字段：存放digital Value对应的状态、配置或业务数据。
+  // 数字 Join 当前是否为高电平。
   digitalValue: boolean
-  // lastReportedAtUtc 字段：存放last Reported At Utc对应的状态、配置或业务数据。
+  // 最近一次设备上报时间（UTC ISO 字符串）；尚未上报时为 null。
   lastReportedAtUtc: string | null
 }
 
-// JoinMapping 接口：约束Join Mapping所需的数据结构及字段类型。
+// 控制点（数字 Join）映射配置及其实时状态。
 export interface JoinMapping {
-  // id 字段：存放关联对象的唯一标识。
+  // 映射唯一标识。
   id: string
-  // name 字段：存放name对应的状态、配置或业务数据。
+  // 控制点显示名称，多教室任务按此名称对齐。
   name: string
-  // sendJoinNumber 字段：存放send Join Number对应的状态、配置或业务数据。
+  // 下发指令使用的 Join 编号。
   sendJoinNumber: number
-  // stateJoinNumber 字段：存放state Join Number对应的状态、配置或业务数据。
+  // 查询状态使用的 Join 编号。
   stateJoinNumber: number
-  // enableJoinNumber 字段：存放enable Join Number对应的状态、配置或业务数据。
+  // 查询使能状态使用的 Join 编号。
   enableJoinNumber: number
-  // stateSnapshot 字段：存放state Snapshot对应的状态、配置或业务数据。
+  // 状态 Join 的当前快照。
   stateSnapshot: JoinSnapshot
-  // enableSnapshot 字段：存放enable Snapshot对应的状态、配置或业务数据。
+  // 使能 Join 的当前快照；未配置时为 null。
   enableSnapshot: JoinSnapshot | null
-  // showConfirmationPopup 字段：存放show Confirmation Popup对应的状态、配置或业务数据。
+  // 发送前是否弹出二次确认弹窗。
   showConfirmationPopup: boolean
-  // version 字段：存放version对应的状态、配置或业务数据。
+  // 乐观锁版本号，用于检测配置并发修改。
   version: number
 }
 
-// ControllerInfo 接口：约束Controller Info所需的数据结构及字段类型。
+// 教室内中控设备的连接配置与运行状态。
 export interface ControllerInfo {
-  // id 字段：存放关联对象的唯一标识。
+  // 中控唯一标识。
   id: string
-  // name 字段：存放name对应的状态、配置或业务数据。
+  // 中控显示名称。
   name: string
-  // adapterType 字段：存放adapter Type对应的状态、配置或业务数据。
+  // 适配器类型（对应后端支持的协议实现）。
   adapterType: string
-  // host 字段：存放host对应的状态、配置或业务数据。
+  // 中控主机地址。
   host: string
-  // port 字段：存放port对应的状态、配置或业务数据。
+  // 中控端口号。
   port: number
-  // ipid 字段：存放关联对象的唯一标识。
+  // CIP 设备的 IPID。
   ipid: number
-  // enabled 字段：表示对应条件是否成立或功能是否启用。
+  // 是否启用该中控连接。
   enabled: boolean
-  // isOnline 字段：表示对应条件是否成立或功能是否启用。
+  // 当前是否已连接在线。
   isOnline: boolean
-  // lastError 字段：存放操作失败信息或提示文本。
+  // 最近一次连接或通信错误；正常时为 null。
   lastError: string | null
-  // joins 字段：存放joins对应的状态、配置或业务数据。
+  // 该中控下配置的控制点映射。
   joins: JoinMapping[]
 }
 
 // 管理员通讯监视看到的记录；direction 与后端一致，in 为设备上报，out 为服务端下发，event 为连接生命周期事件。
 export interface ControllerTrafficEntry {
-  // controllerId 字段：存放关联对象的唯一标识。
+  // 产生该记录的中控 ID。
   controllerId: string
-  // sequence 字段：存放sequence对应的状态、配置或业务数据。
+  // 该中控连接内的递增序号。
   sequence: number
-  // timestampUtc 字段：存放timestamp Utc对应的状态、配置或业务数据。
+  // 记录时间（UTC ISO 字符串）。
   timestampUtc: string
-  // direction 字段：存放direction对应的状态、配置或业务数据。
+  // 通信方向：in 为设备上报，out 为服务端下发，event 为连接生命周期事件。
   direction: 'in' | 'out' | 'event'
-  // summary 字段：存放summary对应的状态、配置或业务数据。
+  // 便于阅读的概要说明。
   summary: string
-  // hex 字段：存放hex对应的状态、配置或业务数据。
+  // 原始报文的十六进制内容。
   hex: string
 }
 
 // RTSP 摄像头的连接参数；接口不返回密码，画面由 MediaMTX 以 WebRTC 提供。
 export interface RoomCamera {
-  // cameraRtspUrl 字段：存放camera Rtsp Url对应的状态、配置或业务数据。
+  // 摄像头 RTSP 地址。
   cameraRtspUrl: string
-  // cameraUsername 字段：存放camera Username对应的状态、配置或业务数据。
+  // 摄像头认证用户名。
   cameraUsername: string
-  // cameraWebRtcUrl 字段：存放camera Web Rtc Url对应的状态、配置或业务数据。
+  // 播放画面使用的 WebRTC 地址。
   cameraWebRtcUrl: string
 }
 
-// CameraRecordingSegment 类型：限定Camera Recording Segment可用的数据形状或取值。
+// 单个录像分段文件。
 export type CameraRecordingSegment =
   Omit<Schemas['CameraRecordingSegmentResponse'], 'sizeBytes'> & { sizeBytes: number }
 
-// TrashedRecordingSegment 类型：限定Trashed Recording Segment可用的数据形状或取值。
+// 回收站中的录像分段文件。
 export type TrashedRecordingSegment =
   Omit<Schemas['TrashedRecordingSegmentResponse'], 'sizeBytes'> & { sizeBytes: number }
 
-// CameraRecording 类型：限定Camera Recording可用的数据形状或取值。
+// 一次摄像头录像及其分段。
 export type CameraRecording =
   Omit<Schemas['CameraRecordingResponse'], 'sizeBytes' | 'segments'> & {
-    // sizeBytes 字段：存放size Bytes对应的状态、配置或业务数据。
+    // 录像总大小（字节）。
     sizeBytes: number
-    // segments 字段：存放segments对应的状态、配置或业务数据。
+    // 录像包含的分段文件。
     segments: CameraRecordingSegment[]
   }
 
-// CameraRecordingStatus 接口：约束Camera Recording Status所需的数据结构及字段类型。
+// 当前正在进行的录像与最近录像列表。
 export interface CameraRecordingStatus {
-  // isRecording 字段：表示对应条件是否成立或功能是否启用。
+  // 是否正在录像。
   isRecording: boolean
-  // activeRecordingId 字段：表示对应条件是否成立或功能是否启用。
+  // 正在写入的录像 ID；未录像时为 null。
   activeRecordingId: string | null
-  // startedAtUtc 字段：存放started At Utc对应的状态、配置或业务数据。
+  // 当前录像开始时间（UTC ISO 字符串）；未录像时为 null。
   startedAtUtc: string | null
-  // items 字段：存放供界面展示或处理的集合。
+  // 最近的录像记录。
   items: CameraRecording[]
 }
 
-// CameraRecordingListItem 类型：限定Camera Recording List Item可用的数据形状或取值。
+// 录像列表中的一条记录及其完整录像详情。
 export type CameraRecordingListItem =
   Omit<Schemas['CameraRecordingListItemResponse'], 'recording'> & { recording: CameraRecording }
 
-// Room 接口：约束Room所需的数据结构及字段类型。
+// 教室及其中控、摄像头配置与实时状态。
 export interface Room {
-  // id 字段：存放关联对象的唯一标识。
+  // 教室唯一标识。
   id: string
-  // name 字段：存放name对应的状态、配置或业务数据。
+  // 教室名称。
   name: string
-  // building 字段：存放building对应的状态、配置或业务数据。
+  // 所在楼栋名称。
   building: string
-  // buildingSortOrder 字段：存放building Sort Order对应的状态、配置或业务数据。
+  // 楼栋排序号，数值越小越靠前。
   buildingSortOrder: number
-  // floor 字段：存放floor对应的状态、配置或业务数据。
+  // 所在楼层名称。
   floor: string
-  // version 字段：存放version对应的状态、配置或业务数据。
+  // 配置版本号，用于并发更新校验。
   version: number
   // 旧数据或测试夹具可能不带实时版本字段；缺失时客户端按首次事件初始化。
   stateEpoch?: string
-  // stateVersion 字段：存放state Version对应的状态、配置或业务数据。
+  // 当前实时推送的状态版本号。
   stateVersion?: number
-  // camera 字段：存放camera对应的状态、配置或业务数据。
+  // 摄像头配置；未接入时为 null。
   camera: RoomCamera | null
-  // controller 字段：存放controller对应的状态、配置或业务数据。
+  // 中控配置与实时状态；未接入时为 null。
   controller: ControllerInfo | null
 }
 
 // 单房间状态快照；epoch 变化或事件版本跳号时用于补齐实时推送。
 export interface RoomStateSnapshot {
-  // roomId 字段：存放关联对象的唯一标识。
+  // 所属教室 ID。
   roomId: string
-  // epoch 字段：存放epoch对应的状态、配置或业务数据。
+  // 状态流纪元标识，变化表示服务端状态被重建。
   epoch: string
-  // version 字段：存放version对应的状态、配置或业务数据。
+  // 该房间状态的事件版本号。
   version: number
-  // controller 字段：存放controller对应的状态、配置或业务数据。
+  // 中控状态快照；教室未配置中控时为 null。
   controller: {
-    // id 字段：存放关联对象的唯一标识。
+    // 中控 ID。
     id: string
-    // isOnline 字段：表示对应条件是否成立或功能是否启用。
+    // 中控是否在线。
     isOnline: boolean
-    // lastError 字段：存放操作失败信息或提示文本。
+    // 最近一次连接或通信错误；正常时为 null。
     lastError: string | null
-    // updatedAtUtc 字段：存放updated At Utc对应的状态、配置或业务数据。
+    // 状态更新时间（UTC ISO 字符串）。
     updatedAtUtc: string
-    // joins 字段：存放joins对应的状态、配置或业务数据。
+    // 该中控下各控制点的当前状态。
     joins: JoinMapping[]
   } | null
 }
 
-// Schedule 接口：约束Schedule所需的数据结构及字段类型。
+// 定时任务目标：一条记录对应一间教室的一个控制点。
 export interface Schedule {
-  // id 字段：存放关联对象的唯一标识。
+  // 任务目标唯一标识。
   id: string
-  // groupId 字段：存放关联对象的唯一标识。
+  // 同一批量任务共享的分组 ID；单独创建时为 null。
   groupId: string | null
-  // joinMappingId 字段：存放关联对象的唯一标识。
+  // 目标控制点映射 ID。
   joinMappingId: string | null
-  // roomId 字段：存放关联对象的唯一标识。
+  // 目标教室 ID。
   roomId: string | null
-  // name 字段：存放name对应的状态、配置或业务数据。
+  // 任务名称。
   name: string
-  // kind 字段：存放kind对应的状态、配置或业务数据。
+  // 重复方式：按周或一次性。
   kind: ScheduleKind
-  // enabled 字段：表示对应条件是否成立或功能是否启用。
+  // 该目标是否启用。
   enabled: boolean
-  // roomName 字段：存放room Name对应的状态、配置或业务数据。
+  // 目标教室名称（列表展示用）。
   roomName: string
-  // joinName 字段：存放join Name对应的状态、配置或业务数据。
+  // 目标控制点名称。
   joinName: string
-  // runAtUtc 字段：存放run At Utc对应的状态、配置或业务数据。
+  // 一次性任务的执行时间（UTC ISO 字符串）；按周任务为 null。
   runAtUtc: string | null
-  // weekdayMask 字段：存放weekday Mask对应的状态、配置或业务数据。
+  // 按周任务的星期位掩码。
   weekdayMask: number
-  // localTime 字段：存放相关事件或状态的时间。
+  // 按周任务的本地执行时刻（HH:mm）。
   localTime: string
-  // nextRunAtUtc 字段：存放next Run At Utc对应的状态、配置或业务数据。
+  // 下次执行时间（UTC ISO 字符串）；未排期时为 null。
   nextRunAtUtc: string | null
-  // joinMapping 字段：存放join Mapping对应的状态、配置或业务数据。
+  // 目标控制点的简要信息。
   joinMapping: Pick<JoinMapping, 'id' | 'name'> | null
 }
 
-// ScheduleExecution 接口：约束Schedule Execution所需的数据结构及字段类型。
+// 定时任务的一次执行记录。
 export interface ScheduleExecution {
-  // id 字段：存放关联对象的唯一标识。
+  // 执行记录唯一标识。
   id: string
-  // scheduleId 字段：存放关联对象的唯一标识。
+  // 所属定时任务目标 ID。
   scheduleId: string
-  // scheduledAtUtc 字段：存放scheduled At Utc对应的状态、配置或业务数据。
+  // 计划执行时间（UTC ISO 字符串）。
   scheduledAtUtc: string
-  // completedAtUtc 字段：存放completed At Utc对应的状态、配置或业务数据。
+  // 实际完成时间（UTC ISO 字符串）；未完成时为 null。
   completedAtUtc: string | null
-  // status 字段：存放status对应的状态、配置或业务数据。
+  // 执行结果状态。
   status: string
-  // error 字段：存放操作失败信息或提示文本。
+  // 失败原因；成功时为 null。
   error: string | null
 }
 
-// ManualTaskTarget 接口：约束Manual Task Target所需的数据结构及字段类型。
+// 手动任务的一个下发目标（某间教室的某个控制点）。
 export interface ManualTaskTarget {
-  // id 字段：存放关联对象的唯一标识。
+  // 目标记录唯一标识。
   id: string
-  // joinMappingId 字段：存放关联对象的唯一标识。
+  // 关联的控制点映射 ID。
   joinMappingId: string | null
-  // roomId 字段：存放关联对象的唯一标识。
+  // 目标教室 ID。
   roomId: string | null
-  // roomName 字段：存放room Name对应的状态、配置或业务数据。
+  // 目标教室名称。
   roomName: string
-  // joinName 字段：存放join Name对应的状态、配置或业务数据。
+  // 目标控制点名称。
   joinName: string
-  // controllerId 字段：存放关联对象的唯一标识。
+  // 关联的中控 ID。
   controllerId: string | null
-  // isOnline 字段：表示对应条件是否成立或功能是否启用。
+  // 目标中控当前是否在线。
   isOnline: boolean
 }
 
-// ManualTask 接口：约束Manual Task所需的数据结构及字段类型。
+// 把多间教室同名控制点聚合为一键下发的手动任务。
 export interface ManualTask {
-  // id 字段：存放关联对象的唯一标识。
+  // 手动任务唯一标识。
   id: string
-  // name 字段：存放name对应的状态、配置或业务数据。
+  // 任务名称，同时作为总览按钮文案。
   name: string
-  // joinName 字段：存放join Name对应的状态、配置或业务数据。
+  // 聚合的目标控制点名称。
   joinName: string
-  // confirmBeforeRun 字段：存放confirm Before Run对应的状态、配置或业务数据。
+  // 执行前是否需要确认弹窗。
   confirmBeforeRun: boolean
-  // sortOrder 字段：存放sort Order对应的状态、配置或业务数据。
+  // 在系统总览中的按钮排序号。
   sortOrder: number
-  // version 字段：存放version对应的状态、配置或业务数据。
+  // 乐观锁版本号。
   version: number
-  // targets 字段：存放targets对应的状态、配置或业务数据。
+  // 任务包含的教室目标。
   targets: ManualTaskTarget[]
 }
 
-// ManualTaskRunTargetResult 接口：约束Manual Task Run Target Result所需的数据结构及字段类型。
+// 手动任务单次执行中某个目标的执行结果。
 export interface ManualTaskRunTargetResult {
-  // targetId 字段：存放关联对象的唯一标识。
+  // 对应目标记录 ID。
   targetId: string
-  // roomName 字段：存放room Name对应的状态、配置或业务数据。
+  // 目标教室名称。
   roomName: string
-  // joinName 字段：存放join Name对应的状态、配置或业务数据。
+  // 目标控制点名称。
   joinName: string
-  // status 字段：存放status对应的状态、配置或业务数据。
+  // 该目标的执行结果状态。
   status: string
-  // error 字段：存放操作失败信息或提示文本。
+  // 失败原因；成功时为 null。
   error: string | null
 }
 
-// ManualTaskRunResult 接口：约束Manual Task Run Result所需的数据结构及字段类型。
+// 一次手动任务的执行结果汇总。
 export interface ManualTaskRunResult {
-  // runId 字段：存放关联对象的唯一标识。
+  // 本次执行记录 ID。
   runId: string
-  // taskName 字段：存放task Name对应的状态、配置或业务数据。
+  // 执行的任务名称。
   taskName: string
-  // startedAtUtc 字段：存放started At Utc对应的状态、配置或业务数据。
+  // 开始时间（UTC ISO 字符串）。
   startedAtUtc: string
-  // completedAtUtc 字段：存放completed At Utc对应的状态、配置或业务数据。
+  // 完成时间（UTC ISO 字符串）。
   completedAtUtc: string
-  // succeededCount 字段：存放筛选或汇总后的数量。
+  // 成功下发的目标数量。
   succeededCount: number
-  // failedCount 字段：表示对应条件是否成立或功能是否启用。
+  // 下发失败的目标数量。
   failedCount: number
-  // targets 字段：存放targets对应的状态、配置或业务数据。
+  // 各目标的执行结果。
   targets: ManualTaskRunTargetResult[]
 }
 
-// ManualTaskExecution 接口：约束Manual Task Execution所需的数据结构及字段类型。
+// 一条持久化的手动任务执行记录。
 export interface ManualTaskExecution {
-  // id 字段：存放关联对象的唯一标识。
+  // 执行记录唯一标识。
   id: string
-  // manualTaskId 字段：存放关联对象的唯一标识。
+  // 所属手动任务 ID。
   manualTaskId: string
-  // startedAtUtc 字段：存放started At Utc对应的状态、配置或业务数据。
+  // 开始时间（UTC ISO 字符串）。
   startedAtUtc: string
-  // completedAtUtc 字段：存放completed At Utc对应的状态、配置或业务数据。
+  // 完成时间（UTC ISO 字符串）；未完成时为 null。
   completedAtUtc: string | null
-  // succeededCount 字段：存放筛选或汇总后的数量。
+  // 成功下发的目标数量。
   succeededCount: number
-  // failedCount 字段：表示对应条件是否成立或功能是否启用。
+  // 下发失败的目标数量。
   failedCount: number
-  // status 字段：存放status对应的状态、配置或业务数据。
+  // 执行结果状态。
   status: string
-  // error 字段：存放操作失败信息或提示文本。
+  // 失败原因；成功时为 null。
   error: string | null
 }
 
-// Branding 接口：约束Branding所需的数据结构及字段类型。
+// 站点品牌配置：名称、副标题与 Logo。
 export interface Branding {
-  // displayName 字段：存放display Name对应的状态、配置或业务数据。
+  // 站点显示名称。
   displayName: string
-  // subtitle 字段：存放subtitle对应的状态、配置或业务数据。
+  // 站点副标题。
   subtitle: string
-  // logoDataUrl 字段：存放logo Data Url对应的状态、配置或业务数据。
+  // Logo 的 Data URL；未设置时为 null。
   logoDataUrl: string | null
   /** 站点时区 ID；任务时间按此时区解释。 */
   timeZoneId?: string
 }
 
-// FloorOption 接口：约束Floor Option所需的数据结构及字段类型。
+// 楼层选项。
 export interface FloorOption {
-  // id 字段：存放关联对象的唯一标识。
+  // 楼层 ID。
   id: string
-  // name 字段：存放name对应的状态、配置或业务数据。
+  // 楼层名称。
   name: string
 }
 
-// BuildingOption 接口：约束Building Option所需的数据结构及字段类型。
+// 楼栋及其下属楼层选项。
 export interface BuildingOption {
-  // id 字段：存放关联对象的唯一标识。
+  // 楼栋 ID。
   id: string
-  // name 字段：存放name对应的状态、配置或业务数据。
+  // 楼栋名称。
   name: string
-  // sortOrder 字段：存放sort Order对应的状态、配置或业务数据。
+  // 楼栋排序号。
   sortOrder: number
-  // floors 字段：存放floors对应的状态、配置或业务数据。
+  // 楼栋下的楼层列表。
   floors: FloorOption[]
 }
 
-// ControllerTypeOption 接口：约束Controller Type Option所需的数据结构及字段类型。
+// 可选的中控适配器类型及新建时的默认连接参数。
 export interface ControllerTypeOption {
-  // key 字段：存放key对应的状态、配置或业务数据。
+  // 适配器类型标识。
   key: string
-  // displayName 字段：存放display Name对应的状态、配置或业务数据。
+  // 适配器显示名称。
   displayName: string
-  // description 字段：存放description对应的状态、配置或业务数据。
+  // 适配器说明。
   description: string
-  // defaultHost 字段：存放default Host对应的状态、配置或业务数据。
+  // 默认主机地址。
   defaultHost: string
-  // defaultPort 字段：存放default Port对应的状态、配置或业务数据。
+  // 默认端口号。
   defaultPort: number
-  // defaultIpid 字段：存放关联对象的唯一标识。
+  // 默认 IPID。
   defaultIpid: number
 }
 
 /** 与后端 Limits 对应的前端校验上限，避免各表单各写一份。 */
 export const MAX_AUTO_FLOORS = 100
-// MIN_JOIN_NUMBER 常量：保存MIN JOIN NUMBER的当前状态或计算值。
+// 数字 Join 编号允许的最小值。
 export const MIN_JOIN_NUMBER = 1
-// MAX_JOIN_NUMBER 常量：保存MAX JOIN NUMBER的当前状态或计算值。
+// 数字 Join 编号允许的最大值。
 export const MAX_JOIN_NUMBER = 32768
-// MAX_LOGO_BYTES 常量：保存MAX LOGO BYTES的当前状态或计算值。
+// 站点 Logo 上传大小上限（字节）。
 export const MAX_LOGO_BYTES = 200 * 1024
-// MAX_LOG_RETENTION_DAYS 常量：保存MAX LOG RETENTION DAYS的当前状态或计算值。
+// 审计日志保留天数上限。
 export const MAX_LOG_RETENTION_DAYS = 3650
-// DEFAULT_LOG_RETENTION_DAYS 常量：保存DEFAULT LOG RETENTION DAYS的当前状态或计算值。
+// 审计日志默认保留天数。
 export const DEFAULT_LOG_RETENTION_DAYS = 60
-// MAX_NAME_LENGTH 常量：保存筛选或汇总后的数量。
+// 名称类字段的最大字符数。
 export const MAX_NAME_LENGTH = 120
-// MAX_LOCATION_NAME_LENGTH 常量：保存筛选或汇总后的数量。
+// 楼栋/楼层名称的最大字符数。
 export const MAX_LOCATION_NAME_LENGTH = 60
-// MAX_HOST_LENGTH 常量：保存筛选或汇总后的数量。
+// 主机地址的最大字符数。
 export const MAX_HOST_LENGTH = 255
-// MAX_DISPLAY_NAME_LENGTH 常量：保存筛选或汇总后的数量。
+// 站点显示名称的最大字符数。
 export const MAX_DISPLAY_NAME_LENGTH = 60
-// MAX_SUBTITLE_LENGTH 常量：保存筛选或汇总后的数量。
+// 站点副标题的最大字符数。
 export const MAX_SUBTITLE_LENGTH = 80
-// MAX_USERNAME_LENGTH 常量：保存筛选或汇总后的数量。
+// 用户名的最大字符数。
 export const MAX_USERNAME_LENGTH = 60
-// MIN_PASSWORD_LENGTH 常量：保存筛选或汇总后的数量。
+// 普通账号密码的最小长度。
 export const MIN_PASSWORD_LENGTH = 8
-// MIN_ADMIN_PASSWORD_LENGTH 常量：保存筛选或汇总后的数量。
+// 管理员账号密码的最小长度。
 export const MIN_ADMIN_PASSWORD_LENGTH = 12
-// MAX_PASSWORD_LENGTH 常量：保存筛选或汇总后的数量。
+// 密码的最大长度。
 export const MAX_PASSWORD_LENGTH = 128
-// MAX_CAMERA_USERNAME_LENGTH 常量：保存筛选或汇总后的数量。
+// 摄像头用户名的最大字符数。
 export const MAX_CAMERA_USERNAME_LENGTH = 120
-// MAX_CAMERA_PASSWORD_LENGTH 常量：保存筛选或汇总后的数量。
+// 摄像头密码的最大字符数。
 export const MAX_CAMERA_PASSWORD_LENGTH = 200
-// MAX_CAMERA_RTSP_URL_LENGTH 常量：保存筛选或汇总后的数量。
+// 摄像头 RTSP 地址的最大字符数。
 export const MAX_CAMERA_RTSP_URL_LENGTH = 2048
 
-// defaultBranding 常量：保存default Branding的当前状态或计算值。
+// 未保存站点设置时使用的默认品牌信息。
 export const defaultBranding: Branding = {
-  // displayName 字段：存放display Name对应的状态、配置或业务数据。
+  // 默认站点名称。
   displayName: 'RoomControl',
-  // subtitle 字段：存放subtitle对应的状态、配置或业务数据。
+  // 默认站点副标题。
   subtitle: '教室中控平台',
-  // logoDataUrl 字段：存放logo Data Url对应的状态、配置或业务数据。
+  // 默认不设置 Logo。
   logoDataUrl: null,
-  // timeZoneId 字段：存放关联对象的唯一标识。
+  // 未指定时区时留空，由后端按服务器本地时区处理。
   timeZoneId: '',
 }

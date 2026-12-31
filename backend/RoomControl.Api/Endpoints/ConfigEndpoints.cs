@@ -3,10 +3,10 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
-/// <summary>定义Config Endpoints相关的 HTTP API。</summary>
+/// <summary>配置迁移接口：导出与导入楼栋、教室、中控、控制点、任务及站点设置等业务配置。</summary>
 internal static class ConfigEndpoints
 {
-    /// <summary>注册Config Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>注册配置导入导出相关的 HTTP 路由，仅管理员可用。</summary>
     public static IEndpointRouteBuilder MapConfigEndpoints(this IEndpointRouteBuilder api)
     {
         // 配置导入导出仅管理员可用；文件包含业务配置，不含账号与操作日志。
@@ -25,7 +25,6 @@ internal static class ConfigEndpoints
             Results.Ok(await service.ReplaceAsync(document, cancellationToken))
         ).RequireAuthorization("AdminOnly");
 
-        // api：保存api值。
         return api;
     }
 }

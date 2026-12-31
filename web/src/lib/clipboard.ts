@@ -10,18 +10,16 @@ async function writeWithClipboardApi(value: string): Promise<boolean> {
   }
 }
 
-// writeWithTextArea：处理与write With Text Area相关的输入并更新或返回调用方所需状态。
+// 用隐藏 textarea + execCommand 复制，兼容非安全上下文。
 function writeWithTextArea(value: string): boolean {
-  // previousFocus 常量：保存previous Focus的当前状态或计算值。
+  // 复制前记录焦点，结束后恢复以免焦点遗留在临时元素上。
   const previousFocus = document.activeElement as HTMLElement | null
-  // textarea 常量：保存textarea的当前状态或计算值。
   const textarea = document.createElement('textarea')
   textarea.value = value
   // 只读 + 屏幕外定位：不打断滚动，也不会在移动端弹出键盘。
   textarea.setAttribute('readonly', '')
   textarea.classList.add('clipboard-textarea')
 
-  // copied 变量：保存copied的当前状态或计算值。
   let copied: boolean
   try {
     document.body.append(textarea)
@@ -47,12 +45,12 @@ async function copyText(value: string): Promise<boolean> {
 
 /** 复制并生成统一提示，各页面直接交给通知或 Toast。 */
 export async function copyTextNotice(value: string, label: string) {
-  // ok 常量：保存ok的当前状态或计算值。
+  // 根据复制结果生成成功提示或携带原文的降级提示，便于用户手动复制。
   const ok = await copyText(value)
   return {
-    // message 字段：存放操作失败信息或提示文本。
+    // 成功时说明已复制的对象，失败时给出可手动复制的原文。
     message: ok ? `已复制${label}。` : `无法访问剪贴板，请手动复制：${value}`,
-    // isError 字段：表示对应条件是否成立或功能是否启用。
+    // 失败时标记为错误提示。
     isError: !ok,
   }
 }

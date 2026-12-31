@@ -17,11 +17,11 @@ public static class AuditLogDaySummary
         TimeSpan offset,
         CancellationToken cancellationToken)
     {
-        // counts：保存counts值。
+        // 以调用方时区的自然日为键累加，内存中只保留每日计数。
         var counts = new Dictionary<DateOnly, int>();
         await foreach (var timestamp in occurredAtUtc.WithCancellation(cancellationToken))
         {
-            // date：保存date值。
+            // 先换算到调用方时区再取日期，避免 UTC 午夜导致跨天归属错误。
             var date = DateOnly.FromDateTime(timestamp.ToOffset(offset).DateTime);
             counts[date] = counts.GetValueOrDefault(date) + 1;
         }
@@ -49,6 +49,7 @@ public static class AuditLogDaySummary
     }
 }
 
+/// <summary>某一天的操作日志条数，用于日志界面的日期标记。</summary>
 /// <param name="Date">调用方时区的日期，格式 <c>yyyy-MM-dd</c>。</param>
 /// <param name="Count">当天的记录条数。</param>
 public sealed record AuditLogDayCount(string Date, int Count);

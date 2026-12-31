@@ -1,15 +1,19 @@
 import type { SystemStatus } from '../types'
 
+// 模块可执行的启停操作类型：启动、停止或重启。
 export type ModuleAction = 'start' | 'stop' | 'restart'
 
+// 某个服务模块在当前运行模式下允许执行的控制操作及不可用原因。
 export interface ModuleControlState {
   controllable: boolean
   canStart: boolean
   canStop: boolean
   canRestart: boolean
+  // 当前不可操作或限制说明，用于按钮提示。
   hint: string
 }
 
+// 渲染“启动/停止”切换按钮所需的展示数据。
 export interface ModuleToggleButton {
   action: ModuleAction
   label: string
@@ -39,10 +43,12 @@ export function moduleToggleButton(
   }
 }
 
+// 进程内模块或外部托管实例不可由设置页启停，只能展示原因。
 function lockedControl(hint: string): ModuleControlState {
   return { controllable: false, canStart: false, canStop: false, canRestart: false, hint }
 }
 
+// 独立进程模块可按运行状态启动或停止，并始终允许重启。
 function availableControl(running: boolean): ModuleControlState {
   return {
     controllable: true,

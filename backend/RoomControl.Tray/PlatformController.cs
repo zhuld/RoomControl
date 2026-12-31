@@ -11,41 +11,49 @@ using System.Threading;
 
 namespace RoomControl.Tray
 {
-    /// <summary>表示Platform State相关的数据和职责。</summary>
+    /// <summary>托盘展示的平台运行状态。</summary>
     internal enum PlatformState
     {
+        /// <summary>未配置有效安装目录或缺少 API 程序集。</summary>
         NotConfigured,
+        /// <summary>未发现平台进程。</summary>
         Stopped,
+        /// <summary>正在启动或重启，属于界面临时状态。</summary>
         Starting,
+        /// <summary>API 及所启用的独立宿主均健康。</summary>
         Running,
+        /// <summary>进程存在但 API 健康检查失败，或独立宿主未运行。</summary>
         Unhealthy,
+        /// <summary>状态查询本身失败，无法确定。</summary>
         Error
     }
 
-    /// <summary>表示Platform Status相关的数据和职责。</summary>
+    /// <summary>平台状态快照，供托盘图标、提示文本与菜单展示。</summary>
     internal sealed class PlatformStatus
     {
-        /// <summary>获取或设置State的当前值。</summary>
+        /// <summary>平台运行状态。</summary>
         public PlatformState State { get; set; }
-        /// <summary>获取或设置ProcessId的当前值。</summary>
+        /// <summary>检测到的 API 进程 PID；未运行时为 0。</summary>
         public int ProcessId { get; set; }
-        /// <summary>获取或设置Message的当前值。</summary>
+        /// <summary>状态说明或错误详情。</summary>
         public string Message { get; set; } = string.Empty;
-        /// <summary>获取或设置MediaMtxStatus的当前值。</summary>
+        /// <summary>MediaMTX 控制接口状态文本（运行中/不可用/状态未知）。</summary>
         public string MediaMtxStatus { get; set; } = "状态未知";
 
+        /// <summary>是否应视为平台已启动：运行中和不健康（进程仍在）均返回 <c>true</c>。</summary>
+        /// <remarks>不健康时菜单仍允许打开管理界面、停止或重启，但禁止重复启动。</remarks>
         public bool IsRunning
         {
             get { return State == PlatformState.Running || State == PlatformState.Unhealthy; }
         }
     }
 
-    /// <summary>表示Platform Operation Result相关的数据和职责。</summary>
+    /// <summary>一次平台或模块控制操作的执行结果。</summary>
     internal sealed class PlatformOperationResult
     {
-        /// <summary>获取或设置Success的当前值。</summary>
+        /// <summary>操作是否成功。</summary>
         public bool Success { get; private set; }
-        /// <summary>获取或设置Message的当前值。</summary>
+        /// <summary>成功提示或失败原因，用于界面提示和命名管道响应。</summary>
         public string Message { get; private set; } = string.Empty;
 
         /// <summary>构造表示操作成功的响应。</summary>
@@ -61,20 +69,24 @@ namespace RoomControl.Tray
         }
     }
 
-    /// <summary>表示Platform Controller相关的数据和职责。</summary>
+    /// <summary>管理 RoomControl 平台进程（API、独立媒体服务、独立 CIP 网关）的启停、状态检测与健康检查。</summary>
+    /// <remarks>
+    /// 平台进程通过 WMI 按命令行中的安装路径匹配，避免误伤其他 dotnet 进程；健康状态通过 HTTP <c>/health</c> 与
+    /// <c>/health/mediamtx</c> 判断。所有改变进程状态的操作由 <c>_operationSync</c> 串行化，跟踪的进程引用由 <c>_syncRoot</c> 保护。
+    /// </remarks>
     internal sealed class PlatformController : IDisposable
     {
-        /// <summary>保存用于Health Client的类型级状态。</summary>
+        /// <summary>共享 HTTP 客户端，用于健康检查；超时 2 秒，避免拖慢托盘刷新。</summary>
         private static readonly HttpClient HealthClient = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(2)
         };
 
-        /// <summary>保存所属实例的sync Root状态。</summary>
+        /// <summary>保护进程引用、日志写入器与最近错误缓冲区等共享状态。</summary>
         private readonly object _syncRoot = new object();
-        /// <summary>串行化托盘发起的平台与模块控制操作。</summary>
+        /// <summary>串行化托盘发起的平台与模块控制操作（可重入锁，供 Stop/Restart 内部嵌套调用）。</summary>
         private readonly object _operationSync = new object();
-        /// <summary>保存所属实例的recent Error状态。</summary>
+        /// <summary>API 标准错误尾部缓冲区，最多保留最近 4000 字符用于启动失败诊断。</summary>
         private readonly StringBuilder _recentError = new StringBuilder();
         /// <summary>独立媒体服务进程运行状态。</summary>
         private readonly CompanionHost _mediaHost = new CompanionHost(
@@ -82,27 +94,28 @@ namespace RoomControl.Tray
         /// <summary>独立 CIP 网关进程运行状态。</summary>
         private readonly CompanionHost _gatewayHost = new CompanionHost(
             "独立 CIP 网关", TrayConstants.GatewayOutLogFileName, TrayConstants.GatewayErrorLogFileName);
-        /// <summary>保存所属实例的settings状态。</summary>
+        /// <summary>当前生效的托盘配置副本。</summary>
         private TraySettings _settings;
-        /// <summary>保存所属实例的process状态。</summary>
+        /// <summary>托盘启动并跟踪的 API 进程；外部启动时可能为空。</summary>
         private Process? _process;
-        /// <summary>保存所属实例的stdout Writer状态。</summary>
+        /// <summary>API 标准输出日志写入器（<c>api-out.log</c>），进程退出或重新启动时释放。</summary>
         private StreamWriter? _stdoutWriter;
-        /// <summary>保存所属实例的stderr Writer状态。</summary>
+        /// <summary>API 标准错误日志写入器（<c>api-error.log</c>）。</summary>
         private StreamWriter? _stderrWriter;
 
-        /// <summary>执行Platform Controller的具体处理。</summary>
+        /// <summary>使用初始配置创建控制器（保存配置副本，不启动任何进程）。</summary>
         public PlatformController(TraySettings settings)
         {
             _settings = settings.Clone();
         }
 
+        /// <summary>返回当前配置的副本，避免调用方修改内部控制状态。</summary>
         public TraySettings Settings
         {
             get { return _settings.Clone(); }
         }
 
-        /// <summary>更新Settings。</summary>
+        /// <summary>替换当前配置副本；后续启动、停止和状态查询按新路径与端口执行。</summary>
         public void UpdateSettings(TraySettings settings)
         {
             lock (_syncRoot)
@@ -111,10 +124,10 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>获取Status。</summary>
+        /// <summary>综合进程、API 健康、独立宿主健康与 MediaMTX 状态生成本次状态快照。</summary>
+        /// <remarks>进程不存在时不会发起健康请求；API 不健康时 MediaMTX 状态保持默认“状态未知”。</remarks>
         public PlatformStatus GetStatus()
         {
-            // settings：当前加载或待保存的设置。
             var settings = Settings;
             if (!settings.IsConfigured)
             {
@@ -125,7 +138,6 @@ namespace RoomControl.Tray
                 };
             }
 
-            // processInfo：保存process Info值。
             var processInfo = FindRunningProcess(settings);
             if (processInfo == null)
             {
@@ -177,21 +189,23 @@ namespace RoomControl.Tray
             };
         }
 
-        /// <summary>执行启动Start处理。</summary>
+        /// <summary>启动完整平台：校验配置，依次启动独立媒体服务、CIP 网关（按配置启用）和 API 并等待健康检查。</summary>
+        /// <returns>成功返回启动提示；配置无效、端口占用、已有不健康进程或宿主启动失败时返回失败原因。</returns>
+        /// <remarks>
+        /// 若检测到已存在的 API 进程（例如安装脚本刚拉起），最多等待 15 秒健康检查通过后直接复用并补启缺失宿主；
+        /// API 启动失败时会回滚停止本次拉起的独立宿主。
+        /// </remarks>
         public PlatformOperationResult Start()
         {
             lock (_operationSync)
             {
-                // settings：当前加载或待保存的设置。
                 var settings = Settings;
-                // validation：保存validation值。
                 var validation = ValidateForStart(settings);
                 if (validation != null)
                 {
                     return PlatformOperationResult.Fail(validation);
                 }
 
-                // existing：保存existing值。
                 var existing = FindRunningProcess(settings);
                 if (existing != null)
                 {
@@ -233,7 +247,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>仅启动 API 进程，不启动或停止独立媒体服务与 CIP 网关。</summary>
+        /// <summary>仅启动 API 进程，不启动、不停止独立媒体服务与 CIP 网关；API 重启时可复用已有宿主。</summary>
         public PlatformOperationResult StartApi()
         {
             lock (_operationSync)
@@ -265,7 +279,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>仅停止 API 进程，保留独立媒体服务与 CIP 网关。</summary>
+        /// <summary>仅停止 API 进程树（含其拉起的 MediaMTX），保留独立媒体服务与 CIP 网关。</summary>
         public PlatformOperationResult StopApi()
         {
             lock (_operationSync)
@@ -288,7 +302,6 @@ namespace RoomControl.Tray
                     TrayLog.Info("RoomControl API 已停止，PID=" + processId.Value + "。");
                     return PlatformOperationResult.Ok("API 服务已停止。");
                 }
-                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     TrayLog.Error("停止 RoomControl API 失败。", ex);
@@ -314,7 +327,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>启动独立媒体服务。</summary>
+        /// <summary>单独启动独立媒体服务；API 配置为 InProcess 或服务部署时返回失败。</summary>
         public PlatformOperationResult StartMediaHost()
         {
             lock (_operationSync)
@@ -337,7 +350,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>停止独立媒体服务。</summary>
+        /// <summary>单独停止独立媒体服务进程树；进程内模式返回失败。</summary>
         public PlatformOperationResult StopMediaHost()
         {
             lock (_operationSync)
@@ -348,7 +361,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>重启独立媒体服务。</summary>
+        /// <summary>重启独立媒体服务：先停止，等待 800 毫秒释放监听端口后重新启动。</summary>
         public PlatformOperationResult RestartMediaHost()
         {
             lock (_operationSync)
@@ -364,7 +377,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>启动独立 CIP 网关。</summary>
+        /// <summary>单独启动独立 CIP 网关；API 配置为 InProcess 或服务部署时返回失败。</summary>
         public PlatformOperationResult StartControllerGateway()
         {
             lock (_operationSync)
@@ -387,7 +400,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>停止独立 CIP 网关。</summary>
+        /// <summary>单独停止独立 CIP 网关进程树；进程内模式返回失败。</summary>
         public PlatformOperationResult StopControllerGateway()
         {
             lock (_operationSync)
@@ -398,7 +411,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>重启独立 CIP 网关。</summary>
+        /// <summary>重启独立 CIP 网关：先停止，等待 800 毫秒释放监听端口后重新启动。</summary>
         public PlatformOperationResult RestartControllerGateway()
         {
             lock (_operationSync)
@@ -414,17 +427,19 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>启动 API 进程并等待健康检查通过。</summary>
+        /// <summary>以 <c>dotnet RoomControl.Api.dll --urls &lt;监听地址&gt;</c> 启动 API，重定向输出到日志并轮询健康检查。</summary>
+        /// <param name="settings">启动所用配置。</param>
+        /// <param name="stopCompanionsOnFailure">API 启动失败时是否一并停止已拉起的独立媒体服务与网关（完整启动时为 true）。</param>
+        /// <param name="successMessage">健康检查通过后的成功提示。</param>
+        /// <returns>健康检查通过（最长等待 45 秒）返回成功；进程提前退出或超时返回失败并附带最近错误输出。</returns>
         private PlatformOperationResult StartApiProcess(
             TraySettings settings,
             bool stopCompanionsOnFailure,
             string successMessage)
         {
-            // process：保存process值。
             Process process;
             try
             {
-                // logDirectory：保存log Directory值。
                 var logDirectory = settings.LogDirectory;
                 Directory.CreateDirectory(logDirectory);
                 _stdoutWriter = CreateLogWriter(Path.Combine(logDirectory, TrayConstants.ApiOutLogFileName));
@@ -435,7 +450,6 @@ namespace RoomControl.Tray
                     _recentError.Clear();
                 }
 
-                // startInfo：保存start Info值。
                 var startInfo = new ProcessStartInfo
                 {
                     FileName = TrayConstants.DotnetCommand,
@@ -449,6 +463,7 @@ namespace RoomControl.Tray
                     StandardErrorEncoding = Encoding.UTF8
                 };
 
+                // 通过环境变量覆盖生产配置中的数据库、密钥环、日志目录、监听地址和 MediaMTX 配置路径。
                 startInfo.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = "Production";
                 startInfo.EnvironmentVariables["DOTNET_ENVIRONMENT"] = "Production";
                 startInfo.EnvironmentVariables["ConnectionStrings__RoomControl"] = "Data Source=" + settings.DatabasePath;
@@ -470,7 +485,6 @@ namespace RoomControl.Tray
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("启动 RoomControl 失败。", ex);
@@ -485,11 +499,10 @@ namespace RoomControl.Tray
                 _process = process;
             }
 
-            // deadline：保存deadline值。
+            // 最多等待 45 秒完成数据库初始化与监听；每 500ms 同时检查进程是否提前退出与 /health 是否可用。
             var deadline = DateTime.UtcNow.AddSeconds(45);
             while (DateTime.UtcNow < deadline)
             {
-                // hasExited：保存has Exited值。
                 bool hasExited;
                 try
                 {
@@ -503,7 +516,6 @@ namespace RoomControl.Tray
 
                 if (hasExited)
                 {
-                    // errorTail：保存error Tail值。
                     var errorTail = GetRecentError();
                     DisposeLogWriters();
                     lock (_syncRoot)
@@ -514,11 +526,9 @@ namespace RoomControl.Tray
                     if (stopCompanionsOnFailure)
                         StopRemoteCompanionsIfRunning(settings);
 
-                    // detail：保存detail值。
                     var detail = string.IsNullOrWhiteSpace(errorTail)
                         ? "请查看日志：" + settings.LogDirectory
                         : "错误信息：" + errorTail;
-                    // exitCode：保存exit Code值。
                     var exitCode = -1;
                     try
                     {
@@ -553,7 +563,7 @@ namespace RoomControl.Tray
             return PlatformOperationResult.Fail("API 启动超时。请查看日志：" + settings.LogDirectory);
         }
 
-        /// <summary>查找运行中的 API 进程；优先返回托盘启动并跟踪的进程。</summary>
+        /// <summary>查找当前运行的 API 进程 PID：优先按命令行匹配，其次回退到托盘跟踪的进程句柄。</summary>
         private int? FindApiProcessId(TraySettings settings)
         {
             var processInfo = FindRunningProcess(settings);
@@ -586,7 +596,14 @@ namespace RoomControl.Tray
             return null;
         }
 
-        /// <summary>启动独立宿主进程并等待健康检查；已在运行时返回成功。</summary>
+        /// <summary>启动独立宿主进程（媒体服务或 CIP 网关）并等待存活检查；检测到同一路径进程已健康运行时直接返回成功。</summary>
+        /// <param name="settings">当前配置。</param>
+        /// <param name="host">宿主状态记录。</param>
+        /// <param name="dllPath">宿主入口 dll 路径，用于匹配已有进程。</param>
+        /// <param name="workingDirectory">宿主工作目录（包含其 appsettings.Production.json）。</param>
+        /// <param name="healthUrl">宿主 <c>/health/live</c> 地址。</param>
+        /// <param name="environment">附加环境变量。</param>
+        /// <param name="displayName">日志和提示中使用的宿主名称。</param>
         private PlatformOperationResult StartCompanionHost(
             TraySettings settings,
             CompanionHost host,
@@ -614,7 +631,7 @@ namespace RoomControl.Tray
                 : PlatformOperationResult.Fail(error);
         }
 
-        /// <summary>停止独立宿主进程；未运行时仍按成功返回。</summary>
+        /// <summary>停止独立宿主进程树并释放其日志写入器；未运行时仍按成功返回。</summary>
         private PlatformOperationResult StopCompanionHost(
             TraySettings settings,
             CompanionHost host,
@@ -631,6 +648,7 @@ namespace RoomControl.Tray
             var info = FindCompanionHostProcess(dllPath, host.DisplayName);
             if (info == null)
             {
+                // 命令行未匹配到进程时仍清理跟踪句柄与日志写入器，避免残留资源。
                 StopCompanionHostIfRunning(settings, host, dllPath);
                 return PlatformOperationResult.Ok(displayName + "当前未运行。");
             }
@@ -646,7 +664,8 @@ namespace RoomControl.Tray
             return PlatformOperationResult.Ok(displayName + "已停止。");
         }
 
-        /// <summary>构造独立媒体服务启动所需的环境变量。</summary>
+        /// <summary>构造独立媒体服务启动所需的环境变量：媒体数据库连接、回访 API 地址及可选录像根目录。</summary>
+        /// <remarks>共享密钥、监听地址和 MediaMTX 配置由 mediahost 目录下的生产配置文件提供。</remarks>
         private static Dictionary<string, string> BuildMediaHostEnvironment(TraySettings settings)
         {
             var mediaEnvironment = new Dictionary<string, string>
@@ -662,7 +681,8 @@ namespace RoomControl.Tray
             return mediaEnvironment;
         }
 
-        /// <summary>执行停止Stop处理。</summary>
+        /// <summary>停止完整平台：按 API、CIP 网关、独立媒体服务的顺序终止各自进程树。</summary>
+        /// <remarks>通过 <c>_operationSync</c> 与启动/重启/模块操作互斥，内部调用 <see cref="StopCore"/>。</remarks>
         public PlatformOperationResult Stop()
         {
             lock (_operationSync)
@@ -673,15 +693,12 @@ namespace RoomControl.Tray
 
         private PlatformOperationResult StopCore()
         {
-            // settings：当前加载或待保存的设置。
             var settings = Settings;
-            // processInfo：保存process Info值。
             var processInfo = FindRunningProcess(settings);
-            // processId：process Id唯一标识。
             int? processId = processInfo == null ? (int?)null : processInfo.ProcessId;
             if (!processId.HasValue)
             {
-                // tracked：保存tracked值。
+                // WMI 未找到时回退到托盘自己启动并跟踪的进程句柄。
                 Process? tracked;
                 lock (_syncRoot)
                 {
@@ -717,6 +734,7 @@ namespace RoomControl.Tray
 
             try
             {
+                // 先停 API（其退出时会停止 MediaMTX），再停网关，最后停媒体服务。
                 if (processId.HasValue)
                 {
                     var apiError = TerminateProcessTree(processId.Value);
@@ -749,7 +767,6 @@ namespace RoomControl.Tray
 
                 return PlatformOperationResult.Ok("平台已停止。");
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("停止 RoomControl 失败。", ex);
@@ -760,7 +777,7 @@ namespace RoomControl.Tray
         /// <summary>终止目标进程及其子进程，返回错误信息；成功时返回 null。</summary>
         private static string? TerminateProcessTree(int processId)
         {
-            // taskkill：保存taskkill值。
+            // 调用系统 taskkill /T /F 连同子进程一并终止平台。
             var taskkill = new ProcessStartInfo
             {
                 FileName = Path.Combine(Environment.SystemDirectory, TrayConstants.TaskkillFileName),
@@ -777,7 +794,6 @@ namespace RoomControl.Tray
                     return "无法启动 taskkill。";
                 }
 
-                // output：保存output值。
                 var output = killer.StandardOutput.ReadToEnd() + killer.StandardError.ReadToEnd();
                 if (!killer.WaitForExit(10000))
                 {
@@ -790,7 +806,7 @@ namespace RoomControl.Tray
                 }
             }
 
-            // deadline：保存deadline值。
+            // 给进程退出留出最多 10 秒的宽限期，避免刚结束就立即判定失败。
             var deadline = DateTime.UtcNow.AddSeconds(10);
             while (DateTime.UtcNow < deadline && IsProcessAlive(processId))
             {
@@ -802,20 +818,18 @@ namespace RoomControl.Tray
                 : null;
         }
 
-        /// <summary>判断是否满足Is Service Installed条件。</summary>
+        /// <summary>通过 WMI 查询 Windows 服务路径，判断是否已安装当前 RoomControl API 服务。</summary>
         public bool IsServiceInstalled()
         {
-            // settings：当前加载或待保存的设置。
             var settings = Settings;
             using (var searcher = new ManagementObjectSearcher("SELECT PathName FROM Win32_Service"))
             using (var results = searcher.Get())
             {
-                // item：当前循环迭代出的元素。
                 foreach (ManagementObject item in results)
                 {
                     using (item)
                     {
-                        // path：文件或资源的完整路径。
+                        // 通过服务命令行中是否包含 API 可执行文件或 DLL 路径来识别本应用服务。
                         var path = item["PathName"] as string;
                         if (!string.IsNullOrEmpty(path)
                             && (path.IndexOf(settings.ApiExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0
@@ -840,16 +854,14 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>执行重启Restart处理。</summary>
+        /// <summary>先停止平台并等待端口释放，再重新启动整个平台。</summary>
         public PlatformOperationResult Restart()
         {
             lock (_operationSync)
             {
-                // stopResult：保存操作结果。
                 var stopResult = Stop();
                 if (!stopResult.Success)
                 {
-                    // stopResult：保存操作结果。
                     return stopResult;
                 }
 
@@ -859,40 +871,36 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>打开Browser。</summary>
+        /// <summary>在默认浏览器中打开管理界面地址。</summary>
         public void OpenBrowser()
         {
-            // settings：当前加载或待保存的设置。
             var settings = Settings;
             try
             {
                 Process.Start(new ProcessStartInfo(settings.BrowserUrl) { UseShellExecute = true });
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("打开管理界面失败。", ex);
             }
         }
 
-        /// <summary>打开Logs。</summary>
+        /// <summary>在资源管理器中打开日志目录，目录不存在时先创建。</summary>
         public void OpenLogs()
         {
-            // directory：本次使用的目录。
             var directory = Settings.LogDirectory;
             try
             {
                 Directory.CreateDirectory(directory);
                 Process.Start(new ProcessStartInfo("explorer.exe", Quote(directory)) { UseShellExecute = true });
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("打开日志目录失败。", ex);
             }
         }
 
-        /// <summary>释放Dispose。</summary>
+        /// <summary>释放托盘控制器持有的进程句柄与日志写入器，供应用退出时调用。</summary>
         public void Dispose()
         {
             DisposeLogWriters();
@@ -923,7 +931,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>验证For Start是否满足约束。</summary>
+        /// <summary>启动前校验安装目录、数据目录、数据库与独立宿主文件依赖；通过时返回 null。</summary>
         private static string? ValidateForStart(TraySettings settings)
         {
             if (!settings.IsConfigured)
@@ -937,7 +945,6 @@ namespace RoomControl.Tray
                 {
                     Directory.CreateDirectory(settings.DataDir);
                 }
-                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     return "无法创建数据目录：" + ex.Message;
@@ -1344,7 +1351,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>判断是否满足Is Port In Use条件。</summary>
+        /// <summary>检查本机是否已有 TCP 监听占用指定端口；查询失败时保守返回 false。</summary>
         private static bool IsPortInUse(int port)
         {
             try
@@ -1359,14 +1366,11 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>查找Running Process。</summary>
+        /// <summary>通过 WMI 按命令行匹配正在运行的 API 进程（dotnet 托管或直接可执行文件）。</summary>
         private static ProcessInfo? FindRunningProcess(TraySettings settings, bool throwOnFailure = false)
         {
-            // apiDllPath：api Dll Path文件或目录路径。
             var apiDllPath = settings.ApiDllPath;
-            // apiExePath：api Exe Path文件或目录路径。
             var apiExePath = settings.ApiExecutablePath;
-            // processName：当前循环迭代出的元素。
             foreach (var processName in new[] { TrayConstants.DotnetProcessName, TrayConstants.ApiExeFileName })
             {
                 try
@@ -1377,7 +1381,6 @@ namespace RoomControl.Tray
                         searcher.Options.Timeout = TimeSpan.FromSeconds(5);
                         using (var results = searcher.Get())
                         {
-                            // item：当前循环迭代出的元素。
                             foreach (ManagementObject item in results)
                             {
                                 if (item == null)
@@ -1387,7 +1390,6 @@ namespace RoomControl.Tray
 
                                 using (item)
                                 {
-                                    // commandLine：保存command Line值。
                                     var commandLine = item["CommandLine"] as string;
                                     if (string.IsNullOrEmpty(commandLine))
                                     {
@@ -1396,10 +1398,10 @@ namespace RoomControl.Tray
                                         continue;
                                     }
 
+                                    // 命令行包含当前配置的 API 路径才视为目标进程，避免误杀同名的其他应用。
                                     if (commandLine!.IndexOf(apiDllPath, StringComparison.OrdinalIgnoreCase) >= 0
                                         || commandLine.IndexOf(apiExePath, StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
-                                        // processId：process Id唯一标识。
                                         var processId = Convert.ToInt32(item["ProcessId"]);
                                         return new ProcessInfo { ProcessId = processId, CommandLine = commandLine };
                                     }
@@ -1408,7 +1410,6 @@ namespace RoomControl.Tray
                         }
                     }
                 }
-                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     if (throwOnFailure)
@@ -1420,7 +1421,7 @@ namespace RoomControl.Tray
             return null;
         }
 
-        /// <summary>判断是否满足Is Process Alive条件。</summary>
+        /// <summary>判断指定进程 ID 是否仍在运行；进程不存在或无权访问时返回 false。</summary>
         private static bool IsProcessAlive(int processId)
         {
             try
@@ -1436,25 +1437,22 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>创建Log Writer。</summary>
+        /// <summary>以追加、共享读写方式打开日志文件，使用无 BOM 的 UTF-8 并立即刷新。</summary>
         private static StreamWriter CreateLogWriter(string path)
         {
-            // stream：新创建的 流式读取或写入的资源。
             var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-            // writer：保存writer值。
             var writer = new StreamWriter(stream, new UTF8Encoding(false));
             writer.AutoFlush = true;
-            // writer：保存writer值。
             return writer;
         }
 
-        /// <summary>处理On Output Data Received事件并执行相应副作用。</summary>
+        /// <summary>把 API 标准输出逐行转发到日志文件。</summary>
         private void OnOutputDataReceived(object sender, DataReceivedEventArgs e)
         {
             WriteProcessOutput(_stdoutWriter, e.Data);
         }
 
-        /// <summary>处理On Error Data Received事件并执行相应副作用。</summary>
+        /// <summary>把标准错误写入日志，并保留最近 4000 字符供状态提示展示。</summary>
         private void OnErrorDataReceived(object sender, DataReceivedEventArgs e)
         {
             WriteProcessOutput(_stderrWriter, e.Data);
@@ -1471,7 +1469,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>将Process Output写入目标。</summary>
+        /// <summary>安全写入一行进程输出；写入器或行内容为空时跳过。</summary>
         private static void WriteProcessOutput(StreamWriter? writer, string? line)
         {
             if (writer == null || line == null)
@@ -1489,7 +1487,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>获取Recent Error。</summary>
+        /// <summary>读取最近捕获的 API 错误输出文本，用于托盘气泡提示。</summary>
         private string GetRecentError()
         {
             lock (_syncRoot)
@@ -1541,7 +1539,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>处理On Process Exited事件并执行相应副作用。</summary>
+        /// <summary>API 进程退出时释放其句柄与日志写入器；忽略已过期的旧进程事件。</summary>
         private void OnProcessExited(object? sender, EventArgs e)
         {
             lock (_syncRoot)
@@ -1558,7 +1556,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>释放Log Writers。</summary>
+        /// <summary>逐个释放标准输出与标准错误日志写入器，忽略关闭时的异常。</summary>
         private void DisposeLogWriters()
         {
             try
@@ -1613,12 +1611,10 @@ namespace RoomControl.Tray
             public StreamWriter? StderrWriter;
         }
 
-        /// <summary>表示Process Info相关的数据和职责。</summary>
+        /// <summary>WMI 查询到的 API 进程标识与完整命令行。</summary>
         private sealed class ProcessInfo
         {
-            /// <summary>获取或设置ProcessId的当前值。</summary>
             public int ProcessId { get; set; }
-            /// <summary>获取或设置CommandLine的当前值。</summary>
             public string CommandLine { get; set; } = string.Empty;
         }
     }

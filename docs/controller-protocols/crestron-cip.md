@@ -61,3 +61,7 @@ Join 编号对外从 1 开始；报文中的编号从 0 开始。数字 Join 最
 ## 验证边界
 
 自动化测试使用本地 TCP 模拟端覆盖 Raw 注册、Join 指令、状态请求和状态回报。该测试验证当前实现的报文互通行为，不等同于真实 Crestron 硬件认证。接入具体型号前应以设备配置和现场联调确认 IPID、端口及 Join 行为。
+
+## Simpl程序编写
+1. 设备添加 Touchpanels -> Touchpanels(Ethernet) -> Xpanel 2.0 Smart Graphics 到Ethernet Units总线下。设备设置中只需要修改 IP Net Address 中的IPID，确保是一个空闲且唯一的 IPID。
+2. 在 Simpl 程序中，根据需要添加数字、模拟和串口 Join，并配置对应的发送和状态接收 Join。

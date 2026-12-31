@@ -2,13 +2,12 @@ using System.Globalization;
 
 namespace RoomControl.Api.Services;
 
-/// <summary>表示Floor Ordering相关的数据和职责。</summary>
+/// <summary>楼层名称排序规则：按中文区域设置排序，并支持数字自然顺序（如 2 层排在 10 层前）。</summary>
 public static class FloorOrdering
 {
-    /// <summary>保存用于Chinese Compare Info的类型级状态。</summary>
     private static readonly CompareInfo ChineseCompareInfo = CultureInfo.GetCultureInfo("zh-CN").CompareInfo;
 
-    /// <summary>获取或设置NameComparer的当前值。</summary>
+    /// <summary>供楼栋/楼层列表排序复用的中文数字感知比较器。</summary>
     public static IComparer<string> NameComparer { get; } = Comparer<string>.Create(
         (left, right) => ChineseCompareInfo.Compare(
             left,

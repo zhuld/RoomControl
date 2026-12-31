@@ -14,9 +14,10 @@ namespace RoomControl.Api.Endpoints;
 /// <summary>登录、会话与密码接口；公开端点单独限流，其余继承 API 分组策略。</summary>
 internal static class AuthEndpoints
 {
-    /// <summary>注册Public Auth Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>注册匿名登录端点（单独使用 <c>login</c> 限流策略），登录成功写入 Cookie 会话。</summary>
     public static IEndpointRouteBuilder MapPublicAuthEndpoints(this IEndpointRouteBuilder app)
     {
+        // POST /api/auth/login：匿名访问；锁定、账号或密码错误均返回 401 不暴露原因，成功清除失败计数并签发 Cookie，返回 204。
         app.MapPost("/api/auth/login", async (
             LoginRequest request,
             UserService userService,
@@ -29,7 +30,6 @@ internal static class AuthEndpoints
                 return Results.Unauthorized();
             }
 
-            // authResult：保存操作结果。
             var authResult = userService.Authenticate(request.Username, request.Password);
             if (authResult is null)
             {
@@ -41,7 +41,7 @@ internal static class AuthEndpoints
             var (role, username, securityStamp, userId) = authResult.Value;
             // 登录成功后当前请求尚未带上身份，把账号交给审计日志记录到对象栏。
             context.Items[AuditLogAuthTarget.UsernameItemKey] = username;
-            // claims：保存claims值。
+            // 会话声明包含账号、用户 Id、角色名与安全戳；安全戳变更后既有 Cookie 会失效。
             var claims = new List<Claim>
             {
                 new(ClaimTypes.Name, username),
@@ -49,7 +49,6 @@ internal static class AuthEndpoints
                 new(ClaimTypes.Role, role.ToName()),
                 new(UserService.SecurityStampClaimType, securityStamp),
             };
-            // identity：保存identity值。
             var identity = new ClaimsIdentity(
                 claims,
                 CookieAuthenticationDefaults.AuthenticationScheme);
@@ -60,35 +59,34 @@ internal static class AuthEndpoints
         }).AllowAnonymous().RequireRateLimiting("login");
 
 
-        // app：保存app值。
         return app;
     }
 
-    /// <summary>注册Auth Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>在需要登录的 <c>/api</c> 分组下注册会话、界面偏好与修改密码端点。</summary>
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder api)
     {
+        // POST /api/auth/logout：需已登录；清除 Cookie 会话，返回 204。
         api.MapPost("/auth/logout", async (HttpContext context) =>
         {
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });
 
+        // GET /api/auth/me：需已登录；返回当前用户名与角色（缺少 role 声明时按 viewer 处理）。
         api.MapGet("/auth/me", (ClaimsPrincipal user) => Results.Ok(new
         {
             username = user.Identity?.Name,
             role = user.FindFirst(ClaimTypes.Role)?.Value ?? "viewer",
         }));
 
+        // GET /api/auth/ui-preferences：需已登录；按当前账号读取界面偏好 JSON，未保存过时返回 null。
         api.MapGet("/auth/ui-preferences", async (
             ClaimsPrincipal user,
             IDbContextFactory<ControlDbContext> dbFactory,
             CancellationToken cancellationToken) =>
         {
-            // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-            // username：保存username值。
             var username = user.Identity?.Name ?? string.Empty;
-            // preferences：保存preferences值。
             var preferences = await db.Users
                 .Where(account => account.Username == username)
                 .Select(account => account.UiPreferencesJson)
@@ -98,11 +96,12 @@ internal static class AuthEndpoints
                 return Results.Ok(new { preferences = (JsonElement?)null });
             }
 
-            // document：已解析的结构化文档。
+            // 解析为独立 JsonElement 克隆，避免响应写出前 JsonDocument 被释放。
             using var document = JsonDocument.Parse(preferences);
             return Results.Ok(new { preferences = (JsonElement?)document.RootElement.Clone() });
         });
 
+        // PUT /api/auth/ui-preferences：需已登录；仅接受 8 KiB 以内的 JSON 对象，账号不存在返回 401，成功返回 204。
         api.MapPut("/auth/ui-preferences", async (
             UpdateUiPreferencesRequest request,
             ClaimsPrincipal user,
@@ -115,11 +114,8 @@ internal static class AuthEndpoints
                 return Results.BadRequest(new { detail = "界面偏好必须是 8 KiB 以内的 JSON 对象。" });
             }
 
-            // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-            // username：保存username值。
             var username = user.Identity?.Name ?? string.Empty;
-            // account：保存account值。
             var account = await db.Users.SingleOrDefaultAsync(
                 item => item.Username == username,
                 cancellationToken);
@@ -133,12 +129,12 @@ internal static class AuthEndpoints
             return Results.NoContent();
         });
 
+        // POST /api/auth/change-password：需已登录；原密码错误或账号被禁用时返回 400，成功返回 204。
         api.MapPost("/auth/change-password", async (
             ChangePasswordRequest request,
             UserService userService,
             ClaimsPrincipal user) =>
         {
-            // username：保存username值。
             var username = user.Identity?.Name ?? string.Empty;
             if (userService.ChangePassword(username, request.OldPassword, request.NewPassword))
             {
@@ -147,7 +143,6 @@ internal static class AuthEndpoints
             return Results.BadRequest(new { detail = "原密码不正确或账号已被禁用。" });
         });
 
-        // api：保存api值。
         return api;
     }
 }

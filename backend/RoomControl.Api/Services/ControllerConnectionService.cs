@@ -40,14 +40,15 @@ public sealed class ControllerConnectionService(
     /// <param name="mappingId">控制点映射主键。</param>
     /// <param name="enforceEnableJoin">是否强制检查使能 Join。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <exception cref="KeyNotFoundException">控制点不存在。</exception>
+    /// <exception cref="ConflictException">控制点不是数字类型，或使能 Join 未处于高电平。</exception>
+    /// <exception cref="ControllerUnavailableException">中控离线，或发送过程中连接断开。</exception>
     public async Task SendDigitalPulseAsync(
         Guid mappingId,
         bool enforceEnableJoin,
         CancellationToken cancellationToken)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        // mapping：保存mapping值。
         var mapping = await db.JoinMappings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
             ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
@@ -65,7 +66,6 @@ public sealed class ControllerConnectionService(
         // 配置了使能 Join 时只有高电平才允许手动操作；未上报按低电平处理，直接拒绝。
         if (enforceEnableJoin && mapping.EnableJoinNumber > 0)
         {
-            // isEnabled：保存is Enabled值。
             var isEnabled = await db.JoinSnapshots.AsNoTracking()
                 .AnyAsync(snapshot =>
                     snapshot.ControllerId == mapping.ControllerId &&
@@ -84,7 +84,7 @@ public sealed class ControllerConnectionService(
             await gateway.SendDigitalPulseAsync(mapping.ControllerId, mapping.SendJoinNumber, cancellationToken);
             diagnostics.RecordPulse(succeeded: true);
         }
-        // exception：当前捕获并用于诊断的异常对象。
+        // 网关离线、网络中断或连接对象已释放统一映射为 503，并记录失败计数。
         catch (Exception exception) when (
             exception is ControllerNotConnectedException or IOException or SocketException or ObjectDisposedException)
         {
@@ -113,7 +113,8 @@ public sealed class ControllerConnectionService(
                 controllerId, joinNumber, value, cancellationToken),
             cancellationToken);
 
-    /// <summary>执行执行Execute处理。</summary>
+    /// <summary>后台主循环：等宿主启动后重置残留在线状态，按配置变更通知或兜底间隔把启用中控的配置对齐到网关。</summary>
+    /// <param name="stoppingToken">主机停止令牌。</param>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         WireGatewayEvents(stoppingToken);
@@ -133,7 +134,7 @@ public sealed class ControllerConnectionService(
         {
             return;
         }
-        // exception：当前捕获并用于诊断的异常对象。
+        // 启动时重置失败不阻塞后续连接对齐，等下一轮对齐再修正。
         catch (Exception exception)
         {
             logger.LogError(exception, "Failed to reset persisted controller states during startup.");
@@ -153,7 +154,7 @@ public sealed class ControllerConnectionService(
                 {
                     break;
                 }
-                // exception：当前捕获并用于诊断的异常对象。
+                // 单轮对齐失败只记日志，后续流程仍按信号或定时器重试。
                 catch (Exception exception)
                 {
                     logger.LogError(exception, "Failed to reconcile controller connections.");
@@ -164,12 +165,12 @@ public sealed class ControllerConnectionService(
                     break;
                 }
 
-                // fallback：保存异步任务及其后续完成结果。
+                // 任一事件先到：配置变更信号立即触发下一轮对齐，否则等待兜底间隔。
                 var fallback = Task.Delay(FallbackReconcileInterval, stoppingToken);
-                // completed：保存completed值。
                 var completed = await Task.WhenAny(signalTask, fallback);
                 if (completed == signalTask)
                 {
+                    // 信号任务因停止令牌取消而非成功完成时退出循环。
                     if (!signalTask.IsCompletedSuccessfully)
                     {
                         break;
@@ -185,7 +186,8 @@ public sealed class ControllerConnectionService(
         }
     }
 
-    /// <summary>把网关事件接入状态写入管道、通讯监视和状态持久化。</summary>
+    /// <summary>把网关事件接入状态写入管道、通讯监视和状态持久化；事件回调整体异步且吞掉已取消异常。</summary>
+    /// <param name="stoppingToken">主机停止令牌，用于取消状态写入管道入队。</param>
     private void WireGatewayEvents(CancellationToken stoppingToken)
     {
         gateway.JoinUpdated += async (controllerId, update) =>
@@ -197,7 +199,7 @@ public sealed class ControllerConnectionService(
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
             }
-            // exception：当前捕获并用于诊断的异常对象。
+            // 状态入队失败只记录日志，不能反向影响网关读取循环。
             catch (Exception exception)
             {
                 stateStore.LogUpdateFailure(controllerId, exception);
@@ -213,7 +215,7 @@ public sealed class ControllerConnectionService(
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
             }
-            // exception：当前捕获并用于诊断的异常对象。
+            // 回放结束后的纠偏失败同样只记录日志。
             catch (Exception exception)
             {
                 stateStore.LogUpdateFailure(controllerId, exception);
@@ -237,6 +239,8 @@ public sealed class ControllerConnectionService(
     }
 
     /// <summary>宿主启动完成（服务已监听、后台任务已就绪）后才继续；停机时立即返回。</summary>
+    /// <param name="stoppingToken">主机停止令牌。</param>
+    /// <returns>正常启动后继续返回 <c>true</c>；停机取消时返回 <c>false</c>。</returns>
     private async Task<bool> WaitForApplicationStartedAsync(CancellationToken stoppingToken)
     {
         // ApplicationStarted 在全部托管服务启动后触发，因此这里等待不会阻塞宿主启动本身。
@@ -245,27 +249,22 @@ public sealed class ControllerConnectionService(
             return true;
         }
 
-        // completion：保存completion值。
+        // 同时注册“已启动”和“已停止”两个回调，任一先发生即完成等待，避免停机时挂起。
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        // startedRegistration：保存started Registration值。
         using var startedRegistration = applicationLifetime.ApplicationStarted.Register(
-            // state：保存state值。
             static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
             completion);
-        // stoppingRegistration：保存stopping Registration值。
         using var stoppingRegistration = stoppingToken.Register(
-            // state：保存state值。
             static state => ((TaskCompletionSource<bool>)state!).TrySetResult(false),
             completion);
         return await completion.Task;
     }
 
-    /// <summary>执行Reconcile Workers的具体处理。</summary>
+    /// <summary>读取所有启用中控的连接参数并交给网关对齐（建立新连接、断开已停用或删除的连接）。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
     private async Task ReconcileWorkersAsync(CancellationToken cancellationToken)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        // controllers：保存controllers值。
         var controllers = await db.Controllers.AsNoTracking()
             .Where(item => item.Enabled)
             .Select(item => new
@@ -279,7 +278,6 @@ public sealed class ControllerConnectionService(
             })
             .ToListAsync(cancellationToken);
 
-        // endpoints：保存endpoints值。
         var endpoints = controllers
             .Select(item => new ControllerEndpoint(
                 item.Id,
@@ -292,16 +290,18 @@ public sealed class ControllerConnectionService(
         await gateway.ApplyAsync(endpoints, cancellationToken);
     }
 
-    /// <summary>发送Mapped Join并处理远端响应。</summary>
+    /// <summary>模拟量/串口控制点的公共发送流程：校验控制点类型与中控在线，把断线异常映射为中控不可用。</summary>
+    /// <param name="mappingId">控制点映射主键。</param>
+    /// <param name="expectedKind">期望的控制点类型。</param>
+    /// <param name="send">实际调用网关发送的委托。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     private async Task SendMappedJoinAsync(
         Guid mappingId,
         JoinKind expectedKind,
         Func<Guid, int, Task> send,
         CancellationToken cancellationToken)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        // mapping：保存mapping值。
         var mapping = await db.JoinMappings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
             ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
@@ -321,7 +321,6 @@ public sealed class ControllerConnectionService(
         {
             await send(mapping.ControllerId, mapping.SendJoinNumber);
         }
-        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (
             exception is ControllerNotConnectedException or IOException or SocketException or ObjectDisposedException)
         {
@@ -331,14 +330,16 @@ public sealed class ControllerConnectionService(
         }
     }
 
-    /// <summary>设置Connection Safely。</summary>
+    /// <summary>持久化网关上报的连接状态；数据库异常只记日志，避免打断网关事件回调。</summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="isOnline">是否在线。</param>
+    /// <param name="error">最近错误信息。</param>
     private async Task SetConnectionSafelyAsync(Guid controllerId, bool isOnline, string? error)
     {
         try
         {
             await stateStore.SetConnectionAsync(controllerId, isOnline, error, CancellationToken.None);
         }
-        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogError(exception, "Failed to persist connection state for controller {ControllerId}.", controllerId);

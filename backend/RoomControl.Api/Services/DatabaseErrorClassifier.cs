@@ -6,7 +6,7 @@ namespace RoomControl.Api.Services;
 /// <summary>识别数据库更新失败是否由唯一约束冲突引起，供全局异常映射与测试复用。</summary>
 public static class DatabaseErrorClassifier
 {
-    /// <summary>判断是否满足Is Unique Constraint Violation条件。</summary>
+    /// <summary>判断数据库更新异常是否由 SQLite 主键或唯一索引冲突引起。</summary>
     public static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
         exception.InnerException switch
         {

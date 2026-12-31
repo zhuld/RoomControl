@@ -9,78 +9,79 @@ public sealed class ControlDbContext(
     /// <summary>EF Core 上下文选项。</summary>
     DbContextOptions<ControlDbContext> options) : DbContext(options)
 {
-    /// <summary>获取或设置 EF Core 的Rooms实体集。</summary>
+    /// <summary>教室及其摄像头配置。</summary>
     public DbSet<Room> Rooms => Set<Room>();
-    /// <summary>获取或设置 EF Core 的Controllers实体集。</summary>
+    /// <summary>中控设备及其网络连接配置。</summary>
     public DbSet<Controller> Controllers => Set<Controller>();
-    /// <summary>获取或设置 EF Core 的JoinMappings实体集。</summary>
+    /// <summary>中控下的控制点 Join 映射。</summary>
     public DbSet<JoinMapping> JoinMappings => Set<JoinMapping>();
-    /// <summary>获取或设置 EF Core 的JoinSnapshots实体集。</summary>
+    /// <summary>各中控最近一次上报的 Join 状态快照。</summary>
     public DbSet<JoinSnapshot> JoinSnapshots => Set<JoinSnapshot>();
-    /// <summary>获取或设置 EF Core 的Schedules实体集。</summary>
+    /// <summary>定时控制任务。</summary>
     public DbSet<ControlSchedule> Schedules => Set<ControlSchedule>();
-    /// <summary>获取或设置 EF Core 的ScheduleExecutions实体集。</summary>
+    /// <summary>定时任务的执行历史。</summary>
     public DbSet<ScheduleExecution> ScheduleExecutions => Set<ScheduleExecution>();
-    /// <summary>获取或设置 EF Core 的ManualTasks实体集。</summary>
+    /// <summary>手动任务定义。</summary>
     public DbSet<ManualTask> ManualTasks => Set<ManualTask>();
-    /// <summary>获取或设置 EF Core 的ManualTaskTargets实体集。</summary>
+    /// <summary>手动任务覆盖的教室与控制点目标。</summary>
     public DbSet<ManualTaskTarget> ManualTaskTargets => Set<ManualTaskTarget>();
-    /// <summary>获取或设置 EF Core 的ManualTaskExecutions实体集。</summary>
+    /// <summary>手动任务的执行汇总记录。</summary>
     public DbSet<ManualTaskExecution> ManualTaskExecutions => Set<ManualTaskExecution>();
-    /// <summary>获取或设置 EF Core 的SiteSettings实体集。</summary>
+    /// <summary>站点单例设置。</summary>
     public DbSet<SiteSettings> SiteSettings => Set<SiteSettings>();
-    /// <summary>获取或设置 EF Core 的Buildings实体集。</summary>
+    /// <summary>站点楼栋。</summary>
     public DbSet<Building> Buildings => Set<Building>();
-    /// <summary>获取或设置 EF Core 的Floors实体集。</summary>
+    /// <summary>楼栋下的楼层。</summary>
     public DbSet<Floor> Floors => Set<Floor>();
-    /// <summary>获取或设置 EF Core 的Users实体集。</summary>
+    /// <summary>登录账号、密码哈希与角色。</summary>
     public DbSet<User> Users => Set<User>();
-    /// <summary>获取或设置 EF Core 的LoginAttempts实体集。</summary>
+    /// <summary>按用户名持久化的登录失败与锁定记录。</summary>
     public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
-    /// <summary>获取或设置 EF Core 的AuditLogs实体集。</summary>
+    /// <summary>操作审计日志。</summary>
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
-    /// <summary>获取或设置 EF Core 的CameraRecordings实体集。</summary>
+    /// <summary>摄像头录像会话。</summary>
     public DbSet<CameraRecording> CameraRecordings => Set<CameraRecording>();
-    /// <summary>获取或设置 EF Core 的CameraRecordingSegments实体集。</summary>
+    /// <summary>录像会话切分出的文件分段。</summary>
     public DbSet<CameraRecordingSegment> CameraRecordingSegments => Set<CameraRecordingSegment>();
-    /// <summary>获取或设置 EF Core 的TrashedRecordingSegments实体集。</summary>
+    /// <summary>已移入回收站的录像分段快照。</summary>
     public DbSet<TrashedRecordingSegment> TrashedRecordingSegments => Set<TrashedRecordingSegment>();
 
-    /// <summary>保存Changes。</summary>
+    /// <summary>保存更改前先递增带并发令牌实体的版本号。</summary>
+    /// <param name="acceptAllChangesOnSuccess">保存成功后是否接受所有跟踪更改。</param>
+    /// <returns>写入数据库的实体数量。</returns>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         BumpVersions();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    /// <summary>保存Changes。</summary>
+    /// <summary>异步保存更改前先递增带并发令牌实体的版本号。</summary>
+    /// <param name="acceptAllChangesOnSuccess">保存成功后是否接受所有跟踪更改。</param>
+    /// <param name="cancellationToken">用于取消保存操作的令牌。</param>
+    /// <returns>写入数据库的实体数量。</returns>
     public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
-        // cancellationToken：用于取消异步操作的取消令牌。
         CancellationToken cancellationToken = default)
     {
         BumpVersions();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    /// <summary>递增Versions。</summary>
+    /// <summary>为所有已修改的 Room、JoinMapping 与 ManualTask 递增乐观并发版本；须在保存前调用。</summary>
     private void BumpVersions()
     {
-        // entry：当前循环迭代出的元素。
         foreach (var entry in ChangeTracker.Entries<Room>()
                      .Where(entry => entry.State == EntityState.Modified))
         {
             entry.Entity.Version++;
         }
 
-        // entry：当前循环迭代出的元素。
         foreach (var entry in ChangeTracker.Entries<JoinMapping>()
                      .Where(entry => entry.State == EntityState.Modified))
         {
             entry.Entity.Version++;
         }
 
-        // entry：当前循环迭代出的元素。
         foreach (var entry in ChangeTracker.Entries<ManualTask>()
                      .Where(entry => entry.State == EntityState.Modified))
         {
@@ -88,14 +89,15 @@ public sealed class ControlDbContext(
         }
     }
 
-    /// <summary>处理On Model Creating事件并执行相应副作用。</summary>
+    /// <summary>配置实体关系、唯一索引、并发令牌、列宽上限与 SQLite 类型映射。</summary>
+    /// <param name="modelBuilder">EF Core 模型构建器。</param>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // SQLite 不原生支持 DateTimeOffset；以 UTC ticks 存储可保持精度和时区语义。
         var utcTicksConverter = new ValueConverter<DateTimeOffset, long>(
             value => value.UtcDateTime.Ticks,
             ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
-        // property：当前循环迭代出的元素。
+        // 将所有 DateTimeOffset 属性统一转换为 UTC ticks 存储。
         foreach (var property in modelBuilder.Model.GetEntityTypes()
                      .SelectMany(entity => entity.GetProperties())
                      .Where(property =>
@@ -155,6 +157,7 @@ public sealed class ControlDbContext(
         modelBuilder.Entity<CameraRecordingSegment>().Property(segment => segment.FileName).HasMaxLength(255);
         modelBuilder.Entity<TrashedRecordingSegment>().HasIndex(segment => segment.DeletedAtUtc);
 
+        // 同一中控下同类型、同发送 Join 号的控制点只能存在一个。
         modelBuilder.Entity<JoinMapping>()
             .HasIndex(join => new { join.ControllerId, join.Kind, join.SendJoinNumber })
             .IsUnique();
@@ -190,10 +193,11 @@ public sealed class ControlDbContext(
             .HasForeignKey(execution => execution.ManualTaskId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // 每个中控、每种 Join 类型和 Join 号只保留一条最新状态快照。
         modelBuilder.Entity<JoinSnapshot>()
             .HasKey(snapshot => new { snapshot.ControllerId, snapshot.Kind, snapshot.JoinNumber });
 
-        // 唯一约束防止并发创建重复名称、Join 发送点或同一任务时刻的执行记录。
+        // 调度查询索引与执行记录唯一索引：同一任务目标同一计划时刻只允许一条执行记录。
         modelBuilder.Entity<ControlSchedule>()
             .HasIndex(schedule => new { schedule.Enabled, schedule.NextRunAtUtc });
 

@@ -2,95 +2,92 @@ import { computed, watch, type ComputedRef } from 'vue'
 import type { JoinMapping, Room } from '../types'
 import { collator } from './rooms'
 
-// SelectionOwner 接口：约束Selection Owner所需的数据结构及字段类型。
+// 选择器依赖的教室列表与当前选中教室。
 interface SelectionOwner {
-  // rooms 字段：存放供界面展示或处理的集合。
+  // 全部可选教室来源。
   rooms: Room[]
-  // selectedRoomId 字段：存放关联对象的唯一标识。
+  // 当前处于操作态选中的教室 ID，用于新建任务时默认选中。
   selectedRoomId: string
 }
 
-// SelectionForm 接口：约束Selection Form所需的数据结构及字段类型。
+// 任务表单中与教室范围和控制点相关的字段。
 interface SelectionForm {
-  // mode 字段：存放mode对应的状态、配置或业务数据。
+  // create 时跟随当前选中教室，edit 时不自动改动已有选择。
   mode: 'create' | 'edit'
-  // roomIds 字段：存放room Ids对应的状态、配置或业务数据。
+  // 已选择的教室 ID 列表。
   roomIds: string[]
-  // joinName 字段：存放join Name对应的状态、配置或业务数据。
+  // 选中的控制点名称（按名称跨教室对齐）。
   joinName: string
 }
 
 /** 定时任务与手动任务共用的教室范围选择：只允许有控制点的教室，控制点按名称对齐。 */
 export function useRoomSelection(
-  // owner 字段：存放owner对应的状态、配置或业务数据。
+  // 提供教室来源与当前选中教室。
   owner: SelectionOwner,
-  // form 字段：存放form对应的状态、配置或业务数据。
+  // 读写表单中的教室范围与控制点名称。
   form: SelectionForm,
-  // taskRoomNames 字段：存放供界面展示或处理的集合。
+  // 当前任务中涉及的教室名称集合，用于生成提示/选项。
   taskRoomNames: ComputedRef<string[]>,
 ) {
-  // schedulableRooms 常量：保存待展示或处理的对象集合。
+  // 可调度教室：必须已配置中控且至少有一个控制点。
   const schedulableRooms = computed(() =>
     owner.rooms.filter((room) => room.controller && room.controller.joins.length > 0),
   )
 
-  // roomOptions 常量：保存界面选项及展示元数据。
+  // 任务中出现的教室名称去重并排序，用于筛选或展示。
   const roomOptions = computed(() => [...new Set(taskRoomNames.value)].sort(collator.compare))
 
-  // selectedRooms 常量：保存待展示或处理的对象集合。
+  // 当前已选中的可调度教室。
   const selectedRooms = computed(() =>
     schedulableRooms.value.filter((room) => form.roomIds.includes(room.id)),
   )
 
-  // commonJoinNames 常量：保存待展示或处理的对象集合。
+  // 所有已选教室共同拥有的控制点名称，按名称对齐并排序。
   const commonJoinNames = computed(() => {
-    // rooms 常量：保存待展示或处理的对象集合。
     const rooms = selectedRooms.value
     if (!rooms.length) return []
-    // first、rest 常量：分别保存解构或声明所得的字段或状态。
+    // 以第一间教室的控制点为候选，再筛选其余教室也都存在的名称。
     const [first, ...rest] = rooms
-    // names 常量：保存待展示或处理的对象集合。
     const names = (first.controller?.joins ?? []).map((join) => join.name)
     return names
       .filter((name) => rest.every((room) => room.controller?.joins.some((join) => join.name === name)))
       .sort(collator.compare)
   })
 
-  // selectedTargets 常量：保存当前选中项或应用状态。
+  // 每个已选教室中与 form.joinName 同名的控制点映射。
   const selectedTargets = computed(() =>
     selectedRooms.value
       .map((room) => room.controller?.joins.find((join) => join.name === form.joinName))
       .filter((join): join is JoinMapping => Boolean(join)),
   )
 
-  // ensureRoomSelection：校验并修正选择范围，确保仍只包含有效对象。
+  // 剔除已失效的教室选择；若选择为空则回退到当前选中教室或第一间可用教室。
   function ensureRoomSelection() {
-    // available 常量：表示对应条件是否成立或功能是否启用。
     const available = schedulableRooms.value
     form.roomIds = form.roomIds.filter((roomId) => available.some((room) => room.id === roomId))
     if (form.roomIds.length) return
-    // initial 常量：保存initial的当前状态或计算值。
     const initial = available.find((room) => room.id === owner.selectedRoomId) ?? available[0]
     form.roomIds = initial ? [initial.id] : []
   }
 
-  // toggleRoom：切换相应状态并更新派生界面。
+  // 切换某间教室的选中状态。
   function toggleRoom(roomId: string) {
     form.roomIds = form.roomIds.includes(roomId)
       ? form.roomIds.filter((value) => value !== roomId)
       : [...form.roomIds, roomId]
   }
 
-  // selectAllRooms：将当前可用集合全部加入选择范围。
+  // 全选所有可调度教室。
   function selectAllRooms() {
     form.roomIds = schedulableRooms.value.map((room) => room.id)
   }
 
-  // clearRooms：清空相应状态、选择或提示。
+  // 清空教室选择。
   function clearRooms() {
     form.roomIds = []
   }
 
+  // 新建任务时跟随操作态选中的教室；编辑任务时保留原有选择。
   watch(
     () => owner.selectedRoomId,
     (roomId) => {
@@ -100,9 +97,10 @@ export function useRoomSelection(
     { immediate: true },
   )
 
-  // watch 方法：执行该对象的watch操作并更新或返回所需状态。
+  // 教室列表或中控配置变化时修正已选范围。
   watch(schedulableRooms, ensureRoomSelection, { immediate: true })
 
+  // 共同控制点变化时，若当前控制点不再可选则回退到第一个可用名称。
   watch(
     commonJoinNames,
     (names) => {

@@ -11,16 +11,16 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public sealed class AuditLogWriter : IAsyncDisposable
 {
-    /// <summary>编译时常量；初始化值为 100。</summary>
+    /// <summary>每批合并提交的最大记录数。</summary>
     private const int MaxBatchSize = 100;
-    /// <summary>编译时常量；初始化值为 10_000。</summary>
+    /// <summary>有界队列容量；队列满时写入方等待后台泵消费，形成背压。</summary>
     private const int MaxQueueLength = 10_000;
 
-    /// <summary>保存所属实例的db Context Factory状态。</summary>
+    /// <summary>数据库上下文工厂。</summary>
     private readonly IDbContextFactory<ControlDbContext> _dbContextFactory;
-    /// <summary>保存所属实例的time Provider状态。</summary>
+    /// <summary>时间提供器，用于记录日志发生时间。</summary>
     private readonly TimeProvider _timeProvider;
-    /// <summary>保存所属实例的queue状态。</summary>
+    /// <summary>待落库记录的有界通道，多个写入方并发入队、仅后台泵单读者消费。</summary>
     private readonly Channel<PendingEntry> _queue = Channel.CreateBounded<PendingEntry>(
         new BoundedChannelOptions(MaxQueueLength)
         {
@@ -28,12 +28,14 @@ public sealed class AuditLogWriter : IAsyncDisposable
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait
         });
-    /// <summary>保存所属实例的pump Lock状态。</summary>
+    /// <summary>保护后台泵的惰性启动，确保只创建一个泵任务。</summary>
     private readonly Lock _pumpLock = new();
-    /// <summary>保存所属实例的pump状态。</summary>
+    /// <summary>后台泵任务；首次写入时启动，释放时等待其把队列排空。</summary>
     private Task? _pump;
 
-    /// <summary>执行Audit Log Writer的具体处理。</summary>
+    /// <summary>创建审计日志写入器。</summary>
+    /// <param name="dbContextFactory">数据库上下文工厂。</param>
+    /// <param name="timeProvider">时间提供器。</param>
     public AuditLogWriter(
         IDbContextFactory<ControlDbContext> dbContextFactory,
         TimeProvider timeProvider)
@@ -46,6 +48,12 @@ public sealed class AuditLogWriter : IAsyncDisposable
     /// 写入一条审计记录；返回的任务在记录真正落库后完成。
     /// 并发调用会被后台泵合并提交，单条调用不会额外增加等待时间。
     /// </summary>
+    /// <param name="category">日志分类（认证、配置、控制等）。</param>
+    /// <param name="action">可读操作描述。</param>
+    /// <param name="target">操作对象描述，可为空字符串。</param>
+    /// <param name="actor">操作者用户名或“系统/设备/匿名”。</param>
+    /// <param name="statusCode">对应请求或操作的结果状态码。</param>
+    /// <remarks>字段超长时按列上限截断并清洗控制字符，防止跨行注入；队列关闭时回退为直接写库。</remarks>
     public async Task WriteAsync(
         string category,
         string action,
@@ -53,7 +61,6 @@ public sealed class AuditLogWriter : IAsyncDisposable
         string actor,
         int statusCode)
     {
-        // entry：新创建的 集合或映射中的单个条目。
         var entry = new AuditLog
         {
             Category = category,
@@ -64,7 +71,7 @@ public sealed class AuditLogWriter : IAsyncDisposable
             OccurredAtUtc = _timeProvider.GetUtcNow(),
         };
 
-        // pending：保存pending值。
+        // 每条记录携带独立的完成信号，由后台泵在整批提交后统一放行。
         var pending = new PendingEntry(entry);
         EnsurePumpStarted();
         try
@@ -81,18 +88,16 @@ public sealed class AuditLogWriter : IAsyncDisposable
         await pending.Completion.Task;
     }
 
-    /// <summary>释放Dispose。</summary>
+    /// <summary>关闭写入端并等待已排队的审计记录全部落库，随后后台泵退出。</summary>
     public async ValueTask DisposeAsync()
     {
-        // 关闭写入端后，后台泵会把已排队记录写完再退出。
+        // 关闭写入端后，后台泵会把已排队记录写完再退出；后续写入会走直接落库分支。
         _queue.Writer.TryComplete();
-        // pump：保存pump值。
         var pump = _pump;
         if (pump is not null)
         {
             try
             {
-                // pump：保存pump值。
                 await pump;
             }
             catch
@@ -102,7 +107,7 @@ public sealed class AuditLogWriter : IAsyncDisposable
         }
     }
 
-    /// <summary>执行Ensure Pump Started的具体处理。</summary>
+    /// <summary>确保后台合并写入任务只启动一次；双重检查避免每次写入都争用锁。</summary>
     private void EnsurePumpStarted()
     {
         if (_pump is not null)
@@ -116,14 +121,13 @@ public sealed class AuditLogWriter : IAsyncDisposable
         }
     }
 
-    /// <summary>执行Pump的具体处理。</summary>
+    /// <summary>后台泵：不断从队列批量取出记录提交数据库，并把成功或失败结果回传给等待方。</summary>
     private async Task PumpAsync()
     {
         try
         {
             while (await _queue.Reader.WaitToReadAsync())
             {
-                // batch：保存batch值。
                 var batch = new List<PendingEntry>(MaxBatchSize);
                 while (batch.Count < MaxBatchSize && _queue.Reader.TryRead(out var item))
                 {
@@ -138,16 +142,14 @@ public sealed class AuditLogWriter : IAsyncDisposable
                 try
                 {
                     await WriteBatchAsync(batch);
-                    // item：当前循环迭代出的元素。
                     foreach (var item in batch)
                     {
                         item.Completion.TrySetResult();
                     }
                 }
-                // exception：当前捕获并用于诊断的异常对象。
                 catch (Exception exception)
                 {
-                    // item：当前循环迭代出的元素。
+                    // 整批失败时把异常分发给批内每个调用方，由各自决定记录日志或重试。
                     foreach (var item in batch)
                     {
                         item.Completion.TrySetException(exception);
@@ -155,7 +157,6 @@ public sealed class AuditLogWriter : IAsyncDisposable
                 }
             }
         }
-        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             // 泵异常退出时释放所有等待者，避免调用方永久等待。
@@ -166,25 +167,28 @@ public sealed class AuditLogWriter : IAsyncDisposable
         }
     }
 
-    /// <summary>将Batch写入目标。</summary>
+    /// <summary>把一批待写入记录放入独立数据库上下文一次性提交，减少写锁次数。</summary>
+    /// <param name="batch">同一批次的待写入条目。</param>
     private async Task WriteBatchAsync(List<PendingEntry> batch)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await _dbContextFactory.CreateDbContextAsync(CancellationToken.None);
         db.AuditLogs.AddRange(batch.Select(item => item.Entry));
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
-    /// <summary>将Direct写入目标。</summary>
+    /// <summary>停机阶段队列已关闭时的兜底写入，直接单条落库。</summary>
+    /// <param name="entry">待写入的审计记录。</param>
     private async Task WriteDirectAsync(AuditLog entry)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await _dbContextFactory.CreateDbContextAsync(CancellationToken.None);
         db.AuditLogs.Add(entry);
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
-    /// <summary>执行Truncate的具体处理。</summary>
+    /// <summary>按数据库列最大长度截断字符串，截断时以省略号结尾。</summary>
+    /// <param name="value">原始文本。</param>
+    /// <param name="maxLength">允许的最大字符数。</param>
+    /// <returns>清洗控制字符并截断后的文本。</returns>
     private static string Truncate(string value, int maxLength)
     {
         if (value.Length <= maxLength)
@@ -192,7 +196,7 @@ public sealed class AuditLogWriter : IAsyncDisposable
             return Sanitize(value);
         }
 
-        // length：保存length值。
+        // 预留一个字符位置给省略号。
         var length = maxLength - 1;
         // 不要拆分代理项对，避免截断后产生无效的 UTF-16 文本。
         if (char.IsHighSurrogate(value[length - 1]))
@@ -207,9 +211,7 @@ public sealed class AuditLogWriter : IAsyncDisposable
     /// <returns>移除控制字符后的字符串。</returns>
     private static string Sanitize(string value)
     {
-        // result：本次操作产生的结果。
         var result = value;
-        // ch：当前循环迭代出的元素。
         foreach (var ch in value)
         {
             if (char.IsControl(ch))
@@ -217,18 +219,16 @@ public sealed class AuditLogWriter : IAsyncDisposable
                 result = result.Replace(ch, ' ');
             }
         }
-        // result：本次操作产生的结果。
         return result;
     }
 
-    /// <summary>表示Pending Entry相关的数据和职责。</summary>
-    /// <summary>执行Pending Entry的具体处理。</summary>
+    /// <summary>一条等待合并提交的审计记录及其完成信号，供调用方等待真实落库。</summary>
     private sealed class PendingEntry(AuditLog entry)
     {
-        /// <summary>获取或设置Entry的当前值。</summary>
+        /// <summary>待写入的审计记录实体。</summary>
         public AuditLog Entry { get; } = entry;
 
-        /// <summary>获取或设置Completion的当前值。</summary>
+        /// <summary>记录落库成功或失败后完成的信号；异步延续不占用后台泵线程。</summary>
         public TaskCompletionSource Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

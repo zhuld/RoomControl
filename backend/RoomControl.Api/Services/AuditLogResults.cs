@@ -15,12 +15,13 @@ public static class AuditLogResults
 
     /// <summary>根据异常类型映射为对应的 HTTP 状态码。</summary>
     /// <param name="exception">捕获到的异常。</param>
-    /// <returns>HTTP 状态码。</returns>
+    /// <returns>HTTP 状态码；未知异常映射为 500。</returns>
     public static int FromException(Exception exception) => exception switch
     {
         KeyNotFoundException => StatusCodes.Status404NotFound,
         ArgumentException => StatusCodes.Status400BadRequest,
         ConflictException => StatusCodes.Status409Conflict,
+        // 唯一约束冲突与业务冲突一致按 409 返回，其余数据库异常落入 500。
         DbUpdateException dbUpdate when DatabaseErrorClassifier.IsUniqueConstraintViolation(dbUpdate)
             => StatusCodes.Status409Conflict,
         ControllerUnavailableException => StatusCodes.Status503ServiceUnavailable,

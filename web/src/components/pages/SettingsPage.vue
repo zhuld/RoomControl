@@ -8,31 +8,18 @@ import {
   settingsSectionMeta,
   settingsSections,
   themeOptions,
-  // AutomationTarget 类型：限定Automation Target可用的数据形状或取值。
   type AutomationTarget,
-  // Branding 类型：限定Branding可用的数据形状或取值。
   type Branding,
-  // BuildingOption 类型：限定Building Option可用的数据形状或取值。
   type BuildingOption,
-  // ControllerTypeOption 类型：限定Controller Type Option可用的数据形状或取值。
   type ControllerTypeOption,
-  // CurrentUser 类型：限定Current User可用的数据形状或取值。
   type CurrentUser,
-  // Density 类型：限定Density可用的数据形状或取值。
   type Density,
-  // FeedbackTone 类型：限定Feedback Tone可用的数据形状或取值。
   type FeedbackTone,
-  // ManualTask 类型：限定Manual Task可用的数据形状或取值。
   type ManualTask,
-  // MotionPreference 类型：限定Motion Preference可用的数据形状或取值。
   type MotionPreference,
-  // Room 类型：限定Room可用的数据形状或取值。
   type Room,
-  // Schedule 类型：限定Schedule可用的数据形状或取值。
   type Schedule,
-  // SettingsSection 类型：限定Settings Section可用的数据形状或取值。
   type SettingsSection,
-  // ThemeName 类型：限定Theme Name可用的数据形状或取值。
   type ThemeName,
 } from '../../types'
 import AppearanceSection from '../settings/AppearanceSection.vue'
@@ -48,129 +35,83 @@ import StatusPill from '../ui/StatusPill.vue'
 import UiIcon from '../ui/UiIcon.vue'
 
 // 配置页外壳：步骤导航、接入检查与分区渲染；各分区的表单与请求逻辑位于独立的 Section 组件。
+// 各分区共享的站点数据由父级注入，子分区通过事件请求重新加载或通知变更。
 const props = defineProps<{
-  // rooms 字段：存放供界面展示或处理的集合。
   rooms: Room[]
-  // branding 字段：存放branding对应的状态、配置或业务数据。
   branding: Branding
-  // theme 字段：存放theme对应的状态、配置或业务数据。
   theme: ThemeName
-  // density 字段：存放density对应的状态、配置或业务数据。
   density: Density
-  // motion 字段：存放motion对应的状态、配置或业务数据。
   motion: MotionPreference
-  // section 字段：存放section对应的状态、配置或业务数据。
   section: SettingsSection
-  // currentUser 字段：存放current User对应的状态、配置或业务数据。
   currentUser: CurrentUser | null
-  // focusRoomId 字段：存放关联对象的唯一标识。
   focusRoomId?: string
-  // schedules 字段：存放schedules对应的状态、配置或业务数据。
   schedules: Schedule[]
-  // manualTasks 字段：存放manual Tasks对应的状态、配置或业务数据。
   manualTasks: ManualTask[]
-  // selectedRoomId 字段：存放关联对象的唯一标识。
   selectedRoomId: string
-  // automationTarget 字段：存放automation Target对应的状态、配置或业务数据。
   automationTarget: AutomationTarget | null
-  // now 字段：存放now对应的状态、配置或业务数据。
   now: Date
 }>()
 
-// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
-  // roomsChanged 字段：存放rooms Changed对应的状态、配置或业务数据。
   roomsChanged: []
-  // brandingSaved 字段：存放branding Saved对应的状态、配置或业务数据。
   brandingSaved: [branding: Branding]
-  // notify 字段：存放notify对应的状态、配置或业务数据。
   notify: [payload: { message: string; isError: boolean }]
-  // themeChanged 字段：存放theme Changed对应的状态、配置或业务数据。
   themeChanged: [theme: ThemeName]
-  // densityChanged 字段：存放density Changed对应的状态、配置或业务数据。
   densityChanged: [density: Density]
-  // motionChanged 字段：存放motion Changed对应的状态、配置或业务数据。
   motionChanged: [motion: MotionPreference]
-  // sectionChanged 字段：存放section Changed对应的状态、配置或业务数据。
   sectionChanged: [section: SettingsSection]
-  // selectRoom 字段：存放select Room对应的状态、配置或业务数据。
   selectRoom: [roomId: string]
-  // automationChanged 字段：存放automation Changed对应的状态、配置或业务数据。
   automationChanged: []
-  // manualTasksChanged 字段：存放manual Tasks Changed对应的状态、配置或业务数据。
   manualTasksChanged: []
-  // configImported 字段：存放config Imported对应的状态、配置或业务数据。
   configImported: []
 }>()
 
-// SetupStep 接口：约束Setup Step所需的数据结构及字段类型。
+// 导航步骤展示项：由 settingsSections 静态信息和实时进度合并而成。
 interface SetupStep {
-  // value 字段：存放value对应的状态、配置或业务数据。
   value: SettingsSection
-  // title 字段：存放title对应的状态、配置或业务数据。
   title: string
-  // icon 字段：存放icon对应的状态、配置或业务数据。
   icon: string
-  // summary 字段：存放summary对应的状态、配置或业务数据。
   summary: string
-  // done 字段：存放done对应的状态、配置或业务数据。
   done: boolean
 }
 
-// HealthItem 接口：约束Health Item所需的数据结构及字段类型。
+// 接入检查项：指出当前配置缺口，并可跳转到对应分区或教室处理。
 interface HealthItem {
-  // id 字段：存放关联对象的唯一标识。
   id: string
-  // tone 字段：存放tone对应的状态、配置或业务数据。
   tone: FeedbackTone
-  // text 字段：存放text对应的状态、配置或业务数据。
   text: string
-  // actionLabel 字段：存放action Label对应的状态、配置或业务数据。
   actionLabel: string
-  // section 字段：存放section对应的状态、配置或业务数据。
   section: SettingsSection
-  // roomId 字段：存放关联对象的唯一标识。
   roomId?: string
 }
 
-// canManageSettings 常量：表示对应条件是否成立或功能是否启用。
+// 只有管理员能读取楼栋/中控类型并编辑接入配置。
 const canManageSettings = computed(() => props.currentUser?.role === 'admin')
-// actionSlot 常量：保存action Slot的响应式界面状态。
 const actionSlot = inject(actionSlotKey, ref<HTMLElement | null>(null))
-// setupLoading 常量：指示相应异步操作是否正在进行。
 const setupLoading = ref(false)
-// setupLoadError 常量：保存当前操作或请求的错误提示。
 const setupLoadError = ref('')
-// buildings 常量：保存buildings的响应式界面状态。
 const buildings = ref<BuildingOption[]>([])
-// controllerTypes 常量：保存controller Types的响应式界面状态。
 const controllerTypes = ref<ControllerTypeOption[]>([])
 // 中控分区的选中教室由外壳持有，切换分区后仍保留上次选择；跳转时由 jumpTo 指定目标。
 const controllersRoomId = ref('')
 // 状态分区加载后把健康摘要回写到导航步骤。
 const statusSummary = ref({ done: true, summary: '服务运行状态' })
 
-// totalFloorCount 常量：保存筛选或汇总后的数量。
 const totalFloorCount = computed(() =>
   buildings.value.reduce((sum, building) => sum + building.floors.length, 0),
 )
 
-// configuredRoomCount 常量：保存筛选或汇总后的数量。
 const configuredRoomCount = computed(() => props.rooms.filter((room) => room.controller).length)
-// joinCount 常量：保存筛选或汇总后的数量。
 const joinCount = computed(() =>
   props.rooms.reduce((sum, room) => sum + (room.controller?.joins.length ?? 0), 0),
 )
-// roomsWithoutController 常量：根据依赖状态实时派生rooms Without Controller。
 const roomsWithoutController = computed(() => props.rooms.filter((room) => !room.controller))
-// controllersWithoutJoins 常量：根据依赖状态实时派生controllers Without Joins。
 const controllersWithoutJoins = computed(() =>
   props.rooms.filter((room) => room.controller && room.controller.joins.length === 0),
 )
 
 // 同一任务可覆盖多间教室，接口会为每间教室返回一个目标；按 GroupId 合并后计数。
 const activeAutomationCount = computed(() => {
-  // groups 常量：保存groups的当前状态或计算值。
   const groups = new Set<string>()
   for (const schedule of props.schedules) {
     if (schedule.enabled) groups.add(schedule.groupId ?? schedule.id)
@@ -178,68 +119,44 @@ const activeAutomationCount = computed(() => {
   return groups.size
 })
 
-// currentThemeLabel 常量：保存当前选中项或应用状态。
+// 外观步骤摘要使用主题的可读名称，未知主题回退原值。
 const currentThemeLabel = computed(
   () => themeOptions.find((option) => option.value === props.theme)?.label ?? props.theme,
 )
 
 // 步骤顺序与标题取自 settingsSections，这里只补充随数据变化的进度；缺键会由类型检查发现。
 const setupSteps = computed<SetupStep[]>(() => {
-  // progress 常量：保存progress的当前状态或计算值。
   const progress: Record<SettingsSection, Pick<SetupStep, 'summary' | 'done'>> = {
-    // branding 字段：存放branding对应的状态、配置或业务数据。
     branding: {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: props.branding.displayName || '未命名站点',
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: Boolean(props.branding.displayName.trim()),
     },
-    // locations 字段：存放locations对应的状态、配置或业务数据。
     locations: {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: `${buildings.value.length} 栋 · ${totalFloorCount.value} 层`,
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: buildings.value.length > 0 && totalFloorCount.value > 0,
     },
-    // rooms 字段：存放供界面展示或处理的集合。
     rooms: {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: `${props.rooms.length} 间`,
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: props.rooms.length > 0,
     },
-    // controllers 字段：存放controllers对应的状态、配置或业务数据。
     controllers: {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: `${configuredRoomCount.value}/${props.rooms.length} 接入 · ${joinCount.value} 个控制点`,
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: props.rooms.length > 0 && roomsWithoutController.value.length === 0,
     },
-    // automation 字段：存放automation对应的状态、配置或业务数据。
     automation: {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: activeAutomationCount.value ? `${activeAutomationCount.value} 个启用任务` : '暂无启用任务',
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: activeAutomationCount.value > 0,
     },
     'manual-tasks': {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: props.manualTasks.length ? `${props.manualTasks.length} 个手动任务` : '暂无手动任务',
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: props.manualTasks.length > 0,
     },
-    // users 字段：存放users对应的状态、配置或业务数据。
     users: {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: '管理员 / 操作员 / 观看员',
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: true,
     },
-    // appearance 字段：存放appearance对应的状态、配置或业务数据。
     appearance: {
-      // summary 字段：存放summary对应的状态、配置或业务数据。
       summary: `主题：${currentThemeLabel.value}`,
-      // done 字段：存放done对应的状态、配置或业务数据。
       done: currentThemeLabel.value !== null && currentThemeLabel.value !== undefined,
     },
     status: {
@@ -249,17 +166,13 @@ const setupSteps = computed<SetupStep[]>(() => {
   }
 
   return settingsSections.map((section) => ({
-    // value 字段：存放value对应的状态、配置或业务数据。
     value: section.value,
-    // title 字段：存放title对应的状态、配置或业务数据。
     title: section.title,
-    // icon 字段：存放icon对应的状态、配置或业务数据。
     icon: section.icon,
     ...progress[section.value],
   }))
 })
 
-// visibleSteps 常量：表示对应条件是否成立或功能是否启用。
 const visibleSteps = computed(() =>
   setupSteps.value.filter((step) => canAccessSettingsSection(step.value, props.currentUser?.role)),
 )
@@ -271,96 +184,66 @@ const activeSection = computed<SettingsSection>(() =>
     : (visibleSteps.value[0]?.value ?? 'appearance'),
 )
 
-// meta 常量：根据依赖状态实时派生meta。
 const meta = computed(() => settingsSectionMeta[activeSection.value])
 
 // 步骤导航的选中滑块与主侧栏共用同一套测量逻辑。
 const {
-  // trackEl 字段：存放track El对应的状态、配置或业务数据。
   trackEl: navTrackEl,
-  // indicatorStyle 字段：存放indicator Style对应的状态、配置或业务数据。
   indicatorStyle: navIndicatorStyle,
-  // indicatorReady 字段：存放indicator Ready对应的状态、配置或业务数据。
   indicatorReady: navIndicatorReady,
-  // indicatorVisible 字段：表示对应条件是否成立或功能是否启用。
   indicatorVisible: navIndicatorVisible,
-  // setItemRef 字段：存放set Item Ref对应的状态、配置或业务数据。
   setItemRef: setStepRef,
 } = useSlidingIndicator(() => activeSection.value)
 
-// setNavTrackRef：更新相应状态并同步派生结果。
+// 把步骤导航的模板 ref 交给滑动指示器测量位置。
 function setNavTrackRef(el: unknown) {
   navTrackEl.value = el instanceof HTMLElement ? el : null
 }
 
-// healthItems 常量：保存待展示或处理的对象集合。
+// 汇总会导致操作台不可信的配置缺口，供顶部阻塞项面板展示。
 const healthItems = computed<HealthItem[]>(() => {
-  // items 常量：保存待展示或处理的对象集合。
   const items: HealthItem[] = []
   if (!buildings.value.length) {
     items.push({
-      // id 字段：存放关联对象的唯一标识。
       id: 'no-buildings',
-      // tone 字段：存放tone对应的状态、配置或业务数据。
       tone: 'warning',
-      // text 字段：存放text对应的状态、配置或业务数据。
       text: '尚未创建楼栋，教室无法选择位置。',
-      // actionLabel 字段：存放action Label对应的状态、配置或业务数据。
       actionLabel: '去添加',
-      // section 字段：存放section对应的状态、配置或业务数据。
       section: 'locations',
     })
   }
   if (!props.rooms.length) {
     items.push({
-      // id 字段：存放关联对象的唯一标识。
       id: 'no-rooms',
-      // tone 字段：存放tone对应的状态、配置或业务数据。
       tone: 'warning',
-      // text 字段：存放text对应的状态、配置或业务数据。
       text: '尚未创建教室，控制台没有可操作的房间。',
-      // actionLabel 字段：存放action Label对应的状态、配置或业务数据。
       actionLabel: '去添加',
-      // section 字段：存放section对应的状态、配置或业务数据。
       section: 'rooms',
     })
   }
   if (roomsWithoutController.value.length) {
     items.push({
-      // id 字段：存放关联对象的唯一标识。
       id: 'missing-controllers',
-      // tone 字段：存放tone对应的状态、配置或业务数据。
       tone: 'danger',
-      // text 字段：存放text对应的状态、配置或业务数据。
       text: `${roomsWithoutController.value.length} 间教室尚未接入中控。`,
-      // actionLabel 字段：存放action Label对应的状态、配置或业务数据。
       actionLabel: '去接入',
-      // section 字段：存放section对应的状态、配置或业务数据。
       section: 'controllers',
-      // roomId 字段：存放关联对象的唯一标识。
       roomId: roomsWithoutController.value[0]?.id,
     })
   }
   if (controllersWithoutJoins.value.length) {
     items.push({
-      // id 字段：存放关联对象的唯一标识。
       id: 'missing-joins',
-      // tone 字段：存放tone对应的状态、配置或业务数据。
       tone: 'warning',
-      // text 字段：存放text对应的状态、配置或业务数据。
       text: `${controllersWithoutJoins.value.length} 个中控还没有控制点，无法下发指令。`,
-      // actionLabel 字段：存放action Label对应的状态、配置或业务数据。
       actionLabel: '去配置',
-      // section 字段：存放section对应的状态、配置或业务数据。
       section: 'controllers',
-      // roomId 字段：存放关联对象的唯一标识。
       roomId: controllersWithoutJoins.value[0]?.id,
     })
   }
   return items
 })
 
-// healthOk 常量：根据依赖状态实时派生health Ok。
 const healthOk = computed(() => healthItems.value.length === 0)
 
 watch(
@@ -383,7 +266,7 @@ watch(
   { immediate: true },
 )
 
-// loadSetupData：读取所需数据并返回调用方需要的结果。
+// 并行加载楼栋与中控类型；任一失败都保留错误供页面提示并允许重试。
 async function loadSetupData() {
   setupLoading.value = true
   setupLoadError.value = ''
@@ -407,7 +290,6 @@ watch(
   { immediate: true },
 )
 
-// loadBuildings：读取所需数据并返回调用方需要的结果。
 async function loadBuildings() {
   buildings.value = await readJson<BuildingOption[]>('/api/buildings')
 }
@@ -422,29 +304,27 @@ async function refreshBuildings() {
   }
 }
 
-// loadControllerTypes：读取所需数据并返回调用方需要的结果。
 async function loadControllerTypes() {
   controllerTypes.value = await readJson<ControllerTypeOption[]>('/api/controller-types')
 }
 
-// handleConfigImported：响应对应事件并同步应用状态。
+// 配置导入会替换楼栋与中控定义：通知父级后重新拉取设置页依赖数据。
 function handleConfigImported() {
-  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('configImported')
   void loadSetupData()
 }
 
+// 步骤右侧状态图标的悬浮说明；状态步骤按模块是否异常区分文案。
 function stepStateTitle(step: SetupStep) {
   if (step.value === 'status') return step.done ? '全部模块正常' : '存在异常模块'
   return step.done ? '已完成配置' : '待补齐'
 }
 
-// jumpTo：处理与jump To相关的输入并更新或返回调用方所需状态。
+// 切换设置分区；若带教室定位参数则同步中控分区的选中教室。
 function jumpTo(section: SettingsSection, roomId?: string) {
   if (roomId && props.rooms.some((room) => room.id === roomId)) {
     controllersRoomId.value = roomId
   }
-  // emit 方法：执行该对象的emit操作并更新或返回所需状态。
   emit('sectionChanged', section)
 }
 </script>

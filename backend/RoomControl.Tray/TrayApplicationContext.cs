@@ -9,36 +9,38 @@ using Hardcodet.Wpf.TaskbarNotification;
 
 namespace RoomControl.Tray
 {
-    /// <summary>表示Tray Application Context相关的数据和职责。</summary>
+    /// <summary>托盘应用主控制器：加载配置、创建托盘图标与定时刷新、处理菜单操作、设置迁移及命名管道命令。</summary>
+    /// <remarks>除后台任务中的 <see cref="PlatformController"/> 调用外，界面状态字段（<_lastStatus>、<_operationRunning> 等）均在 WPF Dispatcher 线程上访问。</remarks>
     internal sealed class TrayApplicationContext : IDisposable
     {
-        /// <summary>保存所属实例的store状态。</summary>
+        /// <summary>托盘配置持久化存储。</summary>
         private readonly TraySettingsStore _store;
-        /// <summary>保存所属实例的controller状态。</summary>
+        /// <summary>平台进程、独立宿主和健康检查控制器。</summary>
         private readonly PlatformController _controller;
-        /// <summary>保存所属实例的host状态。</summary>
+        /// <summary>承载托盘图标和右键菜单的宿主窗口。</summary>
         private readonly TrayHost _host;
-        /// <summary>保存所属实例的timer状态。</summary>
+        /// <summary>每 5 秒触发一次状态刷新的 UI 定时器。</summary>
         private readonly DispatcherTimer _timer;
-        /// <summary>保存所属实例的activation Server状态。</summary>
+        /// <summary>接收新实例激活或设置页模块控制命令的命名管道服务端。</summary>
         private readonly ActivationServer _activationServer;
-        /// <summary>保存所属实例的dispatcher状态。</summary>
+        /// <summary>创建上下文时的 WPF Dispatcher，用于把后台结果切回 UI 线程。</summary>
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
-        /// <summary>保存所属实例的settings状态。</summary>
+        /// <summary>当前生效的托盘配置，保存设置或迁移完成后更新。</summary>
         private TraySettings _settings;
-        /// <summary>保存所属实例的last Status状态。</summary>
+        /// <summary>最近一次已知平台状态，用于决定菜单启用项和退出前确认。</summary>
         private PlatformStatus _lastStatus = new PlatformStatus { State = PlatformState.Stopped };
-        /// <summary>保存所属实例的operation Running状态。</summary>
+        /// <summary>是否有启动/停止/迁移或模块控制操作正在进行，防止并发操作。</summary>
         private bool _operationRunning;
-        /// <summary>保存所属实例的refreshing Status状态。</summary>
+        /// <summary>是否已有一次后台状态查询在途，避免定时器重叠触发。</summary>
         private bool _refreshingStatus;
-        /// <summary>保存所属实例的settings Open状态。</summary>
+        /// <summary>设置窗口是否已打开，避免重复弹窗。</summary>
         private bool _settingsOpen;
-        /// <summary>保存所属实例的disposed状态。</summary>
+        /// <summary>上下文是否已释放，释放后忽略延迟回调与管道命令。</summary>
         private bool _disposed;
 
-        /// <summary>执行Tray Application Context的具体处理。</summary>
+        /// <summary>初始化托盘：加载配置、创建图标与管道服务、同步自启动并按启动参数决定是否启动平台或打开设置。</summary>
+        /// <param name="options">命令行解析结果（<c>--autostart</c>/<c>--start</c>/<c>--settings</c>/<c>--config</c>）。</param>
         public TrayApplicationContext(TrayLaunchOptions options)
         {
             TrayLog.Initialize();
@@ -53,6 +55,7 @@ namespace RoomControl.Tray
             _host = new TrayHost(this);
             _host.Show();
 
+            // 命令处理器模式下同时兼容旧版 show-settings 激活与设置页发来的 module 控制命令。
             _activationServer = new ActivationServer(HandlePipeCommand);
             _activationServer.Start();
 
@@ -64,6 +67,7 @@ namespace RoomControl.Tray
 
             RefreshStatusAsync();
 
+            // 注册表自启动（--autostart）不阻止 startPlatformOnTrayLaunch；--start 可强制尝试启动。
             if (_settings.IsConfigured && (_settings.StartPlatformOnTrayLaunch || options.StartPlatform))
             {
                 StartPlatform(true);
@@ -79,7 +83,8 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>释放Dispose。</summary>
+        /// <summary>停止定时器、关闭管道与托盘窗口并释放控制器及图标缓存。</summary>
+        /// <remarks>幂等；释放后 <see cref="BeginInvoke"/> 会丢弃尚未执行的界面回调。</remarks>
         public void Dispose()
         {
             if (_disposed) return;
@@ -94,7 +99,7 @@ namespace RoomControl.Tray
             TrayIconFactory.DisposeAll();
         }
 
-        /// <summary>执行Begin Invoke的具体处理。</summary>
+        /// <summary>安全地将操作投递到 WPF Dispatcher 线程；上下文已释放或 Dispatcher 正在关闭时忽略。</summary>
         private void BeginInvoke(Action action)
         {
             if (_disposed) return;
@@ -106,20 +111,20 @@ namespace RoomControl.Tray
                     _dispatcher.BeginInvoke(action);
                 }
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Warn("无法调度托盘界面操作：" + ex.Message);
             }
         }
 
-        /// <summary>处理On Timer Tick事件并执行相应副作用。</summary>
+        /// <summary>定时器回调：触发一次平台状态刷新。</summary>
         private void OnTimerTick(object? sender, EventArgs e)
         {
             RefreshStatusAsync();
         }
 
-        /// <summary>执行刷新Status处理。</summary>
+        /// <summary>在后台线程查询平台状态并切回 UI 线程更新图标与菜单；查询失败时标记为错误状态。</summary>
+        /// <remarks>通过 <see cref="_refreshingStatus"/> 保证同一时间只有一次在途查询，避免慢速健康检查堆积。</remarks>
         private void RefreshStatusAsync()
         {
             if (_refreshingStatus || _disposed) return;
@@ -144,24 +149,22 @@ namespace RoomControl.Tray
                 });
         }
 
-        /// <summary>应用Status并更新当前状态。</summary>
+        /// <summary>在 UI 线程应用最新平台状态：更新托盘图标、悬停提示、菜单启用项和状态详情。</summary>
         private void ApplyStatus(PlatformStatus status)
         {
             if (_disposed) return;
 
             _lastStatus = status;
-            // display：保存display值。
             var display = GetStatusDisplay(status);
             _host.SetIconSource(TrayIconFactory.Get(status.State));
             _host.SetTooltipText("RoomControl - " + display + "\nMediaMTX：" + status.MediaMtxStatus);
             UpdateMenuItemState();
 
-            // detail：保存detail值。
             var detail = GetDetailDisplay(status);
             _host.UpdateStatusText("状态：" + display, status.MediaMtxStatus, string.IsNullOrEmpty(detail) ? null : detail);
         }
 
-        /// <summary>获取Status Display。</summary>
+        /// <summary>将平台状态枚举转换为菜单中显示的中文状态文本；运行中附带 PID。</summary>
         private static string GetStatusDisplay(PlatformStatus status)
         {
             switch (status.State)
@@ -181,7 +184,7 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>获取Detail Display。</summary>
+        /// <summary>生成状态菜单下的附加详情：运行中显示管理地址，异常显示日志提示，未配置显示操作引导。</summary>
         private string GetDetailDisplay(PlatformStatus status)
         {
             switch (status.State)
@@ -199,42 +202,42 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>更新Menu Item State。</summary>
+        /// <summary>根据最近状态与操作锁刷新托盘菜单项可用性。</summary>
         private void UpdateMenuItemState()
         {
-            // running：保存running值。
             var running = _lastStatus.IsRunning;
             _host.UpdateMenuState(running, _operationRunning, _settings.AutoStartWithWindows);
         }
 
-        /// <summary>处理On Open Clicked事件并执行相应副作用。</summary>
+        /// <summary>菜单“打开管理界面”：用默认浏览器打开本机管理地址。</summary>
         public void OnOpenClicked() => _controller.OpenBrowser();
 
-        /// <summary>处理On Start Clicked事件并执行相应副作用。</summary>
+        /// <summary>菜单“启动平台”：手动启动并显示结果通知。</summary>
         public void OnStartClicked() => StartPlatform(false);
 
-        /// <summary>处理On Stop Clicked事件并执行相应副作用。</summary>
+        /// <summary>菜单“停止平台”：在后台停止 API、CIP 网关和独立媒体服务。</summary>
         public void OnStopClicked() => RunOperation("正在停止平台...", PlatformState.Stopped, _controller.Stop, false);
 
-        /// <summary>处理On Restart Clicked事件并执行相应副作用。</summary>
+        /// <summary>菜单“重启平台”：后台先停止再启动全部组件。</summary>
         public void OnRestartClicked() => RunOperation("正在重启平台...", PlatformState.Starting, _controller.Restart, false);
 
-        /// <summary>处理On Settings Clicked事件并执行相应副作用。</summary>
+        /// <summary>菜单“设置”：打开设置对话框。</summary>
         public void OnSettingsClicked() => ShowSettings();
 
-        /// <summary>处理On Logs Clicked事件并执行相应副作用。</summary>
+        /// <summary>菜单“打开日志目录”：在资源管理器中打开数据目录下的 logs。</summary>
         public void OnLogsClicked() => _controller.OpenLogs();
 
-        /// <summary>处理On Exit Clicked事件并执行相应副作用。</summary>
+        /// <summary>菜单“退出（停止平台）”：确认后停止平台并退出托盘。</summary>
         public void OnExitClicked() => ExitApplication();
 
-        /// <summary>执行启动Platform处理。</summary>
+        /// <summary>启动平台；<paramref name="silent"/> 为 true 时使用托盘气泡而非模态对话框提示结果。</summary>
         private void StartPlatform(bool silent)
         {
             RunOperation("正在启动平台...", PlatformState.Starting, _controller.Start, silent);
         }
 
-        /// <summary>在托盘界面调度器上执行指定操作。</summary>
+        /// <summary>在后台线程执行平台操作，并在 UI 线程恢复菜单、提示结果并刷新状态。</summary>
+        /// <remarks>执行期间置 <see cref="_operationRunning"/> 防止重复进入；静默模式（启动时自动启动）用气泡提示失败和成功，否则用模态警告框。</remarks>
         private void RunOperation(string progressText, PlatformState progressState, Func<PlatformOperationResult> operation, bool silent)
         {
             if (_operationRunning || _disposed) return;
@@ -282,7 +285,8 @@ namespace RoomControl.Tray
                 });
         }
 
-        /// <summary>打开设置窗口。</summary>
+        /// <summary>打开设置窗口，并按用户保存结果执行存储迁移、重启平台或应用新配置。</summary>
+        /// <remarks>数据目录或录像目录变化时进入迁移流程；仅安装目录/监听设置变化且平台运行时询问是否立即重启。新配置先应用到控制器，再持久化到配置文件。</remarks>
         private async void ShowSettings()
         {
             if (_disposed || _operationRunning || _settingsOpen) return;
@@ -290,31 +294,28 @@ namespace RoomControl.Tray
             _settingsOpen = true;
             try
             {
+                // 打开前补查一次运行状态，避免定时刷新延迟导致误判平台已停止而跳过重启确认。
                 if (_settings.IsConfigured && !_lastStatus.IsRunning)
                 {
                     try
                     {
-                        // currentStatus：current Status状态值。
                         var currentStatus = _controller.GetStatus();
                         if (currentStatus.IsRunning)
                         {
                             _lastStatus = currentStatus;
                         }
                     }
-                    // ex：当前捕获并用于诊断的异常对象。
                     catch (Exception ex)
                     {
                         TrayLog.Warn("打开设置前刷新平台状态失败：" + ex.Message);
                     }
                 }
 
-                // before：保存before值。
                 var before = _settings.Clone();
-                // window：保存window值。
                 var window = new SettingsWindow(_settings.Clone(), _store.ConfigPath);
                 if (window.ShowDialog() != true) return;
 
-                // migrateStorage：保存migrate Storage值。
+                // 仅当旧配置确实关联已有数据目录/数据库时才迁移，首次配置安装目录不会触发。
                 var migrateStorage = !string.IsNullOrWhiteSpace(before.DataDir)
                     && (before.IsConfigured || File.Exists(before.DatabasePath))
                     && StorageMigration.IsRequired(before, window.Settings);
@@ -324,7 +325,7 @@ namespace RoomControl.Tray
                     return;
                 }
 
-                // changedForRunningProcess：保存changed For Running Process值。
+                // 除自启动偏好外，安装目录、数据目录、录像目录或监听设置变化都需要重启平台才生效。
                 var changedForRunningProcess = _lastStatus.IsRunning
                     && (!string.Equals(before.InstallDir, window.Settings.InstallDir, StringComparison.OrdinalIgnoreCase)
                         || !string.Equals(before.DataDir, window.Settings.DataDir, StringComparison.OrdinalIgnoreCase)
@@ -332,7 +333,6 @@ namespace RoomControl.Tray
                         || before.Port != window.Settings.Port
                         || !string.Equals(before.ListenHost, window.Settings.ListenHost, StringComparison.OrdinalIgnoreCase));
 
-                // restart：保存布尔控制状态。
                 var restart = false;
                 if (changedForRunningProcess)
                 {
@@ -340,9 +340,9 @@ namespace RoomControl.Tray
                         "安装目录、数据目录、录像目录或监听设置已更改，需要重启平台才能生效。\n\n是否立即重启平台？选择“否”将停止平台，新配置在下次启动时生效。");
                 }
 
+                // 先用旧配置停止平台，再更新内存配置，确保进程按旧路径被正确终止。
                 if (changedForRunningProcess && _lastStatus.IsRunning)
                 {
-                    // stopResult：保存操作结果。
                     var stopResult = _controller.Stop();
                     if (!stopResult.Success)
                     {
@@ -358,6 +358,7 @@ namespace RoomControl.Tray
                     ShowWarning("配置已应用到当前会话，但无法保存到配置文件：" + _store.ConfigPath);
                 }
 
+                // 自启动设置变化或注册表项缺失时同步写入；开机启动项指向安装目录中的托盘 exe。
                 if (_settings.AutoStartWithWindows != before.AutoStartWithWindows
                     || (_settings.AutoStartWithWindows && !AutoStartManager.IsEnabled()))
                 {
@@ -374,7 +375,6 @@ namespace RoomControl.Tray
                     RefreshStatusAsync();
                 }
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("处理托盘设置失败。", ex);
@@ -386,12 +386,14 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>执行存储迁移并返回迁移是否改变数据。</summary>
+        /// <summary>在后台执行存储迁移的完整生命周期：停平台、校验、准备、保存配置、清理旧文件并重新启动平台。</summary>
+        /// <param name="before">迁移前配置。</param>
+        /// <param name="after">设置窗口确认的新配置。</param>
+        /// <remarks>服务部署拒绝由托盘迁移；任一准备阶段异常都会回滚并保持旧配置。迁移成功后更新内存配置与控制器并尝试启动平台。</remarks>
         private async Task MigrateStorageAsync(TraySettings before, TraySettings after)
         {
             _operationRunning = true;
             UpdateMenuItemState();
-            // migration：保存migration值。
             var migration = new StorageMigration();
             try
             {
@@ -399,16 +401,16 @@ namespace RoomControl.Tray
                 {
                     if (_controller.IsServiceInstalled())
                         throw new InvalidOperationException("当前安装由 Windows 服务管理，请使用部署工具修改数据和录像目录。");
-                    // result：本次操作产生的结果。
                     var result = _controller.Stop();
                     if (!result.Success) throw new InvalidOperationException(result.Message);
+                    // 停止后再次确认 API 与两个独立宿主均已退出，防止数据库仍被占用时开始复制。
                     _controller.VerifyStoppedForMigration();
                     migration.Prepare(before, after);
+                    // 配置文件在新目录数据就绪后才落盘；失败时由下面的 Rollback 清理已写入内容，旧配置保持有效。
                     if (!_store.Save(after))
                         throw new IOException("无法保存新配置：" + _store.ConfigPath);
                 });
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("迁移数据失败。", ex);
@@ -416,7 +418,6 @@ namespace RoomControl.Tray
                 {
                     await Task.Run(() => migration.Rollback());
                 }
-                // rollbackError：当前捕获并用于诊断的异常对象。
                 catch (Exception rollbackError)
                 {
                     TrayLog.Error("迁移回滚失败。", rollbackError);
@@ -437,7 +438,6 @@ namespace RoomControl.Tray
             {
                 await Task.Run(() => migration.Complete(before, after));
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("清理迁移后的原文件失败。", ex);
@@ -449,7 +449,6 @@ namespace RoomControl.Tray
                     || (after.AutoStartWithWindows && !AutoStartManager.IsEnabled()))
                     ApplyAutoStart(after.AutoStartWithWindows);
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("更新开机自动启动失败。", ex);
@@ -459,12 +458,11 @@ namespace RoomControl.Tray
             StartPlatform(false);
         }
 
-        /// <summary>停止托盘及平台组件并退出应用。</summary>
+        /// <summary>退出托盘前按需确认并同步停止平台，然后关闭定时器、管道服务和 WPF 应用。</summary>
         private void ExitApplication()
         {
             if (_operationRunning || _disposed) return;
 
-            // status：本次操作的状态码或状态值。
             var status = _lastStatus;
             if (_settings.IsConfigured)
             {
@@ -472,7 +470,6 @@ namespace RoomControl.Tray
                 {
                     status = _controller.GetStatus();
                 }
-                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     TrayLog.Warn("退出前刷新平台状态失败：" + ex.Message);
@@ -486,7 +483,7 @@ namespace RoomControl.Tray
                 _operationRunning = true;
                 try
                 {
-                    // result：保存异步任务及其后续完成结果。
+                    // 退出流程同步等待停止完成，确保托盘进程退出后平台不会残留。
                     var result = Task.Run(() => _controller.Stop()).GetAwaiter().GetResult();
                     if (!result.Success)
                     {
@@ -495,7 +492,6 @@ namespace RoomControl.Tray
                         return;
                     }
                 }
-                // ex：当前捕获并用于诊断的异常对象。
                 catch (Exception ex)
                 {
                     TrayLog.Error("退出时停止平台失败。", ex);
@@ -512,13 +508,15 @@ namespace RoomControl.Tray
             Application.Current.Shutdown();
         }
 
-        /// <summary>处理On Activated事件并执行相应副作用。</summary>
+        /// <summary>已有实例通过命名管道唤醒本实例时，在 UI 线程打开设置窗口。</summary>
         private void OnActivated()
         {
             BeginInvoke(ShowSettings);
         }
 
-        /// <summary>处理托盘命名管道命令：显示设置或控制单个服务模块。</summary>
+        /// <summary>处理托盘命名管道命令：<c>show-settings</c> 激活设置窗口，或 <c>module &lt;api|media|controller-gateway&gt; &lt;start|stop|restart&gt;</c> 控制单个模块。</summary>
+        /// <returns>需要写回的响应文本（<c>ok:</c>/<c>error:</c>/<c>busy:</c> 前缀）；旧版 <c>show-settings</c> 返回 <c>null</c> 不写回以兼容只写客户端。</returns>
+        /// <remarks>命令处理在管道监听线程上执行；占用操作锁与 UI 状态更新通过 Dispatcher 同步完成，实际启停在后台/当前线程执行。</remarks>
         private string? HandlePipeCommand(string command)
         {
             if (string.Equals(command, "show-settings", StringComparison.OrdinalIgnoreCase))
@@ -532,7 +530,6 @@ namespace RoomControl.Tray
                 return "error:未知的托盘命令。";
             }
 
-            // parts：module、模块标识与操作名。
             var parts = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length != 3)
             {
@@ -554,7 +551,7 @@ namespace RoomControl.Tray
 
             if (module == "api" && (action == "stop" || action == "restart"))
             {
-                // 先回复 API 再执行停止，避免调用方进程被终止时请求无响应。
+                // 先回复 API 再执行停止，避免调用方进程被终止时请求无响应；延迟 600ms 留出响应写回时间。
                 Task.Run(() =>
                 {
                     Thread.Sleep(600);
@@ -567,7 +564,8 @@ namespace RoomControl.Tray
             return result.Success ? "ok:" + result.Message : "error:" + result.Message;
         }
 
-        /// <summary>按模块与操作名查找托盘控制方法。</summary>
+        /// <summary>按模块标识（api/media/controller-gateway）与操作名（start/stop/restart）映射到对应的控制器方法。</summary>
+        /// <returns>匹配的操作委托；模块或操作不受支持时返回 <c>null</c>。</returns>
         private Func<PlatformOperationResult>? ResolveModuleOperation(string module, string action) =>
             (module, action) switch
             {
@@ -583,7 +581,8 @@ namespace RoomControl.Tray
                 _ => null
             };
 
-        /// <summary>执行模块控制操作并结束托盘忙碌状态。</summary>
+        /// <summary>执行模块控制操作、记录结果日志并在结束时释放托盘忙碌状态。</summary>
+        /// <remarks>异常会转换为失败结果返回给命名管道调用方，保证操作锁一定被释放。</remarks>
         private PlatformOperationResult RunExternalOperation(Func<PlatformOperationResult> operation)
         {
             PlatformOperationResult result;
@@ -612,7 +611,7 @@ namespace RoomControl.Tray
             return result;
         }
 
-        /// <summary>在托盘界面线程上占用操作互斥标记。</summary>
+        /// <summary>在 UI 线程上尝试占用操作标记并刷新菜单；已有操作进行中、已释放或调度失败时返回 <c>false</c>。</summary>
         private bool TryBeginExternalOperation()
         {
             var started = false;
@@ -634,7 +633,7 @@ namespace RoomControl.Tray
             return started;
         }
 
-        /// <summary>释放托盘操作互斥标记并刷新状态。</summary>
+        /// <summary>在 UI 线程释放操作标记、恢复菜单并触发一次状态刷新。</summary>
         private void EndExternalOperation()
         {
             BeginInvoke(() =>
@@ -645,7 +644,7 @@ namespace RoomControl.Tray
             });
         }
 
-        /// <summary>显示托盘气泡通知。</summary>
+        /// <summary>显示托盘气泡通知；已释放或显示失败时忽略（仅记录警告）。</summary>
         private void ShowBalloon(string title, string text, BalloonIcon icon)
         {
             if (_disposed) return;
@@ -654,14 +653,13 @@ namespace RoomControl.Tray
             {
                 _host.ShowBalloon(title, text, icon);
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Warn("显示托盘通知失败：" + ex.Message);
             }
         }
 
-        /// <summary>显示警告提示。</summary>
+        /// <summary>以警告图标显示模态消息框。</summary>
         private static void ShowWarning(string message) =>
             System.Windows.MessageBox.Show(
                 message,
@@ -669,7 +667,7 @@ namespace RoomControl.Tray
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-        /// <summary>显示错误提示。</summary>
+        /// <summary>以错误图标显示模态消息框。</summary>
         private static void ShowError(string message) =>
             System.Windows.MessageBox.Show(
                 message,
@@ -685,7 +683,7 @@ namespace RoomControl.Tray
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question) == MessageBoxResult.Yes;
 
-        /// <summary>应用Auto Start并更新当前状态。</summary>
+        /// <summary>把自启动开关写入当前用户注册表；失败时弹出警告并返回 <c>false</c>。</summary>
         private bool ApplyAutoStart(bool enabled)
         {
             if (AutoStartManager.SetEnabled(enabled, GetPreferredTrayPath())) return true;
@@ -694,12 +692,11 @@ namespace RoomControl.Tray
             return false;
         }
 
-        /// <summary>同步系统开机自启动设置。</summary>
+        /// <summary>启动时使注册表自启动项与配置保持一致：启用时刷新为当前托盘路径，禁用时删除残留项。</summary>
         private void SyncAutoStart()
         {
             try
             {
-                // preferredPath：preferred Path文件或目录路径。
                 var preferredPath = GetPreferredTrayPath();
                 if (_settings.AutoStartWithWindows)
                 {
@@ -713,23 +710,20 @@ namespace RoomControl.Tray
                     AutoStartManager.SetEnabled(false);
                 }
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("同步开机自启动设置失败。", ex);
             }
         }
 
-        /// <summary>获取Preferred Tray Path。</summary>
+        /// <summary>优先返回安装目录中的 <c>RoomControl.Tray.exe</c> 作为自启动入口；不存在时退回当前进程路径。</summary>
         private string GetPreferredTrayPath()
         {
             if (!string.IsNullOrWhiteSpace(_settings.InstallDir))
             {
-                // installed：目标功能或组件的当前安装状态。
                 var installed = Path.Combine(_settings.InstallDir, TrayConstants.TrayExeFileName);
                 if (Path.IsPathRooted(installed) && File.Exists(installed))
                 {
-                    // installed：目标功能或组件的当前安装状态。
                     return installed;
                 }
             }

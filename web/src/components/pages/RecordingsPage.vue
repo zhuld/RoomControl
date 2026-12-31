@@ -468,7 +468,8 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
           <span>{{ preview.item.roomName }} · {{ formatDateTime(preview.segment.startedAtUtc) }}</span>
         </div>
         <button type="button" class="btn btn-quiet btn-sm" aria-label="关闭预览" @click="closePreview">
-          <UiIcon name="x" :size="16"/></button>
+          <UiIcon name="x" :size="16"/>
+        </button>
       </header>
       <video controls preload="metadata" playsinline :src="previewUrl(preview.item, preview.segment)"
         :aria-label="`${fileName(preview.segment.fileName)} 视频预览`" @loadedmetadata="previewReady = true"

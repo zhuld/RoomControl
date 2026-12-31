@@ -11,23 +11,22 @@ public sealed class MediaMtxClient(
     IConfiguration configuration,
     IHttpClientFactory? httpClientFactory = null)
 {
-    /// <summary>保存所属实例的api Url状态。</summary>
+    /// <summary>MediaMTX Control API 基础地址（来自 <c>Camera:MediaMtxApiUrl</c>，已去除末尾斜杠）。</summary>
     private readonly string _apiUrl = MediaMtxConfiguration.GetApiUrl(configuration);
-    /// <summary>保存所属实例的web Rtc Url状态。</summary>
+    /// <summary>可选的外部 WebRTC 基础地址（<c>Camera:MediaMtxWebRtcUrl</c>），未配置时根据请求推导。</summary>
     private readonly string? _webRtcUrl =
         configuration["Camera:MediaMtxWebRtcUrl"]?.Trim().TrimEnd('/');
 
-    /// <summary>判断是否满足Is Available条件。</summary>
+    /// <summary>通过 1 秒超时的 <c>/v3/paths/list</c> 请求探测 MediaMTX 控制 API 是否可用。</summary>
+    /// <returns>控制 API 返回成功状态码时为 <c>true</c>；网络错误或超时返回 <c>false</c>；调用方主动取消时抛出 <see cref="OperationCanceledException"/>。</returns>
     public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken)
     {
-        // timeout：等待操作结果的超时期限。
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(1));
-        // healthClient：health Client远程通信客户端。
+        // 优先使用专门配置了短连接超时的命名客户端，未注入工厂时退回共享客户端。
         using var healthClient = httpClientFactory?.CreateClient("MediaMtxHealth");
         try
         {
-            // response：异步操作返回的 远端或方法返回的响应对象。
             using var response = await (healthClient ?? http).GetAsync($"{_apiUrl}/v3/paths/list", timeout.Token);
             return response.IsSuccessStatusCode;
         }
@@ -41,51 +40,46 @@ public sealed class MediaMtxClient(
         }
     }
 
-    /// <summary>获取Version。</summary>
+    /// <summary>查询 MediaMTX 版本号（<c>/v3/info</c>，1 秒超时）。</summary>
+    /// <exception cref="CameraUnavailableException">HTTP 失败、连接失败、超时或响应缺少有效版本号。</exception>
     public async Task<string> GetVersionAsync(CancellationToken cancellationToken)
     {
-        // timeout：等待操作结果的超时期限。
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(1));
-        // healthClient：health Client远程通信客户端。
         using var healthClient = httpClientFactory?.CreateClient("MediaMtxHealth");
         try
         {
-            // response：异步操作返回的 远端或方法返回的响应对象。
             using var response = await (healthClient ?? http).GetAsync($"{_apiUrl}/v3/info", timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
                 throw new CameraUnavailableException($"MediaMTX 版本查询失败（HTTP {(int)response.StatusCode}）。");
             }
 
-            // info：保存info值。
             var info = await response.Content.ReadFromJsonAsync<MediaMtxInfo>(timeout.Token);
             return !string.IsNullOrWhiteSpace(info?.Version)
                 ? info.Version
                 : throw new CameraUnavailableException("MediaMTX 未返回有效版本号。");
         }
-        // error：当前捕获并用于诊断的异常对象。
         catch (HttpRequestException error)
         {
             throw new CameraUnavailableException("无法连接 MediaMTX 控制 API。", error);
         }
-        // error：当前捕获并用于诊断的异常对象。
         catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
         {
             throw new CameraUnavailableException("MediaMTX 版本查询超时。", error);
         }
-        // error：当前捕获并用于诊断的异常对象。
         catch (JsonException error)
         {
             throw new CameraUnavailableException("MediaMTX 版本响应无效。", error);
         }
     }
 
-    /// <summary>表示Media Mtx Info相关的数据和职责。</summary>
-    /// <summary>执行Media Mtx Info的具体处理。</summary>
+    /// <summary>MediaMTX <c>/v3/info</c> 响应中仅需的版本字段。</summary>
     private sealed record MediaMtxInfo(string? Version);
 
-    /// <summary>设置Path。</summary>
+    /// <summary>创建或更新教室对应的 MediaMTX 路径，并把 RTSP 地址与凭据写入路径配置。</summary>
+    /// <remarks>路径不存在时以 POST add 创建（按需拉流、TCP 传输）；已存在时以 PATCH patch 更新源地址与传输方式。</remarks>
+    /// <exception cref="CameraUnavailableException">MediaMTX 返回非成功状态或不可达/超时。</exception>
     public async Task SetPathAsync(
         Guid roomId,
         string rtspUrl,
@@ -93,29 +87,22 @@ public sealed class MediaMtxClient(
         string password,
         CancellationToken cancellationToken)
     {
-        // path：文件或资源的完整路径。
         var path = Uri.EscapeDataString(PathName(roomId));
-        // pathUrl：path Url资源地址。
         var pathUrl = $"{_apiUrl}/v3/config/paths/get/{path}";
-        // current：保存current值。
         using var current = await SendAsync(HttpMethod.Get, pathUrl, null, cancellationToken);
+        // 先读取现有路径以便决定新增还是更新；404 表示尚无该路径。
         if (current.StatusCode != HttpStatusCode.NotFound)
         {
             EnsureSuccess(current, "读取");
         }
-        // method：保存method值。
         var method = current.StatusCode == HttpStatusCode.NotFound ? HttpMethod.Post : HttpMethod.Patch;
-        // operation：保存operation值。
         var operation = method == HttpMethod.Post ? "add" : "patch";
-        // configUrl：config Url资源地址。
         var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
-        // source：保存source值。
         var source = AddCredentials(rtspUrl, username, password);
-        // body：保存body值。
+        // 新建时显式开启按需拉流；更新时保留已有的按需/常驻设置。
         object body = method == HttpMethod.Post
             ? new { source, sourceOnDemand = true, rtspTransport = "tcp" }
             : new { source, rtspTransport = "tcp" };
-        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await SendAsync(
             method,
             configUrl,
@@ -124,14 +111,11 @@ public sealed class MediaMtxClient(
         EnsureSuccess(response, "更新");
     }
 
-    /// <summary>执行移除Path处理。</summary>
+    /// <summary>删除教室在 MediaMTX 中的路径配置；路径本就不存在（404）时视为成功。</summary>
     public async Task RemovePathAsync(Guid roomId, CancellationToken cancellationToken)
     {
-        // path：文件或资源的完整路径。
         var path = Uri.EscapeDataString(PathName(roomId));
-        // url：解析后的完整资源地址。
         var url = $"{_apiUrl}/v3/config/paths/delete/{path}";
-        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await SendAsync(HttpMethod.Delete, url, null, cancellationToken);
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
@@ -139,7 +123,10 @@ public sealed class MediaMtxClient(
         }
     }
 
-    /// <summary>设置Recording。</summary>
+    /// <summary>配置教室路径的录像开关与录像输出目录。</summary>
+    /// <param name="recording">为 <c>true</c> 时开启录像并切为常驻拉流；为 <c>false</c> 时关闭录像并恢复按需拉流。</param>
+    /// <param name="recordPath">录像根目录，传给 MediaMTX 前会统一为斜杠分隔。</param>
+    /// <remarks>录像格式固定为 fmp4，分段 1 小时、分片 1 秒；路径不存在时先创建再配置。</remarks>
     public async Task SetRecordingAsync(
         Guid roomId,
         string rtspUrl,
@@ -149,27 +136,18 @@ public sealed class MediaMtxClient(
         bool recording,
         CancellationToken cancellationToken)
     {
-        // path：文件或资源的完整路径。
         var path = Uri.EscapeDataString(PathName(roomId));
-        // pathUrl：path Url资源地址。
         var pathUrl = $"{_apiUrl}/v3/config/paths/get/{path}";
-        // current：保存current值。
         using var current = await SendAsync(HttpMethod.Get, pathUrl, null, cancellationToken);
         if (current.StatusCode != HttpStatusCode.NotFound)
         {
             EnsureSuccess(current, "读取");
         }
-        // method：保存method值。
         var method = current.StatusCode == HttpStatusCode.NotFound ? HttpMethod.Post : HttpMethod.Patch;
-        // operation：保存operation值。
         var operation = method == HttpMethod.Post ? "add" : "patch";
-        // configUrl：config Url资源地址。
         var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
-        // source：保存source值。
         var source = AddCredentials(rtspUrl, username, password);
-        // normalizedPath：normalized Path文件或目录路径。
         var normalizedPath = recordPath.Replace('\\', '/');
-        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await SendAsync(
             method,
             configUrl,
@@ -188,12 +166,13 @@ public sealed class MediaMtxClient(
         EnsureSuccess(response, "配置录像");
     }
 
-    /// <summary>判断是否满足Is Recording条件。</summary>
+    /// <summary>判断教室路径当前是否已开启录像，且录像目录位于指定会话目录下。</summary>
+    /// <param name="sessionDirectory">当前媒体存储的会话根目录。</param>
+    /// <returns>路径存在、已开启录像且 <c>recordPath</c> 匹配 <c>{sessionDirectory}/%path/</c> 前缀时为 <c>true</c>；路径不存在时为 <c>false</c>。</returns>
+    /// <remarks>Windows 文件系统不区分大小写，其他平台使用区分大小写比较；配置字段缺失或 JSON 无效时抛出 <see cref="CameraUnavailableException"/>。</remarks>
     public async Task<bool> IsRecordingAsync(Guid roomId, string sessionDirectory, CancellationToken cancellationToken)
     {
-        // path：文件或资源的完整路径。
         var path = Uri.EscapeDataString(PathName(roomId));
-        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await SendAsync(
             HttpMethod.Get, $"{_apiUrl}/v3/config/paths/get/{path}", null, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -202,34 +181,29 @@ public sealed class MediaMtxClient(
 
         try
         {
-            // config：异步操作返回的 当前配置信息。
             var config = await response.Content.ReadFromJsonAsync<RecordingPathConfig>(cancellationToken);
             if (config?.Record is null || config.RecordPath is null)
                 throw new CameraUnavailableException("MediaMTX 返回的录像配置无效。");
-            // directory：本次使用的目录。
+            // MediaMTX 的 %path 占位符会替换为 room-{id}，因此期望路径以 sessionDirectory/%path/ 开头。
             var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionDirectory))
                 .Replace('\\', '/') + "/%path/";
-            // comparison：保存comparison值。
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             return config.Record.Value && config.RecordPath.Replace('\\', '/').StartsWith(directory, comparison);
         }
-        // error：当前捕获并用于诊断的异常对象。
         catch (JsonException error)
         {
             throw new CameraUnavailableException("MediaMTX 返回的录像配置无效。", error);
         }
     }
 
-    /// <summary>表示Recording Path Config相关的数据和职责。</summary>
-    /// <summary>执行Recording Path Config的具体处理。</summary>
+    /// <summary>MediaMTX 路径配置响应中用于判断录像状态的字段。</summary>
     private sealed record RecordingPathConfig(bool? Record, string? RecordPath);
 
-    /// <summary>执行停止Recording处理。</summary>
+    /// <summary>关闭教室路径录像并恢复按需拉流。</summary>
+    /// <returns>路径存在且更新成功时为 <c>true</c>；路径不存在（404）时为 <c>false</c>。</returns>
     public async Task<bool> StopRecordingAsync(Guid roomId, CancellationToken cancellationToken)
     {
-        // path：文件或资源的完整路径。
         var path = Uri.EscapeDataString(PathName(roomId));
-        // response：异步操作返回的 远端或方法返回的响应对象。
         using var response = await SendAsync(
             HttpMethod.Patch,
             $"{_apiUrl}/v3/config/paths/patch/{path}",
@@ -241,16 +215,15 @@ public sealed class MediaMtxClient(
         return true;
     }
 
-    /// <summary>获取Web Rtc Url。</summary>
+    /// <summary>生成浏览器播放该教室 WebRTC 流的基础地址（含路径名）。</summary>
+    /// <remarks>优先使用 <c>Camera:MediaMtxWebRtcUrl</c>；未配置时按当前请求的协议与主机推导 <c>:8889</c> 地址。基础地址必须是 http/https 且不含查询串或片段。</remarks>
+    /// <exception cref="InvalidOperationException">无法推导主机，或配置的 WebRTC 基础地址不合法。</exception>
     public string GetWebRtcUrl(Guid roomId, HttpRequest request)
     {
-        // baseUrl：base Url资源地址。
         var baseUrl = _webRtcUrl;
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
-            // scheme：保存scheme值。
             var scheme = request.IsHttps ? "https" : "http";
-            // host：目标主机名或 IP 地址。
             var host = request.Host.Host;
             if (string.IsNullOrWhiteSpace(host))
             {
@@ -269,19 +242,17 @@ public sealed class MediaMtxClient(
         return $"{baseUrl}/{PathName(roomId)}";
     }
 
-    /// <summary>执行Path Name的具体处理。</summary>
+    /// <summary>返回教室在 MediaMTX 中使用的稳定路径名 <c>room-{Guid:N}</c>，同时用于鉴权请求中的 path 字段。</summary>
     public static string PathName(Guid roomId) => $"room-{roomId:N}";
 
-    /// <summary>执行添加Credentials处理。</summary>
+    /// <summary>把摄像头账号密码以 URL 编码形式嵌入 RTSP 地址；两者均为空时原样返回。</summary>
     private static string AddCredentials(string rtspUrl, string username, string password)
     {
         if (username.Length == 0 && password.Length == 0)
         {
-            // rtspUrl：rtsp Url资源地址。
             return rtspUrl;
         }
 
-        // uri：新创建的 用于请求或匹配的 URI。
         var uri = new UriBuilder(rtspUrl)
         {
             UserName = Uri.EscapeDataString(username),
@@ -290,14 +261,13 @@ public sealed class MediaMtxClient(
         return uri.Uri.AbsoluteUri;
     }
 
-    /// <summary>发送Send并处理远端响应。</summary>
+    /// <summary>向 MediaMTX Control API 发送 JSON 请求，并把超时与连接失败统一转换为 <see cref="CameraUnavailableException"/>。</summary>
     private async Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
         string url,
         object? body,
         CancellationToken cancellationToken)
     {
-        // request：新创建的 当前请求或待发送请求。
         using var request = new HttpRequestMessage(method, url);
         if (body is not null)
         {
@@ -308,19 +278,17 @@ public sealed class MediaMtxClient(
         {
             return await http.SendAsync(request, cancellationToken);
         }
-        // error：当前捕获并用于诊断的异常对象。
         catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
         {
             throw new CameraUnavailableException("MediaMTX 控制 API 响应超时。", error);
         }
-        // error：当前捕获并用于诊断的异常对象。
         catch (HttpRequestException error)
         {
             throw new CameraUnavailableException("无法连接 MediaMTX 控制 API，请检查服务状态与地址配置。", error);
         }
     }
 
-    /// <summary>执行Ensure Success的具体处理。</summary>
+    /// <summary>要求响应为 2xx，否则抛出带操作名称与状态码的 <see cref="CameraUnavailableException"/>。</summary>
     private static void EnsureSuccess(HttpResponseMessage response, string operation)
     {
         if (!response.IsSuccessStatusCode)

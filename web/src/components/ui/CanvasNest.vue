@@ -1,25 +1,17 @@
 <script setup lang="ts">
-// 登录页背景动画：粒子缓慢漂浮，靠近时互相连线，指针附近轻微排斥。
-// 该组件使用 canvas 渲染粒子系统，支持自定义颜色、粒子数量、连线距离和速度。
-// 具有响应式设计，会根据容器尺寸自动调整粒子数量，并尊系统减少动效设置。
+// 登录页背景动画：canvas 粒子系统，粒子缓慢漂浮、靠近时互相连线、指针附近轻微排斥。
+// 支持自定义颜色、粒子数量、连线距离和速度；根据容器尺寸自动调整粒子数量，并遵循系统减少动效设置。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { prefersReducedMotion } from '../../lib/motion'
 
-// 登录页背景动画：粒子缓慢漂浮，靠近时互相连线，指针附近轻微排斥。
-// 粒子对象，包含位置(x, y)和速度(vx, vy)属性。
-// 粒子在画布内移动并相互连线，形成动态背景效果。
+// 粒子对象：x/y 为画布内位置（CSS 像素），vx/vy 为每帧位移速度。
 interface Particle {
-  // x 字段：存放x对应的状态、配置或业务数据。
   x: number
-  // y 字段：存放y对应的状态、配置或业务数据。
   y: number
-  // vx 字段：存放vx对应的状态、配置或业务数据。
   vx: number
-  // vy 字段：存放vy对应的状态、配置或业务数据。
   vy: number
 }
 
-// props 常量：保存props的当前状态或计算值。
 const props = withDefaults(
   defineProps<{
     // 自定义颜色。如果不指定，将使用主题强调色(--accent)。主题切换后由下一次尺寸变化重新读取。
@@ -34,11 +26,11 @@ const props = withDefaults(
   { color: '', count: 0, maxDistance: 150, speed: 1 },
 )
 
-// REPEL_RADIUS 常量：保存REPEL RADIUS的当前状态或计算值。
-const REPEL_RADIUS = 150 // 指粒子围绕鼠标位置时的排斥半径，距离该范围内将产生排斥力
+// 指针排斥半径：粒子进入该范围（CSS 像素）时受到向外推力。
+const REPEL_RADIUS = 150
 
-// canvasEl 常量：表示对应条件是否成立或功能是否启用。
-const canvasEl = ref<HTMLCanvasElement | null>(null) // canvas 画元素引用
+// canvas 元素引用；context 为 2D 渲染上下文，在 resize 时获取并按设备像素比重设变换。
+const canvasEl = ref<HTMLCanvasElement | null>(null)
 
 // canvas 2D 渲染上下文，在 resize 时初始化
 let context: CanvasRenderingContext2D | null = null
@@ -72,10 +64,11 @@ let strokeColor = ''
 
 // pointer 对象用于追踪鼠标/触指位置
 // 使用 NaN 初始化表示尚未获取有效坐标
+// pointer 保存指针相对画布的坐标，NaN 表示尚无有效指针位置。
 const pointer = { x: Number.NaN, y: Number.NaN }
 
-// alwaysRun 变量：保存always Run的当前状态或计算值。
-let alwaysRun = true // 是否始终运行，设为 true 将忽略系统减少动效设置
+// 是否始终运行：为 true 时忽略系统减少动效设置；当前组件未暴露开关，默认持续播放。
+let alwaysRun = true
 
 // 未指定颜色时跟随主题强调色；主题切换后由下一次尺寸变化重新读取。
 // 如果 props.color 有值，直接返回；否则从 CSS 变量 --accent 获取主题颜色。
@@ -84,7 +77,6 @@ function resolveColor() {
   return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
 }
 
-// particleCount：处理与particle Count相关的输入并更新或返回调用方所需状态。
 function particleCount() {
   if (props.count > 0) return props.count
   // 按面积决定数量，窄屏不会过于拥挤。
@@ -92,17 +84,13 @@ function particleCount() {
   return Math.min(110, Math.max(30, Math.round((width * height) / 14_000)))
 }
 
-// newParticle：处理与new Particle相关的输入并更新或返回调用方所需状态。
+// 在画布内随机位置生成粒子，速度方向随机并乘以 speed 缩放。
 function newParticle(): Particle {
   // 创建一个新粒子，随机初始位置并在画布内部
   return {
-    // x 字段：存放x对应的状态、配置或业务数据。
     x: Math.random() * width,
-    // y 字段：存放y对应的状态、配置或业务数据。
     y: Math.random() * height,
-    // vx 字段：存放vx对应的状态、配置或业务数据。
     vx: (Math.random() - 0.5) * 2 * props.speed,
-    // vy 字段：存放vy对应的状态、配置或业务数据。
     vy: (Math.random() - 0.5) * 2 * props.speed,
   }
 }
@@ -111,7 +99,6 @@ function newParticle(): Particle {
 // 目标数量多于当前时移除粒子，少于时添加新粒子。
 // 现有粒子的位置保留尽可能多，只在超出范围时随机重新定位。
 function syncParticles() {
-  // target 常量：保存target的当前状态或计算值。
   const target = particleCount()
   while (particles.length > target) particles.pop()
   while (particles.length < target) particles.push(newParticle())
@@ -121,12 +108,11 @@ function syncParticles() {
   }
 }
 
-// resize：处理与resize相关的输入并更新或返回调用方所需状态。
+// 同步画布尺寸到容器 CSS 尺寸（高分屏按最多 2 倍 DPR 放大），重建上下文变换、
+// 读取当前主题色并调整粒子数量；非动画状态下重绘一帧静态画面。
 function resize() {
-  // canvas 常量：表示对应条件是否成立或功能是否启用。
   const canvas = canvasEl.value
   if (!canvas) return
-  // rect 常量：保存rect的当前状态或计算值。
   const rect = canvas.getBoundingClientRect()
   width = Math.max(1, Math.round(rect.width))
   height = Math.max(1, Math.round(rect.height))
@@ -138,13 +124,13 @@ function resize() {
   context = canvas.getContext('2d')
   context?.setTransform(ratio, 0, 0, ratio, 0, 0)
   strokeColor = resolveColor()
-  // syncParticles 方法：执行该对象的sync Particles操作并更新或返回所需状态。
   syncParticles()
   // 减少动态效果时只保留一帧静态粒子；尺寸变化后重绘这一帧。
   if (!running) render()
 }
 
-// moveParticles：处理与move Particles相关的输入并更新或返回调用方所需状态。
+// 每帧推进粒子：碰壁时反转对应方向速度并限制在边界内；
+// 指针存在时对半径内的粒子施加随距离衰减的排斥推力。
 function moveParticles() {
   for (const particle of particles) {
     particle.x += particle.vx
@@ -161,14 +147,10 @@ function moveParticles() {
 
   if (!Number.isFinite(pointer.x) || !Number.isFinite(pointer.y)) return
   for (const particle of particles) {
-    // dx 常量：保存dx的当前状态或计算值。
     const dx = particle.x - pointer.x
-    // dy 常量：保存dy的当前状态或计算值。
     const dy = particle.y - pointer.y
-    // distanceSq 常量：保存distance Sq的当前状态或计算值。
     const distanceSq = dx * dx + dy * dy
     if (distanceSq === 0 || distanceSq > REPEL_RADIUS * REPEL_RADIUS) continue
-    // distance 常量：保存distance的当前状态或计算值。
     const distance = Math.sqrt(distanceSq)
     // 排斥力计算：距离越近，排斥力越强
     // 公式：(R² - d²) / R² * 1.4，其中 R 是半径，d 是当前距离
@@ -178,31 +160,23 @@ function moveParticles() {
   }
 }
 
-// render：处理与render相关的输入并更新或返回调用方所需状态。
+// 清空画布后绘制：按距离衰减透明度连接近邻粒子（及指针），最后绘制半透明圆点粒子。
 function render() {
-  // ctx 常量：保存ctx的当前状态或计算值。
   const ctx = context
   if (!ctx) return
   ctx.clearRect(0, 0, width, height)
 
-  // color 常量：保存color的当前状态或计算值。
   const color = strokeColor
   if (!color) return
-  // linkDistanceSq 常量：保存link Distance Sq的当前状态或计算值。
   const linkDistanceSq = props.maxDistance * props.maxDistance
-  // hasPointer 常量：表示对应条件是否成立或功能是否启用。
   const hasPointer = Number.isFinite(pointer.x) && Number.isFinite(pointer.y)
   ctx.strokeStyle = color
   ctx.fillStyle = color
   ctx.lineWidth = 1
 
-  // drawLink 常量：保存draw Link的当前状态或计算值。
   const drawLink = (x1: number, y1: number, x2: number, y2: number) => {
-    // dx 常量：保存dx的当前状态或计算值。
     const dx = x1 - x2
-    // dy 常量：保存dy的当前状态或计算值。
     const dy = y1 - y2
-    // distanceSq 常量：保存distance Sq的当前状态或计算值。
     const distanceSq = dx * dx + dy * dy
     if (distanceSq > linkDistanceSq) return
     ctx.globalAlpha = (1 - distanceSq / linkDistanceSq) * 0.35 // 根据距离计算透明度：距离越近，线条越明显
@@ -216,9 +190,7 @@ function render() {
     // 遍历每个粒子，绘制与其他粒子的连线，以及与指针的连线
     const particle = particles[i]
     for (let j = i + 1; j < particles.length; j += 1) {
-      // other 常量：保存other的当前状态或计算值。
       const other = particles[j]
-      // drawLink 方法：执行该对象的draw Link操作并更新或返回所需状态。
       drawLink(particle.x, particle.y, other.x, other.y)
     }
     // 如果有指针位置，绘制粒子到指针的连线
@@ -234,18 +206,16 @@ function render() {
   }
   ctx.globalAlpha = 1
 }
-// tick：处理与tick相关的输入并更新或返回调用方所需状态。
+// 动画帧循环：仅运行中推进物理并重绘，再预约下一帧。
 function tick() {
   // 仅当动画正在运行时才更新
   if (!running) return
-  // moveParticles 方法：执行该对象的move Particles操作并更新或返回所需状态。
   moveParticles()
-  // render 方法：执行该对象的render操作并更新或返回所需状态。
   render()
   frameHandle = requestAnimationFrame(tick)
 }
 
-// startMotion：处理与start Motion相关的输入并更新或返回调用方所需状态。
+// 启动 requestAnimationFrame 循环（重复调用安全）。
 function startMotion() {
   // 如果已经在运行则不重复启动
   if (running) return
@@ -253,7 +223,7 @@ function startMotion() {
   frameHandle = requestAnimationFrame(tick)
 }
 
-// stopMotion：处理与stop Motion相关的输入并更新或返回调用方所需状态。
+// 停止动画循环、取消当前帧并清空指针状态，避免恢复后残留排斥效果。
 function stopMotion() {
   // 停止动画运行
   running = false
@@ -268,35 +238,29 @@ function stopMotion() {
 // 偏好变化时原地启停，不重建画布：关闭动效保留当前静态画面。
 function syncMotion() {
   if (alwaysRun) {
-    // startMotion 方法：执行该对象的start Motion操作并更新或返回所需状态。
     startMotion()
     return
   }
   if (prefersReducedMotion()) {
-    // stopMotion 方法：执行该对象的stop Motion操作并更新或返回所需状态。
     stopMotion()
-    // render 方法：执行该对象的render操作并更新或返回所需状态。
     render()
     return
   }
-  // startMotion 方法：执行该对象的start Motion操作并更新或返回所需状态。
   startMotion()
 }
 
-// handlePointerMove：响应对应事件并同步应用状态。
+// 记录指针在画布内的相对坐标；静止或减少动效时不更新。
 function handlePointerMove(event: PointerEvent) {
   // 仅当动画正在运行时才更新指针位置
   if (!running) return
-  // canvas 常量：表示对应条件是否成立或功能是否启用。
   const canvas = canvasEl.value
   if (!canvas) return
-  // rect 常量：保存rect的当前状态或计算值。
   const rect = canvas.getBoundingClientRect()
   pointer.x = event.clientX - rect.left
   pointer.y = event.clientY - rect.top
 }
 
-// handlePointerOut：响应对应事件并同步应用状态。
+// 指针离开窗口时清除坐标。
 function handlePointerOut(event: PointerEvent) {
   // 指针离开窗口时才取消吸附，窗口内移动保持跟随。
   if (event.relatedTarget === null) {
@@ -309,7 +273,6 @@ onMounted(() => {
   // 初始化：获取 canvas 引用并进行初始化设置
   const canvas = canvasEl.value
   if (!canvas) return
-  // resize 方法：执行该对象的resize操作并更新或返回所需状态。
   resize()
   resizeObserver = new ResizeObserver(resize)
   resizeObserver.observe(canvas)

@@ -3,26 +3,25 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
-/// <summary>定义Manual Task Endpoints相关的 HTTP API。</summary>
+/// <summary>手动任务接口：聚合多间教室的控制点为一个总览按钮，支持增删改、排序、立即执行与执行记录查询。</summary>
 internal static class ManualTaskEndpoints
 {
-    /// <summary>注册Manual Task Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>注册手动任务相关的 HTTP 路由。</summary>
     public static IEndpointRouteBuilder MapManualTaskEndpoints(this IEndpointRouteBuilder api)
     {
         // 手动任务：一个任务聚合多间教室的同名控制点，显示为总览上的一个执行按钮。
         api.MapGet("/manual-tasks", async (ManualTaskService service, CancellationToken cancellationToken) =>
         {
-            // tasks：保存tasks值。
             var tasks = await service.GetAllAsync(cancellationToken);
             return Results.Ok(tasks.Select(EndpointHelpers.ManualTaskPayload));
         });
 
+        // POST /api/manual-tasks：创建手动任务；同一控制点不能重复出现在不同任务中，选项校验失败返回 400/409。
         api.MapPost("/manual-tasks", async (
             ManualTaskDefinitionRequest request,
             ManualTaskService service,
             CancellationToken cancellationToken) =>
         {
-            // task：异步操作返回的 当前待执行或正在执行的任务。
             var task = await service.CreateAsync(
                 request.JoinMappingIds,
                 request.Name,
@@ -31,13 +30,13 @@ internal static class ManualTaskEndpoints
             return Results.Created($"/api/manual-tasks/{task.Id}", EndpointHelpers.ManualTaskPayload(task));
         }).RequireAuthorization("OperatorOrAdmin");
 
+        // PUT /api/manual-tasks/{taskId}：乐观版本校验后更新任务的目标控制点、名称与二次确认设置。
         api.MapPut("/manual-tasks/{taskId:guid}", async (
             Guid taskId,
             ManualTaskDefinitionRequest request,
             ManualTaskService service,
             CancellationToken cancellationToken) =>
         {
-            // task：异步操作返回的 当前待执行或正在执行的任务。
             var task = await service.UpdateAsync(
                 taskId,
                 request.JoinMappingIds,
@@ -48,6 +47,7 @@ internal static class ManualTaskEndpoints
             return Results.Ok(EndpointHelpers.ManualTaskPayload(task));
         }).RequireAuthorization("OperatorOrAdmin");
 
+        // DELETE /api/manual-tasks/{taskId}?version=...：按可选版本号删除任务，同时清理其执行记录。
         api.MapDelete("/manual-tasks/{taskId:guid}", async (
             Guid taskId,
             int? version,
@@ -75,9 +75,8 @@ internal static class ManualTaskEndpoints
             HttpContext context,
             CancellationToken cancellationToken) =>
         {
-            // actor：保存actor值。
+            // 记录执行人用于审计；未认证名称时使用 anonymous 兜底。
             var actor = context.User.Identity?.Name ?? "anonymous";
-            // result：异步操作返回的 本次操作产生的结果。
             var result = await service.RunAsync(taskId, actor, cancellationToken);
             return Results.Ok(result);
         }).RequireAuthorization("OperatorOrAdmin");
@@ -88,12 +87,10 @@ internal static class ManualTaskEndpoints
             ManualTaskService service,
             CancellationToken cancellationToken) =>
         {
-            // executions：保存executions值。
             var executions = await service.GetExecutionsAsync(taskId, cancellationToken);
             return Results.Ok(executions);
         });
 
-        // api：保存api值。
         return api;
     }
 }

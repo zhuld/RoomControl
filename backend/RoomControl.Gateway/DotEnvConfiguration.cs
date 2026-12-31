@@ -10,12 +10,15 @@ namespace RoomControl.Gateway;
 /// </summary>
 public static class DotEnvConfiguration
 {
-    /// <summary>编译时常量；初始化值为 ".env"。</summary>
+    /// <summary>本地环境变量文件名。</summary>
     private const string FileName = ".env";
-    /// <summary>编译时常量；初始化值为 8。</summary>
+    /// <summary>从起始目录向上查找 .env 时允许遍历的最大父目录层数。</summary>
     private const int MaxParentLevels = 8;
 
-    /// <summary>加载If Present。</summary>
+    /// <summary>
+    /// 仅在 Development 环境且未设置 ROOMCONTROL_SKIP_DOTENV=1 时加载 .env；
+    /// 已存在的环境变量优先，不会覆盖部署或测试宿主注入的配置。
+    /// </summary>
     public static void LoadIfPresent(WebApplicationBuilder builder)
     {
         if (!builder.Environment.IsDevelopment() ||
@@ -24,14 +27,12 @@ public static class DotEnvConfiguration
             return;
         }
 
-        // path：文件或资源的完整路径。
         var path = FindFile();
         if (path is null)
         {
             return;
         }
 
-        // values：保存values值。
         var values = Parse(path);
         if (values.Count == 0)
         {
@@ -40,7 +41,6 @@ public static class DotEnvConfiguration
 
         // 与 VS Code 的 envFile 行为一致：环境变量优先，.env 只补充缺失项。
         var environment = Environment.GetEnvironmentVariables();
-        // key：当前循环迭代出的元素。
         foreach (var key in values.Keys.ToArray())
         {
             if (environment.Contains(key))
@@ -57,25 +57,21 @@ public static class DotEnvConfiguration
         builder.Configuration.AddInMemoryCollection(configurationValues);
     }
 
-    /// <summary>查找File。</summary>
+    /// <summary>从当前工作目录与应用基目录分别向上逐级查找最近的 .env 文件。</summary>
     private static string? FindFile()
     {
-        // start：当前循环迭代出的元素。
         foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
         {
-            // directory：新创建的 本次使用的目录。
             var directory = new DirectoryInfo(start);
-            // level：循环使用的局部状态或迭代变量。
             for (var level = 0; level <= MaxParentLevels && directory is not null; level++)
             {
-                // candidate：待验证或选择的候选值。
                 var candidate = Path.Combine(directory.FullName, FileName);
                 if (File.Exists(candidate))
                 {
-                    // candidate：待验证或选择的候选值。
                     return candidate;
                 }
 
+                // 当前层未找到时继续向父目录查找。
                 directory = directory.Parent;
             }
         }
@@ -83,30 +79,28 @@ public static class DotEnvConfiguration
         return null;
     }
 
+    /// <summary>解析 .env 文本：忽略空行与 # 注释，支持 export 前缀及成对引号包裹的值。</summary>
     private static Dictionary<string, string?> Parse(string path)
     {
-        // values：保存values值。
+        // 键大小写不敏感；同名键后出现的值覆盖先前的值。
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        // lines：保存lines值。
         var lines = File.ReadAllLines(path);
-        // index：循环使用的局部状态或迭代变量。
         for (var index = 0; index < lines.Length; index++)
         {
-            // line：保存line值。
+            // 首行需额外去除 UTF-8 BOM，其余行去除首尾空白。
             var line = index == 0 ? lines[index].TrimStart('\uFEFF').Trim() : lines[index].Trim();
             if (line.Length == 0 || line.StartsWith('#'))
             {
                 continue;
             }
 
-            // separator：保存separator值。
             var separator = line.IndexOf('=');
+            // 没有 '=' 或键为空的行不是有效赋值，直接跳过。
             if (separator <= 0)
             {
                 continue;
             }
 
-            // key：用于查找、加密或签名的键。
             var key = line[..separator].Trim();
             if (key.StartsWith("export ", StringComparison.Ordinal))
             {
@@ -117,8 +111,8 @@ public static class DotEnvConfiguration
                 continue;
             }
 
-            // value：经判断或转换后的单个值。
             var value = line[(separator + 1)..].Trim();
+            // 仅当首尾是同一类引号且长度至少为 2 时去掉包裹引号。
             if (value.Length >= 2 &&
                 ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
             {
@@ -128,7 +122,6 @@ public static class DotEnvConfiguration
             values[key] = value;
         }
 
-        // values：保存values值。
         return values;
     }
 }

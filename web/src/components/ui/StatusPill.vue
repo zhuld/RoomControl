@@ -2,16 +2,12 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import type { FeedbackTone } from '../../types'
 
-// props 常量：保存props的当前状态或计算值。
+// tone 决定状态色语义，label 为状态文字，dot/pulse 控制前置圆点及脉冲动画。
 const props = withDefaults(
   defineProps<{
-    // tone 字段：存放tone对应的状态、配置或业务数据。
     tone?: FeedbackTone
-    // label 字段：存放label对应的状态、配置或业务数据。
     label: string
-    // dot 字段：存放dot对应的状态、配置或业务数据。
     dot?: boolean
-    // pulse 字段：存放pulse对应的状态、配置或业务数据。
     pulse?: boolean
   }>(),
   { tone: 'neutral', dot: false, pulse: false },
@@ -19,7 +15,7 @@ const props = withDefaults(
 
 // 只在状态语义变化时闪一次：label 会随时间刷新（相对时间），不该反复强调。
 const changed = ref(false)
-// timer 变量：保存定时器句柄，用于启动或清理。
+// 360ms 内附加 is-change 类播放一次强调动画，重复变化时重新计时。
 let timer = 0
 
 watch(
@@ -33,7 +29,7 @@ watch(
   },
 )
 
-// onBeforeUnmount 方法：执行该对象的on Before Unmount操作并更新或返回所需状态。
+// 组件卸载时清理闪烁定时器，避免操作已销毁实例。
 onBeforeUnmount(() => window.clearTimeout(timer))
 </script>
 

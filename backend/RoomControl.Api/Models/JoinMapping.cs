@@ -19,7 +19,7 @@ public sealed class JoinMapping
     public int StateJoinNumber { get; set; }
     /// <summary>可选使能 Join 号，0 表示未配置，此时默认允许操作。</summary>
     public int EnableJoinNumber { get; set; }
-    /// <summary>删除该控制点前是否弹出确认弹窗。</summary>
+    /// <summary>操作该控制点前是否弹出确认弹窗，默认开启。</summary>
     public bool ShowConfirmationPopup { get; set; } = true;
     /// <summary>控制台按钮的显示顺序，由配置页拖拽排序维护。</summary>
     public int SortOrder { get; set; }
@@ -32,6 +32,8 @@ public enum JoinKind
 {
     /// <summary>数字型 Join。</summary>
     Digital,
+    /// <summary>模拟型 Join，值为 16 位无符号整数。</summary>
     Analog,
+    /// <summary>串口型 Join，值为 ASCII 文本。</summary>
     Serial
 }

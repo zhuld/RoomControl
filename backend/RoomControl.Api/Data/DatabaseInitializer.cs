@@ -7,7 +7,12 @@ namespace RoomControl.Api.Data;
 /// <summary>创建当前数据库结构，并在备份后升级已知的旧版结构。</summary>
 public static class DatabaseInitializer
 {
-    /// <summary>执行初始化Initialize处理。</summary>
+    /// <summary>创建数据库结构；对已支持的旧结构先备份再增量升级，最后校验结构并启用 WAL。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
+    /// <param name="backupBeforeUpgrade">执行任何结构升级前调用的备份回调；升级旧库时不可为空。</param>
+    /// <returns>初始化完成后的任务。</returns>
+    /// <remarks>未知或部分升级的库结构不会自动修改，而是由结构校验抛出异常拒绝启动。</remarks>
     public static async Task InitializeAsync(
         ControlDbContext db,
         CancellationToken cancellationToken,
@@ -28,25 +33,28 @@ public static class DatabaseInitializer
         await EnableWalAsync(db, cancellationToken);
     }
 
-    /// <summary>将Recording Trash升级到当前所需版本。</summary>
+    /// <summary>为缺少回收站表与相关列的旧库执行一次增量升级。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="backupBeforeUpgrade">升级前必须执行的备份回调。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
+    /// <remarks>仅当缺失的表与列恰好匹配该旧版本时执行，其他差异留给后续校验拒绝启动。</remarks>
     private static async Task UpgradeRecordingTrashAsync(
         ControlDbContext db,
         Func<CancellationToken, Task>? backupBeforeUpgrade,
         CancellationToken cancellationToken)
     {
-        // tables：保存tables值。
         var tables = await ReadTablesAsync(db, cancellationToken);
-        // expectedTables：保存expected Tables值。
+        // 当前模型期望的全部表名（忽略大小写）。
         var expectedTables = db.Model.GetEntityTypes().Select(entity => entity.GetTableName())
             .Where(name => !string.IsNullOrWhiteSpace(name)).Cast<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // missingTables：保存missing Tables值。
         var missingTables = expectedTables.Where(name => !tables.Contains(name)).ToArray();
+        // 只处理唯一缺表为 TrashedRecordingSegments 的旧版本。
         if (missingTables.Length != 1 || missingTables[0] != "TrashedRecordingSegments")
             return;
 
-        // missingColumns：保存missing Columns值。
         var missingColumns = await FindMissingColumnsAsync(db, cancellationToken);
+        // 该版本只允许缺回收站表相关的列以及两个指定的新增列。
         if (missingColumns.Any(name => !name.StartsWith("TrashedRecordingSegments.", StringComparison.OrdinalIgnoreCase) &&
                                        name != "SiteSettings.RecordingTrashRetentionDays" &&
                                        name != "CameraRecordings.OwnerUserId") ||
@@ -57,7 +65,7 @@ public static class DatabaseInitializer
             throw new InvalidOperationException("数据库升级前必须先创建备份。");
 
         await backupBeforeUpgrade(cancellationToken);
-        // transaction：保存transaction值。
+        // 建表、加列与建索引放在同一事务中，任一步失败都整体回滚。
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlRawAsync("""
             ALTER TABLE "SiteSettings" ADD COLUMN "RecordingTrashRetentionDays" INTEGER NOT NULL DEFAULT 7;
@@ -89,15 +97,17 @@ public static class DatabaseInitializer
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>将Recording Ownership升级到当前所需版本。</summary>
+    /// <summary>为旧库补齐录像归属相关的三个可空列。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="backupBeforeUpgrade">升级前必须执行的备份回调。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
     private static async Task UpgradeRecordingOwnershipAsync(
         ControlDbContext db,
         Func<CancellationToken, Task>? backupBeforeUpgrade,
         CancellationToken cancellationToken)
     {
-        // missingColumns：保存missing Columns值。
         var missingColumns = await FindMissingColumnsAsync(db, cancellationToken);
-        // expected：保存expected值。
+        // 三列必须同时缺失才视为该旧版本，避免对部分升级的库重复加列。
         string[] expected =
         [
             "CameraRecordings.OwnerUserId",
@@ -110,7 +120,7 @@ public static class DatabaseInitializer
             throw new InvalidOperationException("数据库升级前必须先创建备份。");
 
         await backupBeforeUpgrade(cancellationToken);
-        // transaction：保存transaction值。
+        // 三条 ALTER TABLE 在事务内执行，避免只加了一部分列。
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlRawAsync("""
             ALTER TABLE "CameraRecordings" ADD COLUMN "OwnerUserId" TEXT NULL;
@@ -120,20 +130,20 @@ public static class DatabaseInitializer
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>验证Schema是否满足约束。</summary>
+    /// <summary>校验实际数据库结构是否包含当前模型定义的全部表与列。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
+    /// <remarks>发现缺失表或列时抛出 <see cref="InvalidOperationException"/>，提示用户备份后重建。</remarks>
     private static async Task ValidateSchemaAsync(
         ControlDbContext db,
         CancellationToken cancellationToken)
     {
-        // tables：保存tables值。
         var tables = await ReadTablesAsync(db, cancellationToken);
-        // expectedTables：保存expected Tables值。
         var expectedTables = db.Model.GetEntityTypes()
             .Select(entity => entity.GetTableName())
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Cast<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // missingTables：保存missing Tables值。
         var missingTables = expectedTables
             .Where(name => !tables.Contains(name))
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
@@ -145,7 +155,6 @@ public static class DatabaseInitializer
                 string.Join("、", missingTables) + "。请备份数据并按受支持的方式重新初始化数据库。");
         }
 
-        // missingColumns：保存missing Columns值。
         var missingColumns = await FindMissingColumnsAsync(db, cancellationToken);
         if (missingColumns.Count > 0)
         {
@@ -155,14 +164,16 @@ public static class DatabaseInitializer
         }
     }
 
-    /// <summary>读取Tables并返回结果。</summary>
+    /// <summary>读取数据库中的用户表名集合，忽略 SQLite 内部的 sqlite_ 前缀表。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
+    /// <returns>忽略大小写的表名集合。</returns>
     private static async Task<HashSet<string>> ReadTablesAsync(
         ControlDbContext db,
         CancellationToken cancellationToken)
     {
-        // connection：已建立或待关闭的连接。
         var connection = db.Database.GetDbConnection();
-        // shouldClose：保存should Close值。
+        // 只关闭由本方法打开的连接，避免影响外部共享连接。
         var shouldClose = connection.State != ConnectionState.Open;
         if (shouldClose)
         {
@@ -171,16 +182,12 @@ public static class DatabaseInitializer
 
         try
         {
-            // command：待执行的命令或数据库命令。
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
-            // reader：保存reader值。
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            // tables：保存tables值。
             var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             while (await reader.ReadAsync(cancellationToken))
             {
-                // name：用于匹配或展示的名称。
                 var name = reader.GetString(0);
                 if (!name.StartsWith("sqlite_", StringComparison.OrdinalIgnoreCase))
                 {
@@ -188,7 +195,6 @@ public static class DatabaseInitializer
                 }
             }
 
-            // tables：保存tables值。
             return tables;
         }
         finally
@@ -200,31 +206,28 @@ public static class DatabaseInitializer
         }
     }
 
-    /// <summary>查找Missing Columns。</summary>
+    /// <summary>按当前 EF 模型逐表比对实际列，返回形如“表名.列名”的缺失列清单。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
+    /// <returns>缺失的列标识列表。</returns>
     private static async Task<List<string>> FindMissingColumnsAsync(
         ControlDbContext db,
         CancellationToken cancellationToken)
     {
-        // missing：保存missing值。
         var missing = new List<string>();
-        // entity：当前循环迭代出的元素。
         foreach (var entity in db.Model.GetEntityTypes())
         {
-            // tableName：保存名称。
             var tableName = entity.GetTableName();
             if (string.IsNullOrWhiteSpace(tableName))
             {
                 continue;
             }
 
-            // storeObject：保存store Object值。
+            // 以实际表名解析属性的列名，兼容自定义列名映射。
             var storeObject = StoreObjectIdentifier.Table(tableName, entity.GetSchema());
-            // columns：保存columns值。
             var columns = await ReadColumnsAsync(db, tableName, cancellationToken);
-            // property：当前循环迭代出的元素。
             foreach (var property in entity.GetProperties())
             {
-                // columnName：保存名称。
                 var columnName = property.GetColumnName(storeObject);
                 if (columnName is not null && !columns.Contains(columnName))
                 {
@@ -233,19 +236,21 @@ public static class DatabaseInitializer
             }
         }
 
-        // missing：保存missing值。
         return missing;
     }
 
-    /// <summary>读取Columns并返回结果。</summary>
+    /// <summary>通过 PRAGMA table_info 读取指定表的实际列名集合。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="tableName">要读取结构的表名。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
+    /// <returns>忽略大小写的列名集合。</returns>
     private static async Task<HashSet<string>> ReadColumnsAsync(
         ControlDbContext db,
         string tableName,
         CancellationToken cancellationToken)
     {
-        // connection：已建立或待关闭的连接。
         var connection = db.Database.GetDbConnection();
-        // shouldClose：保存should Close值。
+        // 只关闭由本方法打开的连接，避免影响外部共享连接。
         var shouldClose = connection.State != ConnectionState.Open;
         if (shouldClose)
         {
@@ -254,19 +259,15 @@ public static class DatabaseInitializer
 
         try
         {
-            // command：待执行的命令或数据库命令。
             await using var command = connection.CreateCommand();
             command.CommandText = $"PRAGMA table_info(\"{tableName}\");";
-            // reader：保存reader值。
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            // columns：保存columns值。
             var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             while (await reader.ReadAsync(cancellationToken))
             {
                 columns.Add(reader.GetString(1));
             }
 
-            // columns：保存columns值。
             return columns;
         }
         finally
@@ -278,12 +279,13 @@ public static class DatabaseInitializer
         }
     }
 
-    /// <summary>启用Wal。</summary>
+    /// <summary>将 SQLite 日志模式切换为 WAL，以提升读写并发并减少写入阻塞。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
     private static async Task EnableWalAsync(ControlDbContext db, CancellationToken cancellationToken)
     {
-        // connection：已建立或待关闭的连接。
         var connection = db.Database.GetDbConnection();
-        // shouldClose：保存should Close值。
+        // 只关闭由本方法打开的连接，避免影响外部共享连接。
         var shouldClose = connection.State != ConnectionState.Open;
         if (shouldClose)
         {
@@ -292,7 +294,6 @@ public static class DatabaseInitializer
 
         try
         {
-            // command：待执行的命令或数据库命令。
             await using var command = connection.CreateCommand();
             command.CommandText = "PRAGMA journal_mode = WAL;";
             await command.ExecuteScalarAsync(cancellationToken);

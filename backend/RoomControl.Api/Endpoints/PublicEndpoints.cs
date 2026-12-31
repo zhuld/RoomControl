@@ -8,19 +8,20 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
-/// <summary>登录页与探针使用的匿名端点。</summary>
+/// <summary>登录页、健康探针与 MediaMTX 内部鉴权使用的匿名端点。</summary>
 internal static class PublicEndpoints
 {
-    /// <summary>注册Public Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>注册匿名公共端点（品牌、版本、健康检查）与仅限内部调用的 MediaMTX 鉴权端点。</summary>
+    /// <param name="app">应用路由构建器。</param>
+    /// <param name="apiVersion">写入 <c>/api/version</c> 的 API 版本字符串。</param>
     public static IEndpointRouteBuilder MapPublicEndpoints(this IEndpointRouteBuilder app, string apiVersion)
     {
-        // 登录页可匿名读取品牌；账号列表同样公开，但单独受限流保护。
+        // GET /api/branding：匿名读取站点品牌与站点时区；尚未保存品牌时返回默认名称/副标题。
         app.MapGet("/api/branding", async (
             ControlDbContext db,
             SiteTimeZone siteTimeZone,
             CancellationToken cancellationToken) =>
         {
-            // settings：异步操作返回的 当前加载或待保存的设置。
             var settings = await db.SiteSettings.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
             return Results.Ok(new
@@ -33,12 +34,14 @@ internal static class PublicEndpoints
             });
         }).AllowAnonymous();
 
-        // 前端状态栏分别显示 Web 与 API 版本，便于现场核对升级是否已生效。
+        // GET /api/version：匿名返回 API 版本，供前端状态栏核对升级是否生效。
         app.MapGet("/api/version", () => Results.Ok(new { version = apiVersion })).AllowAnonymous();
 
         // 健康检查用于安装脚本与反向代理探活。live 只表示进程存活，ready 额外验证数据库与磁盘。
         app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+        // GET /health/ready：检查数据库可连接及数据库所在磁盘剩余空间，不满足时返回 503。
         app.MapGet("/health/ready", CheckReadyAsync);
+        // GET /health/mediamtx：匿名探测 MediaMTX 控制 API 可用性，禁止缓存，不可用时返回 503 Problem。
         app.MapGet("/health/mediamtx", async (
             HttpContext context,
             MediaMtxClient mediaMtx,
@@ -52,6 +55,9 @@ internal static class PublicEndpoints
             .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        // POST /internal/mediamtx/auth：MediaMTX 播放鉴权回调（匿名但限流、不进 OpenAPI）。
+        // 仅允许读取 WebRTC 路径 room-{房间Id} 且教室已配置摄像头；非回环来源必须使用 HTTPS。
+        // 优先校验 roomControlToken 播放令牌与用户安全戳，否则回退校验用户名密码（仅 Admin/Operator 可播放），失败统一 401。
         app.MapPost("/internal/mediamtx/auth", async (
             MediaMtxAuthRequest request,
             HttpContext context,
@@ -61,9 +67,9 @@ internal static class PublicEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            // isLocalRequest：保存请求对象。
             var isLocalRequest = context.Connection.RemoteIpAddress is { } remoteAddress &&
                 IPAddress.IsLoopback(remoteAddress);
+            // 同时校验来源传输安全、请求动作/协议、路径格式及教室摄像头配置，任一不满足都按未授权处理。
             if ((!isLocalRequest && !context.Request.IsHttps) ||
                 !string.Equals(request.Action, "read", StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(request.Protocol, "webrtc", StringComparison.OrdinalIgnoreCase) ||
@@ -76,10 +82,10 @@ internal static class PublicEndpoints
                 return Results.Unauthorized();
             }
 
-            // query：组合后的查询或筛选条件。
             var query = QueryHelpers.ParseQuery(request.Query ?? string.Empty);
             if (query.TryGetValue("roomControlToken", out var tokenValues))
             {
+                // 只要携带了 roomControlToken 就按令牌路径鉴权，令牌非法时不再回退到用户名密码。
                 if (tokenValues.Count != 1 ||
                     string.IsNullOrWhiteSpace(tokenValues[0]) ||
                     !playbackTokens.TryGetGrant(tokenValues[0]!, roomId, out var userId, out var securityStamp))
@@ -87,7 +93,7 @@ internal static class PublicEndpoints
                     return Results.Unauthorized();
                 }
 
-                // userCanPlay：保存user Can Play值。
+                // 令牌绑定的用户必须仍启用、安全戳一致且具备播放角色。
                 var userCanPlay = await db.Users.AsNoTracking().AnyAsync(
                     user => user.Id == userId &&
                         user.IsActive &&
@@ -97,12 +103,12 @@ internal static class PublicEndpoints
                 return userCanPlay ? Results.Ok() : Results.Unauthorized();
             }
 
+            // 回退路径使用与登录相同的失败节流，防止通过 MediaMTX 回调暴力猜测密码。
             if (await loginThrottle.IsBlockedAsync(request.User, cancellationToken))
             {
                 return Results.Unauthorized();
             }
 
-            // user：保存user值。
             var user = userService.Authenticate(request.User, request.Password);
             if (user is null)
             {
@@ -122,11 +128,10 @@ internal static class PublicEndpoints
         // 保留原有 /health 语义，兼容现有安装脚本与反向代理探针。
         app.MapGet("/health", CheckReadyAsync);
 
-        // app：保存app值。
         return app;
     }
 
-    /// <summary>尝试Get Room Id；失败时返回失败状态而不抛出预期外异常。</summary>
+    /// <summary>解析 MediaMTX 路径名 <c>room-{Guid:N}</c> 中的教室 Id，格式不符时返回 <c>false</c> 而不抛异常。</summary>
     private static bool TryGetRoomId(string? path, out Guid roomId)
     {
         roomId = Guid.Empty;
@@ -135,8 +140,7 @@ internal static class PublicEndpoints
             Guid.TryParseExact(path.AsSpan("room-".Length), "N", out roomId);
     }
 
-    /// <summary>表示Media Mtx Auth Request相关的数据和职责。</summary>
-    /// <summary>表示Media Mtx Auth Request对应的数据。</summary>
+    /// <summary>MediaMTX 鉴权回调提交的请求体，包含用户名密码或查询串中的播放令牌及目标路径/动作。</summary>
     private sealed record MediaMtxAuthRequest(
         string? User,
         string? Password,
@@ -145,7 +149,7 @@ internal static class PublicEndpoints
         string? Protocol,
         string? Query);
 
-    /// <summary>检查Ready。</summary>
+    /// <summary>就绪检查：数据库不可连接返回 503；数据库所在磁盘剩余空间低于配置阈值也返回 503；无法判断磁盘时仍视为就绪。</summary>
     private static async Task<IResult> CheckReadyAsync(
         ControlDbContext db,
         IConfiguration configuration,
@@ -158,9 +162,7 @@ internal static class PublicEndpoints
                 title: "Database unavailable");
         }
 
-        // minimumFreeMb：保存minimum Free Mb值。
         var minimumFreeMb = configuration.GetValue("Diagnostics:MinimumFreeDiskMegabytes", 512);
-        // dataSource：保存data Source值。
         var dataSource = db.Database.GetDbConnection().DataSource;
         if (minimumFreeMb > 0 && DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes))
         {

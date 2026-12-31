@@ -2,7 +2,9 @@ using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Contracts;
 
-/// <summary>请求与 API 响应模型；不承载 EF Core 实体。</summary>
+/// <summary>登录请求的账号与密码。</summary>
+/// <param name="Username">登录用户名。</param>
+/// <param name="Password">登录密码明文，仅在传输层加密后使用。</param>
 public sealed record LoginRequest(string Username, string Password);
 
 /// <summary>更新当前登录用户的界面偏好；内容必须是 JSON 对象且不超过 8 KiB。</summary>
@@ -17,7 +19,7 @@ public sealed record SaveRoomCameraRequest(
     string? Username = null,
     string? Password = null);
 
-/// <summary>表示Camera Recording Segment Response对应的数据。</summary>
+/// <summary>录像会话中的单个文件分段信息。</summary>
 public sealed record CameraRecordingSegmentResponse(
     Guid Id,
     string FileName,
@@ -25,7 +27,7 @@ public sealed record CameraRecordingSegmentResponse(
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? EndedAtUtc);
 
-/// <summary>表示Camera Recording Response对应的数据。</summary>
+/// <summary>录像会话及其分段列表。</summary>
 public sealed record CameraRecordingResponse(
     Guid Id,
     string Status,
@@ -35,14 +37,14 @@ public sealed record CameraRecordingResponse(
     long SizeBytes,
     IReadOnlyList<CameraRecordingSegmentResponse> Segments);
 
-/// <summary>表示Camera Recording Status Response对应的数据。</summary>
+/// <summary>教室当前录像状态及可用录像列表。</summary>
 public sealed record CameraRecordingStatusResponse(
     bool IsRecording,
     Guid? ActiveRecordingId,
     DateTimeOffset? StartedAtUtc,
     IReadOnlyList<CameraRecordingResponse> Items);
 
-/// <summary>表示Camera Recording List Item Response对应的数据。</summary>
+/// <summary>跨教室录像列表项，包含教室信息和当前用户是否可删除。</summary>
 public sealed record CameraRecordingListItemResponse(
     Guid RoomId,
     string RoomName,
@@ -66,11 +68,17 @@ public sealed record RecordingTrashSettingsResponse(int RetentionDays);
 /// <summary>摄像头 PTZ 移动方向；停止时方向保留为当前按下方向。</summary>
 public enum CameraPtzDirection
 {
+    /// <summary>向上移动。</summary>
     Up,
+    /// <summary>向下移动。</summary>
     Down,
+    /// <summary>向左移动。</summary>
     Left,
+    /// <summary>向右移动。</summary>
     Right,
+    /// <summary>镜头拉近。</summary>
     ZoomIn,
+    /// <summary>镜头拉远。</summary>
     ZoomOut
 }
 

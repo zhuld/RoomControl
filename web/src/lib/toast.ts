@@ -2,66 +2,58 @@ import { reactive } from 'vue'
 
 // 提示条目的最小字段集合；标题与颜色由 showToast 依据成败决定。
 interface ToastItem {
-  // id 字段：存放关联对象的唯一标识。
+  // 条目标识，用于关闭时定位与清理定时器。
   id: number
-  // title 字段：存放title对应的状态、配置或业务数据。
+  // 标题文案（操作完成 / 操作失败）。
   title: string
-  // description 字段：存放description对应的状态、配置或业务数据。
+  // 提示正文。
   description: string
-  // tone 字段：存放tone对应的状态、配置或业务数据。
+  // 语义色调。
   tone: 'success' | 'error'
 }
 
-// TOAST_DURATION_MS 常量：保存TOAST DURATION MS的当前状态或计算值。
+// 单条提示自动消失的时间（毫秒）。
 const TOAST_DURATION_MS = 8_000
-// TOAST_LIMIT 常量：保存TOAST LIMIT的当前状态或计算值。
+// 同时展示的最大提示条数，超出时移除最早的一条。
 const TOAST_LIMIT = 3
 
 // 模块级队列：根组件、页面与非组件代码都通过它推送同一条提示。
 export const toastQueue = reactive<ToastItem[]>([])
-// timers 常量：保存timers的当前状态或计算值。
+// 每条提示对应的自动关闭定时器，按提示 id 索引。
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
-// nextId 变量：保存关联对象的唯一标识。
+// 下一条提示的递增 id。
 let nextId = 1
 
-// remove：处理与remove相关的输入并更新或返回调用方所需状态。
+// 从队列移除指定提示并清理其定时器。
 function remove(id: number) {
-  // index 常量：保存index的当前状态或计算值。
   const index = toastQueue.findIndex((item) => item.id === id)
   if (index >= 0) toastQueue.splice(index, 1)
-  // timer 常量：保存定时器句柄，用于启动或清理。
   const timer = timers.get(id)
   if (timer !== undefined) {
-    // clearTimeout 方法：执行该对象的clear Timeout操作并更新或返回所需状态。
     clearTimeout(timer)
     timers.delete(id)
   }
 }
 
-// dismissToast：清空相应状态、选择或提示。
+// 手动关闭指定提示。
 export function dismissToast(id: number) {
-  // remove 方法：执行该对象的remove操作并更新或返回所需状态。
   remove(id)
 }
 
-// showToast：处理与show Toast相关的输入并更新或返回调用方所需状态。
+// 推送一条成功/失败提示，自动在超时后关闭，并限制队列长度。
 export function showToast(message: string, isError: boolean) {
-  // id 常量：保存关联对象的唯一标识。
   const id = nextId++
   toastQueue.push({
     id,
-    // title 字段：存放title对应的状态、配置或业务数据。
     title: isError ? '操作失败' : '操作完成',
-    // description 字段：存放description对应的状态、配置或业务数据。
     description: message,
-    // tone 字段：存放tone对应的状态、配置或业务数据。
     tone: isError ? 'error' : 'success',
   })
   while (toastQueue.length > TOAST_LIMIT) remove(toastQueue[0].id)
   timers.set(id, setTimeout(() => remove(id), TOAST_DURATION_MS))
 }
 
-// dismissToasts：清空相应状态、选择或提示。
+// 关闭全部提示并清理所有定时器（例如切换账号或页面重置时）。
 export function dismissToasts() {
   for (const item of [...toastQueue]) remove(item.id)
 }

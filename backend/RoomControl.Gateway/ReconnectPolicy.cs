@@ -8,7 +8,13 @@ internal static class ReconnectPolicy
     /// <summary>配置错误时采用的固定重试等待时间，为 60 秒。</summary>
     private static readonly TimeSpan ConfigurationDelay = TimeSpan.FromSeconds(60);
 
-    /// <summary>计算下一次重试延迟；配置错误使用固定等待，网络错误使用指数退避并施加随机抖动。</summary>
+    /// <summary>
+    /// 计算下一次重试延迟：配置错误使用 60 秒基准等待（防止无效配置高频重试），
+    /// 网络错误将当前延迟翻倍并封顶 30 秒，最终统一叠加 ±15% 随机抖动。
+    /// </summary>
+    /// <param name="current">当前重试延迟；仅在网络错误时参与翻倍计算。</param>
+    /// <param name="configurationError">本次失败是否属于重试无法自愈的配置错误。</param>
+    /// <returns>下一次重试前应等待的时长。</returns>
     public static TimeSpan Next(TimeSpan current, bool configurationError)
     {
         // 配置类错误重试不会自愈，放慢到分钟级等待管理员修正；网络错误按指数退避。

@@ -7,140 +7,104 @@ import type { Room } from '../../types'
 import UiIcon from './UiIcon.vue'
 
 // 操作台与中控配置共用「楼栋 → 楼层 → 教室」三级风箱列表，避免两处各写一套折叠逻辑。
+// groups 为「楼栋 → 楼层 → 教室」分组数据；selectedId 高亮并自动展开对应路径；
+// label 提供给 role=tree 的无障碍名称；menuItems/menuLabel 按需生成教室右键菜单。
 const props = defineProps<{
-  // groups 字段：存放groups对应的状态、配置或业务数据。
   groups: RoomBuildingGroup[]
-  // selectedId 字段：存放关联对象的唯一标识。
   selectedId: string
-  // label 字段：存放label对应的状态、配置或业务数据。
   label: string
-  // menuItems 字段：存放供界面展示或处理的集合。
   menuItems?: (room: Room) => MenuItem[]
-  // menuLabel 字段：存放menu Label对应的状态、配置或业务数据。
   menuLabel?: (room: Room) => string
 }>()
 
-// emit 常量：保存emit的当前状态或计算值。
+// 选中某间教室时向上抛出其 ID，由父级决定如何切换选中或配置对象。
 const emit = defineEmits<{
-  // select 字段：存放select对应的状态、配置或业务数据。
   select: [roomId: string]
 }>()
 
+// 教室行的状态槽（如在线圆点）与右侧附注槽（如控制点数量）。
 defineSlots<{
-  // status 字段：存放status对应的状态、配置或业务数据。
   status?: (props: { room: Room }) => unknown
-  // meta 字段：存放meta对应的状态、配置或业务数据。
   meta?: (props: { room: Room }) => unknown
 }>()
 
-// TreeNode 接口：约束Tree Node所需的数据结构及字段类型。
+// 扁平化渲染所用的树节点：kind 区分楼栋/楼层/教室，level 对应视觉缩进层级，
+// key 以 b:/f:/r: 开头且全局唯一，供 TransitionGroup、焦点映射与滚动保持使用。
 interface TreeNode {
-  // key 字段：存放key对应的状态、配置或业务数据。
   key: string
-  // kind 字段：存放kind对应的状态、配置或业务数据。
   kind: 'building' | 'floor' | 'room'
-  // level 字段：存放level对应的状态、配置或业务数据。
   level: number
-  // label 字段：存放label对应的状态、配置或业务数据。
   label: string
-  // count 字段：存放筛选或汇总后的数量。
   count?: number
-  // room 字段：存放room对应的状态、配置或业务数据。
   room?: Room
-  // building 字段：存放building对应的状态、配置或业务数据。
   building?: string
-  // floor 字段：存放floor对应的状态、配置或业务数据。
   floor?: string
-  // children 字段：存放children对应的状态、配置或业务数据。
   children: TreeNode[]
 }
 
 // 同一时刻只展开一个楼栋及其中的一个楼层，其余收起。
 const openBuilding = ref<string | null>(null)
-// openFloor 常量：表示对应条件是否成立或功能是否启用。
+// 当前展开楼栋下的楼层 key；与 openBuilding 一起决定可见节点。
 const openFloor = ref<string | null>(null)
 
-// buildingKey：处理与building Key相关的输入并更新或返回调用方所需状态。
+// 三类节点使用带前缀的稳定 key；楼层 key 用 \u0000 分隔，避免楼栋/楼层名称含分隔符时冲突。
 function buildingKey(building: string) {
   return `b:${building}`
 }
 
-// floorKey：处理与floor Key相关的输入并更新或返回调用方所需状态。
 function floorKey(building: string, floor: string) {
   return `f:${building}\u0000${floor}`
 }
 
-// roomKey：处理与room Key相关的输入并更新或返回调用方所需状态。
 function roomKey(roomId: string) {
   return `r:${roomId}`
 }
 
-// buildingRoomCount：处理与building Room Count相关的输入并更新或返回调用方所需状态。
+// 汇总楼栋下所有楼层的教室数量，用于楼栋节点右侧计数。
 function buildingRoomCount(building: RoomBuildingGroup) {
   return building.floors.reduce((total, floor) => total + floor.rooms.length, 0)
 }
 
-// tree 常量：保存tree的当前状态或计算值。
+// 将分组数据递归映射为三级 TreeNode 树，教室节点保留原始 Room 引用。
 const tree = computed<TreeNode[]>(() =>
   props.groups.map<TreeNode>((building) => ({
-    // key 字段：存放key对应的状态、配置或业务数据。
     key: buildingKey(building.building),
-    // kind 字段：存放kind对应的状态、配置或业务数据。
     kind: 'building',
-    // level 字段：存放level对应的状态、配置或业务数据。
     level: 1,
-    // label 字段：存放label对应的状态、配置或业务数据。
     label: building.building,
-    // count 字段：存放筛选或汇总后的数量。
     count: buildingRoomCount(building),
-    // building 字段：存放building对应的状态、配置或业务数据。
     building: building.building,
-    // children 字段：存放children对应的状态、配置或业务数据。
     children: building.floors.map<TreeNode>((floor) => ({
-      // key 字段：存放key对应的状态、配置或业务数据。
       key: floorKey(building.building, floor.floor),
-      // kind 字段：存放kind对应的状态、配置或业务数据。
       kind: 'floor',
-      // level 字段：存放level对应的状态、配置或业务数据。
       level: 2,
-      // label 字段：存放label对应的状态、配置或业务数据。
       label: floor.floor,
-      // count 字段：存放筛选或汇总后的数量。
       count: floor.rooms.length,
-      // building 字段：存放building对应的状态、配置或业务数据。
       building: building.building,
-      // floor 字段：存放floor对应的状态、配置或业务数据。
       floor: floor.floor,
-      // children 字段：存放children对应的状态、配置或业务数据。
       children: floor.rooms.map<TreeNode>((room) => ({
-        // key 字段：存放key对应的状态、配置或业务数据。
         key: roomKey(room.id),
-        // kind 字段：存放kind对应的状态、配置或业务数据。
         kind: 'room',
-        // level 字段：存放level对应的状态、配置或业务数据。
         level: 3,
-        // label 字段：存放label对应的状态、配置或业务数据。
         label: room.name,
         room,
-        // children 字段：存放children对应的状态、配置或业务数据。
         children: [],
       })),
     })),
   })),
 )
 
-// expandedKeys 常量：根据依赖状态实时派生expanded Keys。
+// 当前展开路径对应的 key 列表（楼栋 + 已展开的楼层）。
 const expandedKeys = computed(() => {
   if (!openBuilding.value) return []
-  // keys 常量：保存keys的当前状态或计算值。
   const keys = [buildingKey(openBuilding.value)]
   if (openFloor.value) keys.push(openFloor.value)
   return keys
 })
 
-// visibleNodes 常量：表示对应条件是否成立或功能是否启用。
+// 按折叠状态把树压平成当前可见的一列节点：始终显示楼栋，展开楼栋后显示其楼层，
+// 展开楼层后再显示该层教室。
 const visibleNodes = computed<TreeNode[]>(() => {
-  // nodes 常量：保存nodes的当前状态或计算值。
   const nodes: TreeNode[] = []
   for (const building of tree.value) {
     nodes.push(building)
@@ -153,13 +117,12 @@ const visibleNodes = computed<TreeNode[]>(() => {
   return nodes
 })
 
-// expand：处理与expand相关的输入并更新或返回调用方所需状态。
+// 展开指定楼栋及其中的一个楼层（未传楼层则仅展开楼栋）。
 function expand(building: string, floor?: string) {
   openBuilding.value = building
   openFloor.value = floor ? floorKey(building, floor) : null
 }
 
-// toggleBuilding：切换相应状态并更新派生界面。
 function toggleBuilding(building: string) {
   if (openBuilding.value === building) {
     openBuilding.value = null
@@ -168,27 +131,22 @@ function toggleBuilding(building: string) {
   }
   // 展开新楼栋时同时展开它的第一层，直接呈现完整的「楼栋 → 楼层 → 教室」一列。
   const first = props.groups.find((group) => group.building === building)?.floors[0]
-  // expand 方法：执行该对象的expand操作并更新或返回所需状态。
   expand(building, first?.floor)
 }
 
-// toggleFloor：切换相应状态并更新派生界面。
 function toggleFloor(building: string, floor: string) {
   openFloor.value = openFloor.value === floorKey(building, floor) ? null : floorKey(building, floor)
 }
 
-// isExpanded：判断输入是否满足相应条件并返回布尔结果。
+// 判断节点是否处于展开状态：楼栋比较 openBuilding，楼层查 expandedKeys。
 function isExpanded(node: TreeNode) {
   return node.kind === 'building' ? openBuilding.value === node.building : expandedKeys.value.includes(node.key)
 }
 
-// toggleNode：切换相应状态并更新派生界面。
 function toggleNode(node: TreeNode) {
   if (node.kind === 'building' && node.building) {
-    // toggleBuilding 方法：执行该对象的toggle Building操作并更新或返回所需状态。
     toggleBuilding(node.building)
   } else if (node.kind === 'floor' && node.building && node.floor) {
-    // toggleFloor 方法：执行该对象的toggle Floor操作并更新或返回所需状态。
     toggleFloor(node.building, node.floor)
   }
 }
@@ -200,34 +158,29 @@ function nodeClass(node: TreeNode) {
     : ['room-tree-toggle', node.kind === 'building' ? 'is-building' : 'is-floor']
 }
 
-// activateNode：处理与activate Node相关的输入并更新或返回调用方所需状态。
 function activateNode(node: TreeNode) {
   if (node.kind === 'room' && node.room) {
-    // emit 方法：执行该对象的emit操作并更新或返回所需状态。
     emit('select', node.room.id)
     return
   }
-  // toggleNode 方法：执行该对象的toggle Node操作并更新或返回所需状态。
   toggleNode(node)
 }
 
 // 树用游标式焦点：只有一项进入 Tab 序列，方向键在可见节点之间移动。
+// nodeEls 保存每个节点 button 的 DOM 引用用于程序化聚焦；focusedKey 记录当前焦点节点，
+// tabbableKey 保证整棵树在 Tab 序列中只有一个入口。
 const nodeEls = new Map<string, HTMLElement>()
-// focusedKey 常量：保存focused Key的响应式界面状态。
 const focusedKey = ref('')
 
 // 选中教室的高亮同样用滑动滑块表示，与侧栏、配置步骤保持一致。
 const {
-  // trackEl 字段：存放track El对应的状态、配置或业务数据。
   trackEl: listTrackEl,
   indicatorStyle,
   indicatorReady,
   indicatorVisible,
-  // setItemRef 字段：存放set Item Ref对应的状态、配置或业务数据。
   setItemRef: setRoomRef,
 } = useSlidingIndicator(() => (props.selectedId ? roomKey(props.selectedId) : ''))
 
-// setListTrackRef：更新相应状态并同步派生结果。
 function setListTrackRef(el: unknown) {
   listTrackEl.value = el instanceof HTMLElement ? el : null
 }
@@ -235,21 +188,18 @@ function setListTrackRef(el: unknown) {
 // 收起时行会同时离开文档流，之后的测量已经错位，因此在 DOM 更新前记录视口矩形；
 // 同时让容器高度以略慢于行位移的速度收缩，保证移动中的行始终落在滚动区域内。
 const rowRectBeforeUpdate = new WeakMap<HTMLElement, DOMRect>()
-// heightHoldTimer 变量：保存定时器句柄，用于启动或清理。
 let heightHoldTimer = 0
-// hidingScrollbarForHold 变量：保存hiding Scrollbar For Hold的当前状态或计算值。
 let hidingScrollbarForHold = false
 
-// nodesHost：处理与nodes Host相关的输入并更新或返回调用方所需状态。
+// 获取实际承载节点的内部容器，用于测量行位置与高度动画。
 function nodesHost() {
   return listTrackEl.value?.querySelector<HTMLElement>('.room-tree-nodes') ?? null
 }
 
-// releaseHeightHold：处理与release Height Hold相关的输入并更新或返回调用方所需状态。
+// 结束折叠期间的高度保持：清除过渡与 min-height，并恢复滚动条显示。
 function releaseHeightHold() {
   window.clearTimeout(heightHoldTimer)
   heightHoldTimer = 0
-  // host 常量：保存host的当前状态或计算值。
   const host = nodesHost()
   if (host) {
     host.style.transition = ''
@@ -261,29 +211,25 @@ function releaseHeightHold() {
   }
 }
 
+// 折叠导致节点减少时，先记录离场行原位置并用旧高度撑住容器，再平滑收缩到新高度，
+// 避免滚动区域瞬间塌陷、行元素跳动或滚动条闪现。
 watch(
   visibleNodes,
   (next, previous) => {
-    // host 常量：保存host的当前状态或计算值。
     const host = nodesHost()
-    // list 常量：保存list的当前状态或计算值。
     const list = listTrackEl.value
     if (!host || !list) return
     for (const row of host.children) {
       if (row instanceof HTMLElement) rowRectBeforeUpdate.set(row, row.getBoundingClientRect())
     }
     if (!previous || next.length > previous.length) {
-      // releaseHeightHold 方法：执行该对象的release Height Hold操作并更新或返回所需状态。
       releaseHeightHold()
       return
     }
     // 行数不变（大多是数据刷新）既不需要新的高度保持，也不该打断进行中的动画。
     if (next.length === previous.length) return
-    // oldHeight 常量：保存old Height的当前状态或计算值。
     const oldHeight = host.offsetHeight
-    // kept 常量：保存kept的当前状态或计算值。
     const kept = new Set(next.map((node) => node.key))
-    // removed 变量：保存removed的当前状态或计算值。
     let removed = 0
     for (const row of host.children) {
       if (!(row instanceof HTMLElement)) continue
@@ -310,7 +256,6 @@ watch(
 // 离场行固定在原视口位置淡出：fixed 不占文档流，也不会扩大滚动容器的滚动区域。
 function pinLeavingRow(el: Element) {
   if (!(el instanceof HTMLElement)) return
-  // rect 常量：保存rect的当前状态或计算值。
   const rect = rowRectBeforeUpdate.get(el) ?? el.getBoundingClientRect()
   el.style.setProperty('--room-tree-node-top', `${rect.top}px`)
   el.style.setProperty('--room-tree-node-left', `${rect.left}px`)
@@ -318,47 +263,42 @@ function pinLeavingRow(el: Element) {
   el.style.setProperty('--room-tree-node-h', `${rect.height}px`)
 }
 
-// tabbableKey 常量：根据依赖状态实时派生tabbable Key。
+// 仅当前焦点节点（或首个可见节点）进入 Tab 序列，方向键负责在节点间移动焦点。
 const tabbableKey = computed(() =>
   visibleNodes.value.some((node) => node.key === focusedKey.value) ? focusedKey.value : visibleNodes.value[0]?.key ?? '',
 )
 
-// setNodeRef：更新相应状态并同步派生结果。
+// 维护节点 DOM 引用；教室节点同时登记给滑动选中指示器以测量位置。
 function setNodeRef(node: TreeNode, el: unknown) {
   if (el instanceof HTMLElement) nodeEls.set(node.key, el)
   else nodeEls.delete(node.key)
   if (node.kind === 'room') setRoomRef(node.key, el)
 }
 
-// focusKey：处理与focus Key相关的输入并更新或返回调用方所需状态。
+// 更新焦点键并在 DOM 更新后把焦点移到对应节点。
 function focusKey(key: string) {
   focusedKey.value = key
   void nextTick(() => nodeEls.get(key)?.focus())
 }
 
-// handleKeydown：响应对应事件并同步应用状态。
+// 树键盘导航：上下/Home/End 在可见节点间移动；右方向键展开或进入子节点；
+// 左方向键收起或回到父节点；Enter/空格激活（教室选中、分组切换展开）。
 function handleKeydown(event: KeyboardEvent, node: TreeNode) {
-  // nodes 常量：保存nodes的当前状态或计算值。
   const nodes = visibleNodes.value
-  // index 常量：保存index的当前状态或计算值。
   const index = nodes.findIndex((item) => item.key === node.key)
   if (index < 0) return
 
   if (event.key === 'ArrowDown') {
     event.preventDefault()
-    // focusKey 方法：执行该对象的focus Key操作并更新或返回所需状态。
     focusKey(nodes[Math.min(index + 1, nodes.length - 1)].key)
   } else if (event.key === 'ArrowUp') {
     event.preventDefault()
-    // focusKey 方法：执行该对象的focus Key操作并更新或返回所需状态。
     focusKey(nodes[Math.max(index - 1, 0)].key)
   } else if (event.key === 'Home') {
     event.preventDefault()
-    // focusKey 方法：执行该对象的focus Key操作并更新或返回所需状态。
     focusKey(nodes[0].key)
   } else if (event.key === 'End') {
     event.preventDefault()
-    // focusKey 方法：执行该对象的focus Key操作并更新或返回所需状态。
     focusKey(nodes[nodes.length - 1].key)
   } else if (event.key === 'ArrowRight') {
     if (node.kind === 'room') return
@@ -368,35 +308,30 @@ function handleKeydown(event: KeyboardEvent, node: TreeNode) {
   } else if (event.key === 'ArrowLeft') {
     event.preventDefault()
     if (node.kind !== 'room' && isExpanded(node)) {
-      // toggleNode 方法：执行该对象的toggle Node操作并更新或返回所需状态。
       toggleNode(node)
       return
     }
     // 回到最近的上级：教室 → 楼层，楼层 → 楼栋。
     if (node.kind === 'room') {
-      // floorNode 常量：保存floor Node的当前状态或计算值。
       const floorNode = nodes.find(
         (item) => item.kind === 'floor' && item.children.some((child) => child.key === node.key),
       )
       if (floorNode) focusKey(floorNode.key)
     } else if (node.kind === 'floor') {
-      // buildingNode 常量：保存building Node的当前状态或计算值。
       const buildingNode = nodes.find((item) => item.key === buildingKey(node.building ?? ''))
       if (buildingNode) focusKey(buildingNode.key)
     }
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
-    // activateNode 方法：执行该对象的activate Node操作并更新或返回所需状态。
     activateNode(node)
   }
 }
 
-// expandToSelection：处理与expand To Selection相关的输入并更新或返回调用方所需状态。
+// 找到当前选中教室所在楼层并展开其楼栋/楼层路径，找到返回 true。
 function expandToSelection() {
   for (const building of props.groups) {
     for (const floor of building.floors) {
       if (!floor.rooms.some((room) => room.id === props.selectedId)) continue
-      // expand 方法：执行该对象的expand操作并更新或返回所需状态。
       expand(building.building, floor.floor)
       return true
     }
@@ -404,51 +339,40 @@ function expandToSelection() {
   return false
 }
 
-// expandFirstGroup：处理与expand First Group相关的输入并更新或返回调用方所需状态。
+// 初始无选中项时展开第一组楼栋及其第一层，给出可见的默认列表。
 function expandFirstGroup() {
-  // first 常量：保存first的当前状态或计算值。
   const first = props.groups[0]
   if (!first) return
-  // expand 方法：执行该对象的expand操作并更新或返回所需状态。
   expand(first.building, first.floors[0]?.floor)
 }
 
 // 右键菜单按光标定位，浮层自绘；节点按钮保持原有 DOM 结构，不额外包一层。
+// 右键菜单状态：记录视口光标坐标和对应教室（同一时刻只开一个菜单）。
 interface CursorMenuState {
-  // x 字段：存放x对应的状态、配置或业务数据。
   x: number
-  // y 字段：存放y对应的状态、配置或业务数据。
   y: number
-  // room 字段：存放room对应的状态、配置或业务数据。
   room: Room
 }
 
-// MENU_WIDTH 常量：保存MENU WIDTH的当前状态或计算值。
+// 估算菜单尺寸用的固定宽度、条目高度与分隔线高度，用于贴边时把菜单限制在视口内。
 const MENU_WIDTH = 232
-// MENU_ITEM_HEIGHT 常量：保存MENU ITEM HEIGHT的当前状态或计算值。
 const MENU_ITEM_HEIGHT = 30
-// MENU_SEPARATOR_HEIGHT 常量：保存MENU SEPARATOR HEIGHT的当前状态或计算值。
 const MENU_SEPARATOR_HEIGHT = 9
 
-// cursorMenu 常量：保存cursor Menu的响应式界面状态。
 const cursorMenu = ref<CursorMenuState | null>(null)
-// cursorMenuEl 常量：保存cursor Menu El的响应式界面状态。
 const cursorMenuEl = ref<HTMLElement | null>(null)
 
-// menuItemsOf：处理与menu Items Of相关的输入并更新或返回调用方所需状态。
 function menuItemsOf(room: Room): MenuItem[] {
   return props.menuItems?.(room) ?? []
 }
 
-// menuLabelOf：处理与menu Label Of相关的输入并更新或返回调用方所需状态。
 function menuLabelOf(room: Room): string {
   return props.menuLabel?.(room) ?? `${room.name} 快捷操作`
 }
 
-// openRoomMenu：处理与open Room Menu相关的输入并更新或返回调用方所需状态。
+// 仅在教室节点上按光标位置打开快捷菜单；网格预估高度后夹取坐标，避免贴边被裁切。
 function openRoomMenu(event: MouseEvent, node: TreeNode) {
   if (node.kind !== 'room' || !node.room) return
-  // items 常量：保存待展示或处理的对象集合。
   const items = menuItemsOf(node.room)
   if (!items.length) return
   event.preventDefault()
@@ -456,36 +380,29 @@ function openRoomMenu(event: MouseEvent, node: TreeNode) {
   const height =
     items.reduce((total, item) => total + (item.separator ? MENU_SEPARATOR_HEIGHT : MENU_ITEM_HEIGHT), 8)
   cursorMenu.value = {
-    // x 字段：存放x对应的状态、配置或业务数据。
     x: Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 8)),
-    // y 字段：存放y对应的状态、配置或业务数据。
     y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)),
-    // room 字段：存放room对应的状态、配置或业务数据。
     room: node.room,
   }
 }
 
-// closeMenu：处理与close Menu相关的输入并更新或返回调用方所需状态。
 function closeMenu() {
   cursorMenu.value = null
 }
 
-// runMenu：处理与run Menu相关的输入并更新或返回调用方所需状态。
+// 执行菜单项前先关闭菜单，跳过禁用项与分隔项。
 function runMenu(item: MenuItem) {
-  // closeMenu 方法：执行该对象的close Menu操作并更新或返回所需状态。
   closeMenu()
   if (item.disabled || item.separator) return
   void item.onSelect?.()
 }
 
-// handleMenuPointerDown：响应对应事件并同步应用状态。
+// 点击菜单外部或按 Esc/滚动/缩放时关闭右键菜单。
 function handleMenuPointerDown(event: PointerEvent) {
   if (cursorMenuEl.value?.contains(event.target as Node)) return
-  // closeMenu 方法：执行该对象的close Menu操作并更新或返回所需状态。
   closeMenu()
 }
 
-// handleMenuKeydown：响应对应事件并同步应用状态。
 function handleMenuKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') closeMenu()
 }
@@ -511,9 +428,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', closeMenu)
 })
 
-// lastSelection 变量：保存last Selection的当前状态或计算值。
+// lastSelection 防止同一选中项重复触发自动展开；initialized 保证首组只主动展开一次。
 let lastSelection = ''
-// initialized 变量：保存initialized的当前状态或计算值。
 let initialized = false
 
 // 首次加载展开首组；切换选中教室时展开其所在路径，其余折叠状态由用户控制。

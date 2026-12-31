@@ -6,12 +6,13 @@ using RoomControl.Api.Services;
 
 namespace RoomControl.Api.Endpoints;
 
-/// <summary>定义Site Endpoints相关的 HTTP API。</summary>
+/// <summary>站点品牌设置（站点名称、副标题与 Logo）的管理接口。</summary>
 internal static class SiteEndpoints
 {
-    /// <summary>注册Site Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>注册站点品牌修改端点，要求 <c>AdminOnly</c> 权限。</summary>
     public static IEndpointRouteBuilder MapSiteEndpoints(this IEndpointRouteBuilder api)
     {
+        // PUT /api/branding：管理员更新品牌信息，缺失单例记录时自动创建，返回规范化后的品牌字段。
         api.MapPut("/branding", async (
             UpdateBrandingRequest request,
             ControlDbContext db,
@@ -20,9 +21,9 @@ internal static class SiteEndpoints
             var (displayName, subtitle, logo) = DefinitionValidation.NormalizeBranding(
                 request.DisplayName, request.Subtitle, request.LogoDataUrl);
 
-            // settings：异步操作返回的 当前加载或待保存的设置。
             var settings = await db.SiteSettings
                 .SingleOrDefaultAsync(item => item.Id == SiteSettings.SingletonId, cancellationToken);
+            // 站点设置全局仅一条（固定主键 SingletonId），首次保存时按需插入。
             if (settings is null)
             {
                 settings = new SiteSettings { Id = SiteSettings.SingletonId };
@@ -36,7 +37,6 @@ internal static class SiteEndpoints
             return Results.Ok(new { settings.DisplayName, settings.Subtitle, settings.LogoDataUrl });
         }).RequireAuthorization("AdminOnly");
 
-        // api：保存api值。
         return api;
     }
 }

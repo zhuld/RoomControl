@@ -44,6 +44,8 @@
   --space-8: 40px;
   --space-9: 48px;
   --space-10: 56px;
+  --space-11: 64px;
+  --space-12: 72px;
 
   /* 现代化圆角体系：控件 6px、卡片 8px、浮层 12px、大卡片 16px。 */
   --radius-xs: 4px;

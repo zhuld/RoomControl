@@ -39,9 +39,7 @@ public sealed class ControllerStateStore(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task SetConnectionAsync(Guid controllerId, bool isOnline, string? error, CancellationToken cancellationToken)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        // controller：异步操作返回的 当前控制器对象。
         var controller = await db.Controllers
             .Include(item => item.Room)
             .SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken);
@@ -50,7 +48,6 @@ public sealed class ControllerStateStore(
             return;
         }
 
-        // wasOnline：保存was Online值。
         var wasOnline = controller.IsOnline;
         if (wasOnline != isOnline)
         {
@@ -60,9 +57,10 @@ public sealed class ControllerStateStore(
         controller.IsOnline = isOnline;
         controller.LastError = error;
         controller.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        // 只有在线状态发生翻转时才写连接审计，避免重复上报产生冗余日志。
         if (isOnline)
         {
-            // 重连后使能状态必须重新由设备上报，不能沿用断线前的缓存值。
+            // 重连后使能状态必须重新由设备上报，不能沿用断线前的缓存值；重置与连接状态在同一事务提交。
             await ResetEnableSnapshotsAsync(db, controllerId, cancellationToken);
             if (!wasOnline)
             {
@@ -107,9 +105,7 @@ public sealed class ControllerStateStore(
             return;
         }
 
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        // controller：异步操作返回的 当前控制器对象。
         var controller = await db.Controllers.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken);
         if (controller is null)
@@ -117,9 +113,8 @@ public sealed class ControllerStateStore(
             return;
         }
 
-        // joinNumbers：保存join Numbers值。
+        // 按本批涉及的 Join 编号与类型一次性预取快照和映射，减少循环内查询。
         var joinNumbers = updates.Select(update => update.JoinNumber).Distinct().ToArray();
-        // kinds：保存kinds值。
         var kinds = updates.Select(update => (JoinKind)update.Kind).Distinct().ToArray();
         // 以控制器、信号类型、Join 编号组成的复合键更新最新快照。
         var snapshots = await db.JoinSnapshots
@@ -129,7 +124,6 @@ public sealed class ControllerStateStore(
                 joinNumbers.Contains(snapshot.JoinNumber))
             .ToDictionaryAsync(snapshot => (snapshot.Kind, snapshot.JoinNumber), cancellationToken);
 
-        // mappings：保存mappings值。
         var mappings = await db.JoinMappings.AsNoTracking()
             .Where(join =>
                 join.ControllerId == controllerId &&
@@ -138,16 +132,12 @@ public sealed class ControllerStateStore(
             .Select(join => new { join.Id, join.Name, join.Kind, join.StateJoinNumber, join.EnableJoinNumber })
             .ToArrayAsync(cancellationToken);
 
-        // room：当前关联的教室。
+        // 房间信息只在首次需要写状态审计时懒加载；所有更新共用同一上报时间戳。
         Room? room = null;
-        // reportedAt：保存reported At值。
         var reportedAt = DateTimeOffset.UtcNow;
-        // update：当前循环迭代出的元素。
         foreach (var update in updates)
         {
-            // kind：保存kind值。
             var kind = (JoinKind)update.Kind;
-            // key：用于查找、加密或签名的键。
             var key = (kind, update.JoinNumber);
             if (!snapshots.TryGetValue(key, out var snapshot))
             {
@@ -161,10 +151,9 @@ public sealed class ControllerStateStore(
                 snapshots[key] = snapshot;
             }
 
-            // previousValue：保存previous Value值。
             var previousValue = ReadValue(snapshot);
-            // currentValue：保存current Value值。
             var currentValue = ReadValue(update);
+            // 只有值真正变化才写状态审计；首次创建快照时 previousValue 为 null，与有效值不等。
             if (!Equals(previousValue, currentValue))
             {
                 room ??= await db.Rooms.AsNoTracking()
@@ -187,10 +176,9 @@ public sealed class ControllerStateStore(
 
         await db.SaveChangesAsync(cancellationToken);
         diagnostics.RecordJoinUpdates(updates.Count);
-        // update：当前循环迭代出的元素。
+        // 落库后再按上报顺序逐条推送，保证客户端收到的事件顺序与数据库一致。
         foreach (var update in updates)
         {
-            // kind：保存kind值。
             var kind = (JoinKind)update.Kind;
             await BroadcastJoinStateAsync(
                 controller.RoomId,
@@ -220,9 +208,7 @@ public sealed class ControllerStateStore(
         IReadOnlyCollection<int> reportedJoinNumbers,
         CancellationToken cancellationToken)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        // controller：异步操作返回的 当前控制器对象。
         var controller = await db.Controllers.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == controllerId, cancellationToken);
         if (controller is null)
@@ -230,12 +216,10 @@ public sealed class ControllerStateStore(
             return;
         }
 
-        // mappings：保存mappings值。
         var mappings = await db.JoinMappings.AsNoTracking()
             .Where(join => join.ControllerId == controllerId && join.Kind == JoinKind.Digital)
             .Select(join => new { join.Id, join.Name, join.StateJoinNumber, join.EnableJoinNumber })
             .ToArrayAsync(cancellationToken);
-        // stateJoinNumbers：保存state Join Numbers值。
         var stateJoinNumbers = mappings
             .Select(join => join.StateJoinNumber)
             .Where(join => join > 0)
@@ -249,7 +233,7 @@ public sealed class ControllerStateStore(
         // 回放刚结束，本次上报的 Join 已按序写入；仍为高电平且本次没有上报的才需要纠正为低电平。
         // 先按状态 Join 编号取回快照，再在内存中比较上报集合，避免把设备上报的全部编号展开成 SQL IN 参数。
         var reportedJoins = reportedJoinNumbers.ToHashSet();
-        // staleSnapshots：保存stale Snapshots值。
+        // 只处理这些状态 Join 中仍为高电平、且本次回放未包含的快照。
         var staleSnapshots = (await db.JoinSnapshots
                 .Where(snapshot =>
                     snapshot.ControllerId == controllerId &&
@@ -264,7 +248,6 @@ public sealed class ControllerStateStore(
             return;
         }
 
-        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in staleSnapshots)
         {
             snapshot.DigitalValue = false;
@@ -273,7 +256,7 @@ public sealed class ControllerStateStore(
         // 回放结束后的纠偏同样是状态变化，需要留痕。
         var room = await db.Rooms.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == controller.RoomId, cancellationToken);
-        // snapshot：当前循环迭代出的元素。
+        // 每个被纠正为低电平的快照写一条状态审计日志。
         foreach (var snapshot in staleSnapshots)
         {
             AddStateAuditLog(
@@ -288,10 +271,8 @@ public sealed class ControllerStateStore(
 
         await db.SaveChangesAsync(cancellationToken);
 
-        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in staleSnapshots)
         {
-            // mappingIds：保存mapping Ids值。
             var mappingIds = mappings
                 .Where(join => join.StateJoinNumber == snapshot.JoinNumber || join.EnableJoinNumber == snapshot.JoinNumber)
                 .Select(join => join.Id)
@@ -311,14 +292,12 @@ public sealed class ControllerStateStore(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task MarkAllOfflineAsync(CancellationToken cancellationToken)
     {
-        // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // 上次进程退出时无法可靠写离线状态，启动时将数据库残留的在线标记统一清除。
         var onlineControllers = await db.Controllers
             .Include(item => item.Room)
             .Where(item => item.IsOnline)
             .ToListAsync(cancellationToken);
-        // controller：当前循环迭代出的元素。
         foreach (var controller in onlineControllers)
         {
             controller.IsOnline = false;
@@ -331,7 +310,7 @@ public sealed class ControllerStateStore(
         var highSnapshots = await db.JoinSnapshots
             .Where(snapshot => snapshot.Kind == JoinKind.Digital && snapshot.DigitalValue)
             .ToListAsync(cancellationToken);
-        // snapshot：当前循环迭代出的元素。
+        // 数字量快照统一归零，等待设备重连后重新上报。
         foreach (var snapshot in highSnapshots)
         {
             snapshot.DigitalValue = false;
@@ -340,7 +319,10 @@ public sealed class ControllerStateStore(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>执行添加Connection Audit Log处理。</summary>
+    /// <summary>在待提交的数据库上下文中追加一条中控上下线审计记录（操作者为「系统」）。</summary>
+    /// <param name="db">数据库上下文。</param>
+    /// <param name="controller">中控实体（需已加载 Room 导航属性）。</param>
+    /// <param name="isOnline">true 表示连接成功，false 表示连接断开。</param>
     private static void AddConnectionAuditLog(ControlDbContext db, Controller controller, bool isOnline) =>
         db.AuditLogs.Add(new AuditLog
         {
@@ -368,7 +350,14 @@ public sealed class ControllerStateStore(
             Actor = "设备",
         });
 
-    /// <summary>执行Broadcast Join State的具体处理。</summary>
+    /// <summary>推送 Join 状态/数值变化：数字量走 joinStateChanged，模拟与串口走 joinValueChanged。</summary>
+    /// <param name="roomId">所属教室主键。</param>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="mappingIds">关联的控制点映射主键集合。</param>
+    /// <param name="kind">Join 类型。</param>
+    /// <param name="joinNumber">Join 编号。</param>
+    /// <param name="value">最新值。</param>
+    /// <param name="lastReportedAtUtc">最近上报时间。</param>
     private Task BroadcastJoinStateAsync(
         Guid roomId,
         Guid controllerId,
@@ -393,7 +382,9 @@ public sealed class ControllerStateStore(
                 version
             });
 
-    /// <summary>读取Value并返回结果。</summary>
+    /// <summary>按 Join 类型从数据库快照读取当前值。</summary>
+    /// <param name="snapshot">Join 快照实体。</param>
+    /// <returns>数字量返回 bool，模拟量返回数值，串口返回文本；未知类型抛出异常。</returns>
     private static object? ReadValue(JoinSnapshot snapshot) => snapshot.Kind switch
     {
         JoinKind.Digital => snapshot.DigitalValue,
@@ -402,7 +393,9 @@ public sealed class ControllerStateStore(
         _ => throw new InvalidDataException($"Unsupported Join kind {snapshot.Kind}.")
     };
 
-    /// <summary>读取Value并返回结果。</summary>
+    /// <summary>按 Join 类型从设备上报更新读取值；缺少对应值字段时抛出 <see cref="InvalidDataException"/>。</summary>
+    /// <param name="update">设备上报的 Join 更新。</param>
+    /// <returns>上报值。</returns>
     private static object ReadValue(AdapterJoinUpdate update) => update.Kind switch
     {
         AdapterJoinKind.Digital => update.DigitalValue
@@ -414,7 +407,9 @@ public sealed class ControllerStateStore(
         _ => throw new InvalidDataException($"Unsupported Join kind {update.Kind}.")
     };
 
-    /// <summary>将Value写入目标。</summary>
+    /// <summary>按 Join 类型把设备上报值写入数据库快照；缺少值字段时抛出 <see cref="InvalidDataException"/>。</summary>
+    /// <param name="snapshot">待更新的 Join 快照。</param>
+    /// <param name="update">设备上报的 Join 更新。</param>
     private static void WriteValue(JoinSnapshot snapshot, AdapterJoinUpdate update)
     {
         switch (update.Kind)
@@ -436,7 +431,12 @@ public sealed class ControllerStateStore(
         }
     }
 
-    /// <summary>执行Format State Change的具体处理。</summary>
+    /// <summary>生成状态变更审计描述：数字量显示高/低电平，模拟量显示前后值，串口只记录已更新。</summary>
+    /// <param name="kind">Join 类型。</param>
+    /// <param name="joinNumber">Join 编号。</param>
+    /// <param name="previous">变化前的值。</param>
+    /// <param name="current">变化后的值。</param>
+    /// <returns>可读中文状态变更文本。</returns>
     private static string FormatStateChange(JoinKind kind, int joinNumber, object? previous, object current) =>
         kind switch
         {
@@ -447,7 +447,9 @@ public sealed class ControllerStateStore(
             _ => throw new InvalidDataException($"Unsupported Join kind {kind}.")
         };
 
-    /// <summary>执行Log Update Failure的具体处理。</summary>
+    /// <summary>记录状态写入失败日志（供网关事件回调兜底使用）。</summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="exception">写入或推送过程中捕获的异常。</param>
     public void LogUpdateFailure(Guid controllerId, Exception exception) =>
         logger.LogError(exception, "Failed to persist CIP state update for controller {ControllerId}", controllerId);
 
@@ -455,6 +457,9 @@ public sealed class ControllerStateStore(
     /// 状态已落库后再推送；推送使用独立令牌，避免设备读取循环停止时取消提醒，
     /// 推送失败也只记录日志，不影响已经保存的状态。
     /// </summary>
+    /// <param name="roomId">目标教室主键，对应 SignalR 分组 <c>room:{roomId}</c>。</param>
+    /// <param name="method">推送的 SignalR 方法名。</param>
+    /// <param name="payloadFactory">以当前房间版本号构造推送载荷。</param>
     private async Task BroadcastAsync(Guid roomId, string method, Func<long, object> payloadFactory)
     {
         // 先递增版本再推送：即使推送失败，客户端也会因跳号而补拉快照。
@@ -464,14 +469,16 @@ public sealed class ControllerStateStore(
             await hubContext.Clients.Group($"room:{roomId}")
                 .SendAsync(method, payloadFactory(version), CancellationToken.None);
         }
-        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Failed to broadcast {Method} for room {RoomId}.", method, roomId);
         }
     }
 
-    /// <summary>执行Reset Enable Snapshots的具体处理。</summary>
+    /// <summary>重连时把该中控所有使能 Join 的数字快照重置为低电平，强制等待设备重新上报。</summary>
+    /// <param name="db">当前数据库上下文（不在此方法内提交）。</param>
+    /// <param name="controllerId">中控主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     private static async Task ResetEnableSnapshotsAsync(
         ControlDbContext db,
         Guid controllerId,
@@ -491,14 +498,12 @@ public sealed class ControllerStateStore(
             return;
         }
 
-        // snapshots：保存snapshots值。
         var snapshots = await db.JoinSnapshots
             .Where(snapshot =>
                 snapshot.ControllerId == controllerId &&
                 snapshot.Kind == JoinKind.Digital &&
                 enableJoinNumbers.Contains(snapshot.JoinNumber))
             .ToListAsync(cancellationToken);
-        // snapshot：当前循环迭代出的元素。
         foreach (var snapshot in snapshots)
         {
             snapshot.DigitalValue = false;

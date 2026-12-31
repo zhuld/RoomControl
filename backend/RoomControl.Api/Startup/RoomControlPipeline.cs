@@ -17,7 +17,9 @@ namespace RoomControl.Api.Startup;
 /// <summary>按固定顺序装配请求管道；顺序影响安全头、异常处理与审计行为。</summary>
 public static class RoomControlPipeline
 {
-    /// <summary>在请求管道中启用Room Control Pipeline。</summary>
+    /// <summary>按固定顺序装配转发头、安全头、限流、异常处理、认证授权与审计中间件。</summary>
+    /// <param name="app">Web 应用实例。</param>
+    /// <param name="runtime">启动阶段生成的运行时信息，用于日志目录告警。</param>
     public static void UseRoomControlPipeline(this WebApplication app, RoomControlRuntime runtime)
     {
         if (!runtime.LogDirectoryReady)
@@ -97,6 +99,7 @@ public static class RoomControlPipeline
         app.UseDefaultFiles();
         app.UseStaticFiles();
 
+        // 认证授权必须先于审计中间件，审计日志才能拿到当前操作者身份。
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseMiddleware<AuditLogMiddleware>();
@@ -142,26 +145,25 @@ public static class RoomControlPipeline
         app.MapFallbackToFile("index.html");
     }
 
-    /// <summary>执行添加Security Headers处理。</summary>
+    /// <summary>为响应附加安全头、CSP 与缓存控制，并仅在 HTTPS 请求下声明 HSTS。</summary>
+    /// <param name="app">Web 应用实例。</param>
     private static void AddSecurityHeaders(WebApplication app)
     {
         // 统一附加安全响应头；仅允许嵌入配置好的 MediaMTX WebRTC 播放页。
         // 通过 OnStarting 写入，确保异常处理清空响应后仍会带上这些头。
         var allowAnyWebSocket = app.Configuration.GetValue("Security:AllowAnyWebSocket", false);
-        // allowedConnectSources：保存allowed Connect Sources值。
+        // 额外允许的 connect-src 来源，用于非同源部署的代理或媒体地址。
         var allowedConnectSources =
             app.Configuration.GetSection("Security:AllowedConnectSources").Get<string[]>() ?? [];
         app.Use(async (context, next) =>
         {
             context.Response.OnStarting(() =>
             {
-                // headers：保存headers值。
                 var headers = context.Response.Headers;
-                // isCameraPlaybackRedirect：保存is Camera Playback Redirect值。
+                // 仅摄像头 WebRTC 重定向端点允许同源 iframe 嵌入，其余页面禁止被嵌入。
                 var isCameraPlaybackRedirect =
                     context.Request.Path.StartsWithSegments("/api/rooms") &&
                     context.Request.Path.Value?.EndsWith("/camera/webrtc", StringComparison.OrdinalIgnoreCase) == true;
-                // mediaMtxOrigin：保存media Mtx Origin值。
                 var mediaMtxOrigin = GetMediaMtxOrigin(
                     app.Configuration["Camera:MediaMtxWebRtcUrl"],
                     context);
@@ -199,12 +201,14 @@ public static class RoomControlPipeline
         });
     }
 
-    /// <summary>获取Media Mtx Origin。</summary>
+    /// <summary>获取 MediaMTX 播放页的 Origin；未配置时按当前主机与默认 WebRTC 端口推断。</summary>
+    /// <param name="configuredUrl">配置的 MediaMTX WebRTC 地址，可为空。</param>
+    /// <param name="context">当前请求上下文，用于推断协议与主机。</param>
+    /// <returns>合法的 http/https Origin；配置无效时返回 <c>'none'</c>。</returns>
     private static string GetMediaMtxOrigin(string? configuredUrl, HttpContext context)
     {
-        // fallbackScheme：保存fallback Scheme值。
+        // 未配置地址时假定 MediaMTX 与本服务同主机并监听默认 8889 端口。
         var fallbackScheme = context.Request.IsHttps ? "https" : "http";
-        // url：解析后的完整资源地址。
         var url = string.IsNullOrWhiteSpace(configuredUrl)
             ? $"{fallbackScheme}://{context.Request.Host.Host}:8889"
             : configuredUrl.Trim();
@@ -214,7 +218,8 @@ public static class RoomControlPipeline
                 : "'none'";
     }
 
-    /// <summary>执行添加Origin Validation处理。</summary>
+    /// <summary>拒绝来自非同源页面的 API 与 SignalR 请求，作为 SameSite Cookie 之外的 CSRF 纵深防护。</summary>
+    /// <param name="app">Web 应用实例。</param>
     private static void AddOriginValidation(WebApplication app)
     {
         // 浏览器会为跨站 API/Hub 请求带上 Origin。与站点不一致时直接拒绝，
@@ -223,16 +228,15 @@ public static class RoomControlPipeline
             app.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
         app.Use(async (context, next) =>
         {
-            // origin：保存origin值。
+            // 仅浏览器跨站请求携带 Origin；非浏览器客户端不带该头时保持兼容。
             var origin = context.Request.Headers["Origin"].ToString().TrimEnd('/');
-            // isApiOrHub：保存is Api Or Hub值。
+            // 只校验 API 与 Hub 路径，静态资源与单页回退不参与来源限制。
             var isApiOrHub = context.Request.Path.StartsWithSegments("/api") ||
                 context.Request.Path.StartsWithSegments("/hubs");
             if (origin.Length > 0 && isApiOrHub)
             {
-                // expected：保存expected值。
+                // 允许当前请求的协议与主机，以及配置白名单中的额外来源。
                 var expected = $"{context.Request.Scheme}://{context.Request.Host}".TrimEnd('/');
-                // isAllowed：保存is Allowed值。
                 var isAllowed = string.Equals(origin, expected, StringComparison.OrdinalIgnoreCase) ||
                     allowedOrigins.Any(item =>
                         string.Equals(item.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase));
@@ -250,12 +254,13 @@ public static class RoomControlPipeline
         });
     }
 
-    /// <summary>执行添加Exception Handler处理。</summary>
+    /// <summary>将业务异常映射为 ProblemDetails 状态码，并只向客户端暴露可预期错误的中文原因。</summary>
+    /// <param name="app">Web 应用实例。</param>
     private static void AddExceptionHandler(WebApplication app)
     {
         app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         {
-            // exception：捕获并用于诊断的异常对象。
+            // 从异常处理特性读取原始异常并映射为稳定状态码。
             var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
             var (statusCode, title) = exception switch
             {
@@ -307,7 +312,11 @@ public static class RoomControlPipeline
         }));
     }
 
-    // connect-src 只放行同源与当前主机的 WebSocket，其余来源需通过配置显式添加。
+    /// <summary>生成 CSP 的 connect-src 来源列表：同源、当前主机 WebSocket 与配置的额外来源。</summary>
+    /// <param name="context">当前请求上下文，用于推断主机与 WebSocket 协议。</param>
+    /// <param name="allowAnyWebSocket">为 true 时放行任意 ws/wss 主机。</param>
+    /// <param name="allowedConnectSources">配置显式放行的额外连接来源。</param>
+    /// <returns>空格分隔并去重后的 CSP 来源表达式。</returns>
     private static string BuildConnectSources(
         HttpContext context,
         bool allowAnyWebSocket,
@@ -318,13 +327,12 @@ public static class RoomControlPipeline
             return "'self' ws: wss:";
         }
 
-        // sources：保存sources值。
         var sources = new List<string> { "'self'" };
         // host：目标主机名或 IP 地址。
         var host = context.Request.Host.Value;
         if (!string.IsNullOrWhiteSpace(host))
         {
-            // scheme：保存scheme值。
+            // 同源 WebSocket 的协议需与页面协议对应（HTTPS 用 wss，HTTP 用 ws）。
             var scheme = context.Request.IsHttps ? "wss" : "ws";
             sources.Add($"{scheme}://{host}");
         }

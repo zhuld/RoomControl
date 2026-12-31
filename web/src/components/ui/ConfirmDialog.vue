@@ -4,18 +4,17 @@ import { confirmation, resolveConfirmation } from '../../lib/confirm'
 import UiIcon from './UiIcon.vue'
 
 // 所有需要二次确认的操作共用同一对话框，避免各页面出现不同的确认行为。
+// titleId/descriptionId 关联 ARIA 标题与说明；dialogEl 用于 Tab 焦点循环；
+// cancelButton 作为默认焦点；lastFocused 记录打开前的焦点元素，关闭后归还。
 const titleId = useId()
-// descriptionId 常量：保存关联对象的唯一标识。
 const descriptionId = useId()
-// dialogEl 常量：保存dialog El的响应式界面状态。
 const dialogEl = ref<HTMLElement | null>(null)
-// cancelButton 常量：表示对应条件是否成立或功能是否启用。
 const cancelButton = ref<HTMLButtonElement | null>(null)
-// lastFocused 变量：保存last Focused的当前状态或计算值。
 let lastFocused: HTMLElement | null = null
 // 同一次打开只发出一次 cancel：Esc、点击遮罩与取消按钮可能同时触发。
 let cancelled = false
 
+// 全局确认状态变化时管理焦点：打开前记录当前焦点并默认聚焦「取消」，关闭后恢复原焦点。
 watch(
   confirmation,
   async (state) => {
@@ -33,27 +32,23 @@ watch(
   { immediate: true },
 )
 
-// handleCancel：响应对应事件并同步应用状态。
+// 取消只解析一次，防止 Esc、遮罩点击和取消按钮重复回调 Promise。
 function handleCancel() {
   if (cancelled) return
   cancelled = true
-  // resolveConfirmation 方法：执行该对象的resolve Confirmation操作并更新或返回所需状态。
   resolveConfirmation(false)
 }
 
-// handleConfirm：响应对应事件并同步应用状态。
+// 业务禁止确认（如仍有教室引用）时忽略点击；与服务端校验一致。
 function handleConfirm() {
   if (confirmation.value?.confirmDisabled) return
-  // resolveConfirmation 方法：执行该对象的resolve Confirmation操作并更新或返回所需状态。
   resolveConfirmation(true)
 }
 
-// focusableElements：处理与focusable Elements相关的输入并更新或返回调用方所需状态。
+// 收集对话框内可聚焦且可见的元素，供 Tab/Shift+Tab 首尾循环。
 function focusableElements() {
-  // root 常量：保存root的当前状态或计算值。
   const root = dialogEl.value
   if (!root) return []
-  // selector 常量：保存selector的当前状态或计算值。
   const selector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
   return [...root.querySelectorAll<HTMLElement>(selector)].filter(
     (el) => el.offsetWidth > 0 || el.offsetHeight > 0 || el === document.activeElement,
@@ -65,21 +60,15 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
-    // handleCancel 方法：执行该对象的handle Cancel操作并更新或返回所需状态。
     handleCancel()
     return
   }
   if (event.key !== 'Tab') return
-  // items 常量：保存待展示或处理的对象集合。
   const items = focusableElements()
   if (!items.length) return
-  // first 常量：保存first的当前状态或计算值。
   const first = items[0]
-  // last 常量：保存last的当前状态或计算值。
   const last = items[items.length - 1]
-  // active 常量：保存当前选中项或应用状态。
   const active = document.activeElement
-  // inside 常量：保存inside的当前状态或计算值。
   const inside = active instanceof Node && dialogEl.value?.contains(active)
   if (event.shiftKey) {
     if (!inside || active === first) {

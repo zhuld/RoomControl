@@ -7,9 +7,9 @@ public sealed class Room
     public Guid Id { get; set; } = Guid.NewGuid();
     /// <summary>教室名称。</summary>
     public string Name { get; set; } = string.Empty;
-    // 楼栋与楼层保存名称快照，重命名时由接口同步更新所属教室。
+    /// <summary>楼栋名称快照，重命名时由接口同步更新所属教室。</summary>
     public string Building { get; set; } = string.Empty;
-    /// <summary>楼层名称快照。</summary>
+    /// <summary>楼层名称快照，重命名时由接口同步更新所属教室。</summary>
     public string Floor { get; set; } = string.Empty;
     /// <summary>乐观并发版本；每次配置变更递增，客户端提交旧版本时返回 409。</summary>
     public int Version { get; set; }
@@ -23,7 +23,7 @@ public sealed class Room
     public int CameraPort { get; set; } = RoomCameraDefaults.Port;
     /// <summary>摄像头 ISAPI 通道号。</summary>
     public int CameraChannel { get; set; } = 1;
-    // 1 = 主码流，2 = 子码流；与通道号拼成 ISAPI 通道编号（如 101 / 102），子码流更适合网页预览。
+    /// <summary>摄像头码流号：1 为主码流，2 为子码流；与通道号拼成 ISAPI 通道编号（如 101 / 102），默认子码流更适合网页预览。</summary>
     public int CameraStream { get; set; } = 2;
     /// <summary>摄像头登录用户名。</summary>
     public string CameraUsername { get; set; } = string.Empty;

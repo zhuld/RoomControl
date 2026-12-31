@@ -5,117 +5,90 @@ import UiIcon from './UiIcon.vue'
 
 // 右键菜单：直接克隆插槽元素并附加事件，保持调用方的 DOM 结构（表格行、卡片都能用）。
 export default defineComponent({
-  // name 字段：存放name对应的状态、配置或业务数据。
   name: 'ContextMenu',
-  // props 字段：存放props对应的状态、配置或业务数据。
   props: {
-    // items 字段：存放供界面展示或处理的集合。
+    // items 为菜单项列表（可含分隔项）；label 供无障碍名称；disabled 时禁用右键/键盘菜单。
     items: { type: Array as PropType<MenuItem[]>, required: true },
-    // label 字段：存放label对应的状态、配置或业务数据。
     label: { type: String, required: true },
-    // disabled 字段：存放disabled对应的状态、配置或业务数据。
     disabled: { type: Boolean, default: false },
   },
-  // emits 字段：存放emits对应的状态、配置或业务数据。
   emits: {
-    // openChange 字段：表示对应条件是否成立或功能是否启用。
+    // 菜单打开/关闭时通知父级，便于协调其他弹出层。
     openChange: (_open: boolean) => true,
   },
-  // setup 方法：执行该对象的setup操作并更新或返回所需状态。
   setup(props, { slots, emit }) {
-    // open 常量：表示对应条件是否成立或功能是否启用。
+    // position 为菜单左上角的视口坐标；menuEl 用于视口夹取与焦点管理；
+    // anchorEl 记录打开菜单的触发元素，关闭后把焦点还给它。
     const open = ref(false)
-    // position 常量：保存position的响应式界面状态。
     const position = ref({ x: 0, y: 0 })
-    // menuEl 常量：保存menu El的响应式界面状态。
     const menuEl = ref<HTMLElement | null>(null)
-    // anchorEl 变量：保存anchor El的当前状态或计算值。
     let anchorEl: HTMLElement | null = null
 
-    // MENU_MARGIN 常量：保存MENU MARGIN的当前状态或计算值。
+    // 菜单与视口边缘的最小留白，防止贴边被裁切。
     const MENU_MARGIN = 8
 
-    // menuButtons：处理与menu Buttons相关的输入并更新或返回调用方所需状态。
+    // 仅在菜单挂载后查询可用按钮，用于初始聚焦与方向键导航。
     function menuButtons() {
       if (!menuEl.value) return []
       return [...menuEl.value.querySelectorAll<HTMLButtonElement>('.action-menu-item:not([disabled])')]
     }
 
-    // focusFirst：处理与focus First相关的输入并更新或返回调用方所需状态。
     function focusFirst() {
-      // menuButtons 方法：执行该对象的menu Buttons操作并更新或返回所需状态。
       menuButtons()[0]?.focus()
     }
 
     // 先按光标位置渲染，再按实际尺寸收回视口内，避免贴边被裁切。
     function clampPosition() {
-      // el 常量：保存el的当前状态或计算值。
       const el = menuEl.value
       if (!el) return
-      // rect 常量：保存rect的当前状态或计算值。
       const rect = el.getBoundingClientRect()
-      // maxX 常量：保存max X的当前状态或计算值。
       const maxX = window.innerWidth - rect.width - MENU_MARGIN
-      // maxY 常量：保存max Y的当前状态或计算值。
       const maxY = window.innerHeight - rect.height - MENU_MARGIN
       position.value = {
-        // x 字段：存放x对应的状态、配置或业务数据。
         x: Math.max(MENU_MARGIN, Math.min(position.value.x, maxX)),
-        // y 字段：存放y对应的状态、配置或业务数据。
         y: Math.max(MENU_MARGIN, Math.min(position.value.y, maxY)),
       }
     }
 
-    // openAt：处理与open At相关的输入并更新或返回调用方所需状态。
+    // 在指定视口坐标打开菜单：等下一帧渲染后夹取到视口内并聚焦第一项。
     function openAt(x: number, y: number, anchor: HTMLElement | null) {
       if (props.disabled) return
       anchorEl = anchor
       position.value = { x, y }
       open.value = true
-      // emit 方法：执行该对象的emit操作并更新或返回所需状态。
       emit('openChange', true)
-      // attachListeners 方法：执行该对象的attach Listeners操作并更新或返回所需状态。
       attachListeners()
       void nextTick(() => {
-        // clampPosition 方法：执行该对象的clamp Position操作并更新或返回所需状态。
         clampPosition()
-        // focusFirst 方法：执行该对象的focus First操作并更新或返回所需状态。
         focusFirst()
       })
     }
 
-    // openFromElement：处理与open From Element相关的输入并更新或返回调用方所需状态。
+    // 键盘菜单键/Shift+F10：以触发元素左下角作为菜单起点。
     function openFromElement(el: HTMLElement | null) {
       if (!el) return
-      // rect 常量：保存rect的当前状态或计算值。
       const rect = el.getBoundingClientRect()
-      // openAt 方法：执行该对象的open At操作并更新或返回所需状态。
       openAt(rect.left, rect.bottom + 4, el)
     }
 
-    // closeMenu：处理与close Menu相关的输入并更新或返回调用方所需状态。
+    // 关闭菜单、通知父级并移除全局监听；默认恢复触发元素焦点。
     function closeMenu(restoreFocus = true) {
       if (!open.value) return
       open.value = false
-      // emit 方法：执行该对象的emit操作并更新或返回所需状态。
       emit('openChange', false)
-      // detachListeners 方法：执行该对象的detach Listeners操作并更新或返回所需状态。
       detachListeners()
       if (restoreFocus) anchorEl?.focus()
       anchorEl = null
     }
 
-    // run：处理与run相关的输入并更新或返回调用方所需状态。
     function run(item: MenuItem) {
-      // closeMenu 方法：执行该对象的close Menu操作并更新或返回所需状态。
       closeMenu()
       if (item.disabled || item.separator) return
       void item.onSelect?.()
     }
 
-    // handlePointerDown：响应对应事件并同步应用状态。
+    // 点击菜单外部立即收起；点击菜单内部由按钮自身处理。
     function handlePointerDown(event: PointerEvent) {
-      // target 常量：保存target的当前状态或计算值。
       const target = event.target as Node | null
       if (!target) return
       if (menuEl.value?.contains(target) ) return
@@ -123,18 +96,16 @@ export default defineComponent({
       closeMenu(false)
     }
 
-    // handleGlobalKeydown：响应对应事件并同步应用状态。
     function handleGlobalKeydown(event: KeyboardEvent) {
       if (event.key === 'Escape') closeMenu()
     }
 
-    // handleGlobalClose：响应对应事件并同步应用状态。
+    // 页面滚动或窗口缩放会使固定定位的菜单错位，直接关闭。
     function handleGlobalClose() {
-      // closeMenu 方法：执行该对象的close Menu操作并更新或返回所需状态。
       closeMenu(false)
     }
 
-    // attachListeners：处理与attach Listeners相关的输入并更新或返回调用方所需状态。
+    // 打开期间监听外部指针、Esc、滚动与缩放，保证菜单不会滞留。
     function attachListeners() {
       window.addEventListener('pointerdown', handlePointerDown, true)
       window.addEventListener('keydown', handleGlobalKeydown)
@@ -142,7 +113,6 @@ export default defineComponent({
       window.addEventListener('resize', handleGlobalClose)
     }
 
-    // detachListeners：处理与detach Listeners相关的输入并更新或返回调用方所需状态。
     function detachListeners() {
       window.removeEventListener('pointerdown', handlePointerDown, true)
       window.removeEventListener('keydown', handleGlobalKeydown)
@@ -150,12 +120,10 @@ export default defineComponent({
       window.removeEventListener('resize', handleGlobalClose)
     }
 
-    // handleMenuKeydown：响应对应事件并同步应用状态。
+    // 菜单内键盘导航：方向键循环移动、Home/End 跳首尾、Esc 关闭并阻止冒泡、Tab 关闭不抢焦点。
     function handleMenuKeydown(event: KeyboardEvent) {
-      // buttons 常量：保存buttons的当前状态或计算值。
       const buttons = menuButtons()
       if (!buttons.length) return
-      // index 常量：保存index的当前状态或计算值。
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
       if (event.key === 'ArrowDown') {
         event.preventDefault()
@@ -172,17 +140,14 @@ export default defineComponent({
       } else if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        // closeMenu 方法：执行该对象的close Menu操作并更新或返回所需状态。
         closeMenu()
       } else if (event.key === 'Tab') {
-        // closeMenu 方法：执行该对象的close Menu操作并更新或返回所需状态。
         closeMenu(false)
       }
     }
 
-    // renderMenu：处理与render Menu相关的输入并更新或返回调用方所需状态。
+    // 用渲染函数拼出菜单浮层：分隔项输出分隔条，其余输出带图标/快捷键提示的按钮。
     function renderMenu() {
-      // nodes 常量：保存nodes的当前状态或计算值。
       const nodes: VNode[] = []
       for (const item of props.items) {
         if (item.separator) {
@@ -193,17 +158,11 @@ export default defineComponent({
           h(
             'button',
             {
-              // key 字段：存放key对应的状态、配置或业务数据。
               key: item.key,
-              // type 字段：存放type对应的状态、配置或业务数据。
               type: 'button',
-              // class 字段：存放class对应的状态、配置或业务数据。
               class: ['action-menu-item', { 'is-danger': item.danger }],
-              // role 字段：存放role对应的状态、配置或业务数据。
               role: 'menuitem',
-              // disabled 字段：存放disabled对应的状态、配置或业务数据。
               disabled: item.disabled,
-              // onClick 字段：存放on Click对应的状态、配置或业务数据。
               onClick: () => run(item),
             },
             [
@@ -217,47 +176,37 @@ export default defineComponent({
       return h(
         'div',
         {
-          // ref 字段：存放ref对应的状态、配置或业务数据。
           ref: menuEl,
-          // class 字段：存放class对应的状态、配置或业务数据。
           class: ['action-menu-content', 'is-floating'],
-          // role 字段：存放role对应的状态、配置或业务数据。
           role: 'menu',
           'aria-label': props.label,
-          // style 字段：存放style对应的状态、配置或业务数据。
           style: { left: `${position.value.x}px`, top: `${position.value.y}px` },
-          // onKeydown 字段：存放on Keydown对应的状态、配置或业务数据。
           onKeydown: handleMenuKeydown,
-          // onContextmenu 字段：存放on Contextmenu对应的状态、配置或业务数据。
           onContextmenu: (event: MouseEvent) => event.preventDefault(),
         },
         nodes,
       )
     }
 
+    // 卸载时兜底移除全局监听。
     onBeforeUnmount(() => {
-      // detachListeners 方法：执行该对象的detach Listeners操作并更新或返回所需状态。
       detachListeners()
     })
 
+    // 克隆默认插槽的第一个子节点并附加事件，保留调用方的 DOM 结构；
+    // 菜单本身通过 Teleport 挂到 body，避免被表格/容器的 overflow 裁切。
     return () => {
-      // child 常量：保存child的当前状态或计算值。
       const child = slots.default?.()[0]
       if (!child) return null
-      // trigger 常量：保存trigger的当前状态或计算值。
       const trigger = cloneVNode(child, {
-        // onContextmenu 字段：存放on Contextmenu对应的状态、配置或业务数据。
         onContextmenu: (event: MouseEvent) => {
           event.preventDefault()
-          // openAt 方法：执行该对象的open At操作并更新或返回所需状态。
           openAt(event.clientX, event.clientY, event.currentTarget as HTMLElement | null)
         },
-        // onKeydown 字段：存放on Keydown对应的状态、配置或业务数据。
         onKeydown: (event: KeyboardEvent) => {
           // 键盘菜单键或 Shift+F10 打开菜单，位置贴着触发元素左下角。
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             event.preventDefault()
-            // openFromElement 方法：执行该对象的open From Element操作并更新或返回所需状态。
             openFromElement(event.currentTarget as HTMLElement | null)
           }
         },

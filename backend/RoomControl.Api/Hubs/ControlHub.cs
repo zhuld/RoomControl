@@ -6,20 +6,19 @@ using RoomControl.Api.Services;
 namespace RoomControl.Api.Hubs;
 
 /// <summary>按房间分组推送实时状态；连接加入或离开分组前重新验证账号有效性。</summary>
-/// <summary>表示Control Hub相关的数据和职责。</summary>
 [Authorize]
 public sealed class ControlHub : Hub
 {
-    /// <summary>保存所属实例的user Service状态。</summary>
+    /// <summary>用于校验账号是否启用、当前角色与安全戳的用户服务。</summary>
     private readonly UserService _userService;
-    /// <summary>保存所属实例的connections状态。</summary>
+    /// <summary>实时连接登记表；未注册该服务时为空，跳过强制断开。</summary>
     private readonly RealtimeConnectionRegistry? _connections;
 
-    /// <summary>执行Control Hub的具体处理。</summary>
+    /// <summary>创建 ControlHub 实例。</summary>
+    /// <param name="userService">用户服务，用于校验当前账号。</param>
+    /// <param name="connections">可选的实时连接登记表。</param>
     public ControlHub(
-        /// <summary>用户服务，用于校验当前账号。</summary>
         UserService userService,
-        // connections：保存connections值。
         RealtimeConnectionRegistry? connections = null)
     {
         _userService = userService;
@@ -27,9 +26,10 @@ public sealed class ControlHub : Hub
     }
 
     /// <summary>登记连接，供账号变更时立即断开。</summary>
+    /// <remarks>缺少用户名或登记后发现会话已失效时直接中止连接。</remarks>
     public override async Task OnConnectedAsync()
     {
-        // username：保存username值。
+        // 未携带认证身份的连接直接中止，不进入登记表。
         var username = Context.User?.Identity?.Name;
         if (string.IsNullOrWhiteSpace(username))
         {
@@ -89,7 +89,7 @@ public sealed class ControlHub : Hub
     /// </summary>
     private Task WithActiveUserAsync(Func<Task> action)
     {
-        // username：保存username值。
+        // 每次分组操作前重新核对会话与安全戳，避免被禁用账号继续接收推送。
         var username = Context.User?.Identity?.Name;
         if (!IsCurrentSession(username))
         {
@@ -103,7 +103,7 @@ public sealed class ControlHub : Hub
     /// <summary>通讯数据包含设备原始报文，仅管理员可以订阅。</summary>
     private Task WithAdminUserAsync(Func<Task> action)
     {
-        // username：保存username值。
+        // 角色取自数据库中的当前会话，而不是握手时缓存的 Cookie 声明。
         var username = Context.User?.Identity?.Name;
         if (!IsCurrentSession(username, out var role))
         {
@@ -119,11 +119,16 @@ public sealed class ControlHub : Hub
         return action();
     }
 
-    /// <summary>判断是否满足Is Current Session条件。</summary>
+    /// <summary>判断连接对应的账号当前是否仍有有效会话。</summary>
+    /// <param name="username">连接对应的登录用户名。</param>
+    /// <returns>账号启用且安全戳与连接一致时返回 <c>true</c>。</returns>
     private bool IsCurrentSession(string? username) =>
         IsCurrentSession(username, out _);
 
-    /// <summary>判断是否满足Is Current Session条件。</summary>
+    /// <summary>校验账号会话与安全戳，并输出数据库中的当前角色。</summary>
+    /// <param name="username">连接对应的登录用户名。</param>
+    /// <param name="role">会话有效时为当前角色，否则为 <c>null</c>。</param>
+    /// <returns>账号启用且安全戳与连接一致时返回 <c>true</c>。</returns>
     private bool IsCurrentSession(string? username, out UserRole? role)
     {
         role = null;
@@ -132,14 +137,14 @@ public sealed class ControlHub : Hub
             return false;
         }
 
-        // session：保存session值。
+        // 账号被删除或禁用时 GetActiveSession 返回 null。
         var session = _userService.GetActiveSession(username);
         if (session is null)
         {
             return false;
         }
 
-        // cookieStamp：保存cookie Stamp值。
+        // 密码修改或重置会轮换安全戳，与连接不匹配时旧连接立即失效。
         var cookieStamp = Context.User?.FindFirst(UserService.SecurityStampClaimType)?.Value;
         if (string.IsNullOrWhiteSpace(cookieStamp) ||
             !string.Equals(cookieStamp, session.Value.SecurityStamp, StringComparison.Ordinal))

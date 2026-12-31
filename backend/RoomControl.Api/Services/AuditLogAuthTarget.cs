@@ -8,8 +8,7 @@ internal static class AuditLogAuthTarget
     /// <summary>登录接口写入成功登录的用户名，供审计中间件记录操作者。</summary>
     public const string UsernameItemKey = "AuditLog.Username";
 
-    // 常见的反向代理客户端地址头；仅在连接来自本机代理时采信，避免被外部伪造。
-    /// <summary>常见的反向代理客户端地址头；仅在连接来自本机代理时采信。</summary>
+    /// <summary>常见的反向代理客户端地址头；仅在连接来自本机回环地址时采信，避免被外部请求伪造。</summary>
     private static readonly string[] ProxyIpHeaders = ["X-Real-IP", "CF-Connecting-IP"];
 
     /// <summary>解析请求的操作者身份。</summary>
@@ -20,7 +19,7 @@ internal static class AuditLogAuthTarget
         // 登录请求完成时当前请求仍无身份，优先使用登录接口写入的账号。
         if (context.Items[UsernameItemKey] is string username && !string.IsNullOrWhiteSpace(username))
         {
-            // username：保存username值。
+            // 用户名由登录接口在认证成功时写入 HttpContext.Items。
             return username;
         }
         return context.User.Identity?.Name is { Length: > 0 } name ? name : "anonymous";
@@ -31,7 +30,6 @@ internal static class AuditLogAuthTarget
     /// <returns>来源地址描述，无法解析时为空字符串。</returns>
     public static string Build(HttpContext context)
     {
-        // address：保存address值。
         var address = ResolveClientAddress(context);
         return address is null ? string.Empty : $"IP {FormatAddress(address)}";
     }
@@ -41,11 +39,10 @@ internal static class AuditLogAuthTarget
     /// <returns>客户端 IP 地址。</returns>
     private static IPAddress? ResolveClientAddress(HttpContext context)
     {
-        // address：保存address值。
+        // 非本机连接直接采用 TCP 层地址；只有本机回环连接才可能是同机反向代理。
         var address = context.Connection.RemoteIpAddress;
         if (address is null || !IPAddress.IsLoopback(address))
         {
-            // address：保存address值。
             return address;
         }
 
@@ -54,11 +51,10 @@ internal static class AuditLogAuthTarget
         {
             if (TryParseIp(context.Request.Headers[header].ToString(), out var forwarded))
             {
-                // forwarded：保存forwarded值。
                 return forwarded;
             }
+            // 头部缺失/非法时继续尝试下一个，全部失败则保留回环地址。
         }
-        // address：保存address值。
         return address;
     }
 
@@ -74,7 +70,7 @@ internal static class AuditLogAuthTarget
             return false;
         }
 
-        // first：保存first值。
+        // 多级代理时值形如“客户端, 代理1, ...”，取第一个地址作为真实客户端。
         var first = value.Split(',')[0].Trim();
         if (first.Equals("unknown", StringComparison.OrdinalIgnoreCase) ||
             !IPAddress.TryParse(first, out var parsed))
@@ -86,7 +82,9 @@ internal static class AuditLogAuthTarget
         return true;
     }
 
-    // 统一显示为可读地址：IPv4 映射地址去前缀，本机 IPv6 回环显示为 127.0.0.1。
+    /// <summary>统一显示为可读地址：IPv4 映射地址去前缀，本机 IPv6 回环显示为 127.0.0.1。</summary>
+    /// <param name="address">原始 IP 地址。</param>
+    /// <returns>规范化后的地址文本。</returns>
     private static string FormatAddress(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6)

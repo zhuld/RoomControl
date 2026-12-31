@@ -5,11 +5,11 @@ using Microsoft.Win32;
 
 namespace RoomControl.Tray
 {
-    /// <summary>通过注册表管理托盘程序的开机自启动设置。</summary>
+    /// <summary>读写当前用户注册表 <c>HKCU\Software\Microsoft\Windows\CurrentVersion\Run</c> 中的托盘自启动项。</summary>
     internal static class AutoStartManager
     {
-        /// <summary>查询开机自启动是否已启用。</summary>
-        /// <returns>若已启用返回 <c>true</c>。</returns>
+        /// <summary>查询当前用户的开机自启动项是否存在。</summary>
+        /// <returns>存在 <c>RoomControl.Tray</c> 值时返回 <c>true</c>；读取失败按未启用处理。</returns>
         public static bool IsEnabled()
         {
             try
@@ -19,7 +19,6 @@ namespace RoomControl.Tray
                     return key != null && key.GetValue(TrayConstants.AutoStartRegistryValueName) != null;
                 }
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("读取开机自启动设置失败。", ex);
@@ -27,10 +26,11 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>设置开机自启动启用或禁用。</summary>
+        /// <summary>启用或禁用开机自启动并写入注册表。</summary>
+        /// <remarks>启用时写入带引号的程序路径并附加 <c>--autostart</c> 参数，使托盘可区分开机启动与手动启动；未指定路径时取当前进程主模块路径，路径不存在则不写入。禁用时静默删除值（值不存在也不报错）。</remarks>
         /// <param name="enabled">是否启用自启动。</param>
-        /// <param name="trayExecutablePath">托盘程序可执行文件路径，可为空。</param>
-        /// <returns>操作是否成功。</returns>
+        /// <param name="trayExecutablePath">优先使用的托盘程序可执行文件路径，为空时取当前进程路径。</param>
+        /// <returns>注册表写入成功返回 <c>true</c>；权限不足或路径无效返回 <c>false</c> 并记录日志。</returns>
         public static bool SetEnabled(bool enabled, string? trayExecutablePath = null)
         {
             try
@@ -44,7 +44,6 @@ namespace RoomControl.Tray
 
                     if (enabled)
                     {
-                        // executable：保存executable值。
                         var executable = string.IsNullOrWhiteSpace(trayExecutablePath)
                             ? Process.GetCurrentProcess().MainModule?.FileName
                             : trayExecutablePath;
@@ -63,7 +62,6 @@ namespace RoomControl.Tray
 
                 return true;
             }
-            // ex：当前捕获并用于诊断的异常对象。
             catch (Exception ex)
             {
                 TrayLog.Error("更新开机自启动设置失败。", ex);

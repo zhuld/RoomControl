@@ -1,24 +1,24 @@
 // 右键菜单与⋯菜单共用同一份条目定义，页面只描述动作，不关心浮层实现。
 export interface MenuItem {
-  // key 字段：存放key对应的状态、配置或业务数据。
+  // 条目唯一标识，同时用作列表渲染 key。
   key: string
-  // label 字段：存放label对应的状态、配置或业务数据。
+  // 显示文案；分隔线条目不需要。
   label?: string
-  // icon 字段：存放icon对应的状态、配置或业务数据。
+  // 图标名称。
   icon?: string
-  // hint 字段：存放hint对应的状态、配置或业务数据。
+  // 右侧辅助说明或快捷键提示。
   hint?: string
-  // danger 字段：存放danger对应的状态、配置或业务数据。
+  // 是否为危险操作，使用警示色展示。
   danger?: boolean
-  // disabled 字段：存放disabled对应的状态、配置或业务数据。
+  // 是否禁用点击。
   disabled?: boolean
-  // separator 字段：存放separator对应的状态、配置或业务数据。
+  // 是否为分隔线；为 true 时忽略其他交互字段。
   separator?: boolean
-  // onSelect 字段：存放on Select对应的状态、配置或业务数据。
+  // 选择该条目时执行的回调，支持异步。
   onSelect?: () => void | Promise<void>
 }
 
-// menuSeparator：处理与menu Separator相关的输入并更新或返回调用方所需状态。
+// 创建分隔线条目，key 需在该菜单内唯一。
 export function menuSeparator(key = 'separator'): MenuItem {
   return { key, separator: true }
 }

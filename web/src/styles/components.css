@@ -5,7 +5,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: var(--control-h);
   padding: 0 var(--space-5);
   border: 1px solid transparent;
@@ -113,13 +113,13 @@
 }
 
 .btn-sm {
-  height: 30px;
+  height: var(--control-h);
   padding: 0 10px;
   font-size: var(--text-xs);
 }
 
 .btn-tiny {
-  height: 22px;
+  height: var(--space-5);
   padding: 0 10px;
   font-size: var(--text-xs);
 }
@@ -134,7 +134,7 @@
 }
 
 .btn-icon.btn-sm {
-  width: 30px;
+  width: var(--space-7);
 }
 
 /* 已展开的操作按钮沿用强调色，让当前状态一眼可见。 */
@@ -149,8 +149,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: var(--space-4);
+  height: var(--space-4);
   padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
@@ -173,11 +173,12 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-secondary);
+  margin-bottom: var(--space-2);
 }
 
 .input,
@@ -225,7 +226,7 @@
 .checkbox {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: var(--control-h);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -234,8 +235,8 @@
 }
 
 .checkbox input {
-  width: 15px;
-  height: 15px;
+  width: var(--space-4);
+  height: var(--space-4);
   margin: 0;
   accent-color: var(--accent);
 }
@@ -318,9 +319,9 @@
   position: absolute;
   left: 0;
   top: 50%;
-  width: 4px;
-  height: 14px;
-  border-radius: 1px;
+  width: var(--space-1);
+  height: var(--space-3);
+  border-radius: var(--radius-xs);
   transform: translateY(-50%);
   background: var(--accent);
 }
@@ -350,10 +351,10 @@
   gap: var(--space-3);
   flex-wrap: wrap;
   min-height: var(--panel-head-h);
-  padding: 8px var(--card-pad);
+  padding: var(--space-2) var(--card-pad);
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
 .panel-foot {
@@ -372,8 +373,8 @@
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
+  gap: var(--space-2);
+  height: var(--space-6);
   padding: 0 9px;
   border: 1px solid var(--neutral-border);
   border-radius: var(--radius-full);
@@ -428,8 +429,8 @@
 
 /* 指示灯：6px 方形色块，比圆点更像设备面板上的 LED。 */
 .dot {
-  width: 8px;
-  height: 8px;
+  width: var(--space-2);
+  height: var(--space-2);
   flex: 0 0 auto;
   border-radius: var(--radius-full);
   background: currentColor;
@@ -499,7 +500,7 @@
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) minmax(20px, auto);
   align-items: start;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 0;
   padding: 14px 18px;
   background: var(--glass-bg);
@@ -564,8 +565,8 @@
 }
 
 .kpi-icon {
-  width: 40px;
-  height: 40px;
+  width: var(--space-8);
+  height: var(--space-8);
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -639,7 +640,7 @@
 .banner {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-left: 3px solid var(--text-faint);
@@ -708,15 +709,15 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1);
   padding: var(--space-8) var(--space-5);
   text-align: center;
   animation: fade-in var(--motion-base) backwards;
 }
 
 .empty-icon {
-  width: 44px;
-  height: 44px;
+  width: var(--space-8);
+  height: var(--space-8);
   display: grid;
   place-items: center;
   margin-bottom: 4px;
@@ -779,8 +780,8 @@
 }
 
 .dialog-icon {
-  width: 50px;
-  height: 50px;
+  width: var(--space-9);
+  height: var(--space-9);
   flex: none;
   display: grid;
   place-items: center;
@@ -856,7 +857,7 @@
 .toast {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-2);
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -897,8 +898,8 @@
 
 .toast-dismiss {
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: var(--space-5);
+  height: var(--space-5);
   display: grid;
   place-items: center;
   border: 0;
@@ -938,11 +939,9 @@
 }
 
 .segmented button {
-  height: 26px;
-  padding: 0 9px;
+  height: var(--space-6);
+  padding: 0 var(--space-3);
   border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
   background: transparent;
   color: var(--text-muted);
   font-size: var(--text-2xs);
@@ -965,14 +964,14 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 26px;
+  gap: var(--space-2);
+  height: var(--space-6);
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1039,13 +1038,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .setup-step-icon {
-  width: 26px;
-  height: 26px;
+  width: var(--space-6);
+  height: var(--space-6);
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -1090,14 +1089,14 @@
 .loading-inline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
 
 .loading-inline .spinner {
-  width: 16px;
-  height: 16px;
+  width: var(--space-4);
+  height: var(--space-4);
   border-width: 2px;
 }
 
@@ -1105,8 +1104,8 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: var(--space-4);
+  height: var(--space-4);
   padding: 0 4px;
   border: 1px solid var(--border-strong);
   border-bottom-width: 2px;
@@ -1173,7 +1172,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-2);
   text-align: left;
 }
 
@@ -1219,7 +1218,7 @@ kbd {
 .select-option {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   padding: 6px 8px;
   border: 0;
@@ -1253,8 +1252,8 @@ kbd {
 
 /* 下拉项与触发器中的颜色块预览（如主题选择）。 */
 .select-swatch {
-  width: 16px;
-  height: 16px;
+  width: var(--space-4);
+  height: var(--space-4);
   flex: 0 0 auto;
   border-radius: var(--radius-xs);
   border: 1px solid var(--swatch-border);
@@ -1270,7 +1269,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: var(--space-2);
   text-align: left;
 }
 
@@ -1325,7 +1324,7 @@ kbd {
 }
 
 .date-weekday {
-  width: 32px;
+  width: var(--space-7);
   padding: 4px 0;
   font-size: var(--text-2xs);
   font-weight: 650;
@@ -1334,8 +1333,8 @@ kbd {
 }
 
 .date-cell {
-  width: 32px;
-  height: 32px;
+  width: var(--space-7);
+  height: var(--space-7);
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -1375,12 +1374,11 @@ kbd {
 .date-cell.has-records::after {
   content: '';
   position: absolute;
-  bottom: 3px;
-  right: 8px;
-  width: 14px;
-  height: 2px;
-  margin: 1px auto 0;
-  border-radius: 1px;
+  bottom: var(--space-1);
+  right: var(--space-2);
+  width: var(--space-4);
+  height: var(--space-1);
+  border-radius: var(--radius-xs);
   background: var(--accent);
 }
 
@@ -1403,12 +1401,12 @@ kbd {
 .pagination-list {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-wrap: wrap;
 }
 
 .pagination-page {
-  min-width: 30px;
+  min-width: var(--space-7);
   padding: 0 6px;
   font-variant-numeric: tabular-nums;
 }
@@ -1421,7 +1419,7 @@ kbd {
 }
 
 .pagination-edge {
-  width: 30px;
+  width: var(--space-7);
   padding: 0;
 }
 
@@ -1429,7 +1427,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
+  min-width: var(--space-5);
   color: var(--text-faint);
 }
 
@@ -1468,9 +1466,9 @@ kbd {
 .action-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  height: 30px;
+  height: var(--space-7);
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);

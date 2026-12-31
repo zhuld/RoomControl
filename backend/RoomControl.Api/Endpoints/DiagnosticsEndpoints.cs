@@ -13,26 +13,23 @@ namespace RoomControl.Api.Endpoints;
 /// <summary>管理端运行诊断：进程、数据库与设备计数。</summary>
 internal static class DiagnosticsEndpoints
 {
-    /// <summary>注册Diagnostics Endpoints相关的 HTTP 路由。</summary>
+    /// <summary>注册运行诊断、服务状态汇总与模块启停控制端点。</summary>
     public static IEndpointRouteBuilder MapDiagnosticsEndpoints(this IEndpointRouteBuilder api)
     {
+        // GET /api/diagnostics：返回进程运行指标、中控在线数、数据库大小与日志目录，仅管理员可读。
         api.MapGet("/diagnostics", async (
             ControlDbContext db,
             RoomControlDiagnostics diagnostics,
             IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
-            // snapshot：保存snapshot值。
             var snapshot = diagnostics.Snapshot();
-            // totalControllers：保存total Controllers值。
             var totalControllers = await db.Controllers.CountAsync(cancellationToken);
-            // onlineControllers：保存online Controllers值。
             var onlineControllers = await db.Controllers.CountAsync(
                 item => item.IsOnline,
                 cancellationToken);
-            // dataSource：保存data Source值。
+            // 内存数据库或尚未落盘时无法获取文件大小与磁盘剩余空间，对应字段返回 null。
             var dataSource = db.Database.GetDbConnection().DataSource;
-            // databaseSize：保存database Size值。
             long? databaseSize = null;
             if (!string.IsNullOrWhiteSpace(dataSource) &&
                 !string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) &&
@@ -41,12 +38,10 @@ internal static class DiagnosticsEndpoints
                 databaseSize = new FileInfo(dataSource).Length;
             }
 
-            // freeDiskBytes：保存free Disk Bytes值。
             long? freeDiskBytes = DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes)
                 ? freeBytes
                 : null;
 
-            // uptimeSeconds：保存uptime Seconds值。
             var uptimeSeconds = GetUptimeSeconds();
 
             return Results.Ok(new
@@ -67,6 +62,8 @@ internal static class DiagnosticsEndpoints
             });
         }).RequireAuthorization("AdminOnly");
 
+        // GET /api/system/status：聚合 API、核心库、媒体库、媒体服务、CIP 网关、MediaMTX 与中控设备状态，
+        // 独立宿主不可达时仍返回 200 并将对应模块标记为 unavailable，供设置页状态卡片展示与启停控制。
         api.MapGet("/system/status", async (
             HttpContext context,
             ControlDbContext db,
@@ -76,15 +73,13 @@ internal static class DiagnosticsEndpoints
             MediaMtxProcessService mediaMtxProcess,
             CancellationToken cancellationToken) =>
         {
+            // 状态数据实时变化，禁止浏览器或代理缓存。
             context.Response.Headers.CacheControl = "no-store";
             var apiVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
             var uptimeSeconds = GetUptimeSeconds();
 
-            // dataSource：保存data Source值。
             var dataSource = db.Database.GetDbConnection().DataSource;
-            // databaseConnected：保存database Connected值。
             var databaseConnected = await db.Database.CanConnectAsync(cancellationToken);
-            // databaseSize：保存database Size值。
             long? databaseSize = null;
             if (databaseConnected &&
                 !string.IsNullOrWhiteSpace(dataSource) &&
@@ -94,9 +89,8 @@ internal static class DiagnosticsEndpoints
                 databaseSize = new FileInfo(dataSource).Length;
             }
 
-            // freeDiskBytes：保存free Disk Bytes值。
             long? freeDiskBytes = DiskSpace.TryGetFreeBytes(dataSource, out var freeBytes) ? freeBytes : null;
-            // onlineControllers/totalControllers：保存online Controllers/total Controllers值。
+            // 核心库不可连接时中控计数无法读取，返回 null 由前端显示为未知。
             int? onlineControllers = null;
             int? totalControllers = null;
             if (databaseConnected)
@@ -144,9 +138,7 @@ internal static class DiagnosticsEndpoints
                     cancellationToken)).Service
                 : ServiceStatus("InProcess", "ok", HostVersions.Gateway, uptimeSeconds, null);
 
-            // mediaMtxAvailable：保存media Mtx Available值。
             var mediaMtxAvailable = await mediaMtx.IsAvailableAsync(cancellationToken);
-            // mediaMtxVersion：保存media Mtx Version值。
             string? mediaMtxVersion = null;
             if (mediaMtxAvailable)
             {
@@ -178,6 +170,7 @@ internal static class DiagnosticsEndpoints
             .Produces<SystemStatusResponse>()
             .RequireAuthorization("AdminOnly");
 
+        // POST /api/system/modules/{moduleId}/control：启停/重启指定模块；同步完成返回 200，异步挂起（如 API 自身重启）返回 202。
         api.MapPost("/system/modules/{moduleId}/control", async (
             string moduleId,
             SystemModuleControlRequest request,
@@ -199,10 +192,10 @@ internal static class DiagnosticsEndpoints
             .Produces<SystemModuleControlResponse>(StatusCodes.Status202Accepted)
             .RequireAuthorization("AdminOnly");
 
-        // api：保存api值。
         return api;
     }
 
+    // 解析并校验模块控制动作，仅接受 start/stop/restart（忽略大小写与首尾空白）。
     private static ModuleControlAction ParseModuleControlAction(string? action) =>
         action?.Trim().ToLowerInvariant() switch
         {
@@ -220,6 +213,7 @@ internal static class DiagnosticsEndpoints
         string? detail) =>
         new(mode, status, version, uptimeSeconds, detail);
 
+    // 进程内媒体模式下探测本地媒体库：解析连接串、尝试打开连接并读取文件大小与磁盘剩余空间。
     private static async Task<SystemDatabaseStatus> GetLocalMediaDatabaseStatusAsync(
         IConfiguration configuration,
         string controlConnectionString,
@@ -261,6 +255,7 @@ internal static class DiagnosticsEndpoints
         return new SystemDatabaseStatus(connected ? "ok" : "unavailable", databaseSize, freeDiskBytes);
     }
 
+    // 探测独立媒体服务或 CIP 网关的内部状态端点：2 秒超时，任何连接/解析失败都降级为 unavailable 而不抛出。
     private static async Task<RemoteProbeResult> ProbeRemoteServiceAsync(
         IHttpClientFactory httpClientFactory,
         string clientName,
@@ -281,7 +276,7 @@ internal static class DiagnosticsEndpoints
                 return UnavailableProbe(mode, failureDetail);
             }
 
-            // remoteStatus：保存remote Status值。
+            // 独立服务未上报版本时使用调用方提供的宿主回退版本。
             var remoteStatus = await response.Content.ReadFromJsonAsync<RemoteModuleStatus>(timeout.Token);
             var version = string.IsNullOrWhiteSpace(remoteStatus?.Version)
                 ? fallbackVersion
@@ -310,6 +305,7 @@ internal static class DiagnosticsEndpoints
     private static RemoteProbeResult UnavailableProbe(string mode, string failureDetail) =>
         new(ServiceStatus(mode, "unavailable", null, null, failureDetail), null);
 
+    // 读取当前进程启动至今的秒数；受限环境无法访问启动时间时降级返回 0。
     private static long GetUptimeSeconds()
     {
         try

@@ -75,14 +75,19 @@ public static partial class AuditLogActions
     /// <returns>可读的操作描述。</returns>
     public static string Resolve(string method, string route, string? detail)
     {
-        // key：用于查找、加密或签名的键。
+        // 以“HTTP 方法 + 规范化路由”作为查表键，去掉约束后缀后才能命中映射表。
         var key = $"{method} {NormalizeRoute(route)}";
-        // label：保存label值。
+        // 未登记的接口回退为原始方法与路由模板，保持可追溯。
         var label = Labels.TryGetValue(key, out var found) ? found : key;
         return string.IsNullOrWhiteSpace(detail) ? label : $"{label} {detail}";
     }
 
     /// <summary>把摄像头云台连续移动和预置位操作解析为具体、可读的审计动作。</summary>
+    /// <param name="route">匹配到的接口路由。</param>
+    /// <param name="direction">移动方向（枚举数字或英文字符串）。</param>
+    /// <param name="moving">true 开始移动，false 停止移动；null 表示请求未携带。</param>
+    /// <param name="presetId">预置位编号，非预置位操作为 null。</param>
+    /// <returns>包含预置位编号或方向的中文动作描述。</returns>
     public static string ResolvePtz(string route, string? direction, bool? moving, int? presetId)
     {
         if (route.EndsWith("/recall", StringComparison.OrdinalIgnoreCase) && presetId.HasValue)
@@ -94,7 +99,7 @@ public static partial class AuditLogActions
             return $"保存摄像头预置位 {presetId.Value}";
         }
 
-        // directionName：保存名称。
+        // 方向可能以数字枚举或英文名上报，统一转换为中文方向名。
         var directionName = NormalizePtzDirection(direction);
         if (!moving.HasValue || directionName.Length == 0)
         {
@@ -105,7 +110,9 @@ public static partial class AuditLogActions
             : $"停止摄像头{directionName}";
     }
 
-    /// <summary>规范化Ptz Direction并更新对象状态。</summary>
+    /// <summary>把云台方向（数字枚举或英文名）转换为中文方向描述。</summary>
+    /// <param name="direction">原始方向值。</param>
+    /// <returns>中文方向名；无法识别时返回空字符串。</returns>
     private static string NormalizePtzDirection(string? direction)
     {
         if (int.TryParse(direction, out var numericDirection))
@@ -136,24 +143,22 @@ public static partial class AuditLogActions
     /// <summary>旧记录保存的是「方法 + 路由」模板；读取时翻译为可读动作，新记录已直接保存为可读文案。</summary>
     public static string Localize(string action)
     {
-        // separator：保存separator值。
+        // 以第一个空格拆分“方法 路由”形式的历史记录。
         var separator = action.IndexOf(' ');
         if (separator <= 0)
         {
-            // action：保存action值。
+            // 没有空格说明已经是中文文案，原样返回。
             return action;
         }
 
-        // route：保存route值。
+        // 仅翻译 /api/ 开头的路由模板，其他历史文本保持不变。
         var route = action[(separator + 1)..];
         return route.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
             ? Resolve(action[..separator], route, null)
             : action;
     }
 
-    // 去掉路由约束后缀，动作列显示 {mappingId} 而不是 {mappingId:guid}。
-    /// <summary>去掉路由约束后缀的正则表达式，动作列显示 {mappingId} 而不是 {mappingId:guid}。</summary>
-    /// <summary>执行Route Constraint的具体处理。</summary>
+    /// <summary>匹配路由参数约束后缀（如 <c>{mappingId:guid}</c>），用于规范化为 <c>{mappingId}</c>。</summary>
     [GeneratedRegex(@"\{(\w+):[^}]+\}")]
     private static partial Regex RouteConstraint();
 }

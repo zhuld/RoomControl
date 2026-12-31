@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue'
 
+// 列表/面板空状态占位：icon 为线性图标名，title 与 description 说明原因，默认插槽可放操作按钮。
 withDefaults(
   defineProps<{
-    // icon 字段：存放icon对应的状态、配置或业务数据。
     icon?: string
-    // title 字段：存放title对应的状态、配置或业务数据。
     title: string
-    // description 字段：存放description对应的状态、配置或业务数据。
     description?: string
   }>(),
   { icon: 'inbox', description: '' },

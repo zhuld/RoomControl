@@ -2,16 +2,16 @@ using Microsoft.Extensions.Configuration;
 
 namespace RoomControl.Api.Integrations;
 
-/// <summary>表示Media Mtx Configuration相关的数据和职责。</summary>
+/// <summary>读取并校验 MediaMTX 控制 API 的配置地址。</summary>
 public static class MediaMtxConfiguration
 {
-    /// <summary>编译时常量；初始化值为 "Camera:MediaMtxApiUrl"。</summary>
+    /// <summary>配置键：MediaMTX Control API 的基础地址。</summary>
     private const string ApiUrlKey = "Camera:MediaMtxApiUrl";
 
-    /// <summary>获取Api Url。</summary>
+    /// <summary>读取 <c>Camera:MediaMtxApiUrl</c> 并去除末尾斜杠。</summary>
+    /// <exception cref="InvalidOperationException">未配置地址，或地址不是不含查询串/片段的 HTTP/HTTPS 绝对地址。</exception>
     public static string GetApiUrl(IConfiguration configuration)
     {
-        // value：经判断或转换后的单个值。
         var value = configuration[ApiUrlKey]?.Trim();
         if (string.IsNullOrWhiteSpace(value))
         {

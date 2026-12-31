@@ -1,37 +1,37 @@
 import type { CameraRecording } from '../types'
 
-// CameraBrand 类型：限定Camera Brand可用的数据形状或取值。
+// 摄像头品牌；custom 表示直接使用用户填写的完整 RTSP 地址。
 export type CameraBrand = 'custom' | 'hikvision' | 'dahua' | 'uniview' | 'kedacom'
-// CameraStream 类型：限定Camera Stream可用的数据形状或取值。
+// 摄像头码流：主码流或子码流。
 export type CameraStream = 'main' | 'sub'
 
-// isRecordingInterrupted：判断输入是否满足相应条件并返回布尔结果。
+// 判断指定录像是否在列表中且状态为 Failed（即录像中断）。
 export function isRecordingInterrupted(
-  // recordingId 字段：存放关联对象的唯一标识。
+  // 当前录像 ID；为空时视为未中断。
   recordingId: string | null | undefined,
-  // recordings 字段：存放recordings对应的状态、配置或业务数据。
+  // 最近录像列表，只读取 id 与 status。
   recordings: ReadonlyArray<Pick<CameraRecording, 'id' | 'status'>>,
 ): boolean {
   return !!recordingId && recordings.some((recording) => recording.id === recordingId && recording.status === 'Failed')
 }
 
-// CameraAddress 接口：约束Camera Address所需的数据结构及字段类型。
+// 摄像头连接参数，可生成或解析出 RTSP 地址。
 export interface CameraAddress {
-  // brand 字段：存放brand对应的状态、配置或业务数据。
+  // 摄像头品牌。
   brand: CameraBrand
-  // host 字段：存放host对应的状态、配置或业务数据。
+  // 主机地址（不含协议与端口）。
   host: string
-  // port 字段：存放port对应的状态、配置或业务数据。
+  // RTSP 端口，默认 554。
   port: number
-  // channel 字段：存放channel对应的状态、配置或业务数据。
+  // 通道号，从 1 开始。
   channel: number
-  // stream 字段：存放stream对应的状态、配置或业务数据。
+  // 码流类型。
   stream: CameraStream
-  // rtspUrl 字段：存放rtsp Url对应的状态、配置或业务数据。
+  // 品牌为 custom 时使用的完整 RTSP 地址。
   rtspUrl: string
 }
 
-// cameraBrandOptions 常量：保存界面选项及展示元数据。
+// 摄像头品牌下拉选项。
 export const cameraBrandOptions: { value: CameraBrand; label: string }[] = [
   { value: 'hikvision', label: '海康威视' },
   { value: 'dahua', label: '大华' },
@@ -40,7 +40,7 @@ export const cameraBrandOptions: { value: CameraBrand; label: string }[] = [
   { value: 'custom', label: '自定义' },
 ]
 
-// cameraStreamOptions 常量：保存界面选项及展示元数据。
+// 摄像头码流下拉选项。
 export const cameraStreamOptions: { value: CameraStream; label: string }[] = [
   { value: 'main', label: '主码流' },
   { value: 'sub', label: '子码流' },
@@ -50,12 +50,13 @@ export const cameraStreamOptions: { value: CameraStream; label: string }[] = [
 export function cameraRtspUrl(address: CameraAddress): string {
   if (address.brand === 'custom') return address.rtspUrl.trim()
 
-  // base 常量：保存base的当前状态或计算值。
+  // 所有品牌共用的协议、主机与端口前缀。
   const base = `rtsp://${address.host.trim()}:${address.port}`
-  // sub 常量：保存sub的当前状态或计算值。
+  // 子码流标记：各品牌路径中对应的码流编号不同。
   const sub = address.stream === 'sub'
   switch (address.brand) {
     case 'hikvision':
+      // 海康通道号按 通道*100 + 码流(1 主 / 2 子) 编码，如 101/102。
       return `${base}/Streaming/Channels/${address.channel * 100 + (sub ? 2 : 1)}`
     case 'dahua':
       return `${base}/cam/realmonitor?channel=${address.channel}&subtype=${sub ? 1 : 0}`
@@ -68,43 +69,30 @@ export function cameraRtspUrl(address: CameraAddress): string {
 
 // cameraAddressFromUrl：从 RTSP 地址解析摄像头品牌、主机、端口、通道和码流。
 export function cameraAddressFromUrl(rtspUrl: string): CameraAddress {
-  // result 常量：保存result的当前状态或计算值。
+  // 解析失败或非标准地址时回退为 custom，仅保留原始地址。
   const result: CameraAddress = {
-    // brand 字段：存放brand对应的状态、配置或业务数据。
     brand: 'custom',
-    // host 字段：存放host对应的状态、配置或业务数据。
     host: '',
-    // port 字段：存放port对应的状态、配置或业务数据。
     port: 554,
-    // channel 字段：存放channel对应的状态、配置或业务数据。
     channel: 1,
-    // stream 字段：存放stream对应的状态、配置或业务数据。
     stream: 'main',
     rtspUrl,
   }
-  // match 常量：保存match的当前状态或计算值。
+  // 只接受 rtsp://host:port/path 形式，不支持带认证信息或查询参数的地址。
   const match = /^rtsp:\/\/([^:/?#@]+):([0-9]+)\/(.+)$/.exec(rtspUrl)
   if (!match) return result
 
-  // host、portText、path 常量：分别保存解构或声明所得的字段或状态。
   const [, host, portText, path] = match
-  // port 常量：保存port的当前状态或计算值。
   const port = Number(portText)
   if (port < 1 || port > 65535) return result
 
-  // brand 变量：保存brand的当前状态或计算值。
   let brand: CameraBrand = 'custom'
-  // channel 变量：保存channel的当前状态或计算值。
   let channel = 1
-  // stream 变量：保存stream的当前状态或计算值。
   let stream: CameraStream = 'main'
-  // hikvision 常量：保存hikvision的当前状态或计算值。
+  // 按各品牌标准路径匹配，捕获通道号与码流编号。
   const hikvision = /^Streaming\/Channels\/([1-9][0-9]?)(01|02)$/.exec(path)
-  // dahua 常量：保存dahua的当前状态或计算值。
   const dahua = /^cam\/realmonitor\?channel=([1-9][0-9]?)&subtype=([01])$/.exec(path)
-  // uniview 常量：保存uniview的当前状态或计算值。
   const uniview = /^unicast\/c([1-9][0-9]?)\/s([01])\/live$/.exec(path)
-  // kedacom 常量：保存kedacom的当前状态或计算值。
   const kedacom = /^id=([01])$/.exec(path)
   if (hikvision) {
     brand = 'hikvision'
@@ -124,7 +112,7 @@ export function cameraAddressFromUrl(rtspUrl: string): CameraAddress {
   }
 
   if (brand === 'custom') return result
-  // parsed 常量：保存parsed的当前状态或计算值。
+  // 仅当解析结果能按该品牌规则还原出完全一致的地址时才采用，避免误判自定义地址。
   const parsed = { brand, host, port, channel, stream, rtspUrl }
   return cameraRtspUrl(parsed) === rtspUrl ? parsed : result
 }

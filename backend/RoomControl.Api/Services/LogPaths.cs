@@ -3,10 +3,12 @@ namespace RoomControl.Api.Services;
 /// <summary>日志目录解析；生产环境由部署脚本指向数据目录，开发环境落到程序目录下的 logs。</summary>
 public static class LogPaths
 {
-    /// <summary>执行解析或确定Directory处理。</summary>
+    /// <summary>解析日志目录：优先使用配置 Diagnostics:LogDirectory，否则回退到程序目录下的 logs。</summary>
+    /// <param name="configuration">应用配置。</param>
+    /// <returns>规范化为绝对路径的日志目录。</returns>
     public static string ResolveDirectory(IConfiguration configuration)
     {
-        // configured：从配置中读取的值。
+        // 配置了目录则规范化绝对路径，兼容相对路径与首尾空白。
         var configured = configuration["Diagnostics:LogDirectory"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -17,18 +19,20 @@ public static class LogPaths
     }
 
     /// <summary>创建目录并验证可写；失败时返回 false，由调用方降级为仅控制台日志。</summary>
+    /// <param name="path">待准备的日志目录。</param>
+    /// <returns>目录存在且探测文件可写时返回 true。</returns>
+    /// <remarks>通过创建并删除临时探测文件确认实际可写；仅将 I/O 与权限异常视为失败。</remarks>
     public static bool TryPrepareDirectory(string path)
     {
         try
         {
             Directory.CreateDirectory(path);
-            // probe：保存probe值。
+            // 写入并删除临时探测文件，确认目录实际可写而非仅权限位满足。
             var probe = Path.Combine(path, $".write-probe-{Guid.NewGuid():N}");
             File.WriteAllText(probe, "probe");
             File.Delete(probe);
             return true;
         }
-        // exception：当前捕获并用于诊断的异常对象。
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return false;

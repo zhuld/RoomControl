@@ -4,47 +4,38 @@ import {
   densityOptions,
   motionOptions,
   themeOptions,
-  // Density 类型：限定Density可用的数据形状或取值。
   type Density,
-  // MotionPreference 类型：限定Motion Preference可用的数据形状或取值。
   type MotionPreference,
-  // ThemeName 类型：限定Theme Name可用的数据形状或取值。
   type ThemeName,
 } from '../../types'
 import UiIcon from '../ui/UiIcon.vue'
 
+// 由父级传入当前主题、显示密度与动效偏好；修改时只发出事件，由父级持久化并应用。
 defineProps<{
-  // theme 字段：存放theme对应的状态、配置或业务数据。
   theme: ThemeName
-  // density 字段：存放density对应的状态、配置或业务数据。
   density: Density
-  // motion 字段：存放motion对应的状态、配置或业务数据。
   motion: MotionPreference
 }>()
 
-// emit 常量：保存emit的当前状态或计算值。
 const emit = defineEmits<{
-  // themeChanged 字段：存放theme Changed对应的状态、配置或业务数据。
   themeChanged: [theme: ThemeName]
-  // densityChanged 字段：存放density Changed对应的状态、配置或业务数据。
   densityChanged: [density: Density]
-  // motionChanged 字段：存放motion Changed对应的状态、配置或业务数据。
   motionChanged: [motion: MotionPreference]
 }>()
 
 // 「跟随系统」是否正被系统偏好压制，用于给出可操作的解释。
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-// systemReducedMotion 常量：保存system Reduced Motion的响应式界面状态。
+// 跟随系统当前是否开启「减少动态效果」，用于在动效为 auto 时给出提示。
 const systemReducedMotion = ref(reducedMotionQuery.matches)
 
-// handleReducedMotionChange：响应对应事件并同步应用状态。
+// 系统偏好变化时同步响应式状态；组件卸载时移除监听。
 function handleReducedMotionChange(event: MediaQueryListEvent) {
   systemReducedMotion.value = event.matches
 }
 
 reducedMotionQuery.addEventListener('change', handleReducedMotionChange)
 
-// onBeforeUnmount 方法：执行该对象的on Before Unmount操作并更新或返回所需状态。
+// 卸载时解除媒体查询监听，避免重复注册。
 onBeforeUnmount(() => reducedMotionQuery.removeEventListener('change', handleReducedMotionChange))
 </script>
 
