@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
 import { useConfirm } from '../../lib/confirm'
 import { formatDateTime, localDayBounds } from '../../lib/format'
+import { formatMediaTime, parseMediaTime } from '../../lib/mediaTime'
 import { showToast } from '../../lib/toast'
 import type { CameraRecordingListItem, CameraRecordingSegment, CurrentUser, Room, TrashedRecordingSegment } from '../../types'
 import DateField from '../ui/DateField.vue'
@@ -57,6 +58,36 @@ const previewDialog = ref<HTMLDialogElement | null>(null)
 const previewError = ref(false)
 // previewReady 常量：保存preview Ready的响应式界面状态。
 const previewReady = ref(false)
+// 预览播放器与自定义进度控制状态。
+const previewVideo = ref<HTMLVideoElement | null>(null)
+const previewDuration = ref(0)
+const previewCurrentTime = ref(0)
+const previewBuffered = ref(0)
+const previewPlaying = ref(false)
+const previewSeeking = ref(false)
+const previewSeekTime = ref(0)
+const previewRate = ref(1)
+const previewJumpInput = ref('')
+const previewJumpError = ref('')
+// 常用倍速选项；播放速度只作用于当前预览，不写入用户偏好。
+const previewRates = [0.5, 1, 1.25, 1.5, 2] as const
+// 拖动进度条时显示草稿时间，松开后才提交定位，避免大文件拖动期间连续触发 Range 请求。
+const previewDisplayTime = computed(() =>
+  previewSeeking.value ? previewSeekTime.value : previewCurrentTime.value,
+)
+const previewProgress = computed(() =>
+  previewDuration.value > 0 ? Math.min(100, (previewDisplayTime.value / previewDuration.value) * 100) : 0,
+)
+const previewBufferedPercent = computed(() =>
+  previewDuration.value > 0 ? Math.min(100, (previewBuffered.value / previewDuration.value) * 100) : 0,
+)
+const previewTimeLabel = computed(() =>
+  `${formatMediaTime(previewDisplayTime.value)} / ${previewDuration.value > 0 ? formatMediaTime(previewDuration.value) : '--:--'}`,
+)
+const previewSeekStyle = computed(() => ({
+  '--played': `${previewProgress.value}%`,
+  '--buffered': `${previewBufferedPercent.value}%`,
+}))
 // confirmDelete 常量：保存confirm Delete的当前状态或计算值。
 const confirmDelete = useConfirm({ title: '删除录像', actionLabel: '确认删除', tone: 'danger' })
 // confirmStopRecording 常量：保存confirm Stop Recording的当前状态或计算值。
@@ -301,23 +332,144 @@ function statusLabel(value: string) {
   return value
 }
 
-// openPreview：处理与open Preview相关的输入并更新或返回调用方所需状态。
+// openPreview：重置预览控制状态并在弹窗中加载指定录像片段。
 async function openPreview(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
   preview.value = { item, segment }
   previewError.value = false
   previewReady.value = false
+  previewDuration.value = 0
+  previewCurrentTime.value = 0
+  previewBuffered.value = 0
+  previewPlaying.value = false
+  previewSeeking.value = false
+  previewSeekTime.value = 0
+  previewRate.value = 1
+  previewJumpInput.value = ''
+  previewJumpError.value = ''
   await nextTick()
   previewDialog.value?.showModal()
 }
 
-// closePreview：处理与close Preview相关的输入并更新或返回调用方所需状态。
+// closePreview：暂停播放并关闭预览弹窗。
 function closePreview() {
+  previewVideo.value?.pause()
   previewDialog.value?.close()
 }
 
 // previewUrl：处理与preview Url相关的输入并更新或返回调用方所需状态。
 function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
   return `/api/rooms/${item.roomId}/camera/recordings/${item.recording.id}/${segment.id}?preview=true`
+}
+
+// 读取视频元数据后同步总时长、缓冲进度与当前倍速。
+function onPreviewMetadata() {
+  const video = previewVideo.value
+  if (!video) return
+  previewReady.value = true
+  previewDuration.value = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+  previewCurrentTime.value = video.currentTime
+  video.playbackRate = previewRate.value
+  updatePreviewBuffered()
+}
+
+// 时长变化（例如分片 MP4 渐进解析）时刷新总时长。
+function onPreviewDurationChange() {
+  const video = previewVideo.value
+  if (!video) return
+  previewDuration.value = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+}
+
+// 更新已缓冲到的秒数，进度条用不同颜色标出可拖动范围。
+function updatePreviewBuffered() {
+  const video = previewVideo.value
+  if (!video) return
+  previewBuffered.value = video.buffered.length > 0 ? video.buffered.end(video.buffered.length - 1) : 0
+}
+
+// 播放进度更新时同步当前时间与缓冲信息；拖动期间不覆盖草稿时间。
+function onPreviewTimeUpdate() {
+  const video = previewVideo.value
+  if (!video) return
+  if (!previewSeeking.value) previewCurrentTime.value = video.currentTime
+  updatePreviewBuffered()
+}
+
+// 播放/暂停切换；失败时显示播放错误提示。
+function togglePreviewPlay() {
+  const video = previewVideo.value
+  if (!video || !previewReady.value || previewError.value) return
+  if (video.paused || video.ended) {
+    void video.play().catch(() => {
+      previewError.value = true
+    })
+  } else {
+    video.pause()
+  }
+}
+
+// 将播放位置定位到指定秒数（自动限制在 0 与总时长之间）。
+function seekPreviewTo(seconds: number) {
+  const video = previewVideo.value
+  if (!video) return
+  const duration = previewDuration.value > 0
+    ? previewDuration.value
+    : Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+  if (duration <= 0) return
+  const target = Math.min(Math.max(seconds, 0), duration)
+  video.currentTime = target
+  previewCurrentTime.value = target
+  previewSeekTime.value = target
+  previewSeeking.value = false
+  previewJumpError.value = ''
+}
+
+// 快进/快退指定秒数。
+function skipPreview(deltaSeconds: number) {
+  const video = previewVideo.value
+  if (!video || !previewReady.value || previewError.value) return
+  seekPreviewTo(video.currentTime + deltaSeconds)
+}
+
+// 拖动进度条时只更新草稿时间，松开后再真正定位。
+function onPreviewSeekInput(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  previewSeeking.value = true
+  previewSeekTime.value = Number.isFinite(value) ? value : 0
+}
+
+// 提交进度条拖动结果。
+function commitPreviewSeek() {
+  if (!previewSeeking.value) return
+  seekPreviewTo(previewSeekTime.value)
+}
+
+// 设置播放倍速并立即应用到视频元素。
+function setPreviewRate(rate: number) {
+  previewRate.value = rate
+  if (previewVideo.value) previewVideo.value.playbackRate = rate
+}
+
+// 解析“跳转到”输入框并定位；越界或格式错误给出明确中文提示。
+function submitPreviewJump() {
+  const raw = previewJumpInput.value.trim()
+  if (!raw) {
+    previewJumpError.value = '请输入要跳转的时间，例如 12:34 或 1:02:03。'
+    return
+  }
+  const seconds = parseMediaTime(raw)
+  if (seconds === null) {
+    previewJumpError.value = '时间格式无效，请输入如 12:34 或 1:02:03。'
+    return
+  }
+  if (!previewReady.value || previewDuration.value <= 0) {
+    previewJumpError.value = '视频时长尚未读取完成，请稍候再试。'
+    return
+  }
+  if (seconds > previewDuration.value + 0.5) {
+    previewJumpError.value = `超过视频总时长 ${formatMediaTime(previewDuration.value)}。`
+    return
+  }
+  seekPreviewTo(seconds)
 }
 </script>
 
@@ -471,9 +623,53 @@ function previewUrl(item: CameraRecordingListItem, segment: CameraRecordingSegme
           <UiIcon name="x" :size="16"/>
         </button>
       </header>
-      <video controls preload="metadata" playsinline :src="previewUrl(preview.item, preview.segment)"
-        :aria-label="`${fileName(preview.segment.fileName)} 视频预览`" @loadedmetadata="previewReady = true"
-        @error="previewError = true" />
+      <div class="recording-preview-player">
+        <video ref="previewVideo" preload="metadata" playsinline :src="previewUrl(preview.item, preview.segment)"
+          :aria-label="`${fileName(preview.segment.fileName)} 视频预览`" @loadedmetadata="onPreviewMetadata"
+          @durationchange="onPreviewDurationChange" @timeupdate="onPreviewTimeUpdate" @progress="updatePreviewBuffered"
+          @play="previewPlaying = true" @pause="previewPlaying = false" @ended="previewPlaying = false"
+          @error="previewError = true" @click="togglePreviewPlay" />
+        <div v-if="!previewError" class="recording-preview-controls">
+          <div class="recording-preview-progress">
+            <input class="recording-seek" type="range" min="0" :max="previewDuration || 0" step="0.1"
+              :value="previewDisplayTime" :style="previewSeekStyle" :disabled="!previewReady || previewDuration <= 0"
+              aria-label="播放进度" @input="onPreviewSeekInput" @change="commitPreviewSeek" />
+            <span class="recording-preview-time">{{ previewTimeLabel }}</span>
+          </div>
+          <div class="recording-preview-controls-row">
+            <div class="recording-preview-transport">
+              <button type="button" class="btn btn-quiet btn-icon"
+                :disabled="!previewReady || previewDuration <= 0 || previewError"
+                :aria-label="previewPlaying ? '暂停' : '播放'" :title="previewPlaying ? '暂停' : '播放'"
+                @click="togglePreviewPlay">
+                <UiIcon :name="previewPlaying ? 'pause' : 'play'" :size="16" />
+              </button>
+              <button type="button" class="btn btn-quiet btn-sm"
+                :disabled="!previewReady || previewDuration <= 0 || previewError" aria-label="后退 10 秒"
+                @click="skipPreview(-10)">−10 秒</button>
+              <button type="button" class="btn btn-quiet btn-sm"
+                :disabled="!previewReady || previewDuration <= 0 || previewError" aria-label="前进 10 秒"
+                @click="skipPreview(10)">+10 秒</button>
+            </div>
+            <div class="recording-preview-options">
+              <div class="recording-preview-rate" role="group" aria-label="播放速度">
+                <button v-for="rate in previewRates" :key="rate" type="button"
+                  :class="{ 'is-active': previewRate === rate }" :aria-pressed="previewRate === rate"
+                  :aria-label="`${rate} 倍速`" @click="setPreviewRate(rate)">{{ rate }}×</button>
+              </div>
+              <form class="recording-preview-jump" @submit.prevent="submitPreviewJump">
+                <label for="recording-preview-jump-input">跳转到</label>
+                <input id="recording-preview-jump-input" v-model="previewJumpInput" class="input"
+                  placeholder="分:秒 或 时:分:秒" autocomplete="off" :disabled="!previewReady || previewDuration <= 0"
+                  @input="previewJumpError = ''" />
+                <button type="submit" class="btn btn-outline btn-sm"
+                  :disabled="!previewReady || previewDuration <= 0">跳转</button>
+              </form>
+            </div>
+          </div>
+          <p v-if="previewJumpError" class="recording-preview-jump-error" role="alert">{{ previewJumpError }}</p>
+        </div>
+      </div>
       <p v-if="previewError" class="recording-preview-error" role="alert">
         视频无法播放。你可以下载录像文件后再试。
       </p>
