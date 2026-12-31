@@ -68,32 +68,38 @@ internal static class PublicEndpoints
             UserService userService,
             LoginThrottle loginThrottle,
             MediaMtxPlaybackTokenStore playbackTokens,
+            MediaMtxRelayTokenStore relayTokens,
             ControlDbContext db,
             IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
-            // MediaMTX v1.23 起弃用 authHTTPExclude，管理接口鉴权也统一回调到本端点。
-            // 与原排除规则保持一致：放行 api / metrics / pprof 动作，其访问控制依赖 Control API 仅监听回环地址。
+            var isLocalRequest = context.Connection.RemoteIpAddress is { } remoteAddress &&
+                IPAddress.IsLoopback(remoteAddress);
+            // 默认只接受同机 MediaMTX 回调；跨主机部署需显式启用 AllowRemoteAuth 且必须使用 HTTPS。
+            var allowRemoteAuth = configuration.GetValue("Camera:MediaMtx:AllowRemoteAuth", false);
+            // 来源传输安全校验必须先于所有动作放行，包括 api / metrics / pprof 管理动作。
+            if (!isLocalRequest && (!allowRemoteAuth || !context.Request.IsHttps))
+            {
+                return Results.Unauthorized();
+            }
+
+            // MediaMTX v1.23 起弃用 authHTTPExclude，管理接口鉴权也统一回调到本端点；
+            // 仅在通过来源与传输校验后放行管理动作，其访问控制仍依赖 Control API 仅监听回环地址。
             var action = request.Action?.ToLowerInvariant();
             if (action is "api" or "metrics" or "pprof")
             {
                 return Results.Ok();
             }
 
-            var isLocalRequest = context.Connection.RemoteIpAddress is { } remoteAddress &&
-                IPAddress.IsLoopback(remoteAddress);
-            // 默认只接受同机 MediaMTX 回调；跨主机部署需显式启用 AllowRemoteAuth 且必须使用 HTTPS。
-            var allowRemoteAuth = configuration.GetValue("Camera:MediaMtx:AllowRemoteAuth", false);
             var isWebRtcRead = string.Equals(action, "read", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(request.Protocol, "webrtc", StringComparison.OrdinalIgnoreCase);
-            // 录像路径经 MediaMTX 本机回环 RTSP 读取预览路径；仅接受回环来源 IP 且无凭据的 RTSP 读请求。
+            // 录像路径经 MediaMTX 本机回环 RTSP 读取预览路径；除回环来源 IP 外还必须携带按教室绑定的中转令牌。
             var isLocalRtspRelayRead = string.Equals(action, "read", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(request.Protocol, "rtsp", StringComparison.OrdinalIgnoreCase) &&
                 IPAddress.TryParse(request.Ip, out var sourceIp) &&
                 IPAddress.IsLoopback(sourceIp);
-            // 同时校验来源传输安全、请求动作/协议、路径格式及教室摄像头配置，任一不满足都按未授权处理。
-            if ((!isLocalRequest && (!allowRemoteAuth || !context.Request.IsHttps)) ||
-                !(isWebRtcRead || isLocalRtspRelayRead) ||
+            // 同时校验请求动作/协议、路径格式及教室摄像头配置，任一不满足都按未授权处理。
+            if (!(isWebRtcRead || isLocalRtspRelayRead) ||
                 !TryGetRoomId(request.Path, out var roomId) ||
                 !await db.Rooms.AsNoTracking().AnyAsync(
                     room => room.Id == roomId &&
@@ -103,13 +109,17 @@ internal static class PublicEndpoints
                 return Results.Unauthorized();
             }
 
-            // 录像中转读取仅依赖本机回环来源校验，不参与播放令牌与账号密码验证。
+            var query = QueryHelpers.ParseQuery(request.Query ?? string.Empty);
+
+            // 录像中转读取必须校验服务端签发的教室绑定令牌，不能仅凭自报回环 IP 放行。
             if (isLocalRtspRelayRead)
             {
-                return Results.Ok();
+                return query.TryGetValue("roomControlRelayToken", out var relayValues) &&
+                    relayValues.Count == 1 &&
+                    relayTokens.Validate(roomId, relayValues[0])
+                        ? Results.Ok()
+                        : Results.Unauthorized();
             }
-
-            var query = QueryHelpers.ParseQuery(request.Query ?? string.Empty);
             if (query.TryGetValue("roomControlToken", out var tokenValues))
             {
                 // 只要携带了 roomControlToken 就按令牌路径鉴权，令牌非法时不再回退到用户名密码。

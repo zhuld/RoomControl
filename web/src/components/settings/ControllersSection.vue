@@ -743,9 +743,11 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
             </label>
             <template v-else>
               <label class="field">
-                摄像头地址
-                <input name="cameraHost" v-model.trim="cameraForm.host" class="input" placeholder="IP 地址或主机名"
-                  :maxlength="MAX_HOST_LENGTH" pattern="[A-Za-z0-9][A-Za-z0-9.-]*" required autocomplete="off" />
+                摄像头地址（IPv4）
+                <input name="cameraHost" v-model.trim="cameraForm.host" class="input" placeholder="例如 192.168.1.64"
+                  :maxlength="MAX_HOST_LENGTH"
+                  pattern="((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+                  required autocomplete="off" />
               </label>
               <label class="field">
                 RTSP 端口

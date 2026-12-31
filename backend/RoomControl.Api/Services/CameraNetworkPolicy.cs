@@ -29,24 +29,31 @@ public static class CameraNetworkPolicy
 
         if (address.AddressFamily == AddressFamily.InterNetworkV6)
         {
-            // IPv4 兼容的旧式 IPv6（::/96）可编码回环等地址，统一拒绝；映射地址已在上方还原。
             var ipv6 = address.GetAddressBytes();
-            var isIpv4Compatible = true;
-            for (var i = 0; i < 12; i++)
+            // 前 8 字节为 0 覆盖 IPv4 兼容（::/96）、IPv4 映射（::ffff:0:0/96）与 IPv4 翻译等保留前缀。
+            var hasZeroPrefix64 = true;
+            for (var i = 0; i < 8; i++)
             {
                 if (ipv6[i] != 0)
                 {
-                    isIpv4Compatible = false;
+                    hasZeroPrefix64 = false;
                     break;
                 }
             }
+            // 同时拦截可内嵌 IPv4 的过渡机制：NAT64（64:ff9b::/96、64:ff9b:1::/48）、6to4（2002::/16）、Teredo（2001::/32）。
+            var isNat64 = ipv6[0] == 0x00 && ipv6[1] == 0x64 && ipv6[2] == 0xff && ipv6[3] == 0x9b;
+            var is6To4 = ipv6[0] == 0x20 && ipv6[1] == 0x02;
+            var isTeredo = ipv6[0] == 0x20 && ipv6[1] == 0x01 && ipv6[2] == 0x00 && ipv6[3] == 0x00;
 
             return IPAddress.IsLoopback(address)
                 || address.Equals(IPAddress.IPv6Any)
                 || address.IsIPv6LinkLocal
                 || address.IsIPv6Multicast
                 || address.IsIPv6SiteLocal
-                || isIpv4Compatible;
+                || hasZeroPrefix64
+                || isNat64
+                || is6To4
+                || isTeredo;
         }
 
         // 非 IP 地址族一律拒绝，防止未来新增地址类型绕过。

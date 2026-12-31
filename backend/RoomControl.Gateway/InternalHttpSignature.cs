@@ -229,12 +229,33 @@ public static class InternalHttpAuthenticationExtensions
         var requestCount = 0L;
         // 内部接口只传输小体积命令与目录查询，限制请求体避免在验签前被大包占用内存。
         const long maxInternalBodyBytes = 1024 * 1024;
+        // 每个来源地址每分钟最多接受的内部请求数，避免未认证请求驱动请求体缓冲与哈希计算。
+        const int maxRequestsPerMinute = 1200;
+        var rateWindows = new ConcurrentDictionary<string, RateWindow>(StringComparer.Ordinal);
         return app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments(prefix))
             {
                 await next(context);
                 return;
+            }
+
+            // 在读取请求体与验签前先做轻量级固定窗口限流。
+            var nowSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var rateKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var window = rateWindows.GetOrAdd(rateKey, _ => new RateWindow { WindowStart = nowSeconds });
+            lock (window)
+            {
+                if (nowSeconds - window.WindowStart >= 60)
+                {
+                    window.WindowStart = nowSeconds;
+                    window.Count = 0;
+                }
+                if (++window.Count > maxRequestsPerMinute)
+                {
+                    context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    return;
+                }
             }
 
             if (context.Request.ContentLength is > maxInternalBodyBytes)
@@ -331,5 +352,12 @@ public static class InternalHttpAuthenticationExtensions
         var expectedBytes = Encoding.UTF8.GetBytes(expected);
         return providedBytes.Length == expectedBytes.Length &&
             CryptographicOperations.FixedTimeEquals(providedBytes, expectedBytes);
+    }
+
+    /// <summary>内部接口按来源计数的固定时间窗口限流状态。</summary>
+    private sealed class RateWindow
+    {
+        public long WindowStart;
+        public int Count;
     }
 }

@@ -132,6 +132,10 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
+            if (request.BuildingIds is null)
+            {
+                throw new ArgumentException("楼栋排序列表必须包含全部楼栋且不得重复。");
+            }
             var buildings = await db.Buildings
                 .Where(building => request.BuildingIds.Contains(building.Id))
                 .ToListAsync(cancellationToken);

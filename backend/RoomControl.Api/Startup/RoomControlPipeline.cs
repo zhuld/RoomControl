@@ -160,29 +160,23 @@ public static class RoomControlPipeline
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
-                // 仅摄像头 WebRTC 重定向端点允许同源 iframe 嵌入，其余页面禁止被嵌入。
-                var isCameraPlaybackRedirect =
-                    context.Request.Path.StartsWithSegments("/api/rooms") &&
-                    context.Request.Path.Value?.EndsWith("/camera/webrtc", StringComparison.OrdinalIgnoreCase) == true;
-                var mediaMtxOrigin = GetMediaMtxOrigin(
-                    app.Configuration["Camera:MediaMtxWebRtcUrl"],
-                    context);
                 headers["X-Content-Type-Options"] = "nosniff";
-                headers["X-Frame-Options"] = isCameraPlaybackRedirect ? "SAMEORIGIN" : "DENY";
+                headers["X-Frame-Options"] = "DENY";
                 headers["Referrer-Policy"] = "no-referrer";
                 // 跨源隔离：页面、脚本与接口都不应被外部文档嵌入或跨源读取。
                 headers["Cross-Origin-Opener-Policy"] = "same-origin";
                 headers["Cross-Origin-Resource-Policy"] = "same-origin";
                 headers["X-Permitted-Cross-Domain-Policies"] = "none";
+                // 摄像头已改为同源 WHEP 代理，不再嵌入 MediaMTX 页面；全部响应禁止被 iframe 嵌入。
                 // 前端由同源静态资源构成，SignalR 走同源 WebSocket；默认只允许同源连接，
                 // 避免 CSP 形同虚设地放行任意 ws/wss 主机。特殊代理场景可用配置显式放宽。
                 headers["Content-Security-Policy"] =
                     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
                     "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; " +
-                    $"frame-src 'self' {mediaMtxOrigin}; " +
+                    "frame-src 'self'; " +
                     $"connect-src {BuildConnectSources(context, allowAnyWebSocket, allowedConnectSources)}; " +
                     $"object-src 'none'; base-uri 'self'; " +
-                    $"frame-ancestors {(isCameraPlaybackRedirect ? "'self'" : "'none'")}; form-action 'self'";
+                    "frame-ancestors 'none'; form-action 'self'";
                 headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
                 // 仅在 TLS 终止后的请求上声明 HSTS，纯 HTTP 局域网部署保持兼容。
                 if (context.Request.IsHttps)
@@ -199,23 +193,6 @@ public static class RoomControlPipeline
             });
             await next();
         });
-    }
-
-    /// <summary>获取 MediaMTX 播放页的 Origin；未配置时按当前主机与默认 WebRTC 端口推断。</summary>
-    /// <param name="configuredUrl">配置的 MediaMTX WebRTC 地址，可为空。</param>
-    /// <param name="context">当前请求上下文，用于推断协议与主机。</param>
-    /// <returns>合法的 http/https Origin；配置无效时返回 <c>'none'</c>。</returns>
-    private static string GetMediaMtxOrigin(string? configuredUrl, HttpContext context)
-    {
-        // 未配置地址时假定 MediaMTX 与本服务同主机并监听默认 8889 端口。
-        var fallbackScheme = context.Request.IsHttps ? "https" : "http";
-        var url = string.IsNullOrWhiteSpace(configuredUrl)
-            ? $"{fallbackScheme}://{context.Request.Host.Host}:8889"
-            : configuredUrl.Trim();
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-            uri.Scheme is "http" or "https"
-                ? uri.GetLeftPart(UriPartial.Authority)
-                : "'none'";
     }
 
     /// <summary>拒绝来自非同源页面的 API 与 SignalR 请求，作为 SameSite Cookie 之外的 CSRF 纵深防护。</summary>
@@ -328,13 +305,12 @@ public static class RoomControlPipeline
         }
 
         var sources = new List<string> { "'self'" };
-        // host：目标主机名或 IP 地址。
+        // host：目标主机名或 IP 地址；只接受合法主机头，避免异常字符污染 CSP 指令。
         var host = context.Request.Host.Value;
-        if (!string.IsNullOrWhiteSpace(host))
+        if (!string.IsNullOrWhiteSpace(host) &&
+            Uri.TryCreate($"{(context.Request.IsHttps ? "wss" : "ws")}://{host}", UriKind.Absolute, out var webSocketOrigin))
         {
-            // 同源 WebSocket 的协议需与页面协议对应（HTTPS 用 wss，HTTP 用 ws）。
-            var scheme = context.Request.IsHttps ? "wss" : "ws";
-            sources.Add($"{scheme}://{host}");
+            sources.Add(webSocketOrigin.GetLeftPart(UriPartial.Authority));
         }
         sources.AddRange(
             allowedConnectSources

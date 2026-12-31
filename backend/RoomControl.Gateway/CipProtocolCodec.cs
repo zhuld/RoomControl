@@ -151,6 +151,13 @@ public static class CipProtocolCodec
                 return null;
             }
 
+            // 校验长度字段与类型字节：payload[3] 表示除前 4 字节前缀外的剩余长度，payload[4] 固定为 0x34。
+            // 避免把截断或尾部携带任意 ASCII 的畸形报文当作有效串口状态。
+            if (serialPayload[3] != serialPayload.Length - 4 || serialPayload[4] != 0x34)
+            {
+                return null;
+            }
+
             // 串口 Join 编号为 payload[5..6] 的大端 16 位索引，对外加 1；文本从 payload[8] 开始。
             var serialJoin = ((serialPayload[5] << 8) | serialPayload[6]) + 1;
             var serialValue = serialPayload.AsSpan(8);

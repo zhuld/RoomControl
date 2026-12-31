@@ -136,6 +136,20 @@ public sealed class ControlHubTests
         Assert.False(fixture.Context.Aborted);
     }
 
+    /// <summary>超过绝对会话寿命的 Cookie 建立的 SignalR 长连接在下次操作时必须被中止。</summary>
+    [Fact]
+    public async Task JoinRoom_AbortsConnectionAfterAbsoluteSessionLifetime()
+    {
+        var expiredIssued = DateTimeOffset.UtcNow.AddDays(-2).ToUnixTimeSeconds().ToString(
+            System.Globalization.CultureInfo.InvariantCulture);
+        await using var fixture = await ControlHubFixture.CreateAsync(isActive: true, expiredIssued);
+
+        await fixture.CreateHub().JoinRoom(Guid.NewGuid());
+
+        Assert.True(fixture.Context.Aborted);
+        Assert.Empty(fixture.Groups.Added);
+    }
+
     /// <summary>执行移除Invalid_Aborts Admin Subscriber Without Admin Role处理。</summary>
     [Fact]
     public async Task RemoveInvalid_AbortsAdminSubscriberWithoutAdminRole()
@@ -147,10 +161,10 @@ public sealed class ControlHubTests
         await hub.OnConnectedAsync();
         fixture.Connections.RequireAdmin(fixture.Context.ConnectionId);
 
-        Assert.Equal(0, fixture.Connections.RemoveInvalid((_, _) => (true, true)));
+        Assert.Equal(0, fixture.Connections.RemoveInvalid((_, _, _, _) => (true, true)));
         Assert.False(fixture.Context.Aborted);
 
-        Assert.Equal(1, fixture.Connections.RemoveInvalid((_, _) => (true, false)));
+        Assert.Equal(1, fixture.Connections.RemoveInvalid((_, _, _, _) => (true, false)));
         Assert.True(fixture.Context.Aborted);
     }
 
@@ -165,7 +179,8 @@ public sealed class ControlHubTests
             SqliteConnection connection,
             UserService service,
             RealtimeConnectionRegistry connections,
-            Guid userId)
+            Guid userId,
+            string? sessionIssued)
         {
             _connection = connection;
             Service = service;
@@ -173,7 +188,7 @@ public sealed class ControlHubTests
             UserId = userId;
             // session：保存session值。
             var session = service.GetActiveSession("ops");
-            Context = new TestCallerContext("ops", session?.SecurityStamp);
+            Context = new TestCallerContext("ops", session?.SecurityStamp, sessionIssued);
             Groups = new TestGroupManager();
         }
 
@@ -189,7 +204,7 @@ public sealed class ControlHubTests
         public TestGroupManager Groups { get; }
 
         /// <summary>创建Create。</summary>
-        public static async Task<ControlHubFixture> CreateAsync(bool isActive)
+        public static async Task<ControlHubFixture> CreateAsync(bool isActive, string? sessionIssued = null)
         {
             // 共享内存 SQLite 连接使测试中的 UserService 和 Hub 使用同一份账号数据。
             var connection = new SqliteConnection("Data Source=:memory:");
@@ -210,7 +225,7 @@ public sealed class ControlHubTests
             // user：保存user值。
             var user = service.CreateUser(
                 new CreateUserRequest("ops", "secret123456", UserRoleExtensions.OperatorName, isActive));
-            return new ControlHubFixture(connection, service, connections, user.Id);
+            return new ControlHubFixture(connection, service, connections, user.Id, sessionIssued);
         }
 
         /// <summary>创建Hub。</summary>
@@ -222,18 +237,25 @@ public sealed class ControlHubTests
 
     /// <summary>表示Test Caller Context相关的数据和职责。</summary>
     /// <summary>验证Test Caller Context对应的测试场景及约束。</summary>
-    private sealed class TestCallerContext(string username, string? securityStamp) : HubCallerContext
+    private sealed class TestCallerContext(string username, string? securityStamp, string? sessionIssued = null)
+        : HubCallerContext
     {
         /// <summary>保存所属实例的user状态。</summary>
-        private readonly ClaimsPrincipal _user =
-            new(new ClaimsIdentity(
-                securityStamp is null
-                    ? [new Claim(ClaimTypes.Name, username)]
-                    : [
-                        new Claim(ClaimTypes.Name, username),
-                        new Claim(UserService.SecurityStampClaimType, securityStamp),
-                    ],
-                "test"));
+        private readonly ClaimsPrincipal _user = CreateUser(username, securityStamp, sessionIssued);
+
+        private static ClaimsPrincipal CreateUser(string username, string? securityStamp, string? sessionIssued)
+        {
+            var claims = new List<Claim> { new(ClaimTypes.Name, username) };
+            if (securityStamp is not null)
+            {
+                claims.Add(new Claim(UserService.SecurityStampClaimType, securityStamp));
+            }
+            if (sessionIssued is not null)
+            {
+                claims.Add(new Claim(UserService.SessionIssuedClaimType, sessionIssued));
+            }
+            return new ClaimsPrincipal(new ClaimsIdentity(claims, "test"));
+        }
 
         /// <summary>获取或设置Aborted的当前值。</summary>
         public bool Aborted { get; private set; }

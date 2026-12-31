@@ -2006,36 +2006,6 @@
         }
       }
     },
-    "/api/rooms/{roomId}/camera/webrtc": {
-      "get": {
-        "tags": [
-          "RoomControl.Api"
-        ],
-        "parameters": [
-          {
-            "name": "roomId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "controls",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "302": {
-            "description": "Found"
-          }
-        }
-      }
-    },
     "/api/rooms/{roomId}/camera/whep": {
       "post": {
         "tags": [

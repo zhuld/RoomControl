@@ -26,7 +26,7 @@ public sealed class RemoteMediaServiceTests
             return true;
         }, CancellationToken.None);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var start = media.StartAsync(roomId, "admin", Guid.NewGuid(), CancellationToken.None);
+        var start = media.StartAsync(roomId, "admin", Guid.NewGuid(), "test-relay-token", CancellationToken.None);
         Assert.False(start.IsCompleted);
         Assert.Equal(1, handler.CallCount);
         release.SetResult();

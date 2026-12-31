@@ -100,17 +100,37 @@ public sealed class HttpsEnforcementMiddlewareTests
         Assert.True(nextCalled);
     }
 
+    /// <summary>开启 RequireHttps 后即使回环地址的非 HTTPS 请求也必须被拒绝。</summary>
+    [Fact]
+    public async Task Production_RequireHttpsRejectsLoopbackHttp()
+    {
+        var nextCalled = false;
+        var middleware = CreateMiddleware("Production", allowInsecureHttp: false, () => nextCalled = true, requireHttps: true);
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = "http";
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        context.RequestServices = services;
+
+        await middleware.InvokeAsync(context);
+
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+    }
+
     /// <summary>创建Middleware。</summary>
     private static HttpsEnforcementMiddleware CreateMiddleware(
         string environmentName,
         bool allowInsecureHttp,
-        Action nextCalled)
+        Action nextCalled,
+        bool requireHttps = false)
     {
         // configuration：保存configuration值。
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Authentication:AllowInsecureHttp"] = allowInsecureHttp.ToString()
+                ["Authentication:AllowInsecureHttp"] = allowInsecureHttp.ToString(),
+                ["Authentication:RequireHttps"] = requireHttps.ToString()
             })
             .Build();
         // environment：保存environment值。

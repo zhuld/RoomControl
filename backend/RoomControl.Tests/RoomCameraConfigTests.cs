@@ -10,7 +10,7 @@ public sealed class RoomCameraConfigTests
     [InlineData("rtsp://192.168.1.64:554/stream")]
     [InlineData("rtsp://10.0.0.10:8554/live/main")]
     [InlineData("rtsp://172.16.5.4:554/live")]
-    [InlineData("rtsp://camera.example.com:554/cam/realmonitor")]
+    [InlineData("rtsp://192.168.1.100:554/cam/realmonitor")]
     /// <summary>应用Rtsp_Allows Lan Cameras并更新当前状态。</summary>
     [InlineData("rtsp://192.168.1.64:554/cam/realmonitor?channel=2&subtype=1")]
     /// <summary>应用Rtsp_Allows Lan Cameras并更新当前状态。</summary>
@@ -35,6 +35,8 @@ public sealed class RoomCameraConfigTests
     [InlineData("rtsp://0.0.0.0:554/stream")]
     [InlineData("rtsp://224.0.0.1:554/stream")]
     [InlineData("rtsp://[::1]:554/stream")]
+    [InlineData("rtsp://camera.example.com:554/stream")]
+    [InlineData("rtsp://localhost:554/stream")]
     [InlineData("http://192.168.1.64/stream")]
     [InlineData("rtsp://admin:pwd@192.168.1.64/stream")]
     [InlineData("rtsp://192.168.1.64/stream?password=pwd")]

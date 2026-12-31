@@ -166,6 +166,7 @@ public sealed class CameraRecordingService(
     /// <param name="roomId">教室主键。</param>
     /// <param name="actor">发起录像的用户名，用于审计。</param>
     /// <param name="ownerUserId">发起用户主键，非管理员只能删除自己拥有的录像。</param>
+    /// <param name="relayToken">录像中转读取令牌，写入 MediaMTX 录像源地址查询串。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>启动后的最新教室录像状态。</returns>
     /// <remarks>
@@ -176,6 +177,7 @@ public sealed class CameraRecordingService(
         Guid roomId,
         string actor,
         Guid ownerUserId,
+        string relayToken,
         CancellationToken cancellationToken)
     {
         await coordinator.WaitAsync(cancellationToken);
@@ -213,7 +215,7 @@ public sealed class CameraRecordingService(
                     room.CameraUsername,
                     cameraPassword,
                     cancellationToken);
-                await mediaMtx.SetRecordingAsync(roomId, recordPath, cancellationToken);
+                await mediaMtx.SetRecordingAsync(roomId, recordPath, relayToken, cancellationToken);
             }
             catch
             {
@@ -247,14 +249,16 @@ public sealed class CameraRecordingService(
 
     /// <summary>停止教室当前录像会话：通知 MediaMTX 停止并扫描片段后将会话置为已完成或失败。</summary>
     /// <param name="roomId">教室主键。</param>
+    /// <param name="access">当前用户权限；非管理员只能停止自己发起的录像。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>停止后的最新教室录像状态。</returns>
+    /// <returns>停止后的最新教室录像状态；无权限停止他人录像时返回 null。</returns>
     /// <remarks>
     /// 若 MediaMTX 中当前会话配置已缺失或与记录的会话目录不匹配，说明录制异常中断，
     /// 仍会扫描残留片段并把会话记为 <see cref="CameraRecordingStatus.Failed"/>。
     /// </remarks>
-    public async Task<CameraRecordingStatusResponse> StopAsync(
+    public async Task<CameraRecordingStatusResponse?> StopAsync(
         Guid roomId,
+        RecordingAccess access,
         CancellationToken cancellationToken)
     {
         await coordinator.WaitAsync(cancellationToken);
@@ -269,6 +273,8 @@ public sealed class CameraRecordingService(
                 .OrderByDescending(item => item.StartedAtUtc)
                 .FirstOrDefaultAsync(cancellationToken)
                 ?? throw new KeyNotFoundException("该教室当前没有正在进行的录像。");
+            if (!access.IsAdmin && recording.OwnerUserId != access.UserId)
+                return null;
             var sessionDirectory = GetSessionDirectory(recording);
             // 先确认 MediaMTX 中运行的仍是本会话，再停止；停止失败视为会话异常终止。
             var active = await mediaMtx.IsRecordingAsync(roomId, sessionDirectory, cancellationToken);

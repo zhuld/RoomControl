@@ -117,11 +117,11 @@ paths: {}
 
 非 Windows 服务部署且由 Tray 启动平台时，手动录像优先使用 Tray 程序「设置 → 录像目录」指定的路径；留空时使用 `RecordingStorage__Root` 或 `Camera__RecordingRoot` 部署配置，仍未配置时保存在核心数据库文件所在目录的 `recordings` 子目录。新安装默认配置为所选盘符的 `RoomControl\Recordings`，Windows 服务同样使用部署配置。修改后需重启平台，仅影响新录像。录像目录不能含 `%`，以免被 MediaMTX 解释为路径模板。已有和正在录制的录像仍保存在原位置，不自动迁移；升级前产生的录像仍使用原先的应用内容目录 `data\recordings`（或原 `Camera__RecordingRoot` 配置），升级后请保留该部署配置与目录。新片段文件名为「楼栋_楼层_教室_时间.mp4」；文件系统不允许的字符会替换为下划线，名称组合超过文件系统长度限制时无法开始录制。旧录像不会自动改名。媒体数据库快照不包含视频文件，需另外备份所有使用过的录像目录；整体备份还应包含 Data Protection 密钥环。
 
-若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 应设置为浏览器可访问的播放服务基础地址，例如 `http://192.168.1.10:8889`。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
+若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 是服务端访问 MediaMTX WebRTC/WHEP 的基础地址；未配置时固定使用本机 `http://127.0.0.1:8889`，不会使用客户端 `Host` 头。同机部署保持默认即可；MediaMTX 位于其他主机时设置为 API 主机可访问的 MediaMTX 基础地址（例如 `http://192.168.1.10:8889`）。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
 
-WebRTC 播放通过短时、限定到单间教室的令牌复用当前 RoomControl 会话，不会再次提示输入密码；令牌最长有效 8 小时，账号停用、角色降为 viewer 或密码更改后，后续播放鉴权会立即失效。只有管理员和操作员可以播放。MediaMTX HTTP 鉴权回调仍须保留；同机部署可通过本机 HTTP 回调，若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输播放令牌。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。升级时部署脚本保留现有 `mediamtx.yml`，需将上述鉴权与回环 RTSP 设置合并到现有配置；不要移除 `rtspAddress`、`authMethod` 或 `authHTTPAddress`。MediaMTX v1.23.0 已弃用 `authHTTPExclude`，`api`、`metrics`、`pprof` 动作由 RoomControl 鉴权回调直接放行，新配置不再需要该参数；旧配置保留它仍可运行但会输出弃用警告。
+WebRTC 播放通过同源 WHEP 代理与短时、限定到单间教室的令牌复用当前 RoomControl 会话，浏览器地址与代理日志中不再暴露播放令牌，旧 `/api/rooms/{roomId}/camera/webrtc` 重定向端点已移除。只有管理员和操作员可以播放；同一账号并发 WHEP 会话和令牌数量均有限制。MediaMTX HTTP 鉴权回调仍须保留；同机部署可通过本机 HTTP 回调，若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输播放令牌。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。MediaMTX v1.23.0 已弃用 `authHTTPExclude`，`api`、`metrics`、`pprof` 管理动作也必须通过来源与传输校验后才由 RoomControl 鉴权回调放行，新配置不再需要该参数；旧配置保留它仍可运行但会输出弃用警告。
 
-手动录像使用独立的 MediaMTX 录像路径 `recording-{教室Id}`，通过本机回环 RTSP（`127.0.0.1:8554`）读取预览路径 `room-{教室Id}`，不会为录制再次连接摄像头，也不会修改或重建正在预览的路径。因此开始/停止录像不会断开 WebRTC 预览；停止录像只删除独立录像路径。鉴权回调仅允许本机回环来源的 RTSP 读取，RTSP 监听地址必须固定为 `127.0.0.1:8554`，不要暴露到网络。
+手动录像使用独立的 MediaMTX 录像路径 `recording-{教室Id}`，通过本机回环 RTSP（`127.0.0.1:8554`）读取预览路径 `room-{教室Id}`，不会为录制再次连接摄像头，也不会修改或重建正在预览的路径。因此开始/停止录像不会断开 WebRTC 预览；停止录像只删除独立录像路径。该 RTSP 中转源地址会携带服务端按教室签发的 `roomControlRelayToken`，鉴权回调会校验令牌与回环来源；RTSP 监听地址必须固定为 `127.0.0.1:8554`，不要暴露到网络。摄像头地址只接受 IPv4 地址，不支持主机名。
 
 防火墙应只向需要预览的客户端开放 MediaMTX 的 TCP 8889 和 UDP 8189；TCP 9997 的 Control API 保持在本机回环地址，不要暴露到局域网或公网。MediaMTX 所在主机还需能访问摄像头的 RTSP 端口（通常为 TCP 554）。MediaMTX 负责协议转发，不会转码；为保证浏览器兼容性，摄像头应输出 WebRTC 浏览器支持的编码（通常为 H.264）。
 
@@ -219,7 +219,7 @@ ConnectionStrings__RoomControl=Data Source=/var/lib/roomcontrol/roomcontrol.db
 # 可选；默认使用同目录的 roomcontrol.media.db，必须与核心库分开。
 ConnectionStrings__Media=Data Source=/var/lib/roomcontrol/roomcontrol.media.db
 DataProtection__KeysPath=/var/lib/roomcontrol/keys
-Diagnostics__LogDirectory=/var/log/roomcontrol
+Diagnostics__LogDirectory=/var/lib/roomcontrol/logs
 Backup__Directory=/var/lib/roomcontrol/backups
 Authentication__AdminUser=admin
 Authentication__AdminPassword=replace-with-a-strong-password
@@ -228,10 +228,12 @@ Site__TimeZoneId=Asia/Shanghai
 # 媒体服务默认使用独立进程；密钥请使用随机值并妥善保管，与媒体服务配置一致。
 MediaHost__Mode=Remote
 MediaHost__Endpoint=http://127.0.0.1:5092
+# 必须替换为随机生成的至少 32 字节密钥；示例占位符会被启动校验拒绝
 MediaHost__SharedKey=replace-with-a-random-secret-at-least-32-bytes
 # CIP 网关默认使用独立进程；密钥请使用随机值并妥善保管，与网关服务配置一致。
 ControllerGateway__Mode=Remote
 ControllerGateway__Endpoint=http://127.0.0.1:5091
+# 必须替换为随机生成的至少 32 字节密钥；示例占位符会被启动校验拒绝
 ControllerGateway__SharedKey=replace-with-a-random-secret-at-least-32-bytes
 ```
 
@@ -241,6 +243,7 @@ ControllerGateway__SharedKey=replace-with-a-random-secret-at-least-32-bytes
 ASPNETCORE_ENVIRONMENT=Production
 MediaHost__ListenUrl=http://127.0.0.1:5092
 MediaHost__CoreEndpoint=http://127.0.0.1:5000
+# 与 API 配置一致，且不能使用示例占位符
 MediaHost__SharedKey=replace-with-the-same-random-secret-at-least-32-bytes
 ConnectionStrings__Media=Data Source=/var/lib/roomcontrol/roomcontrol.media.db
 Camera__MediaMtxApiUrl=http://127.0.0.1:9997

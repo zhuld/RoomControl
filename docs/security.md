@@ -14,8 +14,8 @@
   - 滑动过期 8 小时：每次请求重置过期时间；另设绝对会话寿命 24 小时（`Authentication:AbsoluteSessionLifetimeHours`，范围 1–168），活跃请求不会无限续期。
   - HTTPS 请求下附带 `Secure`：仅通过加密通道传输。
 - 退出登录会轮换账号安全戳并清除 Cookie，使该账号此前签发的全部会话 Cookie 和播放令牌立即失效，同时断开其 SignalR 连接。
-- 生产环境默认拒绝非 HTTPS 请求（回环访问除外）。如需启用非回环 HTTP，必须显式配置 `Authentication:AllowInsecureHttp=true`，此时密码和会话 Cookie 可能被网络窃听。
-- 设置 `Authentication:RequireHttps=true` 可强制 Cookie 始终附带 `Secure`。
+- 生产环境默认拒绝非 HTTPS 请求（直接回环访问除外）。如需启用非回环 HTTP，必须显式配置 `Authentication:AllowInsecureHttp=true`，此时密码和会话 Cookie 可能被网络窃听。本机反向代理必须覆盖写入 `X-Forwarded-For`/`X-Forwarded-Proto`，并建议启用 `RequireHttps`。
+- 设置 `Authentication:RequireHttps=true` 可强制 Cookie 始终附带 `Secure`，同时不再豁免回环地址的明文 HTTP 请求。
 
 ### 账号校验
 
@@ -23,7 +23,7 @@
   - 账号被禁用或删除后，会话立即失效（返回 `401`）。
   - 角色被调整后，新权限立即生效。
 - 密码修改或管理员重置密码会轮换账号安全戳，此前签发的 Cookie 立即失效，需要重新登录。
-- 已建立的 SignalR 长连接同样会在账号被禁用、删除、降权或修改密码后立即断开；服务端还会定期复核连接对应的账号状态与管理员订阅权限。
+- 已建立的 SignalR 长连接同样会在账号被禁用、删除、降权或修改密码后立即断开；服务端还会定期复核连接对应的账号状态、管理员订阅权限、绝对会话寿命与连接最长存活时间，超过寿命的连接会被主动中止。
 - 启动时会为空安全戳的旧账号生成安全戳；这些账号原有的登录会话失效，需重新登录。
 - 未认证返回 `401`，已认证但角色不足返回 `403`，两者均为空响应体（Cookie 认证不重定向到登录页）。
 - 忘记所有管理员密码时，只能由有服务器主机访问权限的操作者停止 API 后运行本地维护命令重置启用的管理员；命令使用隐藏交互提示，不提供远程免认证或登录页找回入口。
@@ -155,22 +155,25 @@ Security__AllowedOrigins__0=https://room.example.com
 
 - 摄像头登录密码在数据库中加密保存，配置导出默认脱敏。
 - RTSP 源账号密码由 RoomControl 加密落库，但会传给 MediaMTX 以拉取视频；MediaMTX Control API 应仅绑定本机回环地址。
-- WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号。播放令牌默认有效期 60 分钟，可通过 `Camera:MediaMtx:PlaybackTokenLifetimeMinutes` 调整（1–480），内存中最多保留 4096 个令牌条目。
-- 鉴权回调默认仅接受本机回环地址的 MediaMTX 实例；跨主机部署必须配置 `Camera:MediaMtx:AllowRemoteAuth=true` 且回调使用 HTTPS，并建议在防火墙层限制来源地址。Control API 仅在本机监听，鉴权回调仅放行其 `api`、`metrics`、`pprof` 管理动作（替代已弃用的 `authHTTPExclude`）。MediaMTX 的 RTSP 监听固定在 `127.0.0.1:8554`，仅用于独立录像路径在媒体服务本机回环读取预览路径，回调只放行回环来源的 RTSP 读取。
-- 摄像头主机的域名解析结果在每次建立 HTTP 连接时重新校验并过滤回环、链路本地、未指定和多播地址，避免通过主机名或 DNS 重绑定访问本机与云元数据服务。
+- WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号。播放令牌默认有效期 60 分钟，可通过 `Camera:MediaMtx:PlaybackTokenLifetimeMinutes` 调整（1–480），内存中最多保留 4096 个令牌条目，并按账号限制令牌数量，不会淘汰其他账号的令牌。同一账号的并发 WHEP 会话数量也有限制，会话只能由创建者或管理员关闭。
+- 播放已改为同源 WHEP 代理，不再把播放令牌放在浏览器可见的 302 重定向 URL 中；旧 `/api/rooms/{roomId}/camera/webrtc` 跳转端点已移除。未配置 `Camera:MediaMtxWebRtcUrl` 时服务端固定连接本机 `http://127.0.0.1:8889`，不信任客户端 `Host` / `X-Forwarded-Host`；上游 `Location` 与关闭目标必须与配置的 MediaMTX 同源，且 MediaMTX HTTP 客户端不跟随重定向、不经过系统代理。
+- 鉴权回调默认仅接受本机回环地址的 MediaMTX 实例；跨主机部署必须配置 `Camera:MediaMtx:AllowRemoteAuth=true` 且回调使用 HTTPS，并建议在防火墙层限制来源地址。`api`、`metrics`、`pprof` 管理动作也必须先通过来源与传输安全校验后才放行。MediaMTX 的 Control API 与 RTSP 监听应固定在本机回环地址，RTSP 仅用于独立录像路径读取预览路径。
+- 独立录像路径的 RTSP 中转读取除回环来源外，还必须携带服务端按教室签发并绑定教室的中转令牌（`roomControlRelayToken`，由持久化密钥环加密），匿名本机 RTSP 读取不再被放行。
+- 摄像头主机只允许点分十进制 IPv4 地址，拒绝主机名与回环、链路本地、未指定、多播等危险地址，避免 MediaMTX 自行解析时发生 DNS 重绑定；ONVIF/ISAPI 出站 HTTP 客户端每次建连前重新解析并过滤危险地址。
 - RTSP URL 不允许包含凭据或片段；仅大华常见路径 `/cam/realmonitor` 允许数字 `channel` 和 `subtype` 查询参数，避免其他查询参数中的凭据明文落库。
 - 密钥环通过 `DataProtection:KeysPath` 持久化，安装包指向 `<数据目录>\keys`。
 - **该目录必须与数据库一起备份**。密钥丢失后，既有会话失效且摄像头密码无法解密。
-- 导出配置时，`includeSecrets=true` 才包含明文摄像头密码，此类文件应按敏感资料保管；配置导出请求（含默认脱敏导出）都会写入操作审计日志。
+- 导出配置时，`includeSecrets=true` 才包含明文摄像头密码，此类文件应按敏感资料保管；配置导出与录像/回收站下载、备份列表等敏感读取都会写入操作审计日志（尾斜杠等路径变体同样会审计，并区分是否含明文凭据）。
 - 站点 Logo 仅接受 PNG、JPG、GIF、WebP 的 base64 Data URL，解码后校验大小与文件头，拒绝 SVG 与伪造格式内容。
 
 ### 进程间内部通信
 
 - 媒体服务与 CIP 网关默认由独立进程承载，API 与宿主之间的内部 HTTP 使用 HMAC-SHA256 请求签名（时间戳、随机数、方法、路径与正文哈希）鉴权，共享密钥不出现在请求头或传输内容中。
-- 服务端返回带随机数绑定的响应签名，客户端校验通过后才处理响应；时间戳窗口外的请求和重复随机数会被拒绝。
+- 服务端返回带随机数绑定的响应签名，客户端校验通过后才处理响应；时间戳窗口外的请求和重复随机数会被拒绝。内部 HTTP 客户端不经过系统代理并禁用自动重定向。
+- 内部接口按来源地址限流并限制请求体大小；共享密钥不能使用文档示例占位符，必须至少 32 个 UTF-8 字节且为随机值。
 - 非 TLS HTTP 仅允许 loopback 地址通信；跨主机部署必须使用 HTTPS。
 - 安装脚本限制程序目录与数据目录 ACL：普通本机用户无法读取共享密钥或替换程序文件；服务账户仅对程序目录具有读取/执行权限。
-- 托盘命名管道使用显式 ACL，仅允许当前交互用户、本机管理员、LocalSystem、LocalService 与 NetworkService 访问，其他普通用户无法发送模块控制命令。
+- 托盘命名管道使用显式 ACL，仅允许当前交互用户、本机管理员、LocalSystem、LocalService 与 NetworkService 访问；API 连接时校验服务端进程确为安装目录中的托盘程序，托盘端使用独占首实例标志降低管道抢占风险。
 - 媒体服务与 CIP 网关的共享密钥保存在受 ACL 限制的 `appsettings.Production.json` 中，并应随安装目录一起限制访问。
 
 ---

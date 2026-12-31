@@ -1024,50 +1024,27 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 "rtsp://192.168.1.64:554/Streaming/Channels/102",
                 camera.GetProperty("cameraRtspUrl").GetString());
             Assert.Equal(
-                $"/api/rooms/{roomId}/camera/webrtc",
+                $"/api/rooms/{roomId}/camera/whep",
                 camera.GetProperty("cameraWebRtcUrl").GetString());
             Assert.False(camera.TryGetProperty("password", out _));
         }
 
-        // playbackToken：保存令牌。
-        string playbackToken;
-        using (var noRedirectClient = factory.CreateClient(
-                   new WebApplicationFactoryClientOptions { AllowAutoRedirect = false }))
-        {
-            // login：保存login值。
-            var login = await noRedirectClient.PostAsJsonAsync(
-                "/api/auth/login",
-                new { username = "admin", password = RoomControlApiFactory.AdminPassword });
-            Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        // 旧版 302 跳转端点会把播放令牌暴露在 URL 中，已下线；令牌改由服务端 WHEP 代理内部使用。
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/rooms/{roomId}/camera/webrtc")).StatusCode);
 
-            // playback：保存playback值。
-            var playback = await noRedirectClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc");
-            Assert.Equal(HttpStatusCode.Redirect, playback.StatusCode);
-            Assert.StartsWith(
-                $"http://mediamtx.test:8889/room-{roomId:N}?roomControlToken=",
-                playback.Headers.Location?.ToString());
-            // playbackQuery：保存playback Query值。
-            var playbackQuery = QueryHelpers.ParseQuery(playback.Headers.Location!.Query);
-            playbackToken = Assert.IsType<string>(Assert.Single(playbackQuery["roomControlToken"]));
-            Assert.DoesNotContain("controls", playbackQuery.Keys);
-            // playbackWithoutControls：保存playback Without Controls值。
-            using var playbackWithoutControls = await noRedirectClient.GetAsync(
-                $"/api/rooms/{roomId}/camera/webrtc?controls=false&t=1");
-            Assert.Equal(HttpStatusCode.Redirect, playbackWithoutControls.StatusCode);
-            Assert.StartsWith(
-                $"http://mediamtx.test:8889/room-{roomId:N}?controls=false&roomControlToken=",
-                playbackWithoutControls.Headers.Location?.ToString());
-            // playbackWithControls：保存playback With Controls值。
-            using var playbackWithControls = await noRedirectClient.GetAsync(
-                $"/api/rooms/{roomId}/camera/webrtc?controls=true");
-            Assert.StartsWith(
-                $"http://mediamtx.test:8889/room-{roomId:N}?controls=true&roomControlToken=",
-                playbackWithControls.Headers.Location?.ToString());
-            Assert.Equal("SAMEORIGIN", playback.Headers.GetValues("X-Frame-Options").Single());
-            Assert.Contains(
-                "frame-ancestors 'self'",
-                playback.Headers.GetValues("Content-Security-Policy").Single());
+        // playbackToken：通过令牌服务直接签发，供 MediaMTX 回调测试使用。
+        Guid adminId;
+        string adminSecurityStamp;
+        await using (var tokenDb = await factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>()
+                         .CreateDbContextAsync())
+        {
+            var adminUser = await tokenDb.Users.AsNoTracking().SingleAsync(item => item.Username == "admin");
+            adminId = adminUser.Id;
+            adminSecurityStamp = adminUser.SecurityStamp;
         }
+        var playbackToken = factory.Services.GetRequiredService<MediaMtxPlaybackTokenStore>()
+            .Issue(roomId, adminId, adminSecurityStamp);
+        var relayToken = factory.Services.GetRequiredService<MediaMtxRelayTokenStore>().Issue(roomId);
 
         // viewerName：保存名称。
         var viewerName = $"camera-viewer-{Guid.NewGuid():N}";
@@ -1081,7 +1058,24 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             new { username = viewerName, password = "viewer-pass" })).StatusCode);
         Assert.Equal(
             HttpStatusCode.Forbidden,
-            (await viewerClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc")).StatusCode);
+            (await viewerClient.PostAsync(
+                $"/api/rooms/{roomId}/camera/whep",
+                new StringContent("v=0\r\no=offer", Encoding.UTF8, "application/sdp"))).StatusCode);
+        // 非管理员读取教室列表时不返回摄像头地址/用户名与中控主机端口等敏感配置。
+        using (var viewerRooms = JsonDocument.Parse(await viewerClient.GetStringAsync("/api/rooms")))
+        {
+            var viewerRoom = viewerRooms.RootElement.EnumerateArray()
+                .Single(room => room.GetProperty("id").GetGuid() == roomId);
+            var viewerCamera = viewerRoom.GetProperty("camera");
+            Assert.Equal(string.Empty, viewerCamera.GetProperty("cameraRtspUrl").GetString());
+            Assert.Equal(string.Empty, viewerCamera.GetProperty("cameraUsername").GetString());
+            if (viewerRoom.TryGetProperty("controller", out var viewerController) &&
+                viewerController.ValueKind == JsonValueKind.Object)
+            {
+                Assert.Equal(string.Empty, viewerController.GetProperty("host").GetString());
+                Assert.Equal(0, viewerController.GetProperty("port").GetInt32());
+            }
+        }
 
         // operatorName：保存名称。
         var operatorName = $"camera-operator-{Guid.NewGuid():N}";
@@ -1094,9 +1088,8 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.NoContent, (await operatorClient.PostAsJsonAsync(
             "/api/auth/login",
             new { username = operatorName, password = "operator-pass" })).StatusCode);
-        // playbackPage：保存playback Page值。
-        using var playbackPage = await operatorClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc");
-        Assert.Equal(HttpStatusCode.Redirect, playbackPage.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await operatorClient.GetAsync($"/api/rooms/{roomId}/camera/webrtc")).StatusCode);
 
         // mediaMtxAuthClient：media Mtx Auth Client远程通信客户端。
         using var mediaMtxAuthClient = factory.CreateClient();
@@ -1146,9 +1139,14 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
                 mediaMtxAuthBody.protocol
             });
         Assert.Equal(HttpStatusCode.Unauthorized, insecureRemoteMediaMtxAuth.StatusCode);
+        // 非回环且未启用 HTTPS 的远程请求即使声明管理动作也必须拒绝。
+        using var insecureManagementAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new { action = "api" });
+        Assert.Equal(HttpStatusCode.Unauthorized, insecureManagementAuth.StatusCode);
 
         mediaMtxAuthClient.DefaultRequestHeaders.Add("X-Test-MediaMtx-Loopback", "true");
-        // 管理接口动作由回调直接放行，替代 MediaMTX v1.23 已弃用的 authHTTPExclude。
+        // 管理接口动作仅在本机回环或受信任 HTTPS 远程回调时放行。
         foreach (var managementAction in new[] { "api", "metrics", "pprof" })
         {
             using var managementAuth = await mediaMtxAuthClient.PostAsJsonAsync(
@@ -1161,10 +1159,21 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             mediaMtxAuthPath,
             new { action = "publish", path = $"room-{roomId:N}", protocol = "rtsp" });
         Assert.Equal(HttpStatusCode.Unauthorized, unsupportedActionAuth.StatusCode);
-        // 独立录像路径通过本机回环 RTSP 读取预览路径，无需播放令牌。
-        using var localRtspRelayAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+        // 独立录像路径通过本机回环 RTSP 读取预览路径，必须携带服务端签发的教室绑定中转令牌。
+        using var localRtspRelayWithoutToken = await mediaMtxAuthClient.PostAsJsonAsync(
             mediaMtxAuthPath,
             new { action = "read", path = $"room-{roomId:N}", protocol = "rtsp", ip = "127.0.0.1" });
+        Assert.Equal(HttpStatusCode.Unauthorized, localRtspRelayWithoutToken.StatusCode);
+        using var localRtspRelayAuth = await mediaMtxAuthClient.PostAsJsonAsync(
+            mediaMtxAuthPath,
+            new
+            {
+                action = "read",
+                path = $"room-{roomId:N}",
+                protocol = "rtsp",
+                ip = "127.0.0.1",
+                query = $"roomControlRelayToken={Uri.EscapeDataString(relayToken)}"
+            });
         Assert.Equal(HttpStatusCode.OK, localRtspRelayAuth.StatusCode);
         // 非回环来源的 RTSP 读取仍被拒绝，不能借录像中转规则绕过播放鉴权。
         using var remoteRtspRelayAuth = await mediaMtxAuthClient.PostAsJsonAsync(
@@ -2483,7 +2492,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             services.GetRequiredService<MediaOperationCoordinator>(),
             logger);
 
-        await service.StopAsync(room.Id, CancellationToken.None);
+        await service.StopAsync(room.Id, new RecordingAccess(Guid.NewGuid(), true), CancellationToken.None);
 
         Assert.Equal(2, logger.Entries.Count(entry => entry.Message.Contains("Camera recording segment.")));
         // gap：保存gap值。
@@ -2888,10 +2897,13 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     {
         using var admin = await LoginAsync();
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/config/export")).StatusCode);
+        // 尾斜杠写法同样命中导出端点，审计也必须记录，并按是否包含明文凭据区分动作。
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/config/export/?includeSecrets=true")).StatusCode);
 
         var logs = await admin.GetStringAsync(
             $"/api/logs?limit=100&q={Uri.EscapeDataString("导出配置")}");
         Assert.Contains("导出配置", logs);
+        Assert.Contains("含明文凭据", logs);
     }
 
     /// <summary>执行执行登录Login处理。</summary>

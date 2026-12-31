@@ -15,12 +15,15 @@ internal static class RoomEndpoints
     /// <summary>注册教室与摄像头/录像端点；默认继承 <c>/api</c> 的登录要求，写操作和录像管理按需追加 <c>AdminOnly</c> 或 <c>OperatorOrAdmin</c>。</summary>
     public static IEndpointRouteBuilder MapRoomEndpoints(this IEndpointRouteBuilder api)
     {
-        // GET /api/rooms：已登录用户查询教室列表、摄像头配置摘要、数字控制点及最新状态快照。
+        // GET /api/rooms：已登录用户查询教室列表、摄像头配置摘要、数字控制点及最新状态快照；
+        // 摄像头地址/用户名与中控主机端口等配置仅管理员可见，其余角色只拿到播放所需的最小信息。
         api.MapGet("/rooms", async (
+            ClaimsPrincipal user,
             ControlDbContext db,
             ControllerStateStore stateStore,
             CancellationToken cancellationToken) =>
         {
+            var isAdmin = user.IsInRole(UserRoleExtensions.AdminName);
             var rooms = await db.Rooms.AsNoTracking()
                 .Include(room => room.Controller)
                 .ThenInclude(controller => controller!.JoinMappings)
@@ -64,25 +67,27 @@ internal static class RoomEndpoints
                 // 客户端用 epoch + version 判断实时事件是否连续，跳号时补拉单房间快照。
                 StateEpoch = stateStore.StateEpoch,
                 StateVersion = roomStateVersions.GetValueOrDefault(room.Id),
-                // 摄像头只返回 RTSP 地址与 MediaMTX 播放地址，密码不出网。
+                // 密码从不下发；RTSP 地址与摄像头用户名仅管理员配置页需要，其他角色不下发。
                 Camera = room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0
                     ? null
                     : new
                     {
-                        CameraRtspUrl = room.CameraRtspUrl.Length > 0
-                            ? room.CameraRtspUrl
-                            : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream),
-                        room.CameraUsername,
-                        CameraWebRtcUrl = $"/api/rooms/{room.Id}/camera/webrtc"
+                        CameraRtspUrl = isAdmin
+                            ? room.CameraRtspUrl.Length > 0
+                                ? room.CameraRtspUrl
+                                : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream)
+                            : string.Empty,
+                        CameraUsername = isAdmin ? room.CameraUsername : string.Empty,
+                        CameraWebRtcUrl = $"/api/rooms/{room.Id}/camera/whep"
                     },
                 Controller = room.Controller is null ? null : new
                 {
                     room.Controller.Id,
                     room.Controller.Name,
                     room.Controller.AdapterType,
-                    room.Controller.Host,
-                    room.Controller.Port,
-                    room.Controller.Ipid,
+                    Host = isAdmin ? room.Controller.Host : string.Empty,
+                    Port = isAdmin ? room.Controller.Port : 0,
+                    Ipid = isAdmin ? room.Controller.Ipid : 0,
                     room.Controller.Enabled,
                     room.Controller.IsOnline,
                     room.Controller.LastError,
@@ -525,21 +530,28 @@ internal static class RoomEndpoints
             Guid roomId,
             HttpContext httpContext,
             IMediaService recordings,
+            MediaMtxRelayTokenStore relayTokens,
             CancellationToken cancellationToken) =>
         {
             var actor = httpContext.User.Identity?.Name ?? "unknown";
-            return Results.Ok(await recordings.StartAsync(roomId, actor, RecordingAccessFor(httpContext.User).UserId, cancellationToken));
+            var relayToken = relayTokens.Issue(roomId);
+            return Results.Ok(await recordings.StartAsync(
+                roomId, actor, RecordingAccessFor(httpContext.User).UserId, relayToken, cancellationToken));
         })
             .WithDescription("开始手动录像。")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAuthorization("OperatorOrAdmin");
 
-        // POST /api/rooms/{roomId}/camera/recordings/stop：操作员/管理员停止手动录像并落盘已录片段；无进行中的录像返回 404。
+        // POST /api/rooms/{roomId}/camera/recordings/stop：操作员/管理员停止自己发起的录像或由管理员停止任意录像；无权限返回 403。
         api.MapPost("/rooms/{roomId:guid}/camera/recordings/stop", async (
             Guid roomId,
+            ClaimsPrincipal user,
             IMediaService recordings,
             CancellationToken cancellationToken) =>
-            Results.Ok(await recordings.StopAsync(roomId, cancellationToken)))
+        {
+            var status = await recordings.StopAsync(roomId, RecordingAccessFor(user), cancellationToken);
+            return status is null ? Results.Forbid() : Results.Ok(status);
+        })
             .WithDescription("停止手动录像并落盘已录制片段。")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization("OperatorOrAdmin");
@@ -606,59 +618,7 @@ internal static class RoomEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAuthorization("AdminOnly");
 
-        // GET /api/rooms/{roomId}/camera/webrtc：操作员/管理员获取 WebRTC 播放地址；同步 MediaMTX 路径，签发短时播放令牌后 302 跳转。
-        api.MapGet("/rooms/{roomId:guid}/camera/webrtc", async (
-            Guid roomId,
-            bool? controls,
-            ControlDbContext db,
-            ICameraSecretProtector secretProtector,
-            MediaMtxClient mediaMtx,
-            MediaMtxPlaybackTokenStore playbackTokens,
-            ClaimsPrincipal user,
-            HttpContext httpContext,
-            CancellationToken cancellationToken) =>
-        {
-            var room = await db.Rooms.AsNoTracking()
-                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
-                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            // 新配置使用 CameraRtspUrl；旧数据仍可由 CameraHost/Channel/Stream 拼接出 RTSP 地址。
-            var rtspUrl = room.CameraRtspUrl.Length > 0
-                ? room.CameraRtspUrl
-                : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
-            if (rtspUrl.Length == 0)
-            {
-                throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
-            }
-
-            // 播放前确保 MediaMTX 路径存在且使用最新 RTSP 凭据。
-            await mediaMtx.SetPathAsync(
-                room.Id,
-                rtspUrl,
-                room.CameraUsername,
-                secretProtector.Unprotect(room.CameraPassword),
-                cancellationToken);
-            var playbackUrl = mediaMtx.GetWebRtcUrl(room.Id, httpContext.Request);
-            if (controls.HasValue)
-            {
-                playbackUrl = QueryHelpers.AddQueryString(
-                    playbackUrl,
-                    "controls",
-                    controls.Value ? "true" : "false");
-            }
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var securityStamp = user.FindFirstValue(UserService.SecurityStampClaimType);
-            // 播放令牌绑定用户与安全戳，缺少有效声明时不签发。
-            if (!Guid.TryParse(userId, out var parsedUserId) || string.IsNullOrEmpty(securityStamp))
-            {
-                return Results.Unauthorized();
-            }
-            var playbackToken = playbackTokens.Issue(room.Id, parsedUserId, securityStamp);
-            playbackUrl = QueryHelpers.AddQueryString(playbackUrl, "roomControlToken", playbackToken);
-            return Results.Redirect(playbackUrl);
-        })
-            .Produces(StatusCodes.Status302Found)
-            .RequireAuthorization("OperatorOrAdmin");
-
+        // 旧版 302 跳转端点会把可重放播放令牌暴露在浏览器地址与代理日志中，已由同源 WHEP 代理取代。
         api.MapCameraWhepEndpoints();
 
         return api;

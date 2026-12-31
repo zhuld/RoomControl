@@ -488,11 +488,11 @@ export interface ControllerTrafficEntry {
 
 // RTSP 摄像头的连接参数；接口不返回密码，画面由 MediaMTX 以 WebRTC 提供。
 export interface RoomCamera {
-  // 摄像头 RTSP 地址。
+  // 摄像头 RTSP 地址（仅管理员返回，其他角色为空串）。
   cameraRtspUrl: string
-  // 摄像头认证用户名。
+  // 摄像头认证用户名（仅管理员返回，其他角色为空串）。
   cameraUsername: string
-  // 播放画面使用的 WebRTC 地址。
+  // 同源 WHEP 播放代理地址。
   cameraWebRtcUrl: string
 }
 

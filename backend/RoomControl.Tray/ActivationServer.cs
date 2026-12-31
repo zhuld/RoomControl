@@ -147,7 +147,7 @@ namespace RoomControl.Tray
                         PipeDirection.InOut,
                         1,
                         PipeTransmissionMode.Byte,
-                        PipeOptions.None,
+                        PipeOptions.FirstPipeInstance,
                         4096,
                         4096,
                         CreatePipeSecurity(),

@@ -166,7 +166,8 @@
 | POST | `/api/rooms/{roomId}/camera/ptz` | operator / admin | 通过 ONVIF 或海康 ISAPI 移动或停止摄像头 |
 | PUT | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}` | operator / admin | 保存摄像头预置位 1–6 |
 | POST | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall` | operator / admin | 调用摄像头预置位 1–6 |
-| GET | `/api/rooms/{roomId}/camera/webrtc` | operator / admin | 配置 MediaMTX 流并重定向到 WebRTC 播放页 |
+| POST | `/api/rooms/{roomId}/camera/whep` | operator / admin | 同源 WHEP 代理：建立摄像头 WebRTC 播放会话 |
+| DELETE | `/api/rooms/{roomId}/camera/whep/{sessionId}` | operator / admin | 关闭本人（或管理员关闭任意）WHEP 会话 |
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
 | DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
@@ -576,7 +577,7 @@
     "camera": {
       "cameraRtspUrl": "rtsp://192.168.1.64:554/stream",
       "cameraUsername": "admin",
-      "cameraWebRtcUrl": "/api/rooms/{roomId}/camera/webrtc"
+      "cameraWebRtcUrl": "/api/rooms/{roomId}/camera/whep"
     },
     "controller": {
       "id": "…",
@@ -747,9 +748,9 @@
 
 保留天数对已有条目动态生效；清理在启动时及每日 03:10（站点时区）运行。删除教室或导入配置时，已完成录像进入回收站；存在正在录像的会话时返回 `409`。
 
-### `GET /api/rooms/{roomId}/camera/webrtc`
+### `POST /api/rooms/{roomId}/camera/whep` 与 `DELETE /api/rooms/{roomId}/camera/whep/{sessionId}`
 
-仅 `operator` 或 `admin`。为该教室按需配置 MediaMTX 的 RTSP 源，然后以 `302 Found` 重定向到 MediaMTX WebRTC 播放页。播放授权通过短时、限定到该教室的令牌复用当前 RoomControl 会话，不会再次要求输入账号凭据；账号停用、角色降为 `viewer` 或密码更改后，后续播放鉴权立即失效。可选查询参数 `controls=false` 关闭播放页控件；不指定时保持 MediaMTX 默认行为。MediaMTX 不可用时返回 `503`；未配置摄像头或教室不存在时返回 `404`。
+仅 `operator` 或 `admin`。`POST` 请求体为 SDP offer（`application/sdp`，需包含 `v=0`），服务端确保 MediaMTX 路径已配置后签发短时教室绑定播放令牌并转发 WHEP，返回 `201 Created`、SDP answer 以及同源 `Location` 会话地址；媒体地址与播放令牌不会暴露给浏览器。`DELETE` 关闭本地会话并尽力通知 MediaMTX 清理，仅创建者或管理员可关闭对应会话。旧 `/api/rooms/{roomId}/camera/webrtc` 302 跳转端点已移除。MediaMTX 不可用时返回 `503` 或 `504`；未配置摄像头或教室不存在时返回 `404`；并发会话过多时返回 `429`。
 
 ## 10. 中控连接
 
@@ -1548,11 +1549,11 @@
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `cameraRtspUrl` | string | RTSP 地址（不含认证信息） |
-| `cameraUsername` | string | 登录用户名（≤ 120） |
-| `cameraWebRtcUrl` | string | 受登录保护的 RoomControl 播放入口；配置 MediaMTX 流后重定向至 WebRTC 播放页 |
+| `cameraRtspUrl` | string | RTSP 地址（不含认证信息）；仅管理员返回，其他角色为空串 |
+| `cameraUsername` | string | 登录用户名（≤ 120）；仅管理员返回，其他角色为空串 |
+| `cameraWebRtcUrl` | string | 同源 WHEP 播放代理地址 `/api/rooms/{roomId}/camera/whep` |
 
-密码只保存不返回，因此响应中没有密码字段。
+密码只保存不返回，因此响应中没有密码字段。中控 `host`、`port`、`ipid` 同样仅管理员返回。
 
 ### Controller
 

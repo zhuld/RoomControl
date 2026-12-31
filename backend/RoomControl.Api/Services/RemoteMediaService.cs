@@ -54,22 +54,28 @@ public sealed class RemoteMediaService(HttpClient client, MediaOperationCoordina
     /// <param name="roomId">教室 ID。</param>
     /// <param name="actor">操作人显示名，用于媒体宿主审计。</param>
     /// <param name="ownerUserId">发起录制的用户 ID。</param>
+    /// <param name="relayToken">服务端签发的录像中转读取令牌。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>更新后的录像状态。</returns>
     public Task<CameraRecordingStatusResponse> StartAsync(
-        Guid roomId, string actor, Guid ownerUserId, CancellationToken cancellationToken) =>
+        Guid roomId, string actor, Guid ownerUserId, string relayToken, CancellationToken cancellationToken) =>
         coordinator.RunExclusiveAsync(
             () => CallAsync<CameraRecordingStatusResponse>(
-                new("start", RoomId: roomId, UserId: ownerUserId, Actor: actor), cancellationToken),
+                new("start", RoomId: roomId, UserId: ownerUserId, Actor: actor, RelayToken: relayToken),
+                cancellationToken),
             cancellationToken);
 
     /// <summary>停止指定教室录制，并在协调器保护下独占执行。</summary>
     /// <param name="roomId">教室 ID。</param>
+    /// <param name="access">当前用户访问范围与管理员标记，非管理员只能停止自己发起的录像。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>更新后的录像状态。</returns>
-    public Task<CameraRecordingStatusResponse> StopAsync(Guid roomId, CancellationToken cancellationToken) =>
+    /// <returns>更新后的录像状态；无权限停止他人录像时返回 null。</returns>
+    public Task<CameraRecordingStatusResponse?> StopAsync(
+        Guid roomId, RecordingAccess access, CancellationToken cancellationToken) =>
         coordinator.RunExclusiveAsync(
-            () => CallAsync<CameraRecordingStatusResponse>(new("stop", RoomId: roomId), cancellationToken),
+            () => CallAsync<CameraRecordingStatusResponse?>(
+                new("stop", RoomId: roomId, UserId: access.UserId, IsAdmin: access.IsAdmin),
+                cancellationToken),
             cancellationToken);
 
     /// <summary>让媒体宿主对账录像状态，返回处理的录像数量。</summary>

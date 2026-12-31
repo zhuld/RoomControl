@@ -22,6 +22,9 @@ public sealed class SecurityHardeningTests
     [InlineData("::1", true)]
     [InlineData("fe80::1", true)]
     [InlineData("::ffff:127.0.0.1", true)]
+    [InlineData("64:ff9b::a9fe:a9fe", true)]
+    [InlineData("2002:7f00:1::1", true)]
+    [InlineData("2001:0:4136:e378::1", true)]
     [InlineData("192.168.1.64", false)]
     [InlineData("10.0.0.10", false)]
     [InlineData("8.8.8.8", false)]
@@ -88,6 +91,39 @@ public sealed class SecurityHardeningTests
         {
             first!.Dispose();
         }
+    }
+
+    /// <summary>录像中转令牌绑定教室，换教室或篡改令牌均无法通过校验。</summary>
+    [Fact]
+    public void RelayToken_BindsToRoomAndRejectsTamperedTokens()
+    {
+        var store = new MediaMtxRelayTokenStore(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
+        var roomId = Guid.NewGuid();
+        var token = store.Issue(roomId);
+
+        Assert.True(store.Validate(roomId, token));
+        Assert.False(store.Validate(Guid.NewGuid(), token));
+        Assert.False(store.Validate(roomId, token + "x"));
+        Assert.False(store.Validate(roomId, null));
+        Assert.False(store.Validate(roomId, string.Empty));
+    }
+
+    /// <summary>WHEP 会话只能由创建者关闭，其他用户拿到会话 Id 也无法关闭或移除映射。</summary>
+    [Fact]
+    public void WhepSession_CanOnlyBeTakenByOwner()
+    {
+        var time = new AdjustableTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var store = new CameraWhepSessionStore(time);
+        var roomId = Guid.NewGuid();
+        var ownerId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        var sessionId = store.TryIssue(roomId, ownerId, new Uri("http://127.0.0.1:8889/session"), out _);
+        Assert.NotNull(sessionId);
+
+        Assert.False(store.TryTake(roomId, otherId, isAdmin: false, sessionId!, out _));
+        Assert.True(store.TryTake(roomId, ownerId, isAdmin: false, sessionId!, out var upstream));
+        Assert.Equal(new Uri("http://127.0.0.1:8889/session"), upstream);
+        Assert.False(store.TryTake(roomId, ownerId, isAdmin: false, sessionId!, out _));
     }
 
     /// <summary>播放令牌按配置的有效期过期，并且不能跨教室复用。</summary>

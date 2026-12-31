@@ -8,11 +8,19 @@ public static class LogPaths
     /// <returns>规范化为绝对路径的日志目录。</returns>
     public static string ResolveDirectory(IConfiguration configuration)
     {
-        // 配置了目录则规范化绝对路径，兼容相对路径与首尾空白。
+        // 配置了目录则规范化绝对路径，并限制在应用程序目录或数据目录内，防止配置被指向任意路径。
         var configured = configuration["Diagnostics:LogDirectory"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return Path.GetFullPath(configured.Trim());
+            var fullPath = Path.GetFullPath(configured.Trim());
+            var inMemoryDatabase = (configuration.GetConnectionString("RoomControl") ?? string.Empty)
+                .Contains(":memory:", StringComparison.OrdinalIgnoreCase);
+            if (!inMemoryDatabase && !LocalPathPolicy.IsAllowed(configuration, fullPath))
+            {
+                throw new InvalidOperationException(
+                    $"日志目录必须位于应用程序目录或数据目录下，禁止指向上级或其他盘符：{configured}");
+            }
+            return fullPath;
         }
 
         return Path.Combine(AppContext.BaseDirectory, "logs");

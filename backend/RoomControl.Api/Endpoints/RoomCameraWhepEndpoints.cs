@@ -99,19 +99,31 @@ internal static class RoomCameraWhepEndpoints
                 secretProtector.Unprotect(room.CameraPassword),
                 cancellationToken);
             var playbackToken = playbackTokens.Issue(room.Id, parsedUserId, securityStamp);
-            var whep = await mediaMtx.CreateWhepSessionAsync(
-                room.Id, offerSdp, playbackToken, httpContext.Request, cancellationToken);
+            MediaMtxWhepResult whep;
+            try
+            {
+                whep = await mediaMtx.CreateWhepSessionAsync(
+                    room.Id, offerSdp, playbackToken, cancellationToken);
+            }
+            catch
+            {
+                playbackTokens.Revoke(playbackToken);
+                throw;
+            }
             if ((int)whep.StatusCode is < 200 or >= 300)
             {
+                playbackTokens.Revoke(playbackToken);
                 logger.LogWarning(
                     "MediaMTX WHEP failed for room {RoomId} with HTTP {StatusCode}: {Body}",
-                    roomId, (int)whep.StatusCode, Truncate(whep.ErrorBody, MaxLoggedErrorChars));
+                    roomId, (int)whep.StatusCode,
+                    Truncate(MediaMtxProcessService.RedactCredentials(whep.ErrorBody), MaxLoggedErrorChars));
                 var mapped = CameraPlaybackErrorMapper.FromMediaMtxResponse(whep.StatusCode, whep.ErrorBody);
                 return ErrorResult(mapped, MappedStatusCode(mapped));
             }
 
             if (string.IsNullOrWhiteSpace(whep.AnswerSdp))
             {
+                playbackTokens.Revoke(playbackToken);
                 logger.LogWarning("MediaMTX WHEP returned empty SDP answer for room {RoomId}.", roomId);
                 var invalid = CameraPlaybackErrorMapper.InvalidMediaMtxResponse();
                 return ErrorResult(invalid, StatusCodes.Status503ServiceUnavailable);
@@ -120,11 +132,48 @@ internal static class RoomCameraWhepEndpoints
             // 仅向外暴露本地会话 Id 与同源 Location，不泄露 MediaMTX 上游地址和播放令牌。
             if (whep.SessionUrl is not null)
             {
-                var sessionId = sessions.Issue(roomId, whep.SessionUrl);
+                var sessionId = sessions.TryIssue(roomId, parsedUserId, whep.SessionUrl, out var evictedUrls);
+                foreach (var evictedUrl in evictedUrls)
+                {
+                    try
+                    {
+                        await mediaMtx.CloseWhepSessionAsync(evictedUrl, cancellationToken);
+                    }
+                    catch (CameraUnavailableException)
+                    {
+                        // 淘汰旧会话失败不影响新会话播放；旧会话信息已从本地映射移除。
+                    }
+                }
+
+                if (sessionId is null)
+                {
+                    playbackTokens.Revoke(playbackToken);
+                    // 全局会话已满时关闭刚在上游建立的会话，避免遗留无法回收的 MediaMTX 会话。
+                    try
+                    {
+                        await mediaMtx.CloseWhepSessionAsync(whep.SessionUrl, cancellationToken);
+                    }
+                    catch (CameraUnavailableException)
+                    {
+                        // 尽力清理失败不改变返回给前端的限流结果。
+                    }
+                    return ErrorResult(new CameraPlaybackErrorResponse(
+                        "too_many_sessions",
+                        "当前播放会话数量已达上限，请关闭其他教室画面后重试。",
+                        true), StatusCodes.Status429TooManyRequests);
+                }
+
                 httpContext.Response.Headers.Location = $"/api/rooms/{roomId}/camera/whep/{sessionId}";
             }
 
             return Results.Text(whep.AnswerSdp, "application/sdp", Encoding.UTF8, StatusCodes.Status201Created);
+        }
+        catch (ConflictException error)
+        {
+            logger.LogWarning(error, "Playback token capacity reached for room {RoomId}.", roomId);
+            return ErrorResult(new CameraPlaybackErrorResponse(
+                "too_many_sessions", "当前播放会话数量已达上限，请稍后重试。", true),
+                StatusCodes.Status429TooManyRequests);
         }
         catch (CameraUnavailableException error)
         {
@@ -146,12 +195,16 @@ internal static class RoomCameraWhepEndpoints
     private static async Task<IResult> CloseAsync(
         Guid roomId,
         string sessionId,
+        ClaimsPrincipal user,
         MediaMtxClient mediaMtx,
         CameraWhepSessionStore sessions,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
-        if (!sessions.TryTake(roomId, sessionId, out var upstreamUrl) || upstreamUrl is null)
+        // 会话只能由创建者本人或管理员关闭；无权限或已过期时按幂等成功返回，不泄露会话是否存在。
+        if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
+            !sessions.TryTake(roomId, userId, user.IsInRole(UserRoleExtensions.AdminName), sessionId, out var upstreamUrl) ||
+            upstreamUrl is null)
         {
             return Results.NoContent();
         }

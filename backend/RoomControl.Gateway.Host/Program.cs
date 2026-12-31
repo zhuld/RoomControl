@@ -26,6 +26,16 @@ if (string.IsNullOrWhiteSpace(sharedKey) || Encoding.UTF8.GetByteCount(sharedKey
 {
     throw new InvalidOperationException("必须设置 Gateway:SharedKey，且至少包含 32 个 UTF-8 字节。");
 }
+var normalizedSharedKey = sharedKey.Trim();
+if (normalizedSharedKey.StartsWith("replace-with", StringComparison.OrdinalIgnoreCase) ||
+    normalizedSharedKey.StartsWith("change-me", StringComparison.OrdinalIgnoreCase) ||
+    normalizedSharedKey.StartsWith("changeme", StringComparison.OrdinalIgnoreCase) ||
+    normalizedSharedKey.StartsWith("example-secret", StringComparison.OrdinalIgnoreCase) ||
+    normalizedSharedKey.StartsWith("your-secret", StringComparison.OrdinalIgnoreCase) ||
+    normalizedSharedKey.StartsWith("placeholder", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("Gateway:SharedKey 不能使用示例占位符，请替换为随机生成的密钥。");
+}
 
 // 验证并解析网关监听地址，默认 http://127.0.0.1:5091。
 var listenUrl = builder.Configuration["Gateway:ListenUrl"] ?? "http://127.0.0.1:5091";

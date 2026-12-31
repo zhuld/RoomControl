@@ -87,12 +87,20 @@ public sealed class ScheduleService(
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
         var repaired = 0;
 
-        // 清理数据库中已不存在、已禁用或已失去控制点的孤儿 Quartz Job。
+        // 清理数据库中已不存在、已禁用或已失去控制点的孤儿 Quartz Job；
+        // 跳过“立即执行”创建的临时 Job（run-once-*）以及其他非任务 Id 的 Job，避免误删正在执行的一次性触发。
         foreach (var jobKey in await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), cancellationToken))
         {
-            if (!Guid.TryParse(jobKey.Name, out var scheduleId) ||
-                (schedulesById.TryGetValue(scheduleId, out var schedule) &&
-                 schedule.Enabled && schedule.JoinMappingId is not null))
+            if (jobKey.Name.StartsWith("run-once-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (!Guid.TryParse(jobKey.Name, out var scheduleId))
+            {
+                continue;
+            }
+            if (schedulesById.TryGetValue(scheduleId, out var schedule) &&
+                schedule.Enabled && schedule.JoinMappingId is not null)
             {
                 continue;
             }

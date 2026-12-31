@@ -12,9 +12,15 @@ public sealed class MediaMtxClient(
     IConfiguration configuration,
     IHttpClientFactory? httpClientFactory = null)
 {
+    /// <summary>WHEP SDP answer 最大字符数，防止异常或恶意上游响应占用过多内存。</summary>
+    private const int MaxSdpResponseChars = 2 * 1024 * 1024;
+    /// <summary>MediaMTX 错误响应体最多读取并回传的字符数。</summary>
+    private const int MaxErrorResponseChars = 64 * 1024;
+    /// <summary>未配置 WebRTC 基础地址时只连接本机 MediaMTX，不信任客户端 Host 头。</summary>
+    private const string DefaultWebRtcUrl = "http://127.0.0.1:8889";
     /// <summary>MediaMTX Control API 基础地址（来自 <c>Camera:MediaMtxApiUrl</c>，已去除末尾斜杠）。</summary>
     private readonly string _apiUrl = MediaMtxConfiguration.GetApiUrl(configuration);
-    /// <summary>可选的外部 WebRTC 基础地址（<c>Camera:MediaMtxWebRtcUrl</c>），未配置时根据请求推导。</summary>
+    /// <summary>可选的外部 WebRTC 基础地址（<c>Camera:MediaMtxWebRtcUrl</c>），未配置时使用本机回环地址。</summary>
     private readonly string? _webRtcUrl =
         configuration["Camera:MediaMtxWebRtcUrl"]?.Trim().TrimEnd('/');
 
@@ -92,14 +98,24 @@ public sealed class MediaMtxClient(
         var pathUrl = $"{_apiUrl}/v3/config/paths/get/{path}";
         using var current = await SendAsync(HttpMethod.Get, pathUrl, null, cancellationToken);
         // 先读取现有路径以便决定新增还是更新；404 表示尚无该路径。
+        PathConfigState? existing = null;
         if (current.StatusCode != HttpStatusCode.NotFound)
         {
             EnsureSuccess(current, "读取");
+            existing = await TryReadPathConfigAsync(current, cancellationToken);
+        }
+        var source = AddCredentials(rtspUrl, username, password);
+        // 配置已一致时不重复 PATCH，避免观看期间重建路径断开其他 WebRTC 会话。
+        if (existing is not null &&
+            string.Equals(existing.Source, source, StringComparison.Ordinal) &&
+            string.Equals(existing.RtspTransport, "tcp", StringComparison.OrdinalIgnoreCase) &&
+            existing.SourceOnDemand == true)
+        {
+            return;
         }
         var method = current.StatusCode == HttpStatusCode.NotFound ? HttpMethod.Post : HttpMethod.Patch;
         var operation = method == HttpMethod.Post ? "add" : "patch";
         var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
-        var source = AddCredentials(rtspUrl, username, password);
         // 新建时显式开启按需拉流；更新时保留已有的按需/常驻设置。
         object body = method == HttpMethod.Post
             ? new { source, sourceOnDemand = true, rtspTransport = "tcp" }
@@ -134,8 +150,13 @@ public sealed class MediaMtxClient(
     public async Task SetRecordingAsync(
         Guid roomId,
         string recordPath,
+        string relayToken,
         CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(relayToken))
+        {
+            throw new ArgumentException("缺少录像中转读取令牌。", nameof(relayToken));
+        }
         var path = Uri.EscapeDataString(RecordingPathName(roomId));
         var pathUrl = $"{_apiUrl}/v3/config/paths/get/{path}";
         using var current = await SendAsync(HttpMethod.Get, pathUrl, null, cancellationToken);
@@ -146,8 +167,9 @@ public sealed class MediaMtxClient(
         var method = current.StatusCode == HttpStatusCode.NotFound ? HttpMethod.Post : HttpMethod.Patch;
         var operation = method == HttpMethod.Post ? "add" : "patch";
         var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
-        // 经 MediaMTX 本机回环 RTSP 中转读取预览路径，避免为录制再向摄像头建立第二条连接。
-        var source = $"rtsp://127.0.0.1:8554/{PathName(roomId)}";
+        // 经 MediaMTX 本机回环 RTSP 中转读取预览路径，避免为录制再向摄像头建立第二条连接；
+        // 查询串携带按教室绑定的中转令牌，鉴权回调不再仅凭回环来源放行。
+        var source = $"rtsp://127.0.0.1:8554/{PathName(roomId)}?roomControlRelayToken={Uri.EscapeDataString(relayToken)}";
         var normalizedPath = recordPath.Replace('\\', '/');
         using var response = await SendAsync(
             method,
@@ -226,29 +248,37 @@ public sealed class MediaMtxClient(
         Guid roomId,
         string offerSdp,
         string playbackToken,
-        HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var baseUrl = GetWebRtcUrl(roomId, request);
-        var whepUrl = $"{baseUrl}/whep?roomControlToken={Uri.EscapeDataString(playbackToken)}";
-        using var message = new HttpRequestMessage(HttpMethod.Post, whepUrl)
+        var baseUrl = GetWebRtcUrl(roomId);
+        var whepUri = new Uri($"{baseUrl}/whep?roomControlToken={Uri.EscapeDataString(playbackToken)}");
+        using var message = new HttpRequestMessage(HttpMethod.Post, whepUri)
         {
             Content = new StringContent(offerSdp, Encoding.UTF8, "application/sdp")
         };
         using var response = await SendCoreAsync(message, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var errorBody = await ReadLimitedStringAsync(
+                response.Content, MaxErrorResponseChars, throwOnExceed: false, cancellationToken);
             return new MediaMtxWhepResult(response.StatusCode, null, null, errorBody);
         }
 
-        var answerSdp = await response.Content.ReadAsStringAsync(cancellationToken);
+        var answerSdp = await ReadLimitedStringAsync(
+            response.Content, MaxSdpResponseChars, throwOnExceed: true, cancellationToken);
         Uri? sessionUrl = null;
         if (response.Headers.Location is { } location)
         {
-            sessionUrl = location.IsAbsoluteUri
+            var resolved = location.IsAbsoluteUri
                 ? location
                 : new Uri(message.RequestUri!, location);
+            // 只接受与 WHEP 上游同源的会话地址，防止恶意 Location 诱导后续 DELETE 访问任意目标。
+            if (resolved.UserInfo.Length == 0 &&
+                resolved.Fragment.Length == 0 &&
+                IsSameOrigin(resolved, whepUri))
+            {
+                sessionUrl = resolved;
+            }
         }
 
         return new MediaMtxWhepResult(response.StatusCode, answerSdp, sessionUrl, null);
@@ -257,7 +287,10 @@ public sealed class MediaMtxClient(
     /// <summary>关闭 MediaMTX 中对应的 WHEP 会话；上游错误仅返回给调用方记录日志，不影响本地资源释放。</summary>
     public async Task<bool> CloseWhepSessionAsync(Uri sessionUrl, CancellationToken cancellationToken)
     {
-        if (sessionUrl.Scheme is not ("http" or "https"))
+        if (sessionUrl.Scheme is not ("http" or "https") ||
+            sessionUrl.UserInfo.Length > 0 ||
+            sessionUrl.Fragment.Length > 0 ||
+            !IsAllowedMediaMtxTarget(sessionUrl))
         {
             return false;
         }
@@ -267,32 +300,109 @@ public sealed class MediaMtxClient(
         return response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound;
     }
 
-    /// <summary>生成浏览器播放该教室 WebRTC 流的基础地址（含路径名）。</summary>
-    /// <remarks>优先使用 <c>Camera:MediaMtxWebRtcUrl</c>；未配置时按当前请求的协议与主机推导 <c>:8889</c> 地址。基础地址必须是 http/https 且不含查询串或片段。</remarks>
-    /// <exception cref="InvalidOperationException">无法推导主机，或配置的 WebRTC 基础地址不合法。</exception>
-    public string GetWebRtcUrl(Guid roomId, HttpRequest request)
-    {
-        var baseUrl = _webRtcUrl;
-        if (string.IsNullOrWhiteSpace(baseUrl))
-        {
-            var scheme = request.IsHttps ? "https" : "http";
-            var host = request.Host.Host;
-            if (string.IsNullOrWhiteSpace(host))
-            {
-                throw new InvalidOperationException("无法从当前请求推导 MediaMTX WebRTC 地址，请配置 Camera:MediaMtxWebRtcUrl。");
-            }
-            baseUrl = $"{scheme}://{host}:8889";
-        }
+    /// <summary>生成服务端访问该教室 WHEP 上游的基础地址（含路径名）。</summary>
+    /// <remarks>
+    /// 优先使用 <c>Camera:MediaMtxWebRtcUrl</c>；未配置时固定连接本机回环 <c>http://127.0.0.1:8889</c>，
+    /// 不使用客户端可控的 Host / X-Forwarded-Host 头推导上游地址。基础地址必须是 http/https 且不含查询串或片段。
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">配置的 WebRTC 基础地址不合法。</exception>
+    public string GetWebRtcUrl(Guid roomId) =>
+        $"{ResolveWebRtcBaseUri().GetLeftPart(UriPartial.Authority)}/{PathName(roomId)}";
 
+    /// <summary>解析并校验配置的 WebRTC 基础地址；未配置时返回本机回环地址。</summary>
+    private Uri ResolveWebRtcBaseUri()
+    {
+        var baseUrl = string.IsNullOrWhiteSpace(_webRtcUrl) ? DefaultWebRtcUrl : _webRtcUrl;
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) ||
             baseUri.Scheme is not ("http" or "https") ||
+            baseUri.UserInfo.Length > 0 ||
             baseUri.Query.Length > 0 ||
-            baseUri.Fragment.Length > 0)
+            baseUri.Fragment.Length > 0 ||
+            baseUri.AbsolutePath is not ("/" or ""))
         {
             throw new InvalidOperationException("Camera:MediaMtxWebRtcUrl 必须是有效的 HTTP 或 HTTPS 基础地址。");
         }
-        return $"{baseUrl}/{PathName(roomId)}";
+
+        return new Uri($"{baseUri.Scheme}://{baseUri.Authority}");
     }
+
+    /// <summary>判断会话地址是否属于配置的 MediaMTX WebRTC 上游，回退模式下仅允许本机回环。</summary>
+    private bool IsAllowedMediaMtxTarget(Uri target)
+    {
+        Uri allowed;
+        try
+        {
+            allowed = ResolveWebRtcBaseUri();
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+
+        return IsSameOrigin(target, allowed);
+    }
+
+    /// <summary>比较两个 URI 的协议、主机与端口是否完全一致。</summary>
+    private static bool IsSameOrigin(Uri left, Uri right) =>
+        string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+        left.Port == right.Port;
+
+    /// <summary>读取有限长度的响应正文；超长时按调用方要求截断或抛可预期异常。</summary>
+    private static async Task<string> ReadLimitedStringAsync(
+        HttpContent content,
+        int maxChars,
+        bool throwOnExceed,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(
+            stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: false);
+        var buffer = new char[maxChars + 1];
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var count = await reader.ReadAsync(buffer.AsMemory(read, buffer.Length - read), cancellationToken);
+            if (count == 0)
+            {
+                break;
+            }
+            read += count;
+        }
+
+        if (read > maxChars)
+        {
+            if (throwOnExceed)
+            {
+                throw new CameraUnavailableException("MediaMTX 返回的播放响应内容过大。");
+            }
+            read = maxChars;
+        }
+
+        return new string(buffer, 0, read);
+    }
+
+    /// <summary>读取 MediaMTX 路径配置快照，用于判断现有路径是否已与目标配置一致。</summary>
+    private static async Task<PathConfigState?> TryReadPathConfigAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (response.Content.Headers.ContentLength == 0)
+            {
+                return null;
+            }
+            return await response.Content.ReadFromJsonAsync<PathConfigState>(cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>MediaMTX 路径配置中参与幂等比较的字段。</summary>
+    private sealed record PathConfigState(string? Source, string? RtspTransport, bool? SourceOnDemand);
 
     /// <summary>返回教室在 MediaMTX 中使用的稳定预览路径名 <c>room-{Guid:N}</c>，同时用于鉴权请求中的 path 字段。</summary>
     public static string PathName(Guid roomId) => $"room-{roomId:N}";

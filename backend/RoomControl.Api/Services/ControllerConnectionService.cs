@@ -50,7 +50,16 @@ public sealed class ControllerConnectionService(
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var mapping = await db.JoinMappings.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == mappingId, cancellationToken)
+            .Where(item => item.Id == mappingId)
+            .Select(item => new
+            {
+                item.Kind,
+                item.ControllerId,
+                item.SendJoinNumber,
+                item.EnableJoinNumber,
+                ControllerOnline = item.Controller != null && item.Controller.IsOnline
+            })
+            .SingleOrDefaultAsync(cancellationToken)
             ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
 
         if (mapping.Kind != JoinKind.Digital)
@@ -58,7 +67,9 @@ public sealed class ControllerConnectionService(
             throw new ConflictException("下发脉冲需要数字控制点。");
         }
 
-        if (!gateway.IsConnected(mapping.ControllerId))
+        // 同时要求网关缓存与数据库在线状态均为在线：重连时使能快照重置与在线状态在同一事务提交，
+        // 避免在网关已标记连接但数据库仍保留旧高电平快照的短暂窗口内放行脉冲。
+        if (!gateway.IsConnected(mapping.ControllerId) || !mapping.ControllerOnline)
         {
             throw new ControllerUnavailableException("教室中控离线，无法下发指令。");
         }

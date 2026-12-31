@@ -42,6 +42,29 @@ public static class MediaTransportSecurity
         // 按 UTF-8 字节数而非字符数校验，确保实际密钥强度下限。
         if (string.IsNullOrWhiteSpace(value) || Encoding.UTF8.GetByteCount(value) < 32)
             throw new InvalidOperationException($"{setting} 必须至少包含 32 个 UTF-8 字节。");
+        // 拒绝文档示例中的占位符与常见占位密钥，避免照抄示例导致所有部署共享公开密钥。
+        var trimmed = value.Trim();
+        if (IsPlaceholderKey(trimmed))
+            throw new InvalidOperationException($"{setting} 不能使用示例占位符，请替换为随机生成的密钥。");
         return value;
+    }
+
+    /// <summary>判断密钥是否属于文档示例或常见占位符。</summary>
+    /// <param name="value">待检查的密钥文本。</param>
+    /// <returns>属于占位符时返回 true。</returns>
+    public static bool IsPlaceholderKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var normalized = value.Trim();
+        return normalized.StartsWith("replace-with", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("change-me", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("changeme", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("example-secret", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("your-secret", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("placeholder", StringComparison.OrdinalIgnoreCase);
     }
 }

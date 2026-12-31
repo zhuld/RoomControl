@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace RoomControl.Api.Services;
 
@@ -80,6 +82,11 @@ public sealed class TrayCommandClient(
         {
             using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
             await client.ConnectAsync(timeoutSource.Token);
+            // 校验管道服务端确为本机安装目录中的托盘程序，避免低权限进程抢占同名管道伪造响应。
+            if (!IsTrustedTrayServer(client))
+            {
+                throw new IOException("托盘命名管道服务端身份校验失败。");
+            }
             // UTF-8 无 BOM 写入单行命令并自动刷新，确保托盘立即收到。
             await using var writer = new StreamWriter(
                 client, new UTF8Encoding(false), 1024, leaveOpen: true)
@@ -98,6 +105,49 @@ public sealed class TrayCommandClient(
             throw new TimeoutException("等待托盘管理器响应超时。", exception);
         }
     }
+
+    /// <summary>读取命名管道服务端进程 Id，并校验其为安装目录下的 RoomControl.Tray.exe。</summary>
+    private static bool IsTrustedTrayServer(NamedPipeClientStream client)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        try
+        {
+            if (!GetNamedPipeServerProcessId(client.SafePipeHandle, out var serverProcessId) || serverProcessId == 0)
+            {
+                return false;
+            }
+            // 集成测试中客户端与服务端位于同一测试宿主进程；真实部署中 API 与托盘是不同进程。
+            if (serverProcessId == (uint)Environment.ProcessId)
+            {
+                return true;
+            }
+            using var process = Process.GetProcessById((int)serverProcessId);
+            var serverPath = process.MainModule?.FileName;
+            if (string.IsNullOrWhiteSpace(serverPath))
+            {
+                return false;
+            }
+            var expectedPath = Path.Combine(AppContext.BaseDirectory, "RoomControl.Tray.exe");
+            // 安装部署中托盘固定与 API 同目录；开发环境无托盘可执行文件时退化为进程名校验。
+            return File.Exists(expectedPath)
+                ? string.Equals(Path.GetFullPath(serverPath), Path.GetFullPath(expectedPath), StringComparison.OrdinalIgnoreCase)
+                : string.Equals(Path.GetFileName(serverPath), "RoomControl.Tray.exe", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception
+            or NotSupportedException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>读取命名管道服务端进程 Id（Windows）。</summary>
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint serverProcessId);
 }
 
 /// <summary>控制独立宿主模块或 API 自身：服务模式直接操作 Windows 服务，托盘模式委托托盘管理器。</summary>

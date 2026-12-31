@@ -29,4 +29,13 @@ public sealed class MediaTransportSecurityTests
         Assert.Throws<InvalidOperationException>(() => MediaTransportSecurity.ValidateKey("short", "key"));
         Assert.Equal(key, MediaTransportSecurity.ValidateKey(key, "key"));
     }
+
+    [Theory]
+    [InlineData("replace-with-a-random-secret-at-least-32-bytes")]
+    [InlineData("CHANGE-ME-to-a-random-secret-value-000000")]
+    [InlineData("placeholder-secret-value-that-is-long-enough")]
+    public void SharedKeyRejectsDocumentedPlaceholders(string key)
+    {
+        Assert.Throws<InvalidOperationException>(() => MediaTransportSecurity.ValidateKey(key, "key"));
+    }
 }

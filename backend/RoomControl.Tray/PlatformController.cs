@@ -1291,8 +1291,8 @@ namespace RoomControl.Tray
                                         continue;
                                     }
 
-                                    if (commandLine!.IndexOf(dllPath, StringComparison.OrdinalIgnoreCase) >= 0
-                                        || commandLine.IndexOf(exePath, StringComparison.OrdinalIgnoreCase) >= 0)
+                                    if (CommandLineReferencesPath(commandLine!, dllPath)
+                                        || CommandLineReferencesPath(commandLine, exePath))
                                     {
                                         var processId = Convert.ToInt32(item["ProcessId"]);
                                         return new ProcessInfo { ProcessId = processId, CommandLine = commandLine };
@@ -1398,9 +1398,9 @@ namespace RoomControl.Tray
                                         continue;
                                     }
 
-                                    // 命令行包含当前配置的 API 路径才视为目标进程，避免误杀同名的其他应用。
-                                    if (commandLine!.IndexOf(apiDllPath, StringComparison.OrdinalIgnoreCase) >= 0
-                                        || commandLine.IndexOf(apiExePath, StringComparison.OrdinalIgnoreCase) >= 0)
+                                    // 命令行参数中存在与当前配置完全一致的 API 路径才视为目标进程，避免误杀其他应用。
+                                    if (CommandLineReferencesPath(commandLine!, apiDllPath)
+                                        || CommandLineReferencesPath(commandLine, apiExePath))
                                     {
                                         var processId = Convert.ToInt32(item["ProcessId"]);
                                         return new ProcessInfo { ProcessId = processId, CommandLine = commandLine };
@@ -1586,10 +1586,76 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>为命令行参数加引号并处理空格或特殊字符。</summary>
+        /// <summary>按 Windows 命令行规则为单个参数加引号并转义反斜杠/双引号。</summary>
         private static string Quote(string value)
         {
-            return "\"" + value.Replace("\"", "\\\"") + "\"";
+            var builder = new StringBuilder();
+            builder.Append('"');
+            var backslashes = 0;
+            foreach (var ch in value)
+            {
+                if (ch == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+
+                if (ch == '"')
+                {
+                    builder.Append('\\', backslashes * 2 + 1);
+                    builder.Append('"');
+                    backslashes = 0;
+                    continue;
+                }
+
+                if (backslashes > 0)
+                {
+                    builder.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                builder.Append(ch);
+            }
+
+            if (backslashes > 0)
+            {
+                builder.Append('\\', backslashes * 2);
+            }
+            builder.Append('"');
+            return builder.ToString();
+        }
+
+        /// <summary>判断命令行中是否存在与目标路径完全一致的独立参数（忽略大小写与参数引号）。</summary>
+        private static bool CommandLineReferencesPath(string commandLine, string path)
+        {
+            var current = new StringBuilder();
+            var inQuotes = false;
+            for (var index = 0; index < commandLine.Length; index++)
+            {
+                var ch = commandLine[index];
+                if (ch == '"')
+                {
+                    inQuotes = !inQuotes;
+                    continue;
+                }
+
+                if (!inQuotes && char.IsWhiteSpace(ch))
+                {
+                    if (current.Length > 0)
+                    {
+                        if (string.Equals(current.ToString(), path, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return true;
+                        }
+                        current.Clear();
+                    }
+                    continue;
+                }
+
+                current.Append(ch);
+            }
+
+            return current.Length > 0 &&
+                string.Equals(current.ToString(), path, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>保存独立宿主进程（媒体服务/CIP 网关）的运行状态与日志。</summary>

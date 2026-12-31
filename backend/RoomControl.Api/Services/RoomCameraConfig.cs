@@ -46,13 +46,13 @@ public static class RoomCameraConfig
                 $"{subject}的摄像头地址必须是有效的 RTSP URL，不能包含账号、密码或片段；仅大华常见地址允许通道和码流查询参数。");
         }
 
-        // 主机必须为合法主机名或点分十进制 IPv4，拒绝回环、链路本地等危险地址。
+        // 主机只允许点分十进制 IPv4，拒绝主机名（避免 MediaMTX 自行解析时 DNS 重绑定到回环或链路本地）及危险地址。
         var host = uri.IdnHost;
-        if (host.Length > Limits.MaxHostLength || !IsValidCameraHost(host))
+        if (host.Length > Limits.MaxHostLength || !IsValidCameraHost(host, out var address))
         {
-            throw new ArgumentException($"{subject}的摄像头主机地址格式非法，仅允许主机名或 IPv4 地址。");
+            throw new ArgumentException($"{subject}的摄像头主机地址格式非法，仅允许有效的 IPv4 地址。");
         }
-        if (IPAddress.TryParse(host, out var address) && CameraNetworkPolicy.IsBlocked(address))
+        if (CameraNetworkPolicy.IsBlocked(address))
         {
             throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或链路本地地址。");
         }
@@ -141,6 +141,16 @@ public static class RoomCameraConfig
             Clear(room);
             return;
         }
+        // 旧版字段同样只接受点分十进制 IPv4，拒绝主机名借 MediaMTX 解析绕过地址策略。
+        if (trimmedHost.Length > Limits.MaxHostLength ||
+            !IsValidCameraHost(trimmedHost, out var legacyAddress))
+        {
+            throw new ArgumentException($"{subject}的摄像头主机地址格式非法，仅允许有效的 IPv4 地址。");
+        }
+        if (CameraNetworkPolicy.IsBlocked(legacyAddress))
+        {
+            throw new ArgumentException($"{subject}的摄像头主机地址不能指向本机或链路本地地址。");
+        }
         if (port is < 1 or > Limits.MaxCameraPort)
         {
             throw new ArgumentException($"{subject}的摄像头端口需在 1–{Limits.MaxCameraPort} 之间。");
@@ -207,32 +217,38 @@ public static class RoomCameraConfig
             subtype[0] is "0" or "1";
     }
 
-    /// <summary>主机地址只允许主机名或点分十进制 IPv4 地址，禁止嵌入路径等 URL 片段。</summary>
-    private static bool IsValidCameraHost(string host)
+    /// <summary>主机地址只允许点分十进制 IPv4 地址，禁止主机名、路径或其他 URL 片段。</summary>
+    private static bool IsValidCameraHost(string host, out IPAddress address)
     {
+        address = IPAddress.None;
         if (host.Length == 0)
         {
             return false;
         }
 
-        // 仅允许字母数字、点与连字符，阻止路径、端口或凭据注入。
-        foreach (var ch in host)
+        var parts = host.Split('.');
+        if (parts.Length != 4)
         {
-            if (!char.IsLetterOrDigit(ch) && ch != '.' && ch != '-')
+            return false;
+        }
+        foreach (var part in parts)
+        {
+            // 每段必须是 0–255 的十进制数字，且不允许前导零（避免不同解析器对八进制/十六进制产生歧义）。
+            if (part.Length is 0 or > 3 ||
+                (part.Length > 1 && part[0] == '0') ||
+                !int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
+                value is < 0 or > 255)
             {
                 return false;
             }
         }
 
-        // 拒绝 localhost 及其子域，避免在连接前就明确指向本机回环接口。
-        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
-            host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+        if (!IPAddress.TryParse(host, out var parsed) ||
+            parsed.AddressFamily != AddressFamily.InterNetwork)
         {
             return false;
         }
-
-        // 拒绝空标签、前导/尾随点或连字符形式的非法主机名。
-        return host != "." && !host.StartsWith('.') && !host.EndsWith('.') &&
-            !host.StartsWith('-') && !host.EndsWith('-');
+        address = parsed;
+        return true;
     }
 }

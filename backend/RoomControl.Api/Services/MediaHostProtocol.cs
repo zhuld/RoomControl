@@ -15,6 +15,7 @@ namespace RoomControl.Api.Services;
 /// <param name="IsAdmin">请求用户是否为管理员，决定是否可操作他人录像。</param>
 /// <param name="OnlyIfEmpty">删除录像时是否仅在录像没有分段且目录无未登记文件时允许删除。</param>
 /// <param name="Days">回收站保留天数，用于保留期设置操作。</param>
+/// <param name="RelayToken">录像中转读取令牌，随 start 命令交给媒体宿主写入 MediaMTX 源地址。</param>
 public sealed record MediaHostCommand(
     string Operation,
     Guid? RoomId = null,
@@ -29,7 +30,8 @@ public sealed record MediaHostCommand(
     DateTimeOffset? EndUtc = null,
     bool IsAdmin = false,
     bool OnlyIfEmpty = false,
-    int? Days = null);
+    int? Days = null,
+    string? RelayToken = null);
 
 /// <summary>内部媒体接口返回的错误响应体。</summary>
 /// <param name="Message">可展示给调用方的错误信息。</param>

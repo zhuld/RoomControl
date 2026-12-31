@@ -79,15 +79,24 @@ builder.Services.AddSingleton<ICameraSecretProtector, MediaHostCameraSecretProte
 // 配置用于访问核心 API 教室目录的 HttpClient，基地址为核心 API，禁止自动重定向，
 // 并附加内部 HMAC 签名处理器。
 builder.Services.AddHttpClient("media-catalog", http => http.BaseAddress = core)
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false
+    })
     .AddHttpMessageHandler(() => new InternalHttpSignatureHandler(key));
 
 // 注册远程教室目录实现，通过 "media-catalog" HttpClient 访问核心 API。
 builder.Services.AddSingleton<IMediaRoomCatalog>(services => new RemoteMediaRoomCatalog(
     services.GetRequiredService<IHttpClientFactory>().CreateClient("media-catalog")));
 
-// 配置 MediaMtx 客户端 HttpClient，请求超时设为 10 秒。
-builder.Services.AddHttpClient<MediaMtxClient>(http => http.Timeout = TimeSpan.FromSeconds(10));
+// 配置 MediaMtx 客户端 HttpClient，请求超时设为 10 秒；不跟随重定向且不经过系统代理。
+builder.Services.AddHttpClient<MediaMtxClient>(http => http.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false
+    });
 
 // 录像服务单例，实现 IMediaService 接口。
 builder.Services.AddSingleton<CameraRecordingService>();
@@ -182,12 +191,13 @@ app.MapPost("/internal/media/v1/command", async (
             // 获取指定教室的录制状态。
             return Results.Ok(await media.GetStatusAsync(roomId, cancellationToken));
         case "start":
-            // 启动指定教室的录制，要求提供操作人与用户标识。
+            // 启动指定教室的录制，要求提供操作人、用户标识与录像中转读取令牌。
             return Results.Ok(await media.StartAsync(roomId, command.Actor ?? throw new ArgumentException("缺少操作人。"),
-                command.UserId ?? throw new ArgumentException("缺少用户标识。"), cancellationToken));
+                command.UserId ?? throw new ArgumentException("缺少用户标识。"),
+                command.RelayToken ?? throw new ArgumentException("缺少录像中转令牌。"), cancellationToken));
         case "stop":
-            // 停止指定教室的录制。
-            return Results.Ok(await media.StopAsync(roomId, cancellationToken));
+            // 停止指定教室的录制，非管理员只能停止自己发起的录像；无权限时返回 null。
+            return Results.Ok(await media.StopAsync(roomId, access, cancellationToken));
         case "reconcile":
             // 执行录制状态对账。
             return Results.Ok(await media.ReconcileAsync(cancellationToken));

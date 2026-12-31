@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace RoomControl.Api.Services;
 
 /// <summary>记录 API 写操作与登录尝试，不保存请求正文或凭据。</summary>
-public sealed class AuditLogMiddleware(
+public sealed partial class AuditLogMiddleware(
     /// <summary>下一中间件委托。</summary>
     RequestDelegate next,
     /// <summary>审计日志写入器。</summary>
@@ -34,6 +34,12 @@ public sealed class AuditLogMiddleware(
         var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? path;
         // 云台请求的动作细节在请求体中，需要提前缓冲读取后再交给后续处理。
         var ptzAction = await ResolvePtzActionAsync(context, route);
+        // 配置导出需区分是否包含明文摄像头密码，避免审计只记录笼统的“导出配置”。
+        var exportSecretsAction = IsConfigExportRequest(path, route) && HttpMethods.IsGet(method)
+            ? IsTruthyQueryValue(context.Request.Query["includeSecrets"])
+                ? "导出配置（含明文凭据）"
+                : "导出配置"
+            : null;
         // 在操作执行前解析对象，删除请求也能记录被删除的控制点/教室名称。
         var routeTarget = await ResolveTargetAsync(context, targetResolver);
 
@@ -55,7 +61,7 @@ public sealed class AuditLogMiddleware(
                     : context.User.Identity?.Name ?? "anonymous";
                 await auditLogWriter.WriteAsync(
                     category,
-                    ptzAction ?? AuditLogActions.Resolve(method, route, target?.Detail),
+                    ptzAction ?? exportSecretsAction ?? AuditLogActions.Resolve(method, route, target?.Detail),
                     targetLabel,
                     actor,
                     context.Response.StatusCode);
@@ -164,13 +170,13 @@ public sealed class AuditLogMiddleware(
         return AuditLogActions.ResolvePtz(route, direction, moving, presetId);
     }
 
-    /// <summary>判断请求是否需要审计：/api/ 下的写操作，以及会读取敏感配置的导出请求；跳过界面偏好设置。</summary>
+    /// <summary>判断请求是否需要审计：/api/ 下的写操作，以及敏感读取（配置导出、录像下载、备份列表）；跳过界面偏好设置。</summary>
     /// <param name="context">当前 HTTP 上下文。</param>
     /// <returns>需要审计时返回 <c>true</c>。</returns>
     private static bool IsAuditedRequest(HttpContext context)
     {
         var method = context.Request.Method;
-        var path = context.Request.Path.Value ?? string.Empty;
+        var path = NormalizePath(context.Request.Path.Value);
         if (path.Equals("/api/auth/ui-preferences", StringComparison.OrdinalIgnoreCase) ||
             !path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
         {
@@ -185,10 +191,54 @@ public sealed class AuditLogMiddleware(
             return true;
         }
 
-        // 导出配置可能包含明文摄像头密码，虽然是 GET 读取也必须留下审计记录。
-        return HttpMethods.IsGet(method) &&
-            path.Equals("/api/config/export", StringComparison.OrdinalIgnoreCase);
+        if (!HttpMethods.IsGet(method))
+        {
+            return false;
+        }
+
+        var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? string.Empty;
+        // 日志查询自身不写审计，避免每次翻页产生新记录破坏分页稳定性并自我放大日志量。
+        return IsConfigExportRequest(path, route) ||
+            path.Equals("/api/backups", StringComparison.OrdinalIgnoreCase) ||
+            RecordingDownloadPattern().IsMatch(path) ||
+            TrashDownloadPattern().IsMatch(path);
     }
+
+    /// <summary>去掉末尾斜杠并保留根路径，避免尾斜杠写法绕过精确路径判断。</summary>
+    private static string NormalizePath(string? path)
+    {
+        var value = path ?? string.Empty;
+        return value.Length > 1 ? value.TrimEnd('/') : value;
+    }
+
+    /// <summary>判断请求是否为配置导出端点，同时兼容路由模板与规范化后的请求路径。</summary>
+    private static bool IsConfigExportRequest(string path, string route)
+    {
+        var normalizedRoute = route.TrimEnd('/');
+        return path.Equals("/api/config/export", StringComparison.OrdinalIgnoreCase) ||
+            normalizedRoute.Equals("/api/config/export", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>解析查询参数是否表示 true（不区分大小写，兼容模型绑定接受的布尔写法）。</summary>
+    private static bool IsTruthyQueryValue(Microsoft.Extensions.Primitives.StringValues values)
+    {
+        foreach (var value in values)
+        {
+            if (bool.TryParse(value, out var parsed))
+            {
+                return parsed;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>匹配录像片段下载/预览端点：/api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}。</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^/api/rooms/[^/]+/camera/recordings/[^/]+/[^/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex RecordingDownloadPattern();
+
+    /// <summary>匹配回收站录像下载端点：/api/camera/recordings/trash/{trashId}。</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^/api/camera/recordings/trash/[^/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex TrashDownloadPattern();
 
     /// <summary>按路由前缀把写操作归入认证、摄像头、任务、控制或配置分类。</summary>
     /// <param name="path">请求路径。</param>

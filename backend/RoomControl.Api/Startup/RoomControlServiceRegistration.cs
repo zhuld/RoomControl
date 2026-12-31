@@ -161,8 +161,12 @@ public static class RoomControlServiceRegistration
             {
                 client.BaseAddress = mediaEndpoint;
                 client.Timeout = TimeSpan.FromSeconds(30);
-            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
-                .AddHttpMessageHandler(() => new InternalHttpSignatureHandler(mediaKey!));
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                // 内部通信只直连配置的本机/内网端点，不经过系统代理，避免响应被代理篡改。
+                UseProxy = false
+            }).AddHttpMessageHandler(() => new InternalHttpSignatureHandler(mediaKey!));
         }
 
         AddCookieAuthentication(builder);
@@ -222,8 +226,7 @@ public static class RoomControlServiceRegistration
     private static void AddCookieAuthentication(WebApplicationBuilder builder)
     {
         // 滑动过期之外再设置绝对会话寿命，避免活跃会话无限续期；默认 24 小时，可配置为 1–168 小时。
-        var absoluteSessionLifetime = TimeSpan.FromHours(Math.Clamp(
-            builder.Configuration.GetValue("Authentication:AbsoluteSessionLifetimeHours", 24), 1, 168));
+        var absoluteSessionLifetime = SessionLifetime.GetAbsoluteLifetime(builder.Configuration);
         // Cookie 在每次请求时重新核验账号状态和角色，使管理员变更立即生效。
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
@@ -236,7 +239,7 @@ public static class RoomControlServiceRegistration
                 options.Cookie.SecurePolicy = requireHttps
                     ? CookieSecurePolicy.Always
                     : CookieSecurePolicy.SameAsRequest;
-                options.ExpireTimeSpan = TimeSpan.FromHours(8);
+                options.ExpireTimeSpan = SessionLifetime.SlidingLifetime;
                 options.SlidingExpiration = true;
                 options.Events.OnRedirectToLogin = context =>
                 {
@@ -442,6 +445,7 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton(siteTimeZone);
         builder.Services.AddSingleton<LoginThrottle>();
         builder.Services.AddSingleton<MediaMtxPlaybackTokenStore>();
+        builder.Services.AddSingleton<MediaMtxRelayTokenStore>();
         builder.Services.AddSingleton<CameraWhepSessionStore>();
         builder.Services.AddScoped<UserService>();
         builder.Services.AddSingleton<AuditLogWriter>();
@@ -462,7 +466,8 @@ public static class RoomControlServiceRegistration
                 client.Timeout = TimeSpan.FromSeconds(10);
             }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
-                AllowAutoRedirect = false
+                AllowAutoRedirect = false,
+                UseProxy = false
             }).AddHttpMessageHandler(() => new InternalHttpSignatureHandler(gatewaySharedKey));
             builder.Services.AddSingleton<RemoteControllerGateway>(services =>
                 new RemoteControllerGateway(
@@ -511,9 +516,20 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<JoinStatePipeline>();
         builder.Services.AddSingleton<ControllerTrafficMonitor>();
         builder.Services.AddSingleton<ControllerConnectionService>();
-        builder.Services.AddHttpClient("MediaMtxHealth").RemoveAllLoggers();
+        builder.Services.AddHttpClient("MediaMtxHealth")
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false
+            })
+            .RemoveAllLoggers();
         builder.Services.AddHttpClient<MediaMtxClient>(client =>
-            client.Timeout = TimeSpan.FromSeconds(10));
+                client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false
+            });
         builder.Services.AddSingleton<IControlCommandSender>(services =>
             services.GetRequiredService<ControllerConnectionService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<JoinStatePipeline>());

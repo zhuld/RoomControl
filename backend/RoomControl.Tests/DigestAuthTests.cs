@@ -74,11 +74,10 @@ public sealed class DigestAuthTests
         Assert.Contains("opaque=\"opaque-value\"", header);
     }
 
-    /// <summary>判断是否支持Basic Challenge。</summary>
+    /// <summary>拒绝 Basic 挑战，避免在明文 HTTP 上发送可逆的账号密码。</summary>
     [Fact]
-    public void SupportsBasicChallenge()
+    public void RejectsBasicChallenge()
     {
-        // header：保存header值。
         var header = DigestAuth.CreateAuthorizationHeader(
             "Basic realm=\"IP Camera\"",
             "admin",
@@ -86,9 +85,7 @@ public sealed class DigestAuthTests
             "GET",
             "/ISAPI/Streaming/channels/101/httpPreview");
 
-        // expected：保存expected值。
-        var expected = Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:secret"));
-        Assert.Equal($"Basic {expected}", header);
+        Assert.Null(header);
     }
 
     [Theory]

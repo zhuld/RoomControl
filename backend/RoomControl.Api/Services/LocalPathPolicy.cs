@@ -15,17 +15,71 @@ public static class LocalPathPolicy
     {
         // Windows 文件系统路径不区分大小写，路径比较保持一致。
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // 解析符号链接/目录联接后再比较，避免允许目录内的重解析点实际指向外部目录。
+        var resolvedPath = ResolveExistingLinks(Path.GetFullPath(fullPath));
         foreach (var root in AllowedRoots(configuration))
         {
             // 去掉末尾分隔符后按“目录边界”比较，防止 C:\data 误匹配 C:\data-other。
-            var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
-            if (string.Equals(fullPath, normalizedRoot, comparison) ||
-                fullPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison))
+            var normalizedRoot = ResolveExistingLinks(Path.GetFullPath(root))
+                .TrimEnd(Path.DirectorySeparatorChar);
+            if (string.Equals(resolvedPath, normalizedRoot, comparison) ||
+                resolvedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison))
             {
                 return true;
             }
         }
         return false;
+    }
+
+    /// <summary>逐段解析路径中已存在的符号链接/目录联接，返回真实目标路径；不存在或解析失败时保留原路径。</summary>
+    private static string ResolveExistingLinks(string fullPath)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrEmpty(root))
+            {
+                return fullPath;
+            }
+
+            var current = root;
+            var segments = fullPath[root.Length..]
+                .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                    StringSplitOptions.RemoveEmptyEntries);
+            foreach (var segment in segments)
+            {
+                current = Path.Combine(current, segment);
+                FileSystemInfo? info = null;
+                if (Directory.Exists(current))
+                {
+                    info = new DirectoryInfo(current);
+                }
+                else if (File.Exists(current))
+                {
+                    info = new FileInfo(current);
+                }
+
+                if (info is null || !info.Exists)
+                {
+                    continue;
+                }
+
+                if (info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    var target = info.ResolveLinkTarget(returnFinalTarget: true);
+                    if (target is not null)
+                    {
+                        current = Path.GetFullPath(target.FullName);
+                    }
+                }
+            }
+
+            return current;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return fullPath;
+        }
     }
 
     /// <summary>枚举允许的根目录：应用基目录，以及核心库和媒体库文件所在目录。</summary>

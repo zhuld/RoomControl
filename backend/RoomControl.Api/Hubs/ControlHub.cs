@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Configuration;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
@@ -13,16 +14,21 @@ public sealed class ControlHub : Hub
     private readonly UserService _userService;
     /// <summary>实时连接登记表；未注册该服务时为空，跳过强制断开。</summary>
     private readonly RealtimeConnectionRegistry? _connections;
+    /// <summary>可选配置，用于读取绝对会话寿命；测试直接构造时可为空并使用默认值。</summary>
+    private readonly IConfiguration? _configuration;
 
     /// <summary>创建 ControlHub 实例。</summary>
     /// <param name="userService">用户服务，用于校验当前账号。</param>
     /// <param name="connections">可选的实时连接登记表。</param>
+    /// <param name="configuration">可选配置。</param>
     public ControlHub(
         UserService userService,
-        RealtimeConnectionRegistry? connections = null)
+        RealtimeConnectionRegistry? connections = null,
+        IConfiguration? configuration = null)
     {
         _userService = userService;
         _connections = connections;
+        _configuration = configuration;
     }
 
     /// <summary>登记连接，供账号变更时立即断开。</summary>
@@ -37,12 +43,16 @@ public sealed class ControlHub : Hub
             return;
         }
 
+        var connectedAtUtc = DateTimeOffset.UtcNow;
+        Context.Items[SessionLifetime.ConnectionStartedItemKey] = connectedAtUtc;
         if (_connections is not null)
         {
             _connections.Register(
                 Context.ConnectionId,
                 username,
                 Context.User?.FindFirst(UserService.SecurityStampClaimType)?.Value,
+                SessionLifetime.GetIssuedUnix(Context.User),
+                connectedAtUtc,
                 Context.Abort);
             // 注册后再校验一次，避免账号在握手校验后、登记前被禁用而漏掉。
             if (!IsCurrentSession(username))
@@ -148,6 +158,19 @@ public sealed class ControlHub : Hub
         var cookieStamp = Context.User?.FindFirst(UserService.SecurityStampClaimType)?.Value;
         if (string.IsNullOrWhiteSpace(cookieStamp) ||
             !string.Equals(cookieStamp, session.Value.SecurityStamp, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var connectedAtUtc = Context.Items.TryGetValue(SessionLifetime.ConnectionStartedItemKey, out var started) &&
+            started is DateTimeOffset startedAt
+                ? startedAt
+                : DateTimeOffset.UtcNow;
+        if (SessionLifetime.IsExpired(
+                SessionLifetime.GetIssuedUnix(Context.User),
+                connectedAtUtc,
+                DateTimeOffset.UtcNow,
+                SessionLifetime.GetAbsoluteLifetime(_configuration)))
         {
             return false;
         }

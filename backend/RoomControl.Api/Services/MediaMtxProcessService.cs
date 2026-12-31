@@ -273,7 +273,6 @@ public sealed class MediaMtxProcessService(
             StartInfo = new ProcessStartInfo
             {
                 FileName = executablePath,
-                Arguments = $"\"{configPath}\"",
                 WorkingDirectory = Path.GetDirectoryName(executablePath)!,
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -285,6 +284,8 @@ public sealed class MediaMtxProcessService(
         process.OutputDataReceived += OnOutputReceived;
         process.ErrorDataReceived += OnErrorReceived;
         process.Exited += OnProcessExited;
+        // 通过 ArgumentList 逐个传递配置文件路径，避免路径包含引号时拼接出错误参数。
+        process.StartInfo.ArgumentList.Add(configPath);
 
         if (!process.Start())
         {
@@ -446,8 +447,8 @@ public sealed class MediaMtxProcessService(
     /// <summary>将日志文本中 RTSP(S) URL 的用户名密码替换为占位符。</summary>
     /// <param name="message">原始日志文本。</param>
     /// <returns>脱敏后的日志文本。</returns>
-    private static string RedactCredentials(string message) =>
-        RtspCredentials.Replace(message, "$1[redacted]@");
+    internal static string RedactCredentials(string? message) =>
+        string.IsNullOrEmpty(message) ? string.Empty : RtspCredentials.Replace(message, "$1[redacted]@");
 
     /// <summary>结束 MediaMTX 进程树并等待退出，超时后释放句柄并抛出异常。</summary>
     /// <param name="process">要停止的进程。</param>

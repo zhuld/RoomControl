@@ -7,8 +7,10 @@ namespace RoomControl.Api.Services;
 /// <summary>内存中的临时播放授权令牌存储；令牌绑定教室与登录账号，并随安全戳变更而失效。</summary>
 public sealed class MediaMtxPlaybackTokenStore
 {
-    /// <summary>内存中播放授权条目的软上限；达到上限时清理过期或最早过期的条目，防止长期运行无限增长。</summary>
+    /// <summary>内存中播放授权条目的全局上限；达到上限时不再挤占其他用户的令牌。</summary>
     private const int MaxGrants = 4096;
+    /// <summary>单个账号允许同时保留的令牌数量上限；超出时只淘汰该账号最早的令牌。</summary>
+    private const int MaxGrantsPerUser = 16;
     /// <summary>令牌默认有效期（分钟）；可通过 Camera:MediaMtx:PlaybackTokenLifetimeMinutes 调整。</summary>
     private const int DefaultLifetimeMinutes = 60;
     /// <summary>注入的时间提供器，便于测试控制过期时间。</summary>
@@ -46,16 +48,20 @@ public sealed class MediaMtxPlaybackTokenStore
             }
         }
 
-        // 过期清理后仍达到容量上限时淘汰最早过期的少量条目，保证单实例内存占用有界。
+        // 单账号令牌过多时优先淘汰该账号自己的最早条目，避免单个操作员挤出其他用户的令牌。
+        var ownGrants = _grants
+            .Where(item => item.Value.UserId == userId)
+            .OrderBy(item => item.Value.ExpiresAtUtc)
+            .ToArray();
+        foreach (var item in ownGrants.Take(Math.Max(0, ownGrants.Length - MaxGrantsPerUser + 1)))
+        {
+            _grants.TryRemove(item.Key, out _);
+        }
+
+        // 全局容量仍已满时拒绝签发，绝不再淘汰其他账号的令牌。
         if (_grants.Count >= MaxGrants)
         {
-            foreach (var (token, _) in _grants
-                         .OrderBy(item => item.Value.ExpiresAtUtc)
-                         .Take(_grants.Count - MaxGrants + 1)
-                         .ToArray())
-            {
-                _grants.TryRemove(token, out _);
-            }
+            throw new ConflictException("播放令牌数量已达上限，请稍后重试。");
         }
 
         // 32 字节密码学随机数并转为 URL 安全的 Base64Url 字符串。
@@ -104,6 +110,16 @@ public sealed class MediaMtxPlaybackTokenStore
         userId = grant.UserId;
         securityStamp = grant.SecurityStamp;
         return true;
+    }
+
+    /// <summary>立即吊销指定令牌（例如 WHEP 建立失败时回收本次签发的令牌）。</summary>
+    /// <param name="token">要吊销的令牌。</param>
+    public void Revoke(string token)
+    {
+        if (!string.IsNullOrEmpty(token))
+        {
+            _grants.TryRemove(token, out _);
+        }
     }
 
     /// <summary>播放授权记录。</summary>

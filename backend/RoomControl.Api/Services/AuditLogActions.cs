@@ -60,6 +60,10 @@ public static partial class AuditLogActions
         ["PUT /api/manual-tasks/order"] = "调整手动任务顺序",
         ["POST /api/manual-tasks/{taskId}/run"] = "执行手动任务",
         ["GET /api/config/export"] = "导出配置",
+        ["GET /api/backups"] = "查看备份列表",
+        ["GET /api/logs"] = "查询操作日志",
+        ["GET /api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}"] = "下载或预览录像片段",
+        ["GET /api/camera/recordings/trash/{trashId}"] = "下载回收站录像",
         ["POST /api/config/import"] = "导入配置",
         ["POST /api/system/modules/{moduleId}/control"] = "控制服务模块",
     };

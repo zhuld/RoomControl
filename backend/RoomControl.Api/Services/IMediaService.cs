@@ -47,18 +47,21 @@ public interface IMediaService
     /// <param name="roomId">教室主键。</param>
     /// <param name="actor">执行启动操作的用户名。</param>
     /// <param name="ownerUserId">录像归属用户主键。</param>
+    /// <param name="relayToken">服务端签发的录像中转读取令牌，写入 MediaMTX 录像源地址用于鉴权回调校验。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>启动后的教室录制状态。</returns>
     /// <remarks>教室不存在或未配置摄像头抛出 <see cref="KeyNotFoundException"/>；已在录制抛出 <see cref="ConflictException"/>。</remarks>
     Task<CameraRecordingStatusResponse> StartAsync(
-        Guid roomId, string actor, Guid ownerUserId, CancellationToken cancellationToken);
+        Guid roomId, string actor, Guid ownerUserId, string relayToken, CancellationToken cancellationToken);
 
     /// <summary>停止教室当前录像会话，扫描分段并完成会话。</summary>
     /// <param name="roomId">教室主键。</param>
+    /// <param name="access">当前用户权限；非管理员只能停止自己发起的录像。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>停止后的教室录制状态。</returns>
+    /// <returns>停止后的教室录制状态；无权限停止他人录像时返回 null。</returns>
     /// <remarks>教室不存在或没有进行中的录像时抛出 <see cref="KeyNotFoundException"/>。</remarks>
-    Task<CameraRecordingStatusResponse> StopAsync(Guid roomId, CancellationToken cancellationToken);
+    Task<CameraRecordingStatusResponse?> StopAsync(
+        Guid roomId, RecordingAccess access, CancellationToken cancellationToken);
 
     /// <summary>对账数据库中仍标记为录制中、但 MediaMTX 已无对应会话的录像并标记失败。</summary>
     /// <param name="cancellationToken">取消令牌。</param>

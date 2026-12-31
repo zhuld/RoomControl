@@ -193,7 +193,7 @@ public sealed class MediaMtxClientTests
             @"C:\RoomControl\data\recordings\room",
             new Room { Building = "教学楼", Floor = "三层", Name = "301" });
 
-        await client.SetRecordingAsync(roomId, recordPath, CancellationToken.None);
+        await client.SetRecordingAsync(roomId, recordPath, "relay-token", CancellationToken.None);
 
         Assert.Collection(
             requests,
@@ -210,9 +210,9 @@ public sealed class MediaMtxClientTests
                 using var body = JsonDocument.Parse(request.Body!);
                 Assert.True(body.RootElement.GetProperty("record").GetBoolean());
                 Assert.False(body.RootElement.GetProperty("sourceOnDemand").GetBoolean());
-                // 录像路径经本机回环 RTSP 中转读取预览路径，不直接连接摄像头，也不会改动预览路径配置。
+                // 录像路径经本机回环 RTSP 中转读取预览路径，并携带按教室绑定的中转令牌。
                 Assert.Equal(
-                    $"rtsp://127.0.0.1:8554/room-{roomId:N}",
+                    $"rtsp://127.0.0.1:8554/room-{roomId:N}?roomControlRelayToken=relay-token",
                     body.RootElement.GetProperty("source").GetString());
                 // template：保存template值。
                 var template = body.RootElement.GetProperty("recordPath").GetString()!;
@@ -325,6 +325,38 @@ public sealed class MediaMtxClientTests
             string.Empty,
             string.Empty,
             CancellationToken.None));
+    }
+
+    /// <summary>未配置 WebRTC 地址时固定回退到本机回环，不受请求 Host 头影响。</summary>
+    [Fact]
+    public void GetWebRtcUrl_UsesLoopbackWhenUnconfigured()
+    {
+        using var http = new HttpClient(new RecordingHandler([]));
+        var roomId = Guid.NewGuid();
+
+        Assert.Equal(
+            $"http://127.0.0.1:8889/room-{roomId:N}",
+            CreateClient(http).GetWebRtcUrl(roomId));
+    }
+
+    /// <summary>关闭 WHEP 会话时拒绝非配置的 MediaMTX 主机，避免被诱导发送 DELETE 请求。</summary>
+    [Fact]
+    public async Task CloseWhepSession_RejectsForeignHostWithoutSendingRequest()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var http = new HttpClient(new RecordingHandler(requests));
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Camera:MediaMtxApiUrl"] = "http://127.0.0.1:9997",
+                ["Camera:MediaMtxWebRtcUrl"] = "http://mediamtx.test:8889"
+            })
+            .Build();
+        var client = new MediaMtxClient(http, configuration);
+
+        Assert.False(await client.CloseWhepSessionAsync(
+            new Uri("http://127.0.0.1:9997/v3/config/paths/delete/room-x"), CancellationToken.None));
+        Assert.Empty(requests);
     }
 
     /// <summary>创建Client。</summary>

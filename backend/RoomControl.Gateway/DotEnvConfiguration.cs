@@ -27,7 +27,7 @@ public static class DotEnvConfiguration
             return;
         }
 
-        var path = FindFile();
+        var path = FindFile(builder.Environment.ContentRootPath);
         if (path is null)
         {
             return;
@@ -57,8 +57,8 @@ public static class DotEnvConfiguration
         builder.Configuration.AddInMemoryCollection(configurationValues);
     }
 
-    /// <summary>从当前工作目录与应用基目录分别向上逐级查找最近的 .env 文件。</summary>
-    private static string? FindFile()
+    /// <summary>从当前工作目录与应用基目录分别向上查找仓库/内容根目录内的 .env 文件。</summary>
+    private static string? FindFile(string contentRootPath)
     {
         foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
         {
@@ -66,7 +66,15 @@ public static class DotEnvConfiguration
             for (var level = 0; level <= MaxParentLevels && directory is not null; level++)
             {
                 var candidate = Path.Combine(directory.FullName, FileName);
-                if (File.Exists(candidate))
+                // 只接受内容根目录或包含 .git 的仓库根目录中的 .env，避免误加载任意可写上级目录中的配置文件。
+                var isTrustedDirectory =
+                    string.Equals(
+                        Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory.FullName)),
+                        Path.TrimEndingDirectorySeparator(Path.GetFullPath(contentRootPath)),
+                        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ||
+                    Directory.Exists(Path.Combine(directory.FullName, ".git")) ||
+                    File.Exists(Path.Combine(directory.FullName, ".git"));
+                if (isTrustedDirectory && File.Exists(candidate))
                 {
                     return candidate;
                 }
