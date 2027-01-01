@@ -22,6 +22,7 @@ import {
   type SettingsSection,
   type ThemeName,
 } from '../../types'
+import ApiSection from '../settings/ApiSection.vue'
 import AppearanceSection from '../settings/AppearanceSection.vue'
 import AutomationSection from '../settings/AutomationSection.vue'
 import BrandingSection from '../settings/BrandingSection.vue'
@@ -96,6 +97,8 @@ const controllerTypes = ref<ControllerTypeOption[]>([])
 const controllersRoomId = ref('')
 // 状态分区加载后把健康摘要回写到导航步骤。
 const statusSummary = ref({ done: true, summary: '服务运行状态' })
+// API 接口分区读取 OpenAPI 文档后回写接口数量与加载状态。
+const apiSummary = ref({ done: true, summary: 'OpenAPI 接口文档' })
 
 const totalFloorCount = computed(() =>
   buildings.value.reduce((sum, building) => sum + building.floors.length, 0),
@@ -162,6 +165,10 @@ const setupSteps = computed<SetupStep[]>(() => {
     status: {
       summary: statusSummary.value.summary,
       done: statusSummary.value.done,
+    },
+    api: {
+      summary: apiSummary.value.summary,
+      done: apiSummary.value.done,
     },
   }
 
@@ -440,6 +447,8 @@ function jumpTo(section: SettingsSection, roomId?: string) {
                 @notify="emit('notify', $event)" @navigate="jumpTo" @select-room="emit('selectRoom', $event)" />
 
               <StatusSection v-if="activeSection === 'status'" @summary="statusSummary = $event" />
+
+              <ApiSection v-if="activeSection === 'api'" @summary="apiSummary = $event" />
             </div>
           </Transition>
         </section>

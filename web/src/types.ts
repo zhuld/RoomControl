@@ -185,7 +185,7 @@ export const userRoles = [
 // 用户权限定义：使用数组形式，每个角色对应可访问的工作区列表
 // operate: 教室操作权限
 // audit: 查看操作记录权限
-// settings: 站点配置权限（包含子权限：branding, locations, rooms, controllers, automation, manual-tasks, users, appearance）
+// settings: 站点配置权限（包含子权限：branding, locations, rooms, controllers, automation, manual-tasks, users, appearance, status, api）
 // overview: 系统总览权限（所有用户均可访问）
 // settings 还需该角色在 settingsSubPermissions 中至少有一个可访问步骤，否则入口不显示。
 export const userPermissions: Record<UserRole, Workspace[]> = {
@@ -306,6 +306,18 @@ export const settingsSections = [
     icon: 'activity',
     // 步骤功能说明。
     description: '查看 Web、API、数据库、媒体服务、CIP 网关与 MediaMTX 的运行状态和版本号。',
+  },
+  {
+    // 步骤唯一标识，用于路由 hash 与权限判断。
+    value: 'api',
+    // 步骤分组上方的小标题。
+    eyebrow: '开发者',
+    // 步骤主标题。
+    title: 'API 接口',
+    // 步骤图标的名称。
+    icon: 'terminal',
+    // 步骤功能说明。
+    description: '完整浏览 OpenAPI 文档中的全部接口，查看方法、路径、权限、参数、请求体、响应与中文注释。',
   },
 ] as const
 
