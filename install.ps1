@@ -1,4 +1,4 @@
-param(
+﻿param(
     # 应用文件、持久数据和监听地址可按部署环境覆盖。
     # -InstallDir 指定 RoomControl 程序文件的安装路径；空值时由安装路径解析函数询问盘符并采用默认目录。
     [string]$InstallDir = "",
