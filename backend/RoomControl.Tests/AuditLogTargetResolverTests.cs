@@ -148,14 +148,23 @@ public sealed class AuditLogTargetResolverTests
 
     [Theory]
     [InlineData("POST", "/api/joins/{mappingId:guid}/pulse", "Join 5", "发送 Join 5")]
+    [InlineData("POST", "/api/joins/{mappingId:guid}/analog", "Join 5", "发送模拟量 Join 5")]
+    [InlineData("POST", "/api/joins/{mappingId:guid}/serial", "Join 5", "发送串口指令 Join 5")]
     [InlineData("POST", "/api/joins/{mappingId:guid}/copy", "Join 3", "复制控制点到教室 Join 3")]
     [InlineData("POST", "/api/controllers/{controllerId:guid}/joins/copy-all", null, "复制全部控制点到教室")]
     [InlineData("PUT", "/api/joins/{mappingId}", "Join 3", "更新控制点 Join 3")]
     [InlineData("POST", "/api/users", null, "创建账号")]
+    [InlineData("PUT", "/api/buildings/order", null, "调整楼栋顺序")]
+    [InlineData("DELETE", "/api/controllers/{controllerId:guid}/traffic", null, "清空通讯报文")]
+    [InlineData("POST", "/api/backups", null, "创建数据库备份")]
+    [InlineData("POST", "/api/rooms/{roomId:guid}/cameras/{cameraId:guid}/whep", null, "打开摄像头预览")]
+    [InlineData("DELETE", "/api/rooms/{roomId:guid}/camera/whep/{sessionId}", null, "关闭摄像头预览")]
     /// <summary>执行解析或确定Action_Uses Readable Label And Join Number处理。</summary>
     [InlineData("DELETE", "/api/rooms/{roomId:guid}/camera/recordings/{recordingId:guid}/{segmentId:guid}", null, "删除摄像头录像片段")]
     /// <summary>执行解析或确定Action_Uses Readable Label And Join Number处理。</summary>
     [InlineData("DELETE", "/api/unknown/{id:guid}", null, "DELETE /api/unknown/{id}")]
+    /// <summary>执行解析或确定Action_Uses Readable Label And Join Number处理。</summary>
+    [InlineData("PUT", "/api/{**path}", null, "访问未知接口")]
     public void ResolveAction_UsesReadableLabelAndJoinNumber(
         string method,
         string route,
@@ -182,8 +191,16 @@ public sealed class AuditLogTargetResolverTests
     [Theory]
     [InlineData("POST /api/auth/login", "登录")]
     [InlineData("POST /api/joins/{mappingId:guid}/pulse", "发送")]
+    [InlineData("PUT /api/auth/ui-preferences", "更新界面偏好设置")]
+    [InlineData("GET /api/camera/recordings/trash/settings", "查看录像回收站设置")]
+    [InlineData("DELETE /api/controllers/{controllerId}/traffic", "清空通讯报文")]
+    [InlineData("POST /api/joins/{mappingId}/copy Join 12", "复制控制点到教室 Join 12")]
+    [InlineData("POST /api/rooms/{roomId}/cameras/{cameraId}/whep", "打开摄像头预览")]
+    [InlineData("PUT /api/schedules/groups/d326695a-fd85-4536-bc08-7922a944b556", "更新定时任务")]
+    [InlineData("POST /api/schedules/groups/d326695a-fd85-4536-bc08-7922a944b556/pause", "暂停定时任务")]
+    [InlineData("PUT /api/{**path}", "访问未知接口")]
     /// <summary>执行Localize_Translates Legacy Route Templates的具体处理。</summary>
-    [InlineData("POST /api/unknown/{id:guid}", "POST /api/unknown/{id}")]
+    [InlineData("POST /api/unknown/{id:guid}", "未知操作")]
     /// <summary>执行Localize_Translates Legacy Route Templates的具体处理。</summary>
     [InlineData("执行手动任务", "执行手动任务")]
     public void Localize_TranslatesLegacyRouteTemplates(string action, string expected) =>

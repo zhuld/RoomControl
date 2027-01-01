@@ -22,6 +22,14 @@ public static class RoomControlBootstrapper
         {
             await scope.ServiceProvider.GetRequiredService<BackupService>().CreateAsync(cancellationToken);
         });
+        // 旧版审计记录可能保存接口模板且分类与当前规则不一致，启动时按当前规则修正分类。
+        var reclassifiedAuditLogs = await AuditLogCategoryRepair.RepairLegacyCategoriesAsync(db, CancellationToken.None);
+        if (reclassifiedAuditLogs > 0)
+        {
+            app.Logger.LogInformation(
+                "Reclassified {Count} legacy audit log record(s) at startup.",
+                reclassifiedAuditLogs);
+        }
         await LocationSeeder.SeedLocationsAsync(db, CancellationToken.None);
 
         // 旧库中的摄像头密码是明文；启动时统一转为密文，避免明文长期留在磁盘上。

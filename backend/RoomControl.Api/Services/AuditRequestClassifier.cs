@@ -72,8 +72,8 @@ internal static partial class AuditRequestClassifier
     [System.Text.RegularExpressions.GeneratedRegex(@"^/api/rooms/[^/]+/camera/recordings/[^/]+/[^/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex RecordingDownloadPattern();
 
-    /// <summary>匹配回收站录像下载端点：/api/camera/recordings/trash/{trashId}。</summary>
-    [System.Text.RegularExpressions.GeneratedRegex(@"^/api/camera/recordings/trash/[^/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    /// <summary>匹配回收站录像下载端点：/api/camera/recordings/trash/{trashId}，仅限 GUID，排除静态子路径。</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^/api/camera/recordings/trash/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex TrashDownloadPattern();
 
     /// <summary>按路由前缀把写操作归入认证、摄像头、任务、控制或配置分类。</summary>
@@ -87,6 +87,7 @@ internal static partial class AuditRequestClassifier
         }
         if (path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase) ||
             path.Contains("/camera/recordings", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/camera/whep", StringComparison.OrdinalIgnoreCase) ||
             path.Contains("/cameras", StringComparison.OrdinalIgnoreCase))
         {
             return AuditLogCategories.Camera;
@@ -103,7 +104,9 @@ internal static partial class AuditRequestClassifier
                 ? AuditLogCategories.Control
                 : AuditLogCategories.Schedule;
         }
-        if (path.EndsWith("/pulse", StringComparison.OrdinalIgnoreCase))
+        if (path.EndsWith("/pulse", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith("/analog", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith("/serial", StringComparison.OrdinalIgnoreCase))
         {
             return AuditLogCategories.Control;
         }

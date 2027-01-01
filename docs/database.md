@@ -292,7 +292,8 @@
 | --- | --- | --- |
 | `authentication` | 认证 | 登录、退出、修改密码；对象栏为来源 IP |
 | `configuration` | 配置 | 站点、楼栋/楼层、教室、中控、控制点、账号变更 |
-| `control` | 控制 | 人工下发脉冲，含手动任务执行（汇总一条 + 每个目标教室一条） |
+| `camera` | 摄像头 | 摄像头配置、云台控制与预置位、画面预览打开/关闭、手动录像与回收站操作 |
+| `control` | 控制 | 人工下发脉冲、模拟量与串口指令，含手动任务执行（汇总一条 + 每个目标教室一条） |
 | `schedule` | 任务 | 定时任务与手动任务的创建/修改/暂停/恢复/删除，以及定时任务每次下发指令 |
 | `state` | 状态 | 设备上报引起的电平变化（仅在真正变化时记录） |
 | `connection` | 连接 | 中控连接成功/断开 |
@@ -324,7 +325,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 - **名称快照**：`Rooms.Building/Floor`、`Schedules.RoomName/JoinName`、`ManualTaskTargets.RoomName/JoinName` 为冗余快照，保证楼栋/楼层/控制点删除后历史记录仍可读；重命名由接口同步。
 - **运行态数据**：`Controllers.IsOnline/LastError` 与 `JoinSnapshots` 会在进程启动时重置（离线 / 低电平），不属于持久业务数据。
 - **单行表**：`SiteSettings` 只存在固定 ID 的一行，读写都按单例处理。
-- **追加写**：`AuditLogs` 与执行记录只插入、不修改，仅由保留策略或所属任务删除时清理。
+- **追加写**：`AuditLogs` 与执行记录只插入、不修改，仅由保留策略或所属任务删除时清理；启动时会按当前分类规则校正旧版接口记录的分类列（不修改操作、对象等其余字段）。
 - **备份**：核心库与已初始化的媒体库分别通过 SQLite `VACUUM INTO` 生成一致性快照（避免直接复制 WAL 文件），默认目录 `<数据目录>\backups`，各保留 `Backup:RetentionCount` 份；每天凌晨 2 点（站点时区）自动执行，管理员也可调用 `POST /api/backups`。视频文件和 Data Protection 密钥不包含在数据库快照中，必须单独纳入备份。
 - **录像回收站**：媒体库 `TrashedRecordingSegments` 不引用教室或录像会话外键，教室删除后仍保留名称快照和文件。文件留在原录像目录，清理时仅删除不再被其他记录引用的文件。
 - **存储回滚**：停止 API 与独立媒体服务并把 `MediaHost:Mode` 切换为 `InProcess` 后执行 `RoomControl.Api.exe --rollback-media-storage`（Linux 使用 `dotnet RoomControl.Api.dll --rollback-media-storage`），将当前媒体数据事务性回写核心库并清空媒体库迁移标记；完成后才能恢复上一版程序。命令失败时不得部署旧版。
