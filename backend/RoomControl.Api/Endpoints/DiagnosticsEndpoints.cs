@@ -49,7 +49,7 @@ internal static class DiagnosticsEndpoints
                 pulses = new { success = snapshot.PulseSuccess, failure = snapshot.PulseFailure },
                 joinUpdates = snapshot.JoinUpdates,
                 connectionChanges = snapshot.ConnectionChanges,
-                // 旧版 MJPEG 共享预览已移除，保留字段形状以兼容既有诊断客户端。
+                // 旧版 MJPEG 共享预览已删除，保留字段形状以兼容既有诊断客户端。
                 cameras = new { activeSessions = 0, rejectedRequests = 0 },
                 database = new
                 {

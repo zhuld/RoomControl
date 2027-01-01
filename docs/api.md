@@ -164,7 +164,7 @@
 | PUT | `/api/rooms/{roomId}/camera` | admin | 兼容旧版：配置或清除教室首个网络摄像头 |
 | POST | `/api/rooms/{roomId}/cameras` | admin | 为教室添加一路网络摄像头 |
 | PUT | `/api/rooms/{roomId}/cameras/{cameraId}` | admin | 更新指定网络摄像头 |
-| DELETE | `/api/rooms/{roomId}/cameras/{cameraId}` | admin | 移除指定网络摄像头 |
+| DELETE | `/api/rooms/{roomId}/cameras/{cameraId}` | admin | 删除指定网络摄像头 |
 | GET | `/api/rooms/{roomId}/cameras/{cameraId}/ptz-capability` | operator / admin | 检测指定摄像头 PTZ 能力 |
 | POST | `/api/rooms/{roomId}/cameras/{cameraId}/ptz` | operator / admin | 移动或停止指定摄像头 |
 | PUT | `/api/rooms/{roomId}/cameras/{cameraId}/ptz/presets/{presetId}` | operator / admin | 保存指定摄像头预置位 |
@@ -180,7 +180,7 @@
 | DELETE | `/api/rooms/{roomId}/camera/whep/{sessionId}` | operator / admin | 关闭本人（或管理员关闭任意）WHEP 会话 |
 | POST | `/api/rooms/{roomId}/controller` | admin | 为教室接入中控 |
 | PUT | `/api/controllers/{controllerId}` | admin | 更新中控连接配置 |
-| DELETE | `/api/controllers/{controllerId}` | admin | 移除中控 |
+| DELETE | `/api/controllers/{controllerId}` | admin | 删除中控 |
 | GET | `/api/controllers/{controllerId}/traffic` | admin | 最近中控原始通讯报文（诊断） |
 | DELETE | `/api/controllers/{controllerId}/traffic` | admin | 清空该中控的通讯数据缓存（清除内存中的历史报文） |
 | GET | `/api/controllers/{controllerId}/joins` | admin | 列出该中控所有类型的 Join 映射及状态 |
@@ -687,7 +687,7 @@
 
 ### `PUT /api/rooms/{roomId}/camera`
 
-仅 `admin`。配置教室的可选 RTSP 网络摄像头；`rtspUrl` 留空表示移除摄像头，并清空其余字段。RoomControl 将输入源注册到 MediaMTX。返回 `204`。
+仅 `admin`。配置教室的可选 RTSP 网络摄像头；`rtspUrl` 留空表示删除摄像头，并清空其余字段。RoomControl 将输入源注册到 MediaMTX。返回 `204`。
 
 ```json
 {
@@ -699,7 +699,7 @@
 
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
-| `rtspUrl` | string | 必填；空串表示移除。≤ 2048 字符，必须是 RTSP URL；不允许嵌入认证信息或片段。仅 `/cam/realmonitor` 路径允许查询参数 `channel`（1–99）和 `subtype`（0 或 1），两者各一次，不允许其他参数 |
+| `rtspUrl` | string | 必填；空串表示删除。≤ 2048 字符，必须是 RTSP URL；不允许嵌入认证信息或片段。仅 `/cam/realmonitor` 路径允许查询参数 `channel`（1–99）和 `subtype`（0 或 1），两者各一次，不允许其他参数 |
 | `username` | string | 可空，≤ 120 字符 |
 | `password` | string | 可空，≤ 200 字符；**留空表示沿用已保存的密码**（接口不回显密码）。密码在数据库中加密保存 |
 
@@ -760,7 +760,7 @@
 
 ### `POST /api/rooms/{roomId}/camera/whep` 与 `DELETE /api/rooms/{roomId}/camera/whep/{sessionId}`
 
-仅 `operator` 或 `admin`。`POST` 请求体为 SDP offer（`application/sdp`，需包含 `v=0`），服务端确保 MediaMTX 路径已配置后签发短时教室绑定播放令牌并转发 WHEP，返回 `201 Created`、SDP answer 以及同源 `Location` 会话地址；媒体地址与播放令牌不会暴露给浏览器。`DELETE` 关闭本地会话并尽力通知 MediaMTX 清理，仅创建者或管理员可关闭对应会话。旧 `/api/rooms/{roomId}/camera/webrtc` 302 跳转端点已移除。MediaMTX 不可用时返回 `503` 或 `504`；未配置摄像头或教室不存在时返回 `404`；并发会话过多时返回 `429`。
+仅 `operator` 或 `admin`。`POST` 请求体为 SDP offer（`application/sdp`，需包含 `v=0`），服务端确保 MediaMTX 路径已配置后签发短时教室绑定播放令牌并转发 WHEP，返回 `201 Created`、SDP answer 以及同源 `Location` 会话地址；媒体地址与播放令牌不会暴露给浏览器。`DELETE` 关闭本地会话并尽力通知 MediaMTX 清理，仅创建者或管理员可关闭对应会话。旧 `/api/rooms/{roomId}/camera/webrtc` 302 跳转端点已删除。MediaMTX 不可用时返回 `503` 或 `504`；未配置摄像头或教室不存在时返回 `404`；并发会话过多时返回 `429`。
 
 ## 10. 中控连接
 
@@ -1079,7 +1079,7 @@
 `operator` 或 `admin`。以请求中的 `joinMappingIds` 覆盖整组目标：
 
 - 保留仍在列表中的目标，更新名称、类型、时间与重复日。
-- 移除的目标连同其执行记录一起删除。
+- 删除的目标连同其执行记录一起删除。
 - 新增的目标沿用该组当前的启用/暂停状态。
 
 返回 `200`，结构同创建。`groupId` 不存在返回 `404`。
@@ -1622,7 +1622,7 @@
 - **名称唯一**：楼栋、用户全局唯一；楼层在同一楼栋内唯一；教室在同一楼栋同一楼层内唯一；控制点在同一中控内唯一；手动任务名称全局唯一。重名时楼栋/楼层/教室/控制点/用户/手动任务均返回 `409`；楼栋、楼层、用户、教室与手动任务另有唯一索引兜底并发写入，冲突同样返回 `409`。
 - **状态快照**：每个 `(控制器, Join 类型, Join 编号)` 只保存最近一次值。从未上报或服务启动后尚未收到回报时按低电平处理，不会出现“未知”状态；服务重启时清除全部在线标记并将快照重置为低电平。中控断开时保留最后一次状态与上报时间，重连后使能 Join 先重置为低电平、等待设备重新上报，普通状态 Join 由随后的状态回放刷新。
 - **状态回放纠偏**：中控全量回放只上报高电平 Join；平台在回放结束标记后，把本次窗口内未上报的状态接收 Join 置为低电平并推送更新，使能 Join 不受影响。
-- **删除级联**：删除控制点会删除其定时任务与手动任务目标；删除中控会删除其控制点、快照和定时任务，并移除手动任务中的对应目标；删除教室会删除中控、控制点、快照和定时任务。手动任务因此失去全部目标时会一并删除。执行记录随所属任务一起删除。
+- **删除级联**：删除控制点会删除其定时任务与手动任务目标；删除中控会删除其控制点、快照和定时任务，并删除手动任务中的对应目标；删除教室会删除中控、控制点、快照和定时任务。手动任务因此失去全部目标时会一并删除。执行记录随所属任务一起删除。
 - **一次性任务**：必须设置未来时间。平台停机期间到期的一次性任务在下次启动时记为失败（`error` 说明未自动补发），不再触发。执行完成后自动停用。
 - **每周任务**：按站点时区与星期掩码重复；每次执行完成后按完成时刻重算下一次。恢复暂停任务时同样重算。
 - **手动任务**：一个任务只对应同名控制点，可覆盖多间教室；点击总览按钮立即逐个下发，单间失败不影响其余教室，结果按次保存。任务可配置执行前二次确认。

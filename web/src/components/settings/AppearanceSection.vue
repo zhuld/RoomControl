@@ -28,7 +28,7 @@ const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 // 跟随系统当前是否开启「减少动态效果」，用于在动效为 auto 时给出提示。
 const systemReducedMotion = ref(reducedMotionQuery.matches)
 
-// 系统偏好变化时同步响应式状态；组件卸载时移除监听。
+// 系统偏好变化时同步响应式状态；组件卸载时删除监听。
 function handleReducedMotionChange(event: MediaQueryListEvent) {
   systemReducedMotion.value = event.matches
 }

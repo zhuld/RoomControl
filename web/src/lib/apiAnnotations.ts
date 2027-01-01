@@ -277,7 +277,7 @@ export const apiAnnotations: Record<string, ApiAnnotation> = {
   },
   'DELETE /api/controllers/{controllerId}': {
     group: 'controllers',
-    summary: '移除中控',
+    summary: '删除中控',
     description: '删除指定中控及其控制点配置，并通知网关停止连接。',
     permission: 'admin',
   },
@@ -413,8 +413,8 @@ export const apiAnnotations: Record<string, ApiAnnotation> = {
   },
   'DELETE /api/rooms/{roomId}/cameras/{cameraId}': {
     group: 'rooms',
-    summary: '移除教室摄像头',
-    description: '移除指定摄像头配置并删除 MediaMTX 路径；教室其他摄像头不受影响。',
+    summary: '删除教室摄像头',
+    description: '删除指定摄像头配置并删除 MediaMTX 路径；教室其他摄像头不受影响。',
     permission: 'admin',
   },
 

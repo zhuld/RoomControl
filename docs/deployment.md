@@ -56,13 +56,13 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。
 - 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 - 在程序目录生成 `appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）；独立媒体服务与 CIP 网关的生产配置分别写入 `mediahost\appsettings.Production.json` 与 `gateway\appsettings.Production.json`，并生成或沿用 API 与各独立服务之间的随机共享密钥。
-- 程序目录与数据目录的 ACL 会移除继承并限制为安装用户、SYSTEM 与本机管理员；服务账户仅获授程序目录读取/执行和数据目录完全控制。普通本机用户无法读取共享密钥或替换程序可执行文件。
+- 程序目录与数据目录的 ACL 会删除继承并限制为安装用户、SYSTEM 与本机管理员；服务账户仅获授程序目录读取/执行和数据目录完全控制。普通本机用户无法读取共享密钥或替换程序可执行文件。
 - 服务模式安装还会为服务账户追加 `RoomControl`、`RoomControl.Media`、`RoomControl.Gateway` 三个 Windows 服务的查询与启停权限，供设置页「服务状态」启停模块；权限仅限这三个服务，且不会授予完整服务配置修改权限。
 - 媒体数据库 `<数据目录>\roomcontrol.media.db` 在首次安装（或升级前缺失）时由一次性初始化进程创建并完成旧录像迁移；进入平台运行时后只由媒体服务写入。
 
 ### 服务模式
 
-使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。默认还会创建并启动独立媒体服务 `RoomControl.Media`（服务名为 `<ServiceName>.Media`）与独立 CIP 网关 `RoomControl.Gateway`（`<ServiceName>.Gateway`），三者均随系统自动启动且不设置 SCM 依赖关系（依赖会导致 SCM 拒绝停止被依赖的服务），API 启动时容忍独立服务尚未就绪并随后重试；`-RemoveService` 会同时删除三个服务。设置页「服务状态」的模块启停按钮在服务模式下通过 `sc.exe` 控制这三个服务，服务名写入 `appsettings.Production.json` 的 `ModuleControl` 段；因此升级服务部署时仍需传入 `-InstallAsService`，以刷新服务账户的启停权限并移除旧的 SCM 依赖。
+使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。默认还会创建并启动独立媒体服务 `RoomControl.Media`（服务名为 `<ServiceName>.Media`）与独立 CIP 网关 `RoomControl.Gateway`（`<ServiceName>.Gateway`），三者均随系统自动启动且不设置 SCM 依赖关系（依赖会导致 SCM 拒绝停止被依赖的服务），API 启动时容忍独立服务尚未就绪并随后重试；`-RemoveService` 会同时删除三个服务。设置页「服务状态」的模块启停按钮在服务模式下通过 `sc.exe` 控制这三个服务，服务名写入 `appsettings.Production.json` 的 `ModuleControl` 段；因此升级服务部署时仍需传入 `-InstallAsService`，以刷新服务账户的启停权限并删除旧的 SCM 依赖。
 
 ```powershell
 .\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"
@@ -119,7 +119,7 @@ paths: {}
 
 若浏览器无法通过 ICE 自动发现播放主机，在配置文件中添加 `webrtcAdditionalHosts`，填写浏览器可访问的 RoomControl/MediaMTX 主机名或 IP。RoomControl 的默认 Control API 地址为 `http://127.0.0.1:9997`；若地址不同，设置 `Camera__MediaMtxApiUrl`。`Camera__MediaMtxWebRtcUrl` 是服务端访问 MediaMTX WebRTC/WHEP 的基础地址；未配置时固定使用本机 `http://127.0.0.1:8889`，不会使用客户端 `Host` 头。同机部署保持默认即可；MediaMTX 位于其他主机时设置为 API 主机可访问的 MediaMTX 基础地址（例如 `http://192.168.1.10:8889`）。通过 HTTPS 部署时也要为 MediaMTX 配置 HTTPS 播放地址，避免浏览器阻止混合内容。
 
-WebRTC 播放通过同源 WHEP 代理与短时、限定到单间教室的令牌复用当前 RoomControl 会话，浏览器地址与代理日志中不再暴露播放令牌，旧 `/api/rooms/{roomId}/camera/webrtc` 重定向端点已移除。只有管理员和操作员可以播放；同一账号并发 WHEP 会话和令牌数量均有限制。MediaMTX HTTP 鉴权回调仍须保留；同机部署可通过本机 HTTP 回调，若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输播放令牌。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。MediaMTX v1.23.0 已弃用 `authHTTPExclude`，`api`、`metrics`、`pprof` 管理动作也必须通过来源与传输校验后才由 RoomControl 鉴权回调放行，新配置不再需要该参数；旧配置保留它仍可运行但会输出弃用警告。
+WebRTC 播放通过同源 WHEP 代理与短时、限定到单间教室的令牌复用当前 RoomControl 会话，浏览器地址与代理日志中不再暴露播放令牌，旧 `/api/rooms/{roomId}/camera/webrtc` 重定向端点已删除。只有管理员和操作员可以播放；同一账号并发 WHEP 会话和令牌数量均有限制。MediaMTX HTTP 鉴权回调仍须保留；同机部署可通过本机 HTTP 回调，若 MediaMTX 位于其他主机，必须将 `authHTTPAddress` 配置为 RoomControl 的 HTTPS 地址，不能通过明文 HTTP 传输播放令牌。若 API 监听端口不是 `5000`，将 `authHTTPAddress` 的端口改为 API 的本机 HTTP 监听端口（远程部署则使用 HTTPS 监听端口）。MediaMTX v1.23.0 已弃用 `authHTTPExclude`，`api`、`metrics`、`pprof` 管理动作也必须通过来源与传输校验后才由 RoomControl 鉴权回调放行，新配置不再需要该参数；旧配置保留它仍可运行但会输出弃用警告。
 
 手动录像使用独立的 MediaMTX 录像路径 `recording-{教室Id}`，通过本机回环 RTSP（`127.0.0.1:8554`）读取预览路径 `room-{教室Id}`，不会为录制再次连接摄像头，也不会修改或重建正在预览的路径。因此开始/停止录像不会断开 WebRTC 预览；停止录像只删除独立录像路径。该 RTSP 中转源地址会携带服务端按教室签发的 `roomControlRelayToken`，鉴权回调会校验令牌与回环来源；RTSP 监听地址必须固定为 `127.0.0.1:8554`，不要暴露到网络。摄像头地址只接受 IPv4 地址，不支持主机名。
 

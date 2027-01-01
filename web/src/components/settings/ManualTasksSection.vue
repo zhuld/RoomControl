@@ -230,7 +230,7 @@ function startEdit(task: ManualTask) {
 // 删除任务及其全部执行记录：确认后按 version 发起删除，清理本地缓存并通知父级。
 async function requestDelete(task: ManualTask) {
   const confirmed = await confirmAction(
-    `删除「${task.name}」将移除 ${task.targets.length} 间教室的目标与全部执行记录，此操作不可撤销。`,
+    `删除「${task.name}」将删除 ${task.targets.length} 间教室的目标与全部执行记录，此操作不可撤销。`,
     { title: '删除手动任务', actionLabel: '确认删除', tone: 'danger' },
   )
   if (!confirmed) return

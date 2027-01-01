@@ -138,7 +138,7 @@ public sealed class MediaMtxClient(
         using var response = await SendAsync(HttpMethod.Delete, url, null, cancellationToken);
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
-            EnsureSuccess(response, "移除");
+            EnsureSuccess(response, "删除");
         }
     }
 

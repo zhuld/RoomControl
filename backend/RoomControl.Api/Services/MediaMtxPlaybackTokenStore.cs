@@ -79,7 +79,7 @@ public sealed class MediaMtxPlaybackTokenStore
     /// <param name="userId">校验成功时输出令牌所属用户主键。</param>
     /// <param name="securityStamp">校验成功时输出签发时的安全戳，用于复核账号是否仍有效。</param>
     /// <returns>令牌存在、未过期且教室匹配时返回 true。</returns>
-    /// <remarks>过期令牌会被移除并返回 false；令牌与教室绑定，不能跨教室复用。</remarks>
+    /// <remarks>过期令牌会被删除并返回 false；令牌与教室绑定，不能跨教室复用。</remarks>
     public bool TryGetGrant(
         string token,
         Guid roomId,
@@ -94,7 +94,7 @@ public sealed class MediaMtxPlaybackTokenStore
             return false;
         }
 
-        // 过期即移除，防止令牌被重放。
+        // 过期即删除，防止令牌被重放。
         if (grant.ExpiresAtUtc <= _timeProvider.GetUtcNow())
         {
             _grants.TryRemove(token, out _);

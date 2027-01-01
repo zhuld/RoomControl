@@ -63,18 +63,18 @@ internal static class RoomEndpoints
                 var cameras = ReadRoomCameras(room, isAdmin);
                 return new
                 {
-                room.Id,
-                room.Name,
-                room.Building,
-                BuildingSortOrder = buildingSortOrders.GetValueOrDefault(room.Building, int.MaxValue),
-                room.Floor,
-                room.Version,
-                // 客户端用 epoch + version 判断实时事件是否连续，跳号时补拉单房间快照。
-                StateEpoch = stateStore.StateEpoch,
-                StateVersion = roomStateVersions.GetValueOrDefault(room.Id),
-                // Cameras 返回教室内全部摄像头；Camera 保留为首个摄像头以兼容旧版客户端。
-                Cameras = cameras,
-                Camera = cameras.Count == 0
+                    room.Id,
+                    room.Name,
+                    room.Building,
+                    BuildingSortOrder = buildingSortOrders.GetValueOrDefault(room.Building, int.MaxValue),
+                    room.Floor,
+                    room.Version,
+                    // 客户端用 epoch + version 判断实时事件是否连续，跳号时补拉单房间快照。
+                    StateEpoch = stateStore.StateEpoch,
+                    StateVersion = roomStateVersions.GetValueOrDefault(room.Id),
+                    // Cameras 返回教室内全部摄像头；Camera 保留为首个摄像头以兼容旧版客户端。
+                    Cameras = cameras,
+                    Camera = cameras.Count == 0
                     ? null
                     : new RoomCameraResponse(
                         cameras[0].Id,
@@ -82,18 +82,18 @@ internal static class RoomEndpoints
                         cameras[0].CameraRtspUrl,
                         cameras[0].CameraUsername,
                         $"/api/rooms/{room.Id}/camera/whep"),
-                Controller = room.Controller is null ? null : new
-                {
-                    room.Controller.Id,
-                    room.Controller.Name,
-                    room.Controller.AdapterType,
-                    Host = isAdmin ? room.Controller.Host : string.Empty,
-                    Port = isAdmin ? room.Controller.Port : 0,
-                    Ipid = isAdmin ? room.Controller.Ipid : 0,
-                    room.Controller.Enabled,
-                    room.Controller.IsOnline,
-                    room.Controller.LastError,
-                    Joins = room.Controller.JoinMappings
+                    Controller = room.Controller is null ? null : new
+                    {
+                        room.Controller.Id,
+                        room.Controller.Name,
+                        room.Controller.AdapterType,
+                        Host = isAdmin ? room.Controller.Host : string.Empty,
+                        Port = isAdmin ? room.Controller.Port : 0,
+                        Ipid = isAdmin ? room.Controller.Ipid : 0,
+                        room.Controller.Enabled,
+                        room.Controller.IsOnline,
+                        room.Controller.LastError,
+                        Joins = room.Controller.JoinMappings
                         .Where(join => join.Kind == JoinKind.Digital)
                         .OrderBy(join => join.SortOrder)
                         .ThenBy(join => join.Name)
@@ -111,7 +111,7 @@ internal static class RoomEndpoints
                                 ? ReadSnapshot(room.Controller.Id, join.EnableJoinNumber)
                                 : null
                         })
-                }
+                    }
                 };
             }));
         });
@@ -252,7 +252,7 @@ internal static class RoomEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
-        // DELETE /api/rooms/{roomId}：管理员删除教室；在媒体互斥区内迁移录像到回收站、移除 MediaMTX 路径并清理中控依赖，成功返回 204。
+        // DELETE /api/rooms/{roomId}：管理员删除教室；在媒体互斥区内迁移录像到回收站、删除 MediaMTX 路径并清理中控依赖，成功返回 204。
         api.MapDelete("/rooms/{roomId:guid}", async (
             Guid roomId,
             int? version,
@@ -272,7 +272,7 @@ internal static class RoomEndpoints
                     .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                     ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
                 EndpointValidation.EnsureVersion(room.Version, version);
-                // 录像文件先进入回收站，再移除 MediaMTX 路径与关联任务，避免删除过程中仍在写盘。
+                // 录像文件先进入回收站，再删除 MediaMTX 路径与关联任务，避免删除过程中仍在写盘。
                 await recordingService.TrashRoomsAsync([room.Id], cancellationToken);
                 if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0 || room.Cameras.Count > 0)
                     await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
@@ -356,7 +356,7 @@ internal static class RoomEndpoints
             }
             if (string.IsNullOrWhiteSpace(request.RtspUrl))
             {
-                throw new ArgumentException("摄像头 RTSP 地址不能为空；如需移除请使用删除操作。");
+                throw new ArgumentException("摄像头 RTSP 地址不能为空；如需删除请使用删除操作。");
             }
             camera.Name = name;
             RoomCameraConfig.ApplyRtsp(camera, request.RtspUrl, request.Username, request.Password,
@@ -368,7 +368,7 @@ internal static class RoomEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
-        // DELETE /api/rooms/{roomId}/cameras/{cameraId}：管理员移除指定摄像头并删除 MediaMTX 路径，返回 204。
+        // DELETE /api/rooms/{roomId}/cameras/{cameraId}：管理员删除指定摄像头并删除 MediaMTX 路径，返回 204。
         api.MapDelete("/rooms/{roomId:guid}/cameras/{cameraId:guid}", async (
             Guid roomId,
             Guid cameraId,
@@ -420,7 +420,7 @@ internal static class RoomEndpoints
                 request.Password,
                 secretProtector,
                 subject: string.Empty);
-            // 清空 RTSP 地址表示移除该摄像头；已配置过则同步删除旧的 MediaMTX 路径。
+            // 清空 RTSP 地址表示删除该摄像头；已配置过则同步删除旧的 MediaMTX 路径。
             if (camera.RtspUrl.Length == 0)
             {
                 db.RoomCameras.Remove(camera);

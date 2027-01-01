@@ -70,7 +70,7 @@ public sealed class CameraWhepSessionStore(TimeProvider timeProvider)
     }
 
     /// <summary>
-    /// 按教室、会话 Id 与当前用户取出并移除上游会话地址；
+    /// 按教室、会话 Id 与当前用户取出并删除上游会话地址；
     /// 不存在、已过期、教室不匹配或非创建者（且非管理员）时返回 false，且不会误删映射。
     /// </summary>
     public bool TryTake(

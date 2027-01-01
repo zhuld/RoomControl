@@ -93,7 +93,7 @@ src/
 - `SelectField` 是楼栋 / 楼层与每页行数共用的下拉：触发器 `aria-haspopup="listbox"`，浮层 `role="listbox"`，方向键 / Home / End / Enter / Esc 均可操作，浮层按触发器定位并收进视口。
 - `DateField` 对外仍是 `yyyy-MM-dd` 字符串，内部按本地日期生成月历（周一为首列），支持方向键、PageUp/PageDown、Home/End 移动，`min` / `max` 之外的日期禁用。
 - `RoomTree` 是 `role="tree"` 的列表：方向键移动、左右键折叠/展开、Enter 选中，`aria-level` / `aria-expanded` / `aria-selected` 完整表达层级，节点用游标式 tabindex；选中教室由与侧栏同款的滑块指示。
-- `ToastHost` 渲染 `lib/toast.ts` 的模块级队列（最多 3 条、8 秒自动消失），关闭按钮与超时共用同一个移除函数。
+- `ToastHost` 渲染 `lib/toast.ts` 的模块级队列（最多 3 条、8 秒自动消失），关闭按钮与超时共用同一个删除函数。
 - 浮层统一挂到 `body` 并用 `position: fixed` 定位；状态用本地类名（`is-open`、`is-selected`、`is-today`、`is-danger`）表达，样式仍只引用 `styles/tokens.css` 的语义令牌。
 
 后端启动方式、角色权限与部署说明见仓库根目录的 [README](../README.md)；REST 与 SignalR 契约见 [docs/api.md](../docs/api.md)。

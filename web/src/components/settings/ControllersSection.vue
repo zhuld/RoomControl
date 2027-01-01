@@ -64,7 +64,7 @@ const emit = defineEmits<{
 
 // busy/run 统一管理请求中状态和成功/失败通知；危险操作共用全局确认框。
 const { busy, run } = useAsyncAction((payload) => emit('notify', payload))
-const confirmAction = useConfirm({ actionLabel: '确认执行' })
+const confirmAction = useConfirm({ actionLabel: '确认删除' })
 
 // 当前正在配置的教室 ID，以 v-model 方式受控读写父级选中项。
 const configuredRoomId = computed({
@@ -387,27 +387,27 @@ async function saveCamera() {
   }, targetId ? `摄像头「${name}」配置已更新` : `摄像头「${name}」已添加`)
 }
 
-// 移除摄像头：确认后调用删除接口并通知父级刷新。
+// 删除摄像头：确认后调用删除接口并通知父级刷新。
 async function deleteCamera(camera: Room['camera']) {
   const room = configuredRoom.value
   if (!room || !camera?.id) return
   const name = cameraDisplayName(camera)
-  if (!(await confirmAction(`移除教室「${room.name}」的摄像头「${name}」？操作台将不再显示该画面。`))) return
+  if (!(await confirmAction(`删除教室「${room.name}」的摄像头「${name}」？操作台将不再显示该画面。`))) return
   await run(async () => {
     await request(`/api/rooms/${room.id}/cameras/${camera.id}`, { method: 'DELETE' })
     emit('roomsChanged')
-  }, `摄像头「${name}」已移除`)
+  }, `摄像头「${name}」已删除`)
 }
 
-// 移除中控及其控制点与关联定时任务，需二次确认。
+// 删除中控及其控制点与关联定时任务，需二次确认。
 async function deleteController() {
   const controller = configuredRoom.value?.controller
   if (!controller) return
-  if (!(await confirmAction(`移除中控「${controller.name}」及其控制点？关联的定时任务会一并删除。`))) return
+  if (!(await confirmAction(`删除中控「${controller.name}」及其控制点？关联的定时任务会一并删除。`))) return
   await run(async () => {
     await request(`/api/controllers/${controller.id}`, { method: 'DELETE' })
     emit('roomsChanged')
-  }, `中控「${controller.name}」已移除`)
+  }, `中控「${controller.name}」已删除`)
 }
 
 // 从最小 Join 号开始查找首个未被占用的发送 Join，用于新建控制点默认值。
@@ -1030,8 +1030,9 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           </div>
           <div class="form-actions">
             <button type="button" class="btn btn-quiet" @click="closeCameraDialog">取消</button>
-            <button type="submit" class="btn btn-primary" :disabled="busy || duplicateCameraName || !generatedCameraUrl">
-              {{ busy ? '保存中…' : cameraDialogTargetId ? '保存' : '添加' }}
+            <button type="submit" class="btn btn-primary"
+              :disabled="busy || duplicateCameraName || !generatedCameraUrl">
+              {{ busy ? '保存中…' : '确认删除' }}
             </button>
           </div>
         </form>
@@ -1046,12 +1047,11 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           通过视频服务实时预览当前摄像头画面；关闭弹窗会同时结束本次播放会话。
         </p>
         <div class="dialog-body">
-          <div class="control-video-frame has-camera camera-preview-frame"
-            :class="{
-              'is-error': previewPlaybackState === 'error',
-              'is-loading': previewPlaybackState === 'connecting' || previewPlaybackState === 'idle',
-              'is-blocked': previewPlaybackState === 'blocked',
-            }">
+          <div class="control-video-frame has-camera camera-preview-frame" :class="{
+            'is-error': previewPlaybackState === 'error',
+            'is-loading': previewPlaybackState === 'connecting' || previewPlaybackState === 'idle',
+            'is-blocked': previewPlaybackState === 'blocked',
+          }">
             <video ref="previewVideoEl" class="control-video-stream" muted autoplay playsinline
               :aria-label="`${previewTargetName} 预览画面`" />
             <span v-if="previewPlaybackState === 'connecting' || previewPlaybackState === 'idle'"

@@ -76,6 +76,6 @@ $failed = $false
 try { Get-RoomControlInstallPaths | Out-Null } catch { $failed = $true }
 if (-not $failed) { throw "Expected an error when no drives are available." }
 
-# 测试结束后移除本测试创建的虚拟盘符。
+# 测试结束后删除本测试创建的虚拟盘符。
 Remove-PSDrive -Name R
 Write-Host "Install path tests passed."

@@ -154,7 +154,7 @@ function clearFilters() {
   groupFilter.value = 'all'
 }
 
-// 保存当前 OpenAPI 文档为本地 JSON 文件；保存前移除内部接口路径，避免内部契约随文件外传。
+// 保存当前 OpenAPI 文档为本地 JSON 文件；保存前删除内部接口路径，避免内部契约随文件外传。
 function saveOpenApiDocument() {
   if (!apiDocument.value || saving.value) return
   saving.value = true
@@ -229,11 +229,10 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="status-toolbar-actions">
-                <label class="api-search">
+        <label class="api-search">
           <span class="sr-only">搜索接口</span>
           <UiIcon name="search" :size="14" />
-          <input v-model="search" class="input" type="search"
-            placeholder="搜索方法、路径、说明或参数名…" autocomplete="off" />
+          <input v-model="search" class="input" type="search" placeholder="搜索方法、路径、说明或参数名…" autocomplete="off" />
         </label>
         <button type="button" class="btn btn-quiet btn-sm" :disabled="loading" @click="loadDocument">
           <UiIcon name="refresh" :size="14" />
@@ -271,14 +270,12 @@ onBeforeUnmount(() => {
     <template v-if="apiDocument">
       <div class="api-controls">
         <div class="chip-row api-groups" role="group" aria-label="按接口分组筛选">
-          <button type="button" class="chip" :class="{ active: groupFilter === 'all' }"
-            @click="groupFilter = 'all'">
+          <button type="button" class="chip" :class="{ active: groupFilter === 'all' }" @click="groupFilter = 'all'">
             全部
             <span class="chip-count">{{ operations.length }}</span>
           </button>
           <button v-for="group in groupsWithCounts" :key="group.id" type="button" class="chip"
-            :class="{ active: groupFilter === group.id }" :title="group.description"
-            @click="groupFilter = group.id">
+            :class="{ active: groupFilter === group.id }" :title="group.description" @click="groupFilter = group.id">
             {{ group.label }}
             <span class="chip-count">{{ group.count }}</span>
           </button>
@@ -286,8 +283,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="!operations.length" class="api-empty">
-        <EmptyState icon="terminal" title="OpenAPI 文档中没有接口"
-          description="请确认后端已正确导出 /api/openapi/v1.json 文档。" />
+        <EmptyState icon="terminal" title="OpenAPI 文档中没有接口" description="请确认后端已正确导出 /api/openapi/v1.json 文档。" />
       </div>
 
       <div v-else-if="!filteredOperations.length" class="api-empty">
@@ -299,8 +295,7 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-else>
-        <section v-for="group in groupedOperations" :key="group.id" class="api-group"
-          :aria-label="group.label">
+        <section v-for="group in groupedOperations" :key="group.id" class="api-group" :aria-label="group.label">
           <header class="api-group-head">
             <div class="api-group-title">
               <h4>{{ group.label }}</h4>
@@ -320,9 +315,8 @@ onBeforeUnmount(() => {
                 <span class="api-permission" :title="`访问权限：${operation.permission}`">
                   {{ operation.permission }}
                 </span>
-                <button type="button" class="btn btn-ghost btn-sm api-toggle"
-                  :aria-expanded="isExpanded(operation)" :title="isExpanded(operation) ? '收起接口详情' : '展开接口详情'"
-                  @click="toggleDetails(operation.key)">
+                <button type="button" class="btn btn-ghost btn-sm api-toggle" :aria-expanded="isExpanded(operation)"
+                  :title="isExpanded(operation) ? '收起接口详情' : '展开接口详情'" @click="toggleDetails(operation.key)">
                   {{ isExpanded(operation) ? '收起' : '详情' }}
                   <UiIcon :name="isExpanded(operation) ? 'chevron-up' : 'chevron-down'" :size="12" />
                 </button>

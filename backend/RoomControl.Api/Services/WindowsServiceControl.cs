@@ -135,7 +135,7 @@ internal static partial class WindowsServiceControl
         {
             // 1051：ERROR_DEPENDENT_SERVICES_RUNNING，旧部署的 SCM 依赖会阻止单独停止模块服务。
             throw new InvalidOperationException(
-                $"Windows 服务「{serviceName}」正被其他运行中的服务依赖，无法单独停止；请重新运行部署脚本以移除旧的 SCM 依赖。");
+                $"Windows 服务「{serviceName}」正被其他运行中的服务依赖，无法单独停止；请重新运行部署脚本以删除旧的 SCM 依赖。");
         }
         // 1062：ERROR_SERVICE_NOT_ACTIVE，服务本就未运行，视为幂等成功。
         if (exitCode != 0 && exitCode != 1062)

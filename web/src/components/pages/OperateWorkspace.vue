@@ -1070,7 +1070,7 @@ function roomMenuLabel(room: Room) {
                     </span>
                     <div class="control-video-toolbar">
                       <span class="control-video-caption">
-                        {{ selectedRoom.name }}
+                        {{ cameras.length > 1 ? `${selectedRoom.name} · ${activeCameraName}` : selectedRoom.name }}
                       </span>
                       <button v-if="activeCamera && canOperate && mediaMtxState === 'available'
                         && (cameraPlaybackState === 'playing' || cameraRecordingStatus?.isRecording)" type="button"

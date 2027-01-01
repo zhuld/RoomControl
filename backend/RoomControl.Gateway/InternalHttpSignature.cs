@@ -63,7 +63,7 @@ public static class InternalHttpSignature
             timestamp,
             nonce,
             bodyHash);
-        // 移除已有签名头，避免重复或残留头干扰服务端校验。
+        // 删除已有签名头，避免重复或残留头干扰服务端校验。
         request.Headers.Remove(TimestampHeader);
         request.Headers.Remove(NonceHeader);
         request.Headers.Remove(SignatureHeader);

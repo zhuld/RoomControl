@@ -14,7 +14,7 @@ interface ToastItem {
 
 // 单条提示自动消失的时间（毫秒）。
 const TOAST_DURATION_MS = 8_000
-// 同时展示的最大提示条数，超出时移除最早的一条。
+// 同时展示的最大提示条数，超出时删除最早的一条。
 const TOAST_LIMIT = 3
 
 // 模块级队列：根组件、页面与非组件代码都通过它推送同一条提示。
@@ -24,7 +24,7 @@ const timers = new Map<number, ReturnType<typeof setTimeout>>()
 // 下一条提示的递增 id。
 let nextId = 1
 
-// 从队列移除指定提示并清理其定时器。
+// 从队列删除指定提示并清理其定时器。
 function remove(id: number) {
   const index = toastQueue.findIndex((item) => item.id === id)
   if (index >= 0) toastQueue.splice(index, 1)

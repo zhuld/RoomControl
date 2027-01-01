@@ -230,7 +230,7 @@ public sealed class InProcessControllerGateway(
         await SetConnectionAsync(endpoint.Id, false, "连接已停止。");
     }
 
-    /// <summary>从工作循环表移除指定句柄，取消其令牌并等待后台任务结束，最后释放取消源。</summary>
+    /// <summary>从工作循环表删除指定句柄，取消其令牌并等待后台任务结束，最后释放取消源。</summary>
     private async Task StopWorkerAsync(Guid controllerId)
     {
         if (!_workers.Remove(controllerId, out var worker))

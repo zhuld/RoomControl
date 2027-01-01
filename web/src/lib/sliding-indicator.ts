@@ -35,7 +35,7 @@ export function useSlidingIndicator(activeKey: () => string) {
   // 是否存在可测量的激活项。
   const indicatorVisible = computed(() => state.value.visible)
 
-  // 收集/移除候选元素的模板 ref：元素挂载时记录，卸载时删除。
+  // 收集/删除候选元素的模板 ref：元素挂载时记录，卸载时删除。
   function setItemRef(key: string, el: unknown) {
     if (el instanceof HTMLElement) items.set(key, el)
     else items.delete(key)

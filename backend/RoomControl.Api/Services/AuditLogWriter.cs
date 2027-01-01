@@ -206,9 +206,9 @@ public sealed class AuditLogWriter : IAsyncDisposable
         return Sanitize(value[..length]) + "…";
     }
 
-    /// <summary>移除控制字符（换行、回车、制表等），防止审计日志被跨行注入伪造。</summary>
+    /// <summary>删除控制字符（换行、回车、制表等），防止审计日志被跨行注入伪造。</summary>
     /// <param name="value">待净化的字符串。</param>
-    /// <returns>移除控制字符后的字符串。</returns>
+    /// <returns>删除控制字符后的字符串。</returns>
     private static string Sanitize(string value)
     {
         var result = value;

@@ -4,11 +4,11 @@ using RoomControl.Gateway;
 /// 控制器网关事件日志，记录设备连接状态、加入更新、状态刷新、流量与活动等事件。
 /// </summary>
 /// <remarks>
-/// 使用固定容量的队列保存事件，超过容量时移除最旧事件；所有公共方法均为线程安全。
+/// 使用固定容量的队列保存事件，超过容量时删除最旧事件；所有公共方法均为线程安全。
 /// </remarks>
 internal sealed class ControllerGatewayEventJournal
 {
-    /// <summary>事件队列最大容量，超过后移除最旧事件。</summary>
+    /// <summary>事件队列最大容量，超过后删除最旧事件。</summary>
     private const int Capacity = 4096;
 
     /// <summary>同步锁，保护所有共享状态的线程安全。</summary>
@@ -64,7 +64,7 @@ internal sealed class ControllerGatewayEventJournal
     }
 
     /// <summary>
-    /// 注册控制器列表：添加新控制器，移除已不在列表中的控制器并记录断线事件。
+    /// 注册控制器列表：添加新控制器，删除已不在列表中的控制器并记录断线事件。
     /// </summary>
     /// <param name="endpoints">控制器端点集合。</param>
     public void RegisterControllers(IEnumerable<ControllerEndpoint> endpoints)
@@ -87,7 +87,7 @@ internal sealed class ControllerGatewayEventJournal
                         removedId,
                         ControllerGatewayEventKind.ConnectionChanged,
                         IsOnline: false,
-                        Error: "网关配置已移除。"));
+                        Error: "网关配置已删除。"));
                     while (_events.Count > Capacity)
                     {
                         _events.Dequeue();

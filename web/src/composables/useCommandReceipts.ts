@@ -37,24 +37,24 @@ export function useCommandReceipts() {
     }
   }
 
-  // 清除指定教室的回执；不传 roomId 时清空全部并移除存储键。
+  // 清除指定教室的回执；不传 roomId 时清空全部并删除存储键。
   function clearReceipts(roomId?: string) {
-  if (roomId) {
-    receipts.value = receipts.value.filter((receipt) => receipt.roomId !== roomId)
-    try {
-      sessionStorage.setItem(RECEIPT_STORAGE_KEY, JSON.stringify(receipts.value))
-    } catch {
-      // 忽略存储失败，回执仍保留在内存中。
-    }
-  } else {
-    receipts.value = []
-    try {
-      sessionStorage.removeItem(RECEIPT_STORAGE_KEY)
-    } catch {
-      // 忽略存储失败。
+    if (roomId) {
+      receipts.value = receipts.value.filter((receipt) => receipt.roomId !== roomId)
+      try {
+        sessionStorage.setItem(RECEIPT_STORAGE_KEY, JSON.stringify(receipts.value))
+      } catch {
+        // 忽略存储失败，回执仍保留在内存中。
+      }
+    } else {
+      receipts.value = []
+      try {
+        sessionStorage.removeItem(RECEIPT_STORAGE_KEY)
+      } catch {
+        // 忽略存储失败。
+      }
     }
   }
-}
 
   // 新增一条回执并置顶，超过上限时截断旧记录。
   function addReceipt(receipt: CommandReceipt) {

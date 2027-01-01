@@ -6,11 +6,11 @@ describe('confirm', () => {
     // confirm 常量：保存confirm的当前状态或计算值。
     const confirm = useConfirm({ title: '删除任务', actionLabel: '确认删除', tone: 'danger' })
     // pending 常量：指示相应异步操作是否正在进行。
-    const pending = confirm('确定删除？')
+    const pending = confirm('确认删除？')
 
     expect(confirmation.value).toEqual({
       // message 字段：存放操作失败信息或提示文本。
-      message: '确定删除？',
+      message: '确认删除？',
       // title 字段：存放title对应的状态、配置或业务数据。
       title: '删除任务',
       // actionLabel 字段：存放action Label对应的状态、配置或业务数据。

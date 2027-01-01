@@ -351,7 +351,7 @@ onMounted(() => {
             :label="`用户 ${user.username} 快捷操作`">
             <div class="main-table-body user-table">
               <div>
-                <span :class="user.username === currentUser.username? 'is-strong' : ''">{{ user.username }}</span>
+                <span :class="user.username === currentUser.username ? 'is-strong' : ''">{{ user.username }}</span>
 
               </div>
               <div>
@@ -366,8 +366,8 @@ onMounted(() => {
                 <button v-if="canManageUsers" class="btn btn-quiet btn-sm" @click="openEditForm(user)">
                   编辑
                 </button>
-                <button v-if="canManageUsers && user.username !== currentUser.username"
-                  class="btn btn-quiet btn-sm" @click="toggleActive(user)">
+                <button v-if="canManageUsers && user.username !== currentUser.username" class="btn btn-quiet btn-sm"
+                  @click="toggleActive(user)">
                   {{ user.isActive ? '禁用' : '启用' }}
                 </button>
                 <button v-if="canManageUsers && user.username !== currentUser.username"

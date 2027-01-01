@@ -254,7 +254,7 @@ watch(
   },
 )
 
-// 卸载时兜底移除全局监听；disabled 变为 true 时也立即收起日历。
+// 卸载时兜底删除全局监听；disabled 变为 true 时也立即收起日历。
 onBeforeUnmount(() => {
   detachListeners()
 })
@@ -294,14 +294,13 @@ onBeforeUnmount(() => {
               <tbody>
                 <tr v-for="(week, weekIndex) in weeks" :key="weekIndex">
                   <td v-for="(date, dayIndex) in week" :key="dayIndex">
-                    <button v-if="date" type="button" class="date-cell"
-                      :class="{
-                        'is-selected': isSameDay(date, selectedDate),
-                        'is-today': isSameDay(date, today),
-                        'has-records': markedSet.has(toIso(date)),
-                      }"
-                      :data-date="toIso(date)" :disabled="isDateDisabled(date)" :aria-pressed="isSameDay(date, selectedDate)"
-                      :aria-label="cellLabel(date)" @click="selectDate(date)">
+                    <button v-if="date" type="button" class="date-cell" :class="{
+                      'is-selected': isSameDay(date, selectedDate),
+                      'is-today': isSameDay(date, today),
+                      'has-records': markedSet.has(toIso(date)),
+                    }" :data-date="toIso(date)" :disabled="isDateDisabled(date)"
+                      :aria-pressed="isSameDay(date, selectedDate)" :aria-label="cellLabel(date)"
+                      @click="selectDate(date)">
                       {{ date.getDate() }}
                     </button>
                   </td>

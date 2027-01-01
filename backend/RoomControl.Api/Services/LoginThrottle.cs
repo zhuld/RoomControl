@@ -205,7 +205,7 @@ public sealed class LoginThrottle(
         await db.LoginAttempts.Where(item => item.Username == key).ExecuteDeleteAsync(cancellationToken);
     }
 
-    /// <summary>为账号租借一个引用计数的门闩；无等待者时会在释放阶段自动从字典移除。</summary>
+    /// <summary>为账号租借一个引用计数的门闩；无等待者时会在释放阶段自动从字典删除。</summary>
     private AccountGate RentAccountGate(string key)
     {
         while (true)
@@ -222,7 +222,7 @@ public sealed class LoginThrottle(
         }
     }
 
-    /// <summary>归还门闩引用，并在已无引用且无持锁者时移除，避免随机用户名撑大门闩表。</summary>
+    /// <summary>归还门闩引用，并在已无引用且无持锁者时删除，避免随机用户名撑大门闩表。</summary>
     private void ReturnAccountGate(string key, AccountGate entry)
     {
         lock (entry)

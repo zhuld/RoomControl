@@ -213,7 +213,7 @@ public sealed class JoinStatePipelineTests
         public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
-        /// <summary>执行移除From Group处理。</summary>
+        /// <summary>执行删除From Group处理。</summary>
         public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
     }

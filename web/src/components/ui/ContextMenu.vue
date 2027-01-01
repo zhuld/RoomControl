@@ -71,7 +71,7 @@ export default defineComponent({
       openAt(rect.left, rect.bottom + 4, el)
     }
 
-    // 关闭菜单、通知父级并移除全局监听；默认恢复触发元素焦点。
+    // 关闭菜单、通知父级并删除全局监听；默认恢复触发元素焦点。
     function closeMenu(restoreFocus = true) {
       if (!open.value) return
       open.value = false
@@ -91,7 +91,7 @@ export default defineComponent({
     function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node | null
       if (!target) return
-      if (menuEl.value?.contains(target) ) return
+      if (menuEl.value?.contains(target)) return
       //if (anchorEl?.contains(target)) return
       closeMenu(false)
     }
@@ -188,7 +188,7 @@ export default defineComponent({
       )
     }
 
-    // 卸载时兜底移除全局监听。
+    // 卸载时兜底删除全局监听。
     onBeforeUnmount(() => {
       detachListeners()
     })

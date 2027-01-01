@@ -422,23 +422,13 @@ onBeforeUnmount(() => {
           </div>
         </dl>
         <div v-if="item.controllable" class="status-card-actions">
-          <button
-            type="button"
-            class="btn btn-quiet btn-sm"
-            :disabled="busy || !item.toggle.enabled"
-            :title="item.toggle.title"
-            @click="controlModule(item, item.toggle.action)"
-          >
+          <button type="button" class="btn btn-quiet btn-sm" :disabled="busy || !item.toggle.enabled"
+            :title="item.toggle.title" @click="controlModule(item, item.toggle.action)">
             <UiIcon :name="item.toggle.icon" :size="12" />
             {{ item.toggle.label }}
           </button>
-          <button
-            type="button"
-            class="btn btn-quiet btn-sm"
-            :disabled="busy || !item.canRestart"
-            :title="item.canRestart ? `重启${item.label}` : '当前不可重启'"
-            @click="controlModule(item, 'restart')"
-          >
+          <button type="button" class="btn btn-quiet btn-sm" :disabled="busy || !item.canRestart"
+            :title="item.canRestart ? `重启${item.label}` : '当前不可重启'" @click="controlModule(item, 'restart')">
             <UiIcon name="refresh" :size="12" />
             重启
           </button>

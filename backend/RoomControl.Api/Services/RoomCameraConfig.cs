@@ -178,7 +178,7 @@ public static class RoomCameraConfig
 
     private static (string Host, int Port, string Url)? NormalizeRtsp(string? rtspUrl, string subject)
     {
-        // 空地址表示移除摄像头配置并恢复到未接入状态。
+        // 空地址表示删除摄像头配置并恢复到未接入状态。
         var trimmedUrl = rtspUrl?.Trim() ?? string.Empty;
         if (trimmedUrl.Length == 0)
         {

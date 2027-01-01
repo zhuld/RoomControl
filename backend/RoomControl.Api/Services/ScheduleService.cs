@@ -60,7 +60,7 @@ public sealed class ScheduleService(
         return schedules;
     }
 
-    /// <summary>用请求中的控制点集合覆盖整组目标：保留交集、删除被移除目标及其执行记录、补齐新增目标。</summary>
+    /// <summary>用请求中的控制点集合覆盖整组目标：保留交集、删除被删除目标及其执行记录、补齐新增目标。</summary>
     public async Task<IReadOnlyList<ControlSchedule>> UpdateGroupAsync(
         Guid groupId,
         IReadOnlyList<Guid> mappingIds,
@@ -92,7 +92,7 @@ public sealed class ScheduleService(
             throw new ConflictException($"定时任务「{normalizedName}」已存在，请使用其他名称。");
         }
 
-        // 按目标控制点集合把现有任务划分为需要移除与继续保留的两部分。
+        // 按目标控制点集合把现有任务划分为需要删除与继续保留的两部分。
         var wantedMappings = mappings.ToDictionary(mapping => mapping.Id);
         var removed = existing
             .Where(item => item.JoinMappingId is null || !wantedMappings.ContainsKey(item.JoinMappingId.Value))
@@ -100,7 +100,7 @@ public sealed class ScheduleService(
         var kept = existing.Except(removed).ToList();
         var groupEnabled = existing.FirstOrDefault()?.Enabled ?? true;
 
-        // 从任务中移除的教室直接删除目标与其执行记录。
+        // 从任务中删除的教室直接删除目标与其执行记录。
         if (removed.Count > 0)
         {
             var removedIds = removed.Select(item => item.Id).ToArray();

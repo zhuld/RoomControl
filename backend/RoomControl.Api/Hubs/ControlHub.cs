@@ -66,7 +66,7 @@ public sealed class ControlHub : Hub
         await base.OnConnectedAsync();
     }
 
-    /// <summary>连接断开后移除登记。</summary>
+    /// <summary>连接断开后删除登记。</summary>
     public override Task OnDisconnectedAsync(Exception? exception)
     {
         _connections?.Unregister(Context.ConnectionId);

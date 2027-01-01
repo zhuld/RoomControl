@@ -108,7 +108,7 @@ public sealed class SecurityHardeningTests
         Assert.False(store.Validate(roomId, string.Empty));
     }
 
-    /// <summary>WHEP 会话只能由创建者关闭，其他用户拿到会话 Id 也无法关闭或移除映射。</summary>
+    /// <summary>WHEP 会话只能由创建者关闭，其他用户拿到会话 Id 也无法关闭或删除映射。</summary>
     [Fact]
     public void WhepSession_CanOnlyBeTakenByOwner()
     {

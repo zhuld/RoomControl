@@ -2,7 +2,7 @@ using RoomControl.Gateway;
 
 namespace RoomControl.Tests;
 
-/// <summary>验证独立网关配置移除与晚到状态事件不会产生陈旧状态。</summary>
+/// <summary>验证独立网关配置删除与晚到状态事件不会产生陈旧状态。</summary>
 public sealed class ControllerGatewayEventJournalTests
 {
     [Fact]
@@ -27,7 +27,7 @@ public sealed class ControllerGatewayEventJournalTests
         Assert.Equal(2, events.Length);
         Assert.True(events[0].IsOnline);
         Assert.False(events[1].IsOnline);
-        Assert.Equal("网关配置已移除。", events[1].Error);
+        Assert.Equal("网关配置已删除。", events[1].Error);
     }
 
     private sealed class TestGateway : IControllerGateway

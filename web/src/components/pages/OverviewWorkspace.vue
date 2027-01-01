@@ -381,7 +381,7 @@ async function runManualTask(task: ManualTask) {
 
   if (task.confirmBeforeRun) {
     const confirmed = await confirmAction(
-      `将向 ${task.targets.length} 间教室发送「${task.joinName}」指令，确定执行「${task.name}」吗？`,
+      `将向 ${task.targets.length} 间教室发送「${task.joinName}」指令，确认执行「${task.name}」吗？`,
     )
     if (!confirmed) return
   }

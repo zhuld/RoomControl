@@ -116,7 +116,7 @@ internal static class ControllerEndpointSupport
         db.JoinSnapshots.RemoveRange(snapshots);
     }
 
-    /// <summary>复制控制点前清理目标教室中被覆盖的控制点：先解除其关联的定时/手动任务，再从上下文移除映射。</summary>
+    /// <summary>复制控制点前清理目标教室中被覆盖的控制点：先解除其关联的定时/手动任务，再从上下文删除映射。</summary>
     internal static async Task RemoveJoinMappingsAsync(
         ControlDbContext db,
         ScheduleService scheduleService,

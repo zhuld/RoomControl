@@ -32,7 +32,7 @@ internal static class ControllerEndpoints
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
             if (room.Controller is not null)
             {
-                throw new ConflictException("该教室已接入中控，请先移除原有中控。");
+                throw new ConflictException("该教室已接入中控，请先删除原有中控。");
             }
 
             var controller = new Controller { RoomId = roomId, Framing = CipFraming.Raw };
@@ -73,7 +73,7 @@ internal static class ControllerEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
-        // DELETE /api/controllers/{controllerId}：删除中控前先清理其 Join 映射关联的定时/手动任务，并移除流量缓存。
+        // DELETE /api/controllers/{controllerId}：删除中控前先清理其 Join 映射关联的定时/手动任务，并删除流量缓存。
         api.MapDelete("/controllers/{controllerId:guid}", async (
             Guid controllerId,
             ControlDbContext db,

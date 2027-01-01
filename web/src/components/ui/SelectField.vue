@@ -65,7 +65,7 @@ async function openPopover() {
   optionButtons()[Math.max(0, selectedIndex.value)]?.focus()
 }
 
-// 关闭浮层并移除全局监听；默认把焦点还给触发器。
+// 关闭浮层并删除全局监听；默认把焦点还给触发器。
 function closePopover(restoreFocus = true) {
   if (!open.value) return
   open.value = false
@@ -153,7 +153,7 @@ watch(
   },
 )
 
-// 卸载时兜底移除全局监听；disabled 变为 true 时也立即收起浮层。
+// 卸载时兜底删除全局监听；disabled 变为 true 时也立即收起浮层。
 onBeforeUnmount(() => {
   detachListeners()
 })
@@ -162,8 +162,8 @@ onBeforeUnmount(() => {
 <template>
   <span class="select-field">
     <button ref="triggerEl" type="button" class="select select-trigger" :class="{ 'is-open': open }"
-      :disabled="disabled" :aria-label="label" aria-haspopup="listbox" :aria-expanded="open"
-      @click="toggle" @keydown="handleTriggerKeydown">
+      :disabled="disabled" :aria-label="label" aria-haspopup="listbox" :aria-expanded="open" @click="toggle"
+      @keydown="handleTriggerKeydown">
       <span v-if="selectedSwatch" class="select-swatch" :style="{ background: selectedSwatch }"></span>
       <span class="select-label" :class="{ 'is-placeholder': !selectedLabel }">
         {{ selectedLabel || placeholder }}
@@ -173,15 +173,15 @@ onBeforeUnmount(() => {
 
     <Teleport to="body">
       <Transition name="select-popover" appear>
-      <div v-if="open" ref="popoverEl" class="select-popover is-floating" role="listbox" :aria-label="label"
-        :style="positionStyle" @keydown="handleListKeydown">
-        <button v-for="option in options" :key="option.value" type="button" class="select-option"
-          :class="{ 'is-selected': option.value === modelValue }" role="option"
-          :aria-selected="option.value === modelValue" @click="choose(option.value)">
-          <span v-if="option.swatch" class="select-swatch" :style="{ background: option.swatch }"></span>
-          {{ option.label }}
-        </button>
-      </div>
+        <div v-if="open" ref="popoverEl" class="select-popover is-floating" role="listbox" :aria-label="label"
+          :style="positionStyle" @keydown="handleListKeydown">
+          <button v-for="option in options" :key="option.value" type="button" class="select-option"
+            :class="{ 'is-selected': option.value === modelValue }" role="option"
+            :aria-selected="option.value === modelValue" @click="choose(option.value)">
+            <span v-if="option.swatch" class="select-swatch" :style="{ background: option.swatch }"></span>
+            {{ option.label }}
+          </button>
+        </div>
       </Transition>
     </Teleport>
 

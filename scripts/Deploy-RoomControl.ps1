@@ -599,7 +599,7 @@ if (Test-Path -LiteralPath $apiDllPath) {
 
 # 发布包内的安装脚本与安装目录不同；同路径重复安装时跳过复制自身。
 if (-not [string]::Equals($sourcePath.TrimEnd('\'), $installPath, [StringComparison]::OrdinalIgnoreCase)) {
-    # 网页资源带内容哈希，先移除旧 wwwroot 避免升级后残留过期文件。
+    # 网页资源带内容哈希，先删除旧 wwwroot 避免升级后残留过期文件。
     $webRoot = Join-Path $InstallDir "wwwroot"
     if (Test-Path -LiteralPath $webRoot) {
         Remove-Item -LiteralPath $webRoot -Recurse -Force
@@ -727,7 +727,7 @@ $allowInsecureHttpValue = [bool]$AllowInsecureHttp
 # $currentSettings 保存已有生产配置对象，未读取或读取失败时为空。
 $currentSettings = $null
 # 允许逗号分隔或多值数组两种写法，避免把 "https://a,https://b" 当成一个来源。
-# $allowedOriginValues 将允许来源参数拆分、裁剪并移除空项。
+# $allowedOriginValues 将允许来源参数拆分、裁剪并删除空项。
 $allowedOriginValues = @(
     $AllowedOrigins |
         ForEach-Object { $_ -split ',' } |

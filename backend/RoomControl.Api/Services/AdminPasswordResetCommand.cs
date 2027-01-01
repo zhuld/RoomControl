@@ -51,7 +51,7 @@ internal static class AdminPasswordResetCommand
         }
 
         Console.Write(prompt);
-        // 仅在本机内存中累积按键，退格时移除末尾字符。
+        // 仅在本机内存中累积按键，退格时删除末尾字符。
         var characters = new List<char>();
         while (true)
         {

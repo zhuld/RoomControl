@@ -197,7 +197,7 @@ internal static class RoomCameraWhepEndpoints
                     }
                     catch (CameraUnavailableException)
                     {
-                        // 淘汰旧会话失败不影响新会话播放；旧会话信息已从本地映射移除。
+                        // 淘汰旧会话失败不影响新会话播放；旧会话信息已从本地映射删除。
                     }
                 }
 

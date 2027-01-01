@@ -227,7 +227,7 @@ export function isInternalApiPath(path: string): boolean {
   )
 }
 
-// 返回移除内部接口路径后的文档副本，用于保存仅含对外接口的 OpenAPI 文件。
+// 返回删除内部接口路径后的文档副本，用于保存仅含对外接口的 OpenAPI 文件。
 export function withoutInternalPaths(document: OpenApiDocument): OpenApiDocument {
   const paths = Object.fromEntries(
     Object.entries(document.paths ?? {}).filter(([path]) => !isInternalApiPath(path)),
@@ -407,10 +407,10 @@ export function parseOpenApiOperations(document: OpenApiDocument): ApiOperationV
       const requestBody: ApiRequestBodyView | null =
         operation.requestBody && content
           ? {
-              ...buildSchemaView(document, content.schema),
-              required: operation.requestBody.required === true,
-              contentType: content.contentType,
-            }
+            ...buildSchemaView(document, content.schema),
+            required: operation.requestBody.required === true,
+            contentType: content.contentType,
+          }
           : null
       operations.push({
         key,

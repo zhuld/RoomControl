@@ -65,7 +65,7 @@ public sealed class RealtimeConnectionRegistry
         _connections[connectionId] = new ConnectionEntry(
             username, securityStamp, sessionIssuedUnix, connectedAtUtc, abort);
 
-    /// <summary>连接断开后移除登记。</summary>
+    /// <summary>连接断开后删除登记。</summary>
     /// <param name="connectionId">SignalR 连接 ID。</param>
     public void Unregister(string connectionId) => _connections.TryRemove(connectionId, out _);
 
@@ -81,10 +81,10 @@ public sealed class RealtimeConnectionRegistry
 
     /// <summary>断开指定账号的全部活动连接。</summary>
     /// <param name="username">要吊销连接的用户名。</param>
-    /// <returns>本次实际断开并移除的连接数。</returns>
+    /// <returns>本次实际断开并删除的连接数。</returns>
     public int RevokeUser(string username)
     {
-        // 统计实际被本次移除的连接；并发断开时可能已被其他路径移出。
+        // 统计实际被本次删除的连接；并发断开时可能已被其他路径移出。
         var revoked = 0;
         foreach (var (connectionId, entry) in _connections)
         {

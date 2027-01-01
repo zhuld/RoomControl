@@ -101,7 +101,7 @@
   transform: translateX(4px);
 }
 
-/* 切换过渡：只定义入场，离场立即移除，切换导航不会被动画拖慢。 */
+/* 切换过渡：只定义入场，离场立即删除，切换导航不会被动画拖慢。 */
 .swap-enter-active {
   transition: opacity var(--motion-enter), transform var(--motion-enter);
 }

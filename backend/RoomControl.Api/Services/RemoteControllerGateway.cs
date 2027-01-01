@@ -305,14 +305,14 @@ public sealed class RemoteControllerGateway(
         }
     }
 
-    /// <summary>拉取网关全量快照，转发移除/连接/Join 状态事件并请求所有在线控制器刷新。</summary>
+    /// <summary>拉取网关全量快照，转发删除/连接/Join 状态事件并请求所有在线控制器刷新。</summary>
     private async Task SynchronizeSnapshotAsync(CancellationToken cancellationToken)
     {
         var snapshot = await httpClient.GetFromJsonAsync<ControllerGatewaySnapshot>(
             "internal/v1/snapshot",
             cancellationToken)
             ?? throw new InvalidOperationException("独立网关返回空状态快照。");
-        // 快照中已不存在的控制器需要单独通知离线/移除。
+        // 快照中已不存在的控制器需要单独通知离线/删除。
         var snapshotControllerIds = snapshot.Controllers
             .Select(controller => controller.ControllerId)
             .ToHashSet();
@@ -321,14 +321,14 @@ public sealed class RemoteControllerGateway(
                      .Where(controllerId => !snapshotControllerIds.Contains(controllerId))
                      .ToArray())
         {
-            // 仅对之前在线且被移除的控制器补发离线事件并移出缓存。
+            // 仅对之前在线且被删除的控制器补发离线事件并移出缓存。
             var wasOnline = _connections.TryRemove(removedControllerId, out var isOnline) && isOnline;
             if (wasOnline && ConnectionChanged is { } removedConnectionHandler)
             {
                 await removedConnectionHandler(new GatewayConnectionEvent(
                     removedControllerId,
                     false,
-                    "控制器已从独立网关配置中移除。"));
+                    "控制器已从独立网关配置中删除。"));
             }
         }
 

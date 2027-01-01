@@ -150,7 +150,7 @@ public sealed class ControlHubTests
         Assert.Empty(fixture.Groups.Added);
     }
 
-    /// <summary>执行移除Invalid_Aborts Admin Subscriber Without Admin Role处理。</summary>
+    /// <summary>执行删除Invalid_Aborts Admin Subscriber Without Admin Role处理。</summary>
     [Fact]
     public async Task RemoveInvalid_AbortsAdminSubscriberWithoutAdminRole()
     {
@@ -289,7 +289,7 @@ public sealed class ControlHubTests
             return Task.CompletedTask;
         }
 
-        /// <summary>执行移除From Group处理。</summary>
+        /// <summary>执行删除From Group处理。</summary>
         public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
         {
             Removed.Add(groupName);

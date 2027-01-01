@@ -236,7 +236,7 @@ public sealed class ManualTaskService(
         CancellationToken cancellationToken) =>
         _executor.RunAsync(taskId, actor, cancellationToken);
 
-    /// <summary>控制点被删除时移除对应目标，并清理不再覆盖任何教室的任务。</summary>
+    /// <summary>控制点被删除时删除对应目标，并清理不再覆盖任何教室的任务。</summary>
     /// <param name="mappingId">控制点映射主键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task DeleteForJoinMappingAsync(Guid mappingId, CancellationToken cancellationToken)
@@ -249,7 +249,7 @@ public sealed class ManualTaskService(
         await RemoveTargetsAsync(db, targets, cancellationToken);
     }
 
-    /// <summary>中控或教室被删除时移除其控制点上的目标，并清理不再覆盖任何教室的任务。</summary>
+    /// <summary>中控或教室被删除时删除其控制点上的目标，并清理不再覆盖任何教室的任务。</summary>
     /// <param name="controllerId">中控主键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task DeleteForControllerAsync(Guid controllerId, CancellationToken cancellationToken)

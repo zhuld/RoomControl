@@ -485,7 +485,7 @@ async function requestDelete(task: ScheduleGroup) {
   if (!groupId) return
   // confirmed 常量：保存confirmed的当前状态或计算值。
   const confirmed = await confirmAction(
-    `删除「${task.name}」将移除 ${task.roomNames.length} 间教室的目标与全部执行记录，此操作不可撤销。`,
+    `删除「${task.name}」将删除 ${task.roomNames.length} 间教室的目标与全部执行记录，此操作不可撤销。`,
     { title: '删除定时任务', actionLabel: '确认删除', tone: 'danger' },
   )
   if (!confirmed) return

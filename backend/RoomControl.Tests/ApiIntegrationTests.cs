@@ -102,7 +102,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IStartupFilter>(new MediaMtxAuthLoopbackTestStartupFilter());
             services.RemoveAll<ITrayCommandClient>();
             services.AddSingleton<ITrayCommandClient>(TrayCommand);
-            // reconciliation：待移除的录像状态核对后台服务注册项。
+            // reconciliation：待删除的录像状态核对后台服务注册项。
             var reconciliation = services.Single(item =>
                 item.ServiceType == typeof(IHostedService) &&
                 item.ImplementationType == typeof(CameraRecordingReconciliationService));
@@ -263,40 +263,40 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
 
             // name：用于匹配或展示的名称。
             var name = path[(path.LastIndexOf('/') + 1)..];
-/// <summary>验证Api Integration Tests相关行为及约束。</summary>
+            /// <summary>验证Api Integration Tests相关行为及约束。</summary>
             // body：保存body值。
             var body = request.Content is null
                 ? null
                 : JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken));
             using (body)
-            lock (_paths)
-            {
-                if (request.Method == HttpMethod.Get)
+                lock (_paths)
                 {
-                    if (pathGetStatus() is { } forcedStatus)
-                        return new HttpResponseMessage(forcedStatus);
-                    return _paths.TryGetValue(name, out var current)
-                        ? new HttpResponseMessage(HttpStatusCode.OK)
-                        {
-                            Content = JsonContent.Create(new { record = current.Record, recordPath = current.RecordPath })
-                        }
-                        : new HttpResponseMessage(HttpStatusCode.NotFound);
+                    if (request.Method == HttpMethod.Get)
+                    {
+                        if (pathGetStatus() is { } forcedStatus)
+                            return new HttpResponseMessage(forcedStatus);
+                        return _paths.TryGetValue(name, out var current)
+                            ? new HttpResponseMessage(HttpStatusCode.OK)
+                            {
+                                Content = JsonContent.Create(new { record = current.Record, recordPath = current.RecordPath })
+                            }
+                            : new HttpResponseMessage(HttpStatusCode.NotFound);
+                    }
+                    if (request.Method == HttpMethod.Delete)
+                        return new HttpResponseMessage(_paths.Remove(name) ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+                    if (request.Method == HttpMethod.Patch && !_paths.ContainsKey(name))
+                        return new HttpResponseMessage(HttpStatusCode.NotFound);
+                    // existing：保存existing值。
+                    var existing = _paths.GetValueOrDefault(name);
+                    // record：保存record值。
+                    var record = body!.RootElement.TryGetProperty("record", out var recordValue)
+                        ? recordValue.GetBoolean() : existing.Record;
+                    // recordPath：record Path文件或目录路径。
+                    var recordPath = body.RootElement.TryGetProperty("recordPath", out var pathValue)
+                        ? pathValue.GetString()! : existing.RecordPath ?? "";
+                    _paths[name] = (record, recordPath);
+                    return new HttpResponseMessage(HttpStatusCode.OK);
                 }
-                if (request.Method == HttpMethod.Delete)
-                    return new HttpResponseMessage(_paths.Remove(name) ? HttpStatusCode.OK : HttpStatusCode.NotFound);
-                if (request.Method == HttpMethod.Patch && !_paths.ContainsKey(name))
-                    return new HttpResponseMessage(HttpStatusCode.NotFound);
-                // existing：保存existing值。
-                var existing = _paths.GetValueOrDefault(name);
-                // record：保存record值。
-                var record = body!.RootElement.TryGetProperty("record", out var recordValue)
-                    ? recordValue.GetBoolean() : existing.Record;
-                // recordPath：record Path文件或目录路径。
-                var recordPath = body.RootElement.TryGetProperty("recordPath", out var pathValue)
-                    ? pathValue.GetString()! : existing.RecordPath ?? "";
-                _paths[name] = (record, recordPath);
-                return new HttpResponseMessage(HttpStatusCode.OK);
-            }
         }
     }
 }
@@ -1637,13 +1637,19 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             db.CameraRecordings.AddRange(
                 new CameraRecording
                 {
-                    RoomId = activeRoom.Id, Actor = "admin", DirectoryName = $"test-{activeRoom.Id:N}",
-                    Status = CameraRecordingStatus.Recording, StartedAtUtc = DateTimeOffset.UtcNow
+                    RoomId = activeRoom.Id,
+                    Actor = "admin",
+                    DirectoryName = $"test-{activeRoom.Id:N}",
+                    Status = CameraRecordingStatus.Recording,
+                    StartedAtUtc = DateTimeOffset.UtcNow
                 },
                 new CameraRecording
                 {
-                    RoomId = finishedRoom.Id, Actor = "admin", DirectoryName = $"test-{finishedRoom.Id:N}",
-                    Status = CameraRecordingStatus.Completed, StartedAtUtc = DateTimeOffset.UtcNow
+                    RoomId = finishedRoom.Id,
+                    Actor = "admin",
+                    DirectoryName = $"test-{finishedRoom.Id:N}",
+                    Status = CameraRecordingStatus.Completed,
+                    StartedAtUtc = DateTimeOffset.UtcNow
                 });
             await db.SaveChangesAsync();
         }
@@ -1779,7 +1785,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         // segments：待处理或已查询的录像片段集合。
         var segments = records.Select(record => new CameraRecordingSegment
         {
-            RecordingId = record.Id, FileName = "file.mp4", SizeBytes = 1
+            RecordingId = record.Id,
+            FileName = "file.mp4",
+            SizeBytes = 1
         }).ToArray();
         // record：当前循环迭代出的元素。
         foreach (var record in records)
@@ -2199,14 +2207,21 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         // recording：新创建的 当前录像对象。
         var recording = new CameraRecording
         {
-            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
-            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed, SizeBytes = 5
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory,
+            Status = CameraRecordingStatus.Completed,
+            SizeBytes = 5
         };
         // otherRecording：保存other Recording值。
         var otherRecording = new CameraRecording
         {
-            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
-            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory,
+            Status = CameraRecordingStatus.Completed
         };
         // first：保存first值。
         var first = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "first.mp4", SizeBytes = 2 };
@@ -2307,8 +2322,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         var directoryName = Guid.NewGuid().ToString("N");
         CameraRecording Recording(string name) => new()
         {
-            RoomId = room.Id, Actor = "admin", DirectoryName = name,
-            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = name,
+            StorageRoot = factory.RecordingDirectory,
+            Status = CameraRecordingStatus.Completed
         };
         // first：保存first值。
         var first = Recording(directoryName);
@@ -2387,7 +2405,9 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         // recording：新创建的 当前录像对象。
         var recording = new CameraRecording
         {
-            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = Guid.NewGuid().ToString("N"),
             Status = CameraRecordingStatus.Recording
         };
         // db：异步操作返回的 数据库上下文或当前数据库操作句柄。
@@ -2417,8 +2437,11 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         // recording：新创建的 当前录像对象。
         var recording = new CameraRecording
         {
-            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
-            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory,
+            Status = CameraRecordingStatus.Completed
         };
         // segment：新创建的 录像或时间段中的一个片段。
         var segment = new CameraRecordingSegment { RecordingId = recording.Id, FileName = "video.mp4", SizeBytes = 2 };
@@ -2495,23 +2518,29 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         // active：保存active值。
         var active = new CameraRecording
         {
-            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
-            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Recording
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory,
+            Status = CameraRecordingStatus.Recording
         };
         // completed：保存completed值。
         var completed = new CameraRecording
         {
-            RoomId = room.Id, Actor = "admin", DirectoryName = Guid.NewGuid().ToString("N"),
-            StorageRoot = factory.RecordingDirectory, Status = CameraRecordingStatus.Completed
+            RoomId = room.Id,
+            Actor = "admin",
+            DirectoryName = Guid.NewGuid().ToString("N"),
+            StorageRoot = factory.RecordingDirectory,
+            Status = CameraRecordingStatus.Completed
         };
         // activeSegment：保存active Segment值。
         var activeSegment = new CameraRecordingSegment
-            { RecordingId = active.Id, FileName = "active.mp4", SizeBytes = 1 };
+        { RecordingId = active.Id, FileName = "active.mp4", SizeBytes = 1 };
         // externalName：保存名称。
         var externalName = $"{Guid.NewGuid():N}.mp4";
         // invalid：保存invalid值。
         var invalid = new CameraRecordingSegment
-            { RecordingId = completed.Id, FileName = $"../{externalName}", SizeBytes = 1 };
+        { RecordingId = completed.Id, FileName = $"../{externalName}", SizeBytes = 1 };
         // externalPath：external Path文件或目录路径。
         var externalPath = Path.Combine(factory.RecordingDirectory, externalName);
         Directory.CreateDirectory(factory.RecordingDirectory);

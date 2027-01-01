@@ -54,7 +54,7 @@ public sealed class RemoteControllerGatewayTests
 
         var connection = await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal("控制器已从独立网关配置中移除。", connection.Error);
+        Assert.Equal("控制器已从独立网关配置中删除。", connection.Error);
         await gateway.StopAsync(CancellationToken.None);
     }
 

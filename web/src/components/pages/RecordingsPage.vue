@@ -186,7 +186,7 @@ function selectLevels(levels: { building: string; floor: string }) {
   filterFloor.value = levels.floor
 }
 
-// deleteRecording：移除相应数据或状态。
+// deleteRecording：删除相应数据或状态。
 async function deleteRecording(item: CameraRecordingListItem, segment: CameraRecordingSegment) {
   // recording 常量：保存recording的当前状态或计算值。
   const { recording } = item
@@ -216,7 +216,7 @@ async function stopRecording(item: CameraRecordingListItem) {
   if (!allowed.value || item.recording.status !== 'Recording' || stoppingRecordingId.value || deletingId.value) return
   if (!(await confirmStopRecording(`确定停止「${item.roomName}」的录像吗？已录制的片段将保存。`))) return
   if (!allowed.value || stoppingRecordingId.value || deletingId.value ||
-      !items.value?.some(({ recording }) => recording.id === item.recording.id && recording.status === 'Recording')) return
+    !items.value?.some(({ recording }) => recording.id === item.recording.id && recording.status === 'Recording')) return
   stoppingRecordingId.value = item.recording.id
   try {
     await request(`/api/rooms/${item.roomId}/camera/recordings/stop`, { method: 'POST' })
@@ -267,10 +267,10 @@ function openTrash() {
 // trashAction：处理与trash Action相关的输入并更新或返回调用方所需状态。
 async function trashAction(item: TrashedRecordingSegment, action: 'restore' | 'delete') {
   if (deletingId.value || trashClearing.value || !allowed.value ||
-      (action === 'restore' ? !item.canRestore : props.currentUser?.role !== 'admin')) return
+    (action === 'restore' ? !item.canRestore : props.currentUser?.role !== 'admin')) return
   if (action === 'delete' && !(await confirmPermanentDelete(`永久删除「${fileName(item.fileName)}」？此操作无法撤销。`))) return
   if (!allowed.value || deletingId.value || trashClearing.value ||
-      (action === 'delete' && props.currentUser?.role !== 'admin')) return
+    (action === 'delete' && props.currentUser?.role !== 'admin')) return
   deletingId.value = item.id
   try {
     // url 常量：保存url的当前状态或计算值。
@@ -291,7 +291,7 @@ async function trashAction(item: TrashedRecordingSegment, action: 'restore' | 'd
 // clearTrash：清空相应状态、选择或提示。
 async function clearTrash() {
   if (props.currentUser?.role !== 'admin' || !trashItems.value?.length ||
-      deletingId.value || trashLoading.value || trashClearing.value) return
+    deletingId.value || trashLoading.value || trashClearing.value) return
   if (!(await confirmClearTrash('永久删除回收站中的所有录像文件？此操作无法撤销。'))) return
   if (props.currentUser?.role !== 'admin' || deletingId.value || trashLoading.value || trashClearing.value) return
   trashClearing.value = true
@@ -475,9 +475,11 @@ function submitPreviewJump() {
             @update:model-value="selectRoom" @levels-change="selectLevels" />
         </div>
         <div class="recordings-toolbar-right">
-          <button :disabled="!trashItems || trashItems.length === 0" type="button" class="btn btn-outline btn-sm" @click="openTrash">
+          <button :disabled="!trashItems || trashItems.length === 0" type="button" class="btn btn-outline btn-sm"
+            @click="openTrash">
             回收站
-            <span v-if="trashItems && trashItems.length > 0" class="btn-count" :aria-label="`回收站有 ${trashItems.length} 个文件`">{{ trashItems.length }}</span>
+            <span v-if="trashItems && trashItems.length > 0" class="btn-count"
+              :aria-label="`回收站有 ${trashItems.length} 个文件`">{{ trashItems.length }}</span>
             <span v-else-if="trashError" class="btn-count is-danger" :title="trashError">数量获取失败</span>
           </button>
           <DateField v-model="filterDate" label="录像日期" placeholder="全部日期" />
@@ -518,7 +520,8 @@ function submitPreviewJump() {
             </span>
           </div>
           <div class="recording-cell recording-room" data-label="教室">
-            <button type="button" class="recording-room-link" :title="`${item.building || '未分配楼栋'} · ${item.floor || '未分配楼层'} · ${item.roomName}`"
+            <button type="button" class="recording-room-link"
+              :title="`${item.building || '未分配楼栋'} · ${item.floor || '未分配楼层'} · ${item.roomName}`"
               :aria-label="`打开${item.roomName}教室`" @click="emit('openRoom', item.roomId)">
               {{ item.building || '未分配楼栋' }} · {{ item.floor || '未分配楼层' }} · {{ item.roomName }}
             </button>
@@ -538,8 +541,7 @@ function submitPreviewJump() {
           <div class="recording-cell recording-actor" data-label="操作者">{{ item.recording.actor }}</div>
           <div class="recording-cell recording-actions" data-label="操作">
             <button v-if="item.recording.status === 'Recording' && isFirstRecordingRow(item.recording.id, rowIndex)"
-              type="button" class="btn btn-danger-quiet btn-sm"
-              :disabled="!!stoppingRecordingId || !!deletingId"
+              type="button" class="btn btn-danger-quiet btn-sm" :disabled="!!stoppingRecordingId || !!deletingId"
               @click="stopRecording(item)">
               {{ stoppingRecordingId === item.recording.id ? '正在停止…' : '停止录像' }}
             </button>
@@ -551,7 +553,8 @@ function submitPreviewJump() {
               下载
             </a>
             <button v-if="segment && item.canDelete && item.recording.status !== 'Recording'" type="button"
-              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId || !!stoppingRecordingId" @click="deleteRecording(item, segment)">
+              class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId || !!stoppingRecordingId"
+              @click="deleteRecording(item, segment)">
               删除文件
             </button>
             <span v-else-if="!segment && item.recording.status !== 'Recording'" class="muted">—</span>
@@ -561,13 +564,16 @@ function submitPreviewJump() {
     </section>
     <section v-else class="panel recordings-content" aria-label="录像回收站">
       <div class="recordings-toolbar">
-        <div><strong>录像回收站</strong><p class="form-note">到期后自动永久删除。原教室已删除的录像无法恢复，可永久删除。</p></div>
+        <div><strong>录像回收站</strong>
+          <p class="form-note">到期后自动永久删除。原教室已删除的录像无法恢复，可永久删除。</p>
+        </div>
         <div class="recordings-toolbar-right">
           <button v-if="currentUser?.role === 'admin'" type="button" class="btn btn-danger-quiet btn-sm"
             :disabled="trashLoading || trashClearing || !!deletingId || !trashItems?.length" @click="clearTrash">
             {{ trashClearing ? '正在清空…' : '清空回收站' }}
           </button>
-          <button type="button" class="btn btn-quiet btn-sm" :disabled="trashLoading || trashClearing" @click="loadTrash">刷新</button>
+          <button type="button" class="btn btn-quiet btn-sm" :disabled="trashLoading || trashClearing"
+            @click="loadTrash">刷新</button>
           <button type="button" class="btn btn-outline btn-sm" @click="showingTrash = false">返回录像</button>
         </div>
       </div>
@@ -595,10 +601,10 @@ function submitPreviewJump() {
           <div class="recording-cell" data-label="大小">{{ formatBytes(item.sizeBytes) }}</div>
           <div class="recording-cell" data-label="删除时间">{{ formatDateTime(item.deletedAtUtc) }}</div>
           <div class="recording-cell recording-actions" data-label="操作">
-            <button v-if="item.canRestore" type="button" class="btn btn-quiet btn-sm" :disabled="!!deletingId || trashClearing"
-              @click="trashAction(item, 'restore')">恢复</button>
-            <button v-if="currentUser?.role === 'admin'" type="button" class="btn btn-danger-quiet btn-sm" :disabled="!!deletingId || trashClearing"
-              @click="trashAction(item, 'delete')">永久删除</button>
+            <button v-if="item.canRestore" type="button" class="btn btn-quiet btn-sm"
+              :disabled="!!deletingId || trashClearing" @click="trashAction(item, 'restore')">恢复</button>
+            <button v-if="currentUser?.role === 'admin'" type="button" class="btn btn-danger-quiet btn-sm"
+              :disabled="!!deletingId || trashClearing" @click="trashAction(item, 'delete')">永久删除</button>
           </div>
         </div>
       </div>
@@ -612,7 +618,7 @@ function submitPreviewJump() {
           <span>{{ preview.item.roomName }} · {{ formatDateTime(preview.segment.startedAtUtc) }}</span>
         </div>
         <button type="button" class="btn btn-quiet btn-sm" aria-label="关闭预览" @click="closePreview">
-          <UiIcon name="x" :size="16"/>
+          <UiIcon name="x" :size="16" />
         </button>
       </header>
       <div class="recording-preview-player">

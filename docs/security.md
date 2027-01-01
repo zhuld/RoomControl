@@ -156,7 +156,7 @@ Security__AllowedOrigins__0=https://room.example.com
 - 摄像头登录密码在数据库中加密保存，配置导出默认脱敏。
 - RTSP 源账号密码由 RoomControl 加密落库，但会传给 MediaMTX 以拉取视频；MediaMTX Control API 应仅绑定本机回环地址。
 - WebRTC 播放 API 与 MediaMTX 读取均限制为 `operator` / `admin`；MediaMTX 通过 RoomControl HTTP 鉴权回调验证账号。播放令牌默认有效期 60 分钟，可通过 `Camera:MediaMtx:PlaybackTokenLifetimeMinutes` 调整（1–480），内存中最多保留 4096 个令牌条目，并按账号限制令牌数量，不会淘汰其他账号的令牌。同一账号的并发 WHEP 会话数量也有限制，会话只能由创建者或管理员关闭。
-- 播放已改为同源 WHEP 代理，不再把播放令牌放在浏览器可见的 302 重定向 URL 中；旧 `/api/rooms/{roomId}/camera/webrtc` 跳转端点已移除。未配置 `Camera:MediaMtxWebRtcUrl` 时服务端固定连接本机 `http://127.0.0.1:8889`，不信任客户端 `Host` / `X-Forwarded-Host`；上游 `Location` 与关闭目标必须与配置的 MediaMTX 同源，且 MediaMTX HTTP 客户端不跟随重定向、不经过系统代理。
+- 播放已改为同源 WHEP 代理，不再把播放令牌放在浏览器可见的 302 重定向 URL 中；旧 `/api/rooms/{roomId}/camera/webrtc` 跳转端点已删除。未配置 `Camera:MediaMtxWebRtcUrl` 时服务端固定连接本机 `http://127.0.0.1:8889`，不信任客户端 `Host` / `X-Forwarded-Host`；上游 `Location` 与关闭目标必须与配置的 MediaMTX 同源，且 MediaMTX HTTP 客户端不跟随重定向、不经过系统代理。
 - 鉴权回调默认仅接受本机回环地址的 MediaMTX 实例；跨主机部署必须配置 `Camera:MediaMtx:AllowRemoteAuth=true` 且回调使用 HTTPS，并建议在防火墙层限制来源地址。`api`、`metrics`、`pprof` 管理动作也必须先通过来源与传输安全校验后才放行。MediaMTX 的 Control API 与 RTSP 监听应固定在本机回环地址，RTSP 仅用于独立录像路径读取预览路径。
 - 独立录像路径的 RTSP 中转读取除回环来源外，还必须携带服务端按教室签发并绑定教室的中转令牌（`roomControlRelayToken`，由持久化密钥环加密），匿名本机 RTSP 读取不再被放行。
 - 摄像头主机只允许点分十进制 IPv4 地址，拒绝主机名与回环、链路本地、未指定、多播等危险地址，避免 MediaMTX 自行解析时发生 DNS 重绑定；ONVIF/ISAPI 出站 HTTP 客户端每次建连前重新解析并过滤危险地址。

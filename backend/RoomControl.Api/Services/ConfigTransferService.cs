@@ -69,7 +69,7 @@ public sealed class ConfigTransferService(
         var previousScheduleIds = await db.Schedules.AsNoTracking()
             .Select(schedule => schedule.Id)
             .ToListAsync(cancellationToken);
-        // 先记下旧配置中接入摄像头的教室与多摄像头，事务后需要移除 MediaMTX 中的对应路径。
+        // 先记下旧配置中接入摄像头的教室与多摄像头，事务后需要删除 MediaMTX 中的对应路径。
         var previousCameraRoomIds = await db.Rooms.AsNoTracking()
             .Where(room => room.CameraRtspUrl != string.Empty || room.CameraHost != string.Empty)
             .Select(room => room.Id)

@@ -11,7 +11,7 @@ internal static class CipLimits
     public const int MaxIpid = 254;
 }
 
-/// <summary>已拆出的 CIP Raw 消息类型与负载；TCP 帧头在拆包时已移除。</summary>
+/// <summary>已拆出的 CIP Raw 消息类型与负载；TCP 帧头在拆包时已删除。</summary>
 public sealed record CipMessage(byte Type, byte[] Payload);
 
 /// <summary>构造并解析当前适配器使用的 CIP Raw 消息，不处理 TCP 连接生命周期。</summary>
