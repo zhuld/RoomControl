@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr'
+import { ControlSocket, defaultControlSocketUrl } from './lib/controlSocket'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { readCurrentUser, readJson, request, toErrorMessage } from './api'
 import LoginScreen from './components/pages/LoginScreen.vue'
@@ -136,7 +136,7 @@ let mediaMtxRefreshing = false
 // 登录态变化时递增，使旧会话发出的健康检查响应失效。
 let mediaMtxSession = 0
 
-// SignalR 实时通道连接状态。
+// 实时通道连接状态。
 const hubState = ref<'connecting' | 'connected' | 'disconnected'>('disconnected')
 // 最近一次收到实时事件的服务器时间，用于提示同步新鲜度。
 const lastHubEventAt = ref<string | null>(null)
@@ -146,12 +146,8 @@ const stateEpoch = ref('')
 const roomStateVersions = new Map<string, number>()
 // 正在补拉快照的房间，避免同一房间并发重复请求。
 const pendingStateRefresh = new Set<string>()
-// 当前 SignalR 连接实例。
-let hub: HubConnection | null = null
-// SignalR 自动重连放弃后由这里继续重试；令牌让旧连接的回调不再影响当前状态。
-const HUB_RETRY_MS = 5_000
-// 手动重试 SignalR 连接的定时器。
-let hubRetryTimer: ReturnType<typeof setTimeout> | undefined
+// 当前实时 WebSocket 连接实例。
+let hub: ControlSocket | null = null
 // 连接代次令牌，旧连接的回调在异步阶段完成后被忽略。
 let hubConnectToken = 0
 
@@ -761,7 +757,7 @@ async function handleAuthenticated(user: CurrentUser) {
   syncAddress()
 }
 
-// 登出时同步停止 SignalR 并清空会话数据，避免切换账号后显示旧状态。
+// 登出时同步停止实时连接并清空会话数据，避免切换账号后显示旧状态。
 async function logout() {
   if (
     !(await confirmAction('退出后需要重新登录才能继续操作，确定退出登录吗？', {
@@ -786,8 +782,7 @@ async function logout() {
 async function clearSession() {
   recoveryToken += 1
   hubConnectToken += 1
-  clearHubRetry()
-  await hub?.stop()
+  hub?.close()
   hub = null
   hubState.value = 'disconnected'
   lastHubEventAt.value = null
@@ -877,7 +872,7 @@ async function sendDigitalPulse(room: Room, join: JoinMapping) {
   }
 }
 
-// SignalR joinStateChanged 事件：按 Join 编号把回报值写入对应控制点的状态/使能快照，并检测版本跳号补拉。
+// 实时 joinStateChanged 事件：按 Join 编号把回报值写入对应控制点的状态/使能快照，并检测版本跳号补拉。
 function applyJoinUpdate(event: {
   controllerId: string
   roomId?: string
@@ -906,14 +901,6 @@ function applyJoinUpdate(event: {
   }
 }
 
-// 清除待执行的 SignalR 手动重连定时器。
-function clearHubRetry() {
-  if (hubRetryTimer !== undefined) {
-    clearTimeout(hubRetryTimer)
-    hubRetryTimer = undefined
-  }
-}
-
 // 快照与实时推送可能交错到达；按全局序号合并，保证顺序一致且不重复。
 function mergeTraffic(entries: ControllerTrafficEntry[]) {
   if (!entries.length) return
@@ -927,7 +914,7 @@ function mergeTraffic(entries: ControllerTrafficEntry[]) {
     .slice(-TRAFFIC_MAX_ENTRIES)
 }
 
-// SignalR controllerTraffic 事件：仅接收当前监视中控的报文并合并到列表。
+// 实时 controllerTraffic 事件：仅接收当前监视中控的报文并合并到列表。
 function receiveTraffic(entry: ControllerTrafficEntry) {
   if (entry.controllerId !== trafficControllerId.value) return
   lastHubEventAt.value = entry.timestampUtc || new Date().toISOString()
@@ -953,18 +940,18 @@ async function loadRecentTraffic(controllerId: string) {
 }
 
 // 在现有连接上订阅当前中控的实时报文流。
-async function subscribeTraffic(connection: HubConnection) {
+async function subscribeTraffic(connection: ControlSocket) {
   const controllerId = trafficControllerId.value
   if (!controllerId) return
   try {
-    await connection.invoke('SubscribeControllerTraffic', controllerId)
+    await connection.subscribeTraffic(controllerId)
   } catch (error) {
     if (trafficControllerId.value === controllerId) trafficError.value = toErrorMessage(error)
   }
 }
 
 // 连接（重新）建立后必须先清空旧序号再回填缓存，服务端重启时序号会从头开始。
-async function refreshTraffic(connection: HubConnection) {
+async function refreshTraffic(connection: ControlSocket) {
   const controllerId = trafficControllerId.value
   if (!controllerId) return
   trafficEntries.value = []
@@ -990,7 +977,7 @@ async function setTrafficTarget(controllerId: string) {
   const connected = connection !== null && hubState.value === 'connected'
   if (previous && connection && connected) {
     try {
-      await connection.invoke('UnsubscribeControllerTraffic', previous)
+      await connection.unsubscribeTraffic(previous)
     } catch {
       // 旧订阅随连接重建或面板关闭自然失效，不阻止切换目标。
     }
@@ -1011,105 +998,85 @@ function resetTraffic() {
   trafficError.value = ''
 }
 
-// 自动重连在若干次尝试后会放弃；这里继续按固定间隔重试，避免停机或休眠后一直收不到推送。
-function scheduleHubReconnect() {
-  if (hubRetryTimer !== undefined || !authenticated.value) return
-  hubRetryTimer = setTimeout(() => {
-    hubRetryTimer = undefined
-    if (authenticated.value) void connectToRoomHub(rooms.value.map((room) => room.id))
-  }, HUB_RETRY_MS)
-}
-
-// 建立（或重建）唯一的 SignalR 连接：订阅所有已加载房间，断线自动重连失败后按固定间隔重试。
-async function connectToRoomHub(roomIds: string[]) {
+// 建立（或重建）唯一的实时 WebSocket 连接：订阅所有已加载房间，断线后由客户端自动重连。
+function connectToRoomHub(roomIds: string[]) {
   const token = (hubConnectToken += 1)
-  clearHubRetry()
   const previous = hub
   hub = null
-  await previous?.stop()
+  previous?.close()
   if (!roomIds.length || !authenticated.value) {
     hubState.value = 'disconnected'
     return
   }
 
   hubState.value = 'connecting'
-  // 单个连接订阅所有已加载房间；自动重连后必须重新加入 SignalR 分组。
-  const connection = new HubConnectionBuilder().withUrl('/hubs/control').withAutomaticReconnect().build()
-  connection.on('joinStateChanged', applyJoinUpdate)
-  connection.on('controllerTraffic', receiveTraffic)
-  connection.on(
-    'controllerStatusChanged',
-    (event: {
+  // 单个连接订阅所有已加载房间；重连成功后通过 onConnected 重新订阅并校准快照。
+  const connection = new ControlSocket(defaultControlSocketUrl())
+  connection.onStateChange = (state) => {
+    if (token !== hubConnectToken) return
+    // 连接断开或重连中立即反映到界面；connected 在完成订阅后由 onConnected 设置。
+    if (state !== 'connected') hubState.value = state
+  }
+  connection.onEvent = (event, payload) => {
+    if (token !== hubConnectToken) return
+    if (event === 'joinStateChanged') {
+      applyJoinUpdate(payload as {
+        controllerId: string
+        roomId?: string
+        joinNumber: number
+        value: boolean
+        lastReportedAtUtc: string
+        epoch?: string
+        version?: number
+      })
+      return
+    }
+    if (event === 'controllerTraffic') {
+      receiveTraffic(payload as ControllerTrafficEntry)
+      return
+    }
+    if (event !== 'controllerStatusChanged') return
+    const update = payload as {
       controllerId: string
       roomId?: string
       isOnline: boolean
       lastError: string | null
       epoch?: string
       version?: number
-    }) => {
-      lastHubEventAt.value = new Date().toISOString()
-      const room = rooms.value.find((item) =>
-        event.roomId ? item.id === event.roomId : item.controller?.id === event.controllerId,
-      )
-      if (!room) return
-      trackStateEvent(room, event.epoch ?? '', event.version ?? 0)
-      const controller = room.controller
-      if (controller?.id === event.controllerId) {
-        // 中控从离线恢复在线时旧使能状态不可信，等后续 Join 回报刷新。
-        if (event.isOnline && !controller.isOnline) {
-          for (const join of controller.joins) join.enableSnapshot = null
-        }
-        controller.isOnline = event.isOnline
-        controller.lastError = event.lastError
+    }
+    lastHubEventAt.value = new Date().toISOString()
+    const room = rooms.value.find((item) =>
+      update.roomId ? item.id === update.roomId : item.controller?.id === update.controllerId,
+    )
+    if (!room) return
+    trackStateEvent(room, update.epoch ?? '', update.version ?? 0)
+    const controller = room.controller
+    if (controller?.id === update.controllerId) {
+      // 中控从离线恢复在线时旧使能状态不可信，等后续 Join 回报刷新。
+      if (update.isOnline && !controller.isOnline) {
+        for (const join of controller.joins) join.enableSnapshot = null
       }
-    },
-  )
-  connection.onreconnecting(() => {
-    if (token === hubConnectToken) hubState.value = 'connecting'
-  })
-  connection.onreconnected(async () => {
+      controller.isOnline = update.isOnline
+      controller.lastError = update.lastError
+    }
+  }
+  connection.onConnected = async () => {
     if (token !== hubConnectToken) return
-    hubState.value = 'connected'
     try {
-      await Promise.all(roomIds.map((roomId) => connection.invoke('JoinRoom', roomId)))
+      await Promise.all(roomIds.map((roomId) => connection.subscribeRoom(roomId)))
     } catch {
       // 重新加入分组失败时按快照兜底，状态仍可校准。
     }
-    // 断线期间的变化不会补发，重连并重新加入分组后按快照校准。
-    await reconcileRooms()
-    await refreshTraffic(connection)
-  })
-  connection.onclose(() => {
     if (token !== hubConnectToken) return
-    hubState.value = 'disconnected'
-    scheduleHubReconnect()
-  })
-
-  try {
-    await connection.start()
-    if (token !== hubConnectToken) {
-      await connection.stop()
-      return
-    }
-    await Promise.all(roomIds.map((roomId) => connection.invoke('JoinRoom', roomId)))
-    if (token !== hubConnectToken) {
-      await connection.stop()
-      return
-    }
-    hub = connection
     hubState.value = 'connected'
     // 从读取快照到加入分组之间的推送已经错过，先用最新快照补齐。
     await reconcileRooms()
-    if (token !== hubConnectToken) {
-      await connection.stop()
-      return
-    }
+    if (token !== hubConnectToken) return
+    // 断线期间的变化不会补发，重连并重新加入分组后按快照校准。
     await refreshTraffic(connection)
-  } catch {
-    if (token === hubConnectToken) hubState.value = 'disconnected'
-    await connection.stop().catch(() => undefined)
-    scheduleHubReconnect()
   }
+  hub = connection
+  connection.start()
 }
 
 watch(
@@ -1146,11 +1113,10 @@ onBeforeUnmount(() => {
   if (clockInterval !== undefined) clearInterval(clockInterval)
   if (scheduleRefreshTimer !== undefined) clearInterval(scheduleRefreshTimer)
   if (mediaMtxRefreshTimer !== undefined) clearInterval(mediaMtxRefreshTimer)
-  clearHubRetry()
   document.removeEventListener('visibilitychange', handleScheduleVisibilityChange)
   window.removeEventListener('keydown', handleGlobalKeydown)
   window.removeEventListener('hashchange', handleHashChange)
-  void hub?.stop()
+  hub?.close()
 })
 </script>
 

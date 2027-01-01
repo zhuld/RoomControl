@@ -3,12 +3,12 @@ using System.Collections.Concurrent;
 namespace RoomControl.Api.Services;
 
 /// <summary>
-/// 跟踪当前活动的 SignalR 连接及其权限要求；账号被禁用、删除、降权或改密后立即断开连接，
+/// 跟踪当前活动的实时长连接及其权限要求；账号被禁用、删除、降权或改密后立即断开连接，
 /// 避免已建立的长连接继续接收受限推送。
 /// </summary>
 public sealed class RealtimeConnectionRegistry
 {
-    /// <summary>单个 Hub 连接的登记项：所属账号、安全戳、会话签发时间、连接时间、中止回调与管理员权限要求。</summary>
+    /// <summary>单个实时连接的登记项：所属账号、安全戳、会话签发时间、连接时间、中止回调与管理员权限要求。</summary>
     private sealed class ConnectionEntry(
         string username,
         string? securityStamp,
@@ -31,7 +31,7 @@ public sealed class RealtimeConnectionRegistry
         /// <summary>连接建立时间（UTC），用于限制长连接最长存活时间。</summary>
         public DateTimeOffset ConnectedAtUtc { get; } = connectedAtUtc;
 
-        /// <summary>强制断开该 Hub 连接的回调。</summary>
+        /// <summary>强制断开该实时连接的回调。</summary>
         public Action Abort { get; } = abort;
 
         /// <summary>是否要求账号保持管理员角色；可在连接生命周期内并发更新。</summary>
@@ -48,8 +48,8 @@ public sealed class RealtimeConnectionRegistry
     /// <summary>当前登记的活动连接数量。</summary>
     public int Count => _connections.Count;
 
-    /// <summary>登记一条新建立的 Hub 连接。</summary>
-    /// <param name="connectionId">SignalR 连接 ID。</param>
+    /// <summary>登记一条新建立的实时连接。</summary>
+    /// <param name="connectionId">服务端生成的连接标识。</param>
     /// <param name="username">连接所属用户名。</param>
     /// <param name="securityStamp">建立连接时的账号安全戳，可为空表示兼容旧连接。</param>
     /// <param name="sessionIssuedUnix">Cookie 中的会话签发时间（Unix 秒），可为空表示旧版 Cookie。</param>
@@ -66,11 +66,11 @@ public sealed class RealtimeConnectionRegistry
             username, securityStamp, sessionIssuedUnix, connectedAtUtc, abort);
 
     /// <summary>连接断开后删除登记。</summary>
-    /// <param name="connectionId">SignalR 连接 ID。</param>
+    /// <param name="connectionId">服务端生成的连接标识。</param>
     public void Unregister(string connectionId) => _connections.TryRemove(connectionId, out _);
 
     /// <summary>标记连接订阅了仅管理员可见的数据，账号降权后需要断开。</summary>
-    /// <param name="connectionId">SignalR 连接 ID。</param>
+    /// <param name="connectionId">服务端生成的连接标识。</param>
     public void RequireAdmin(string connectionId)
     {
         if (_connections.TryGetValue(connectionId, out var entry))

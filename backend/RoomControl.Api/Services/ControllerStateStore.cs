@@ -1,19 +1,18 @@
 using System.Collections.Concurrent;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Data;
-using RoomControl.Api.Hubs;
 using RoomControl.Api.Models;
+using RoomControl.Api.Realtime;
 using RoomControl.Gateway;
 
 namespace RoomControl.Api.Services;
 
-/// <summary>持久化中控连接和 Join 状态，并向对应房间的 SignalR 客户端推送变化。</summary>
+/// <summary>持久化中控连接和 Join 状态，并向对应房间的实时客户端推送变化。</summary>
 public sealed class ControllerStateStore(
     /// <summary>数据库上下文工厂。</summary>
     IDbContextFactory<ControlDbContext> contextFactory,
-    /// <summary>控制器 SignalR Hub 上下文。</summary>
-    IHubContext<ControlHub> hubContext,
+    /// <summary>实时事件推送器。</summary>
+    IRealtimeNotifier notifier,
     /// <summary>运行期计数。</summary>
     RoomControlDiagnostics diagnostics,
     /// <summary>日志记录器。</summary>
@@ -75,7 +74,7 @@ public sealed class ControllerStateStore(
         await db.SaveChangesAsync(cancellationToken);
         await BroadcastAsync(
             controller.RoomId,
-            "controllerStatusChanged",
+            RealtimeEvents.ControllerStatusChanged,
             version => new
             {
                 controllerId,
@@ -368,7 +367,7 @@ public sealed class ControllerStateStore(
         DateTimeOffset? lastReportedAtUtc) =>
         BroadcastAsync(
             roomId,
-            kind == JoinKind.Digital ? "joinStateChanged" : "joinValueChanged",
+            kind == JoinKind.Digital ? RealtimeEvents.JoinStateChanged : RealtimeEvents.JoinValueChanged,
             version => new
             {
                 controllerId,
@@ -457,21 +456,20 @@ public sealed class ControllerStateStore(
     /// 状态已落库后再推送；推送使用独立令牌，避免设备读取循环停止时取消提醒，
     /// 推送失败也只记录日志，不影响已经保存的状态。
     /// </summary>
-    /// <param name="roomId">目标教室主键，对应 SignalR 分组 <c>room:{roomId}</c>。</param>
-    /// <param name="method">推送的 SignalR 方法名。</param>
+    /// <param name="roomId">目标教室主键，对应 <c>room:{roomId}</c> 订阅组。</param>
+    /// <param name="eventName">推送的事件名。</param>
     /// <param name="payloadFactory">以当前房间版本号构造推送载荷。</param>
-    private async Task BroadcastAsync(Guid roomId, string method, Func<long, object> payloadFactory)
+    private async Task BroadcastAsync(Guid roomId, string eventName, Func<long, object> payloadFactory)
     {
         // 先递增版本再推送：即使推送失败，客户端也会因跳号而补拉快照。
         var version = _roomVersions.AddOrUpdate(roomId, 1, (_, current) => current + 1);
         try
         {
-            await hubContext.Clients.Group($"room:{roomId}")
-                .SendAsync(method, payloadFactory(version), CancellationToken.None);
+            await notifier.PublishToRoomAsync(roomId, eventName, payloadFactory(version), CancellationToken.None);
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Failed to broadcast {Method} for room {RoomId}.", method, roomId);
+            logger.LogWarning(exception, "Failed to broadcast {EventName} for room {RoomId}.", eventName, roomId);
         }
     }
 

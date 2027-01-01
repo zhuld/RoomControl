@@ -159,7 +159,7 @@ if (initializeDatabaseOnly)
     return;
 }
 
-// 初始化成功后才注册 REST、SignalR 与 SPA 端点，避免启动失败时暴露半成品接口。
+// 初始化成功后才注册 REST、实时通道与 SPA 端点，避免启动失败时暴露半成品接口。
 app.MapRoomControlEndpoints(apiVersion);
 
 await app.RunAsync();

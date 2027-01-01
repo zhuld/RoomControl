@@ -57,7 +57,7 @@ VITE_API_PROXY_TARGET=http://localhost:5000
 ```
 
 > `.env` 已加入 `.gitignore`，不会提交到仓库。API 在 Development 环境会自动读取仓库根目录的 `.env`（已存在的环境变量优先）。
-> Vite 开发服务器也从该文件读取 `VITE_API_PROXY_TARGET`，用于将 API、健康检查和 SignalR 请求代理到后端。
+> Vite 开发服务器也从该文件读取 `VITE_API_PROXY_TARGET`，用于将 API、健康检查和实时通道请求代理到后端。
 
 ---
 
@@ -115,7 +115,7 @@ npm ci
 npm run dev
 ```
 
-Vite 开发服务器默认监听 `0.0.0.0:5173`，并将 `/api` 与 `/hubs` 代理到本机 `http://localhost:5000`。打开 Vite 输出的本机地址即可访问控制台。
+Vite 开发服务器默认监听 `0.0.0.0:5173`，并将 `/api`、`/health` 与 `/ws`（含 WebSocket 升级）代理到本机 `http://localhost:5000`。打开 Vite 输出的本机地址即可访问控制台。
 
 ---
 

@@ -95,7 +95,7 @@ internal static class ControllerEndpoints
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
-        // 管理员通讯监视：先返回最近缓存，再通过 SignalR 订阅后续实时报文。
+        // 管理员通讯监视：先返回最近缓存，再通过实时通道订阅后续实时报文。
         api.MapGet("/controllers/{controllerId:guid}/traffic", (
             Guid controllerId,
             ControllerTrafficMonitor trafficMonitor) =>

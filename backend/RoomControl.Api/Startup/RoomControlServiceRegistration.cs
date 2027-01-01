@@ -15,6 +15,7 @@ using Serilog.Events;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
+using RoomControl.Api.Realtime;
 using RoomControl.Api.Services;
 using RoomControl.Gateway;
 
@@ -170,8 +171,12 @@ public static class RoomControlServiceRegistration
         }
 
         AddCookieAuthentication(builder);
-        builder.Services.AddSignalR();
-        // 账号被禁用、删除、降权或改密后立即断开其 SignalR 长连接，并定期复核兜底。
+        // 实时状态通道使用纯 WebSocket（/ws/control）；推送入口收口到 IRealtimeNotifier。
+        builder.Services.AddSingleton<RealtimeHub>();
+        builder.Services.AddSingleton<IRealtimeNotifier, RealtimeNotifier>();
+        builder.Services.AddSingleton<RealtimeSessionValidator>();
+        builder.Services.AddSingleton<ControlWebSocketHandler>();
+        // 账号被禁用、删除、降权或改密后立即断开实时长连接，并定期复核兜底。
         builder.Services.AddSingleton<RealtimeConnectionRegistry>();
         builder.Services.AddHostedService<RealtimeConnectionMonitor>();
         // 从端点元数据生成机器可读契约，避免接口文档只能靠手写维护。
@@ -196,7 +201,7 @@ public static class RoomControlServiceRegistration
         builder.Services.AddSingleton<ModuleControlService>();
         AddBackgroundServices(builder, siteTimeZone, remoteMedia);
 
-        // 角色策略供 REST 端点与 SignalR 使用；角色声明来自每次请求重新校验后的会话。
+        // 角色策略供 REST 端点与实时通道使用；角色声明来自每次请求重新校验后的会话。
         builder.Services.AddAuthorization(options =>
         {
             options.AddPolicy("AdminOnly", policy =>

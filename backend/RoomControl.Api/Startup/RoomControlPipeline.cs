@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using RoomControl.Api.Contracts;
 using RoomControl.Api.Data;
 using RoomControl.Api.Endpoints;
-using RoomControl.Api.Hubs;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
+using RoomControl.Api.Realtime;
 using RoomControl.Api.Services;
 using RoomControl.Gateway;
 using Serilog;
@@ -44,6 +44,8 @@ public static class RoomControlPipeline
             }
             await next();
         });
+        // 实时通道使用 WebSocket 升级；放在认证之前，仅负责协议升级与心跳帧保活。
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
         if (app.Configuration.GetValue("Authentication:AllowInsecureHttp", false))
         {
             app.Logger.LogWarning(
@@ -95,7 +97,7 @@ public static class RoomControlPipeline
                 MediaHostConfiguration.ResolveKey(app.Configuration));
         }
 
-        // 部署包将 Vue 构建产物放在 wwwroot；静态页面仍使用同源 API 和 SignalR 地址。
+        // 部署包将 Vue 构建产物放在 wwwroot；静态页面仍使用同源 API 与 WebSocket 地址。
         app.UseDefaultFiles();
         app.UseStaticFiles();
 
@@ -105,7 +107,7 @@ public static class RoomControlPipeline
         app.UseMiddleware<AuditLogMiddleware>();
     }
 
-    /// <summary>注册 REST、SignalR 与 SPA 入口；必须在数据库初始化完成后调用。</summary>
+    /// <summary>注册 REST、实时通道与 SPA 入口；必须在数据库初始化完成后调用。</summary>
     public static void MapRoomControlEndpoints(this WebApplication app, string apiVersion)
     {
         // 端点按领域拆分到 Endpoints 目录；这里只负责匿名入口与受保护分组的注册。
@@ -139,8 +141,9 @@ public static class RoomControlPipeline
         // 机器可读的接口契约；与管理接口一致，仅管理员可读取。
         app.MapOpenApi("/api/openapi/{documentName}.json").RequireAuthorization("AdminOnly");
 
-        // SignalR 与 REST 共用 Cookie 会话；未知 API 路径返回 404，其余未匹配请求交给单页应用入口。
-        app.MapHub<ControlHub>("/hubs/control").RequireAuthorization();
+        // 实时通道与 REST 共用 Cookie 会话；未知 API 路径返回 404，其余未匹配请求交给单页应用入口。
+        var realtime = app.Services.GetRequiredService<ControlWebSocketHandler>();
+        app.Map(RealtimeProtocol.Path, realtime.HandleAsync).RequireAuthorization();
         app.Map("/api/{**path}", () => Results.NotFound());
         app.MapFallbackToFile("index.html");
     }
@@ -168,7 +171,7 @@ public static class RoomControlPipeline
                 headers["Cross-Origin-Resource-Policy"] = "same-origin";
                 headers["X-Permitted-Cross-Domain-Policies"] = "none";
                 // 摄像头已改为同源 WHEP 代理，不再嵌入 MediaMTX 页面；全部响应禁止被 iframe 嵌入。
-                // 前端由同源静态资源构成，SignalR 走同源 WebSocket；默认只允许同源连接，
+                // 前端由同源静态资源构成，实时通道走同源 WebSocket；默认只允许同源连接，
                 // 避免 CSP 形同虚设地放行任意 ws/wss 主机。特殊代理场景可用配置显式放宽。
                 headers["Content-Security-Policy"] =
                     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
@@ -195,7 +198,7 @@ public static class RoomControlPipeline
         });
     }
 
-    /// <summary>拒绝来自非同源页面的 API 与 SignalR 请求，作为 SameSite Cookie 之外的 CSRF 纵深防护。</summary>
+    /// <summary>拒绝来自非同源页面的 API 与实时通道请求，作为 SameSite Cookie 之外的 CSRF 纵深防护。</summary>
     /// <param name="app">Web 应用实例。</param>
     private static void AddOriginValidation(WebApplication app)
     {
@@ -207,10 +210,10 @@ public static class RoomControlPipeline
         {
             // 仅浏览器跨站请求携带 Origin；非浏览器客户端不带该头时保持兼容。
             var origin = context.Request.Headers["Origin"].ToString().TrimEnd('/');
-            // 只校验 API 与 Hub 路径，静态资源与单页回退不参与来源限制。
-            var isApiOrHub = context.Request.Path.StartsWithSegments("/api") ||
-                context.Request.Path.StartsWithSegments("/hubs");
-            if (origin.Length > 0 && isApiOrHub)
+            // 只校验 API 与实时通道路径，静态资源与单页回退不参与来源限制。
+            var isApiOrRealtime = context.Request.Path.StartsWithSegments("/api") ||
+                context.Request.Path.StartsWithSegments("/ws");
+            if (origin.Length > 0 && isApiOrRealtime)
             {
                 // 允许当前请求的协议与主机，以及配置白名单中的额外来源。
                 var expected = $"{context.Request.Scheme}://{context.Request.Host}".TrimEnd('/');

@@ -257,7 +257,7 @@ public sealed class UserService
         return true;
     }
 
-    /// <summary>注销指定账号的全部会话：轮换安全戳并断开其 SignalR 连接。</summary>
+    /// <summary>注销指定账号的全部会话：轮换安全戳并断开其实时连接。</summary>
     /// <param name="username">要注销会话的账号名。</param>
     /// <returns>账号存在并完成注销时返回 true。</returns>
     public bool RevokeSessions(string username)

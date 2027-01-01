@@ -1,4 +1,4 @@
-﻿param(
+param(
     # 应用文件、持久数据和监听地址可按部署环境覆盖。
     # -InstallDir 指定 RoomControl 程序文件的安装路径；空值时由安装路径解析函数询问盘符并采用默认目录。
     [string]$InstallDir = "",
@@ -239,7 +239,7 @@ try {
             -Destination $mediaMtxPublishDirectory -Force
     }
 
-    # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和 SignalR。
+    # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和实时通道。
     # $webRoot 是发布目录内由 API 提供服务的前端静态资源目录。
     $webRoot = Join-Path $publishDirectory "wwwroot"
     New-Item -ItemType Directory -Force -Path $webRoot | Out-Null

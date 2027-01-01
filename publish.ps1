@@ -1,4 +1,4 @@
-﻿param(
+param(
     # 版本号用于发布目录与压缩包命名；缺省取 git describe 结果。
     # -Version 指定输出包版本标签；留空时从 Git 标签推导，无法获取时回退到当天日期。
     [string]$Version = "",
@@ -146,7 +146,7 @@ try {
         }
     }
 
-    # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和 SignalR。
+    # 将前端静态文件放入 API 的 wwwroot，由同一进程提供网页、API 和实时通道。
     # $webRoot 是 API 用于提供静态网页的发布目录。
     $webRoot = Join-Path $stagingDirectory "wwwroot"
     New-Item -ItemType Directory -Force -Path $webRoot | Out-Null

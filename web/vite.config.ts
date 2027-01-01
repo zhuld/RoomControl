@@ -66,10 +66,7 @@ export default defineConfig(({ mode, command }) => {
       rolldownOptions: {
         output: {
           codeSplitting: {
-            groups: [
-              { name: 'vendor-vue', test: /node_modules[\\/](?:vue|@vue)[\\/]/ },
-              { name: 'vendor-signalr', test: /node_modules[\\/]@microsoft[\\/]signalr[\\/]/ },
-            ],
+            groups: [{ name: 'vendor-vue', test: /node_modules[\\/](?:vue|@vue)[\\/]/ }],
           },
         },
       },
@@ -82,7 +79,7 @@ export default defineConfig(({ mode, command }) => {
             // xfwd 让后端拿到真实客户端 IP，与生产反向代理行为一致。
             '/api': { target: apiProxyTarget, xfwd: true },
             '/health': { target: apiProxyTarget, xfwd: true },
-            '/hubs': {
+            '/ws': {
               target: apiProxyTarget,
               ws: true,
               xfwd: true,

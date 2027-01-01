@@ -13,13 +13,13 @@ RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程
 │                   网页控制台 (Vue 3 + TypeScript)            │
 │ 系统总览 / 教室操作 / 系统配置（9 步）/ 视频录像 / 操作记录      │
 └──────────────────────┬──────────────────────────────────────┘
-                       │ HTTP / SignalR (WS)
+                       │ HTTP / WebSocket (/ws/control)
 ┌──────────────────────▼──────────────────────────────────────┐
 │              ASP.NET Core API (.NET 10, Minimal API)         │
-│  ┌─────────────┐ ┌─────────────┐ ┌───────────────────────┐ │
-│  │ REST 端点   │ │ SignalR Hub │ │ 中控连接协调器          │ │
-│  │ /api/*      │ │ /hubs/control│ │ IControllerGateway    │ │
-│  └─────────────┘ └─────────────┘ └───────────┬───────────┘ │
+│  ┌─────────────┐ ┌─────────────────┐ ┌───────────────────┐ │
+│  │ REST 端点   │ │ 实时 WebSocket   │ │ 中控连接协调器      │ │
+│  │ /api/*      │ │ /ws/control     │ │ IControllerGateway│ │
+│  └─────────────┘ └─────────────────┘ └──────────┬────────┘ │
 │  ┌───────────────────────────────────────────────────────┐ │
 │  │  Quartz.NET 定时任务调度                                 │ │
 │  └───────────────────────────────────────────────────────┘ │
@@ -43,7 +43,7 @@ RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程
 
 | 层 | 技术 | 职责 |
 |---|---|---|
-| API / 后台 | .NET 10、ASP.NET Core、EF Core、Quartz.NET、SignalR、Serilog | REST 接口、定时调度、实时推送、结构化日志 |
+| API / 后台 | .NET 10、ASP.NET Core、EF Core、Quartz.NET、原生 WebSocket、Serilog | REST 接口、定时调度、实时推送、结构化日志 |
 | CIP 网关 | .NET 10 Worker / ASP.NET Core Minimal API（`RoomControl.Gateway.Host`） | 默认独立进程持有 CIP 设备连接；API 仍负责数据库和业务状态 |
 | 媒体服务 | .NET 10 ASP.NET Core Minimal API（`RoomControl.Media.Host`） | 默认独立进程持有媒体数据库写入与录像文件读写；API 通过带 HMAC 签名的内部 HTTP 接口访问 |
 | 前端 | Vue 3、TypeScript、Vite | 单页应用，包含系统总览、教室操作、系统配置、视频录像与操作记录五个工作区 |
@@ -55,7 +55,7 @@ RoomControl 面向单站点内网部署：核心业务保留在单个 API 进程
 ## 2. 状态链路
 
 ```
-CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页
+CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → REST 快照 / WebSocket 增量推送 → 网页
 ```
 
 ### 各环节说明
@@ -67,8 +67,8 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
    - 控制命令无自动重试；调用超时会返回结果未知的 `503`，调用方应根据设备实际状态核验，避免重复脉冲。
 3. **后端状态存储**：`JoinSnapshots` 表保存每个 (控制器, 信号类型, Join 编号) 的最近一次值；`Controllers` 表保存中控在线状态。
 4. **REST 快照**：`GET /api/rooms` 返回完整教室状态树；`GET /api/rooms/{roomId}/state` 返回单房间快照，用于版本跳号补齐。
-5. **SignalR 增量推送**：`/hubs/control` 推送 `joinStateChanged`、`controllerStatusChanged`、`controllerTraffic` 事件，仅推送变化，不补发断线期间事件。
-6. **网页**：客户端加入教室分组，接收增量推送，版本跳号时调用快照接口补齐。
+5. **WebSocket 增量推送**：纯 WebSocket 通道 `/ws/control`（协议见 [realtime-protocol.md](./realtime-protocol.md)）推送 `joinStateChanged`、`joinValueChanged`、`controllerStatusChanged`、`controllerTraffic` 事件，仅推送变化，不补发断线期间事件。业务层通过 `IRealtimeNotifier` 推送，不直接依赖传输实现。
+6. **网页**：客户端通过 WebSocket 订阅教室并接收增量推送，版本跳号时调用快照接口补齐。
 
 ---
 
@@ -82,11 +82,11 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 ### 客户端校准时机
 
-- 首次加入教室分组
-- 重新加入教室分组
+- 首次订阅教室
+- 重新订阅教室
 - 自动重连成功后
 - 页面从后台恢复到前台
-- 自动重连多次失败后仍继续重试，避免界面长期停留在旧状态
+- 自动重连持续失败时仍按退避重试，避免界面长期停留在旧状态
 
 ### 状态语义
 
@@ -175,7 +175,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 - 登录按 IP 限流（20 次/分钟），录像片段使用独立令牌桶限流，其他 API 按 IP 限流（300 次/分钟）。
 - 账号连续失败 5 次锁定 5 分钟，失败记录持久化。
 - 生产环境默认拒绝非 HTTPS（回环除外）；CSP、HSTS、`X-Content-Type-Options`、`X-Frame-Options` 等响应头。
-- 对 `/api` 与 `/hubs` 请求校验 `Origin` 作为 CSRF 防护。
+- 对 `/api` 与 `/ws` 请求校验 `Origin` 作为 CSRF 防护。
 - 摄像头密码使用 Data Protection 加密落库，密钥环需与数据库一起备份。
 
 ---
@@ -213,7 +213,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 | 媒体服务默认独立进程 | 录像文件读写与媒体 SQLite 写入从主 API 进程隔离，避免大文件 IO 阻塞控制与实时推送；保留 `MediaHost:Mode=InProcess` 作为回退 |
 | SQLite 而非客户端数据库 | 单站点内网，无需单独安装数据库服务，部署简单 |
 | Minimal API 而非控制器 | 轻量、高性能，适合中小型 API 表面 |
-| SignalR 增量推送而非轮询 | 实时性更好，减少带宽和服务器负载 |
+| 纯 WebSocket 增量推送而非轮询 | 实时性更好，减少带宽和服务器负载；协议公开且一页文档可描述，不绑定特定厂商客户端 |
 | `epoch` + `version` 校准 | 处理服务端重启和客户端缓冲区溢出，保证状态一致性 |
 | 名称快照而非外键引用 | 便于配置导入导出，历史数据在楼栋/楼层删除后仍可读 |
 | 托盘管理器独立进程 | 现场人员无需命令行即可启停平台，降低运维门槛 |

@@ -641,7 +641,7 @@ onMounted(() => {
   window.addEventListener('blur', stopCameraMoveOnBlur)
 })
 
-// 面板只表达要监视哪台中控，真正的 SignalR 订阅由根组件的连接统一管理。
+// 面板只表达要监视哪台中控，真正的实时订阅由根组件的连接统一管理。
 function openTrafficPanel() {
   receiptRailOpen.value = false
   trafficPanelOpen.value = true
@@ -1070,7 +1070,7 @@ function roomMenuLabel(room: Room) {
                     </span>
                     <div class="control-video-toolbar">
                       <span class="control-video-caption">
-                        {{ cameras.length > 1 ? `${selectedRoom.name} · ${activeCameraName}` : selectedRoom.name }}
+                        {{ selectedRoom.name }}
                       </span>
                       <button v-if="activeCamera && canOperate && mediaMtxState === 'available'
                         && (cameraPlaybackState === 'playing' || cameraRecordingStatus?.isRecording)" type="button"
@@ -1165,8 +1165,8 @@ function roomMenuLabel(room: Room) {
                       </Transition>
                       <!-- 多路摄像头切换：悬浮在视频框内，通过下拉框选择当前查看的摄像头。 -->
                       <div v-if="cameras.length > 1" class="camera-switcher">
-                        <SelectField :model-value="activeCameraSelectValue" :options="cameraSwitchOptions"
-                          label="选择摄像头" @update:model-value="selectCameraOption" />
+                        <SelectField :model-value="activeCameraSelectValue" :options="cameraSwitchOptions" label="选择摄像头"
+                          @update:model-value="selectCameraOption" />
                       </div>
                     </div>
                   </div>

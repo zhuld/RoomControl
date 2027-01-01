@@ -401,7 +401,7 @@ sudo systemctl start roomcontrol
 
 若启用摄像头中转，将与目标机架构匹配的 MediaMTX 可执行文件放在 `/opt/roomcontrol/mediamtx/mediamtx`，并提供对应配置；也可设置 `Camera__MediaMtx__Enabled=false`，不使用摄像头功能。MediaMTX Control API 应仅绑定回环地址。持久化数据库、Data Protection 密钥及备份目录必须位于服务账号可写的位置。
 
-Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并按下文配置可信代理、`X-Forwarded-*` 头和 SignalR WebSocket 转发。不要把明文 HTTP 或 MediaMTX Control API 暴露到非可信网络。
+Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并按下文配置可信代理、`X-Forwarded-*` 头和实时通道 WebSocket 转发。不要把明文 HTTP 或 MediaMTX Control API 暴露到非可信网络。
 
 ---
 
@@ -413,7 +413,7 @@ Linux 服务只监听回环地址，建议通过 Nginx/Apache 提供 HTTPS，并
 - `X-Forwarded-Proto`：原始协议（http/https）
 - `X-Forwarded-Host`：原始主机名
 
-代理还须支持 `/hubs/control` 的 WebSocket 升级。对于可信代理，后端也接受 WebSocket 请求的 `ws`/`wss` 转发协议，并分别按 `http`/`https` 校验来源。
+代理还须支持 `/ws/control` 的 WebSocket 升级。对于可信代理，后端也接受 WebSocket 请求的 `ws`/`wss` 转发协议，并分别按 `http`/`https` 校验来源。
 
 反向代理应将后端监听限制在回环地址，并通过 `-KnownProxies` 指定代理 IP，避免不可信来源伪造转发头。
 
@@ -470,7 +470,7 @@ Linux 使用 `dotnet RoomControl.Api.dll --rollback-media-storage`。命令会�
 
 ## 6. 单实例限制
 
-同一 SQLite 数据库只允许一个 API 进程（数据库旁的 `.lock` 文件提供跨进程保护），避免定时任务和设备连接重复执行。若确需多实例，请为每个实例配置独立数据库并评估 SignalR/定时任务的分工；当前版本不提供多节点横向扩展。
+同一 SQLite 数据库只允许一个 API 进程（数据库旁的 `.lock` 文件提供跨进程保护），避免定时任务和设备连接重复执行。若确需多实例，请为每个实例配置独立数据库并评估实时推送/定时任务的分工（当前实时通道为单进程内存订阅，不跨节点广播）；当前版本不提供多节点横向扩展。
 
 ---
 

@@ -4,7 +4,7 @@
 
 RoomControl 包含教室与 CIP 控制点管理、状态快照、网页指令、实时状态推送、定时任务与手动任务、操作日志，并可接入任意兼容 RTSP 的网络摄像头，通过 MediaMTX 转为 WebRTC 在操作台预览画面、录制录像并管理回收站。
 
-平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + SignalR** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端。核心业务与录像媒体数据分别使用独立的 **SQLite (WAL)** 文件；单站点部署无需单独安装数据库服务。另提供仅适用于 Windows 的 **.NET 10 WPF 托盘管理器**。
+平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + 原生 WebSocket** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端。核心业务与录像媒体数据分别使用独立的 **SQLite (WAL)** 文件；单站点部署无需单独安装数据库服务。另提供仅适用于 Windows 的 **.NET 10 WPF 托盘管理器**。
 
 ---
 
@@ -12,7 +12,7 @@ RoomControl 包含教室与 CIP 控制点管理、状态快照、网页指令、
 
 | 层 | 技术栈 | 职责 |
 |---|---|---|
-| API / 后台服务 | .NET 10、ASP.NET Core (Minimal API)、EF Core、Quartz.NET、SignalR | REST 接口、定时任务调度、实时状态推送、配置与权限管理 |
+| API / 后台服务 | .NET 10、ASP.NET Core (Minimal API)、EF Core、Quartz.NET、原生 WebSocket | REST 接口、定时任务调度、实时状态推送、配置与权限管理 |
 | 网页控制台 | Vue 3、TypeScript、Vite | 单页应用，包含系统总览、教室操作、系统配置、视频录像与操作记录五个工作区 |
 | 托盘管理器 | .NET 10 WPF | 通知区域常驻，启停平台、维护端口与本机设置 |
 | 媒体服务 | .NET 10（`RoomControl.Media.Host`） | 独立进程承载媒体数据库写入与录像文件读写，默认启用 |
@@ -21,7 +21,7 @@ RoomControl 包含教室与 CIP 控制点管理、状态快照、网页指令、
 ### 状态链路
 
 ```
-CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → REST 快照 / SignalR 增量推送 → 网页
+CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → REST 快照 / WebSocket 增量推送 → 网页
 ```
 
 - CIP 网关默认由独立的 `RoomControl.Gateway.Host` 进程承载，通过版本化事件游标和状态快照与 API 跨进程通信，不访问 API 数据库；设置 `ControllerGateway:Mode=InProcess` 可回退到 API 进程内。
@@ -56,7 +56,7 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 
 5. 打开“运行和调试”，选择 **RoomControl Backend (LAN)**（仅后端）或 **RoomControl Full Stack (LAN)**（含前端）；首次运行前端需先在 `web` 目录执行 `npm ci`。
 
-调试时媒体服务（`RoomControl.Media.Host`，默认 `5092`）与 CIP 网关（`RoomControl.Gateway.Host`，默认 `5091`）作为独立进程启动，可分别设置断点；Development 配置中的回环地址与固定开发密钥已与各宿主启动配置匹配。API 默认监听 `http://localhost:5000`；前端 Vite 监听 `0.0.0.0:5173` 并代理 API 与 SignalR 请求到本机。API 会同步启动和停止 MediaMTX。
+调试时媒体服务（`RoomControl.Media.Host`，默认 `5092`）与 CIP 网关（`RoomControl.Gateway.Host`，默认 `5091`）作为独立进程启动，可分别设置断点；Development 配置中的回环地址与固定开发密钥已与各宿主启动配置匹配。API 默认监听 `http://localhost:5000`；前端 Vite 监听 `0.0.0.0:5173` 并代理 API、健康检查与实时通道请求到本机。API 会同步启动和停止 MediaMTX。
 
 #### 命令行启动
 
@@ -135,9 +135,9 @@ RoomControl/
 │   │   ├── Contracts/             # API 请求/响应契约
 │   │   ├── Data/                  # EF Core 上下文、版本迁移与数据库初始化
 │   │   ├── Endpoints/             # Minimal API 端点定义
-│   │   ├── Hubs/                  # SignalR 集线器 (ControlHub)
 │   │   ├── Integrations/          # 中控适配器 (Crestron CIP 等)
 │   │   ├── Models/                # 实体模型
+│   │   ├── Realtime/              # 纯 WebSocket 实时通道 (/ws/control)
 │   │   ├── Services/              # 业务服务 (用户、定时任务、日志等)
 │   │   ├── Startup/               # 启动引导与管道配置
 │   │   └── Program.cs             # 应用入口
@@ -159,7 +159,8 @@ RoomControl/
 │   ├── deployment.md              # 生产部署与配置
 │   ├── architecture.md            # 系统架构与设计决策
 │   ├── security.md                # 安全模型与最佳实践
-│   ├── api.md                     # REST 与 SignalR API 参考
+│   ├── api.md                     # REST 与 WebSocket 实时接口参考
+│   ├── realtime-protocol.md       # 实时通道协议（纯 WebSocket）
 │   ├── database.md                # 数据库表结构与迁移
 │   ├── tray.md                    # 托盘管理器使用指南
 │   ├── user-guide.md              # 最终用户操作说明
@@ -178,7 +179,8 @@ RoomControl/
 | [docs/deployment.md](./docs/deployment.md) | Windows 一键部署、离线包、服务模式、反向代理 | 运维人员 |
 | [docs/architecture.md](./docs/architecture.md) | 系统架构、状态链路、实时一致性 | 架构师 / 开发者 |
 | [docs/security.md](./docs/security.md) | 认证、授权、限流、数据保护、安全配置 | 安全管理员 |
-| [docs/api.md](./docs/api.md) | REST 端点、SignalR 事件、数据模型、错误码 | 开发者 / 集成方 |
+| [docs/api.md](./docs/api.md) | REST 端点、实时事件、数据模型、错误码 | 开发者 / 集成方 |
+| [docs/realtime-protocol.md](./docs/realtime-protocol.md) | 纯 WebSocket 实时通道协议、心跳与重连约定 | 开发者 / 集成方 |
 | [docs/database.md](./docs/database.md) | 表结构、索引、删除行为、数据库初始化 | 数据库管理员 |
 | [docs/tray.md](./docs/tray.md) | 托盘管理器安装、设置、故障排查 | 现场运维 |
 | [docs/user-guide.md](./docs/user-guide.md) | 登录、教室操作、系统配置、视频录像、操作记录 | 最终用户 |

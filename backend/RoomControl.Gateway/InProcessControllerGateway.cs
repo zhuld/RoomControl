@@ -6,7 +6,7 @@ namespace RoomControl.Gateway;
 
 /// <summary>
 /// 进程内网关实现：每台中控一个独立重连工作循环，负责 TCP 连接、协议收发与状态上报。
-/// 不访问数据库或 SignalR，便于后续整体迁移到独立进程。
+/// 不访问数据库或实时推送，便于后续整体迁移到独立进程。
 /// </summary>
 public sealed class InProcessControllerGateway(
     IControllerAdapterFactory adapterFactory,

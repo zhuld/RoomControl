@@ -4,14 +4,11 @@ using Microsoft.Extensions.Configuration;
 
 namespace RoomControl.Api.Services;
 
-/// <summary>会话寿命配置与过期判断，供 Cookie 校验与 SignalR 长连接复核共用。</summary>
+/// <summary>会话寿命配置与过期判断，供 Cookie 校验与实时长连接复核共用。</summary>
 public static class SessionLifetime
 {
-    /// <summary>Cookie 滑动过期时长；已建立的 SignalR 连接最长按该时长复核。</summary>
+    /// <summary>Cookie 滑动过期时长；已建立的实时连接最长按该时长复核。</summary>
     public static readonly TimeSpan SlidingLifetime = TimeSpan.FromHours(8);
-
-    /// <summary>SignalR 连接建立时间写入 HttpContext/Hub Items 的键名。</summary>
-    public const string ConnectionStartedItemKey = "RoomControl.Session.ConnectionStartedUtc";
 
     /// <summary>读取绝对会话寿命配置（1–168 小时，默认 24 小时）。</summary>
     /// <param name="configuration">应用配置，可为空。</param>

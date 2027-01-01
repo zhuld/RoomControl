@@ -20,6 +20,7 @@ using Microsoft.Extensions.Options;
 using RoomControl.Api.Data;
 using RoomControl.Api.Integrations;
 using RoomControl.Api.Models;
+using RoomControl.Api.Realtime;
 using RoomControl.Api.Services;
 
 namespace RoomControl.Tests;
@@ -558,7 +559,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         // client：远程通信客户端。
         using var client = factory.CreateClient();
         // request：新创建的 当前请求或待发送请求。
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/hubs/control");
+        using var request = new HttpRequestMessage(HttpMethod.Get, RealtimeProtocol.Path);
         request.Headers.Add("Origin", origin);
         request.Headers.Add("X-Forwarded-Proto", forwardedProto);
 
@@ -568,54 +569,95 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(expected, response.StatusCode);
     }
 
-    /// <summary>执行Forwarded Web Socket_Can Connect And Join Room的具体处理。</summary>
+    /// <summary>实时 WebSocket 通道支持订阅教室与心跳应答。</summary>
     [Fact]
-    public async Task ForwardedWebSocket_CanConnectAndJoinRoom()
+    public async Task ForwardedWebSocket_CanSubscribeRoomAndPing()
     {
-        // client：远程通信客户端。
-        using var client = factory.CreateClient();
-        // login：保存login值。
-        using var login = await client.PostAsJsonAsync(
-            "/api/auth/login",
-            new { username = "admin", password = RoomControlApiFactory.AdminPassword });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-
-        // webSocketClient：web Socket Client远程通信客户端。
-        var webSocketClient = factory.Server.CreateWebSocketClient();
-        webSocketClient.ConfigureRequest = request =>
-        {
-            request.Headers.Cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-            request.Headers.Origin = "http://localhost";
-            request.Headers["X-Forwarded-Proto"] = "ws";
-        };
-        // timeout：新创建的 等待操作结果的超时期限。
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        // socket：保存socket值。
-        using var socket = await webSocketClient.ConnectAsync(
-            new Uri("ws://localhost/hubs/control"), timeout.Token);
-
-        await socket.SendAsync(
-            Encoding.UTF8.GetBytes("{\"protocol\":\"json\",\"version\":1}\u001e"),
-            WebSocketMessageType.Text, true, timeout.Token);
-        // buffer：新创建的 待写入或读取的二进制缓冲区。
-        var buffer = new byte[4096];
-        // handshake：保存handshake值。
-        var handshake = await socket.ReceiveAsync(buffer, timeout.Token);
-        Assert.Equal("{}\u001e", Encoding.UTF8.GetString(buffer, 0, handshake.Count));
-
-        // roomId：当前教室的唯一标识。
+        using var socket = await ConnectControlSocketAsync("admin", RoomControlApiFactory.AdminPassword);
         var roomId = Guid.NewGuid();
-        await socket.SendAsync(
-            Encoding.UTF8.GetBytes($"{{\"type\":1,\"invocationId\":\"1\",\"target\":\"JoinRoom\",\"arguments\":[\"{roomId}\"]}}\u001e"),
-            WebSocketMessageType.Text, true, timeout.Token);
-        // completion：保存completion值。
-        var completion = await socket.ReceiveAsync(buffer, timeout.Token);
-        // message：协议或日志中构造的消息。
-        using var message = JsonDocument.Parse(
-            Encoding.UTF8.GetString(buffer, 0, completion.Count).TrimEnd('\u001e'));
-        Assert.Equal(3, message.RootElement.GetProperty("type").GetInt32());
-        Assert.Equal("1", message.RootElement.GetProperty("invocationId").GetString());
-        Assert.False(message.RootElement.TryGetProperty("error", out _));
+
+        await SendJsonAsync(
+            socket,
+            $"{{\"type\":\"subscribe.room\",\"requestId\":\"1\",\"roomId\":\"{roomId}\"}}",
+            timeout.Token);
+        using (var ack = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("ack", ack.RootElement.GetProperty("type").GetString());
+            Assert.Equal("1", ack.RootElement.GetProperty("requestId").GetString());
+        }
+
+        await SendJsonAsync(socket, "{\"type\":\"ping\",\"requestId\":\"2\"}", timeout.Token);
+        using (var pong = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("pong", pong.RootElement.GetProperty("type").GetString());
+            Assert.Equal("2", pong.RootElement.GetProperty("requestId").GetString());
+        }
+    }
+
+    /// <summary>订阅教室后能通过纯 WebSocket 收到实时事件推送。</summary>
+    [Fact]
+    public async Task ForwardedWebSocket_ReceivesPublishedRoomEvent()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = await ConnectControlSocketAsync("admin", RoomControlApiFactory.AdminPassword);
+        var roomId = Guid.NewGuid();
+        await SendJsonAsync(
+            socket,
+            $"{{\"type\":\"subscribe.room\",\"requestId\":\"1\",\"roomId\":\"{roomId}\"}}",
+            timeout.Token);
+        using (var ack = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("ack", ack.RootElement.GetProperty("type").GetString());
+        }
+
+        var notifier = factory.Services.GetRequiredService<IRealtimeNotifier>();
+        await notifier.PublishToRoomAsync(
+            roomId,
+            RealtimeEvents.JoinStateChanged,
+            new { controllerId = Guid.NewGuid(), joinNumber = 6, value = true, epoch = "epoch-1", version = 3L },
+            timeout.Token);
+
+        using var message = await ReceiveJsonAsync(socket, timeout.Token);
+        Assert.Equal("event", message.RootElement.GetProperty("type").GetString());
+        Assert.Equal("joinStateChanged", message.RootElement.GetProperty("event").GetString());
+        var payload = message.RootElement.GetProperty("payload");
+        Assert.Equal(6, payload.GetProperty("joinNumber").GetInt32());
+        Assert.True(payload.GetProperty("value").GetBoolean());
+        Assert.Equal(3, payload.GetProperty("version").GetInt64());
+    }
+
+    /// <summary>非管理员订阅中控通讯只收到 forbidden 错误，连接保持可继续使用。</summary>
+    [Fact]
+    public async Task ForwardedWebSocket_NonAdminTrafficSubscriptionReturnsForbidden()
+    {
+        using var admin = await LoginAsync();
+        var username = $"viewer-{Guid.NewGuid():N}";
+        using var created = await admin.PostAsJsonAsync(
+            "/api/users",
+            new { username, password = "viewer-pass", role = "viewer", isActive = true });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = await ConnectControlSocketAsync(username, "viewer-pass");
+        await SendJsonAsync(
+            socket,
+            $"{{\"type\":\"subscribe.traffic\",\"requestId\":\"t1\",\"controllerId\":\"{Guid.NewGuid()}\"}}",
+            timeout.Token);
+        using (var error = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("error", error.RootElement.GetProperty("type").GetString());
+            Assert.Equal("t1", error.RootElement.GetProperty("requestId").GetString());
+            Assert.Equal("forbidden", error.RootElement.GetProperty("code").GetString());
+            Assert.Equal("只有管理员可以查看通讯数据。", error.RootElement.GetProperty("message").GetString());
+        }
+
+        await SendJsonAsync(socket, "{\"type\":\"ping\",\"requestId\":\"t2\"}", timeout.Token);
+        using (var pong = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("pong", pong.RootElement.GetProperty("type").GetString());
+            Assert.Equal("t2", pong.RootElement.GetProperty("requestId").GetString());
+        }
     }
 
     /// <summary>执行配置d Allowed Origin_Is Accepted处理。</summary>
@@ -3030,6 +3072,48 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             $"/api/logs?limit=100&q={Uri.EscapeDataString("导出配置")}");
         Assert.Contains("导出配置", logs);
         Assert.Contains("含明文凭据", logs);
+    }
+
+    /// <summary>用指定账号密码登录后建立带 Cookie 与同源 Origin 的实时 WebSocket 连接。</summary>
+    /// <param name="username">登录用户名。</param>
+    /// <param name="password">登录密码。</param>
+    /// <returns>已升级的 WebSocket 客户端。</returns>
+    private async Task<WebSocket> ConnectControlSocketAsync(string username, string password)
+    {
+        using var client = factory.CreateClient();
+        using var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password });
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        var cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        var webSocketClient = factory.Server.CreateWebSocketClient();
+        webSocketClient.ConfigureRequest = request =>
+        {
+            request.Headers.Cookie = cookie;
+            request.Headers.Origin = "http://localhost";
+            request.Headers["X-Forwarded-Proto"] = "ws";
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        return await webSocketClient.ConnectAsync(
+            new Uri($"ws://localhost{RealtimeProtocol.Path}"),
+            timeout.Token);
+    }
+
+    /// <summary>发送一条 JSON 文本 WebSocket 消息。</summary>
+    private static Task SendJsonAsync(WebSocket socket, string json, CancellationToken cancellationToken) =>
+        socket.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, cancellationToken);
+
+    /// <summary>接收并解析一条完整的 JSON 文本 WebSocket 消息。</summary>
+    private static async Task<JsonDocument> ReceiveJsonAsync(WebSocket socket, CancellationToken cancellationToken)
+    {
+        using var payload = new MemoryStream();
+        var buffer = new byte[4096];
+        WebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer, cancellationToken);
+            payload.Write(buffer, 0, result.Count);
+        }
+        while (!result.EndOfMessage);
+        return JsonDocument.Parse(payload.ToArray());
     }
 
     /// <summary>执行执行登录Login处理。</summary>

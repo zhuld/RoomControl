@@ -4,7 +4,7 @@ using RoomControl.Api.Models;
 namespace RoomControl.Api.Services;
 
 /// <summary>
-/// 定期复核活动 SignalR 连接对应的账号状态和权限，断开失效连接。
+/// 定期复核活动实时连接对应的账号状态和权限，断开失效连接。
 /// 账号变更接口会立即断开相关连接，这里作为兜底防线。
 /// </summary>
 public sealed class RealtimeConnectionMonitor(
@@ -39,7 +39,7 @@ public sealed class RealtimeConnectionMonitor(
                 // 单轮复核失败只记录告警，不中断后台服务，下一周期继续重试。
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    logger.LogWarning(exception, "Failed to revalidate SignalR connections.");
+                    logger.LogWarning(exception, "Failed to revalidate realtime connections.");
                 }
             }
         }

@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Threading.Channels;
-using Microsoft.AspNetCore.SignalR;
-using RoomControl.Api.Hubs;
+using RoomControl.Api.Realtime;
 using RoomControl.Gateway;
 
 namespace RoomControl.Api.Services;
@@ -26,13 +25,11 @@ public sealed class ControllerTrafficMonitor : BackgroundService
     private const int MaxRetainedEntries = 200;
     /// <summary>待广播队列容量；队列满时丢弃最旧条目，避免拖慢设备读写循环。</summary>
     private const int MaxPendingBroadcasts = 2_048;
-    /// <summary>每个中控对应 SignalR 订阅组的前缀。</summary>
-    private const string GroupPrefix = "controller-traffic:";
     /// <summary>连接生命周期记录的方向标记，前端据此与原始收发区分。</summary>
     public const string EventDirection = "event";
 
-    /// <summary>用于向订阅管理员推送通讯记录的 SignalR Hub 上下文。</summary>
-    private readonly IHubContext<ControlHub> _hubContext;
+    /// <summary>用于向订阅管理员推送通讯记录的实时事件推送器。</summary>
+    private readonly IRealtimeNotifier _notifier;
     /// <summary>日志记录器。</summary>
     private readonly ILogger<ControllerTrafficMonitor> _logger;
     /// <summary>按中控主键分组的通讯缓存，支持并发读写。</summary>
@@ -50,20 +47,15 @@ public sealed class ControllerTrafficMonitor : BackgroundService
     private long _sequence;
 
     /// <summary>创建中控通讯监视器。</summary>
-    /// <param name="hubContext">SignalR Hub 上下文。</param>
+    /// <param name="notifier">实时事件推送器。</param>
     /// <param name="logger">日志记录器。</param>
     public ControllerTrafficMonitor(
-        IHubContext<ControlHub> hubContext,
+        IRealtimeNotifier notifier,
         ILogger<ControllerTrafficMonitor> logger)
     {
-        _hubContext = hubContext;
+        _notifier = notifier;
         _logger = logger;
     }
-
-    /// <summary>拼接中控对应的 SignalR 订阅组名。</summary>
-    /// <param name="controllerId">中控主键。</param>
-    /// <returns>组名。</returns>
-    public static string GroupName(Guid controllerId) => $"{GroupPrefix}{controllerId}";
 
     /// <summary>记录一帧原始通讯；内存缓冲用于新打开面板时回填最近记录。</summary>
     /// <param name="controllerId">中控主键。</param>
@@ -128,8 +120,10 @@ public sealed class ControllerTrafficMonitor : BackgroundService
             {
                 try
                 {
-                    await _hubContext.Clients.Group(GroupName(entry.ControllerId))
-                        .SendAsync("controllerTraffic", entry, CancellationToken.None);
+                    await _notifier.PublishToControllerTrafficAsync(
+                        entry.ControllerId,
+                        entry,
+                        CancellationToken.None);
                 }
                 catch (Exception exception)
                 {

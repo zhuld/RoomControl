@@ -1,9 +1,7 @@
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Data;
-using RoomControl.Api.Hubs;
 using RoomControl.Gateway;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
@@ -62,7 +60,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SaveJoinUpdatesAsync(
@@ -141,7 +139,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SetConnectionAsync(controllerId, true, null, CancellationToken.None);
@@ -223,7 +221,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.ReconcileStateSnapshotsAsync(controllerId, [], CancellationToken.None);
@@ -288,7 +286,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SetConnectionAsync(controllerId, false, "连接已停止。", CancellationToken.None);
@@ -337,7 +335,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         // 重复上报同一状态不应重复记录，只在在线状态真正切换时写连接日志。
@@ -404,7 +402,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, true)], CancellationToken.None);
@@ -461,7 +459,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, false)], CancellationToken.None);
@@ -524,7 +522,7 @@ public sealed class ControllerStateStoreTests
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(),
+            new TestRealtimeNotifier(),
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
         await store.MarkAllOfflineAsync(CancellationToken.None);
@@ -570,23 +568,21 @@ public sealed class ControllerStateStoreTests
             roomId = room.Id;
         }
 
-        // proxy：保存proxy值。
-        var proxy = new RecordingClientProxy { Failure = new InvalidOperationException("hub unavailable") };
-        // clients：保存clients值。
-        var clients = new TestHubClients(proxy);
+        // notifier：模拟实时推送失败。
+        var notifier = new TestRealtimeNotifier { Failure = new InvalidOperationException("hub unavailable") };
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(clients),
+            notifier,
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
 
         await store.SetConnectionAsync(controllerId, true, null, CancellationToken.None);
 
-        Assert.Equal($"room:{roomId}", clients.LastGroup);
-        Assert.Equal("controllerStatusChanged", proxy.LastMethod);
+        Assert.Equal(roomId, notifier.LastRoomId);
+        Assert.Equal("controllerStatusChanged", notifier.LastEventName);
         // 推送不跟随设备读取循环的取消令牌。
-        Assert.False(proxy.LastToken.CanBeCanceled);
+        Assert.False(notifier.LastToken.CanBeCanceled);
 
         await using (var db = await contextFactory.CreateDbContextAsync())
         {
@@ -626,30 +622,29 @@ public sealed class ControllerStateStoreTests
             roomId = room.Id;
         }
 
-        // proxy：保存proxy值。
-        var proxy = new RecordingClientProxy();
+        // notifier：保存最近一次推送的目标、事件名与载荷。
+        var notifier = new TestRealtimeNotifier();
         // store：保存store值。
         var store = new ControllerStateStore(
             contextFactory,
-            new TestHubContext(new TestHubClients(proxy)),
+            notifier,
             new RoomControlDiagnostics(),
             NullLogger<ControllerStateStore>.Instance);
 
         await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, true)], CancellationToken.None);
-        Assert.Equal("joinStateChanged", proxy.LastMethod);
-        Assert.Equal(1L, PayloadProperty(proxy.LastArgs, "version"));
-        Assert.Equal(store.StateEpoch, PayloadProperty(proxy.LastArgs, "epoch"));
+        Assert.Equal("joinStateChanged", notifier.LastEventName);
+        Assert.Equal(roomId, notifier.LastRoomId);
+        Assert.Equal(1L, PayloadProperty(notifier.LastPayload, "version"));
+        Assert.Equal(store.StateEpoch, PayloadProperty(notifier.LastPayload, "epoch"));
 
         await store.SaveJoinUpdatesAsync(controllerId, [new AdapterJoinUpdate(6, false)], CancellationToken.None);
-        Assert.Equal(2L, PayloadProperty(proxy.LastArgs, "version"));
+        Assert.Equal(2L, PayloadProperty(notifier.LastPayload, "version"));
         Assert.Equal(2L, store.GetRoomVersion(roomId));
     }
 
     /// <summary>执行Payload Property的具体处理。</summary>
-    private static object? PayloadProperty(object?[]? args, string name) =>
-        args is { Length: > 0 } && args[0] is { } payload
-            ? payload.GetType().GetProperty(name)?.GetValue(payload)
-            : null;
+    private static object? PayloadProperty(object? payload, string name) =>
+        payload?.GetType().GetProperty(name)?.GetValue(payload);
 
     /// <summary>创建并配置Test Context Factory所需的实例。</summary>
     /// <summary>验证Test Context Factory对应的测试场景及约束。</summary>
@@ -662,97 +657,5 @@ public sealed class ControllerStateStoreTests
         /// <summary>创建Db Context。</summary>
         public Task<ControlDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateDbContext());
-    }
-
-    /// <summary>表示Test Hub Context相关的数据和职责。</summary>
-    /// <summary>验证Test Hub Context对应的测试场景及约束。</summary>
-    private sealed class TestHubContext(IHubClients? clients = null) : IHubContext<ControlHub>
-    {
-        /// <summary>获取或设置Clients的当前值。</summary>
-        public IHubClients Clients { get; } = clients ?? new TestHubClients(new TestClientProxy());
-        /// <summary>获取或设置Groups的当前值。</summary>
-        public IGroupManager Groups { get; } = new TestGroupManager();
-    }
-
-    /// <summary>表示Test Hub Clients相关的数据和职责。</summary>
-    /// <summary>验证Test Hub Clients对应的测试场景及约束。</summary>
-    private sealed class TestHubClients(IClientProxy proxy) : IHubClients
-    {
-        /// <summary>获取或设置LastGroup的当前值。</summary>
-        public string? LastGroup { get; private set; }
-
-        /// <summary>获取或设置All的当前值。</summary>
-        public IClientProxy All => proxy;
-        /// <summary>执行All Except的具体处理。</summary>
-        public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => proxy;
-        /// <summary>执行Client的具体处理。</summary>
-        public IClientProxy Client(string connectionId) => proxy;
-        /// <summary>执行Clients的具体处理。</summary>
-        public IClientProxy Clients(IReadOnlyList<string> connectionIds) => proxy;
-        /// <summary>执行Group的具体处理。</summary>
-        public IClientProxy Group(string groupName)
-        {
-            LastGroup = groupName;
-            // proxy：保存proxy值。
-            return proxy;
-        }
-
-        /// <summary>执行Group Except的具体处理。</summary>
-        public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => proxy;
-        /// <summary>执行Groups的具体处理。</summary>
-        public IClientProxy Groups(IReadOnlyList<string> groupNames) => proxy;
-        /// <summary>在请求管道中启用r。</summary>
-        public IClientProxy User(string userId) => proxy;
-        /// <summary>在请求管道中启用rs。</summary>
-        public IClientProxy Users(IReadOnlyList<string> userIds) => proxy;
-        /// <summary>获取或设置Others的当前值。</summary>
-        public IClientProxy Others => proxy;
-        /// <summary>执行Others In Group的具体处理。</summary>
-        public IClientProxy OthersInGroup(string groupName) => proxy;
-    }
-
-    /// <summary>表示Test Client Proxy相关的数据和职责。</summary>
-    private sealed class TestClientProxy : IClientProxy
-    {
-        /// <summary>发送Core并处理远端响应。</summary>
-        public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-    }
-
-    /// <summary>记录推送目标与令牌，并可模拟推送失败。</summary>
-    private sealed class RecordingClientProxy : IClientProxy
-    {
-        /// <summary>获取或设置Failure的当前值。</summary>
-        public Exception? Failure { get; init; }
-
-        /// <summary>获取或设置LastMethod的当前值。</summary>
-        public string? LastMethod { get; private set; }
-
-        /// <summary>获取或设置LastArgs的当前值。</summary>
-        public object?[]? LastArgs { get; private set; }
-
-        /// <summary>获取或设置LastToken的当前值。</summary>
-        public CancellationToken LastToken { get; private set; }
-
-        /// <summary>发送Core并处理远端响应。</summary>
-        public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
-        {
-            LastMethod = method;
-            LastArgs = args;
-            LastToken = cancellationToken;
-            return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
-        }
-    }
-
-    /// <summary>表示Test Group Manager相关的数据和职责。</summary>
-    private sealed class TestGroupManager : IGroupManager
-    {
-        /// <summary>执行添加To Group处理。</summary>
-        public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-
-        /// <summary>执行删除From Group处理。</summary>
-        public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
     }
 }

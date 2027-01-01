@@ -1,11 +1,9 @@
 using System.Collections.Concurrent;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using RoomControl.Api.Data;
-using RoomControl.Api.Hubs;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 using RoomControl.Gateway;
@@ -291,12 +289,12 @@ public sealed class ControllerConnectionServiceTests
             // stateStore：保存state Store值。
             var stateStore = new ControllerStateStore(
                 contextFactory,
-                new TestHubContext(),
+                new TestRealtimeNotifier(),
                 new RoomControlDiagnostics(),
                 NullLogger<ControllerStateStore>.Instance);
             // trafficMonitor：保存traffic Monitor值。
             var trafficMonitor = new ControllerTrafficMonitor(
-                new TestHubContext(),
+                new TestRealtimeNotifier(),
                 NullLogger<ControllerTrafficMonitor>.Instance);
             // joinStatePipeline：保存join State Pipeline值。
             var joinStatePipeline = new JoinStatePipeline(stateStore, NullLogger<JoinStatePipeline>.Instance);
@@ -534,62 +532,4 @@ public sealed class ControllerConnectionServiceTests
             Task.FromResult(CreateDbContext());
     }
 
-    /// <summary>表示Test Hub Context相关的数据和职责。</summary>
-    private sealed class TestHubContext : IHubContext<ControlHub>
-    {
-        /// <summary>获取或设置Clients的当前值。</summary>
-        public IHubClients Clients { get; } = new TestHubClients();
-        /// <summary>获取或设置Groups的当前值。</summary>
-        public IGroupManager Groups { get; } = new TestGroupManager();
-    }
-
-    /// <summary>表示Test Hub Clients相关的数据和职责。</summary>
-    private sealed class TestHubClients : IHubClients
-    {
-        /// <summary>保存用于Proxy的类型级状态。</summary>
-        private static readonly IClientProxy Proxy = new TestClientProxy();
-
-        /// <summary>获取或设置All的当前值。</summary>
-        public IClientProxy All => Proxy;
-        /// <summary>执行All Except的具体处理。</summary>
-        public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => Proxy;
-        /// <summary>执行Client的具体处理。</summary>
-        public IClientProxy Client(string connectionId) => Proxy;
-        /// <summary>执行Clients的具体处理。</summary>
-        public IClientProxy Clients(IReadOnlyList<string> connectionIds) => Proxy;
-        /// <summary>执行Group的具体处理。</summary>
-        public IClientProxy Group(string groupName) => Proxy;
-        /// <summary>执行Group Except的具体处理。</summary>
-        public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => Proxy;
-        /// <summary>执行Groups的具体处理。</summary>
-        public IClientProxy Groups(IReadOnlyList<string> groupNames) => Proxy;
-        /// <summary>在请求管道中启用r。</summary>
-        public IClientProxy User(string userId) => Proxy;
-        /// <summary>在请求管道中启用rs。</summary>
-        public IClientProxy Users(IReadOnlyList<string> userIds) => Proxy;
-        /// <summary>获取或设置Others的当前值。</summary>
-        public IClientProxy Others => Proxy;
-        /// <summary>执行Others In Group的具体处理。</summary>
-        public IClientProxy OthersInGroup(string groupName) => Proxy;
-    }
-
-    /// <summary>表示Test Client Proxy相关的数据和职责。</summary>
-    private sealed class TestClientProxy : IClientProxy
-    {
-        /// <summary>发送Core并处理远端响应。</summary>
-        public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-    }
-
-    /// <summary>表示Test Group Manager相关的数据和职责。</summary>
-    private sealed class TestGroupManager : IGroupManager
-    {
-        /// <summary>执行添加To Group处理。</summary>
-        public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-
-        /// <summary>执行删除From Group处理。</summary>
-        public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-    }
 }

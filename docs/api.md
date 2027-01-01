@@ -1,6 +1,6 @@
 # RoomControl API 参考
 
-本文档描述 RoomControl 后端对外提供的 HTTP API 与 SignalR 实时通道。端点实现位于 [Program.cs](../backend/RoomControl.Api/Program.cs)（Minimal API）、[ControlHub.cs](../backend/RoomControl.Api/Hubs/ControlHub.cs)（实时推送），请求模型位于 [ApiContracts.cs](../backend/RoomControl.Api/Contracts/ApiContracts.cs)。
+本文档描述 RoomControl 后端对外提供的 HTTP API 与实时通道。端点实现位于 [Program.cs](../backend/RoomControl.Api/Program.cs)（Minimal API）、[ControlWebSocketHandler.cs](../backend/RoomControl.Api/Realtime/ControlWebSocketHandler.cs)（实时推送，协议见 [realtime-protocol.md](./realtime-protocol.md)），请求模型位于 [ApiContracts.cs](../backend/RoomControl.Api/Contracts/ApiContracts.cs)。
 
 ## 目录
 
@@ -20,7 +20,7 @@
 - [14. 手动任务](#14-手动任务)
 - [15. 操作日志](#15-操作日志)
 - [16. 配置导入导出](#16-配置导入导出)
-- [17. 实时推送（SignalR）](#17-实时推送signalr)
+- [17. 实时推送（WebSocket）](#17-实时推送websocket)
 - [18. 数据模型](#18-数据模型)
 - [19. 业务规则与生命周期](#19-业务规则与生命周期)
 
@@ -29,24 +29,24 @@
 | 项目 | 说明 |
 | --- | --- |
 | 传输 | HTTP/1.1，默认同源部署；生产环境应由反向代理终止 TLS |
-| 前缀 | 业务接口统一为 `/api/*`；健康检查为 `/health`（兼容）与 `/health/live`、`/health/ready`；实时通道为 `/hubs/control` |
+| 前缀 | 业务接口统一为 `/api/*`；健康检查为 `/health`（兼容）与 `/health/live`、`/health/ready`；实时通道为 `/ws/control` |
 | 请求格式 | `Content-Type: application/json`，UTF-8 |
 | 响应格式 | JSON，属性名使用 **camelCase**，枚举序列化为字符串（如 `"Once"`、`"Weekly"`） |
 | 标识 | 所有资源 ID 为 GUID 字符串 |
 | 时间 | 带 `*Utc` 后缀的字段为 UTC 时间点，ISO 8601 格式（如 `2026-01-01T08:00:00+00:00`）；`runAtLocal` 为站点时区墙上时间，`localTime` 为 `HH:mm:ss` |
 | 空响应 | 更新、删除成功返回 `204 No Content`，无响应体 |
-| 静态资源 | 非 `/api`、`/health`、`/hubs` 的 GET 请求回落到 `wwwroot/index.html`（单页应用路由） |
+| 静态资源 | 非 `/api`、`/health`、`/ws` 的 GET 请求回落到 `wwwroot/index.html`（单页应用路由） |
 
 **时间语义**：平台按单一站点部署，定时任务使用 **`Site:TimeZoneId`** 指定的站点时区解释和执行（未配置时沿用服务器本地时区）；接口中的 `*Utc` 字段只用于跨端传输与展示。修改站点时区会改变已有每周任务的触发时刻。
 
-**并发与实时性**：控制点状态以中控上报为准。REST 快照接口返回数据库中的最新快照，SignalR 推送增量变化；两者配合使用，不能把“指令已写入 TCP”视为设备状态已变更。
+**并发与实时性**：控制点状态以中控上报为准。REST 快照接口返回数据库中的最新快照，实时通道推送增量变化；两者配合使用，不能把“指令已写入 TCP”视为设备状态已变更。
 
 ## 2. 认证、角色与权限
 
 ### 2.1 会话
 
 - 登录成功后服务端下发 Cookie `RoomControl.Auth`：`HttpOnly`、`SameSite=Strict`、滑动过期 8 小时，并受默认 24 小时的绝对会话寿命限制（`Authentication:AbsoluteSessionLifetimeHours`，1–168 小时）；HTTPS 请求下附带 `Secure`。生产环境默认拒绝非 HTTPS 请求（回环访问除外）；非回环 HTTP 仅可通过显式配置 `Authentication:AllowInsecureHttp=true` 启用，此时密码和会话 Cookie 可能被网络窃听。设置 `Authentication:RequireHttps=true` 可强制 Cookie 始终附带 `Secure`。
-- 除标注 **匿名** 的端点外，所有 `/api` 端点与 `/hubs/control` 都要求有效会话。
+- 除标注 **匿名** 的端点外，所有 `/api` 端点与 `/ws/control` 都要求有效会话。
 - 每次请求都会重新校验账号是否仍然存在且启用：账号被禁用或删除后会话立即失效（返回 `401`），角色被调整后新权限立即生效。
 - 密码修改或管理员重置密码会轮换账号安全戳，此前签发的 Cookie 立即失效（返回 `401`），需要重新登录。
 - 未认证返回 `401`，已认证但角色不足返回 `403`，两者均为*空响应体*（Cookie 认证不重定向到登录页）。
@@ -223,7 +223,7 @@
 | POST | `/api/system/modules/{moduleId}/control` | admin | 停止、启动或重启服务模块 |
 | POST | `/api/backups` | admin | 立即生成数据库一致性备份 |
 | GET | `/api/backups` | admin | 列出已有数据库备份 |
-| WebSocket | `/hubs/control` | 已登录 | SignalR 实时状态推送 |
+| WebSocket | `/ws/control` | 已登录 | 纯 WebSocket 实时状态推送（协议见 [realtime-protocol.md](./realtime-protocol.md)） |
 
 ## 5. 运行状态与站点品牌
 
@@ -625,7 +625,7 @@
 - 未接入中控的教室 `controller` 为 `null`。
 - 未接入网络摄像头的教室 `camera` 为 `null`，`cameras` 为空数组；`cameras` 列出教室内全部摄像头，`camera` 保留为首个摄像头兼容旧版。接口返回 RTSP URL、用户名与 MediaMTX WebRTC 播放地址，不返回摄像头密码。
 - 教室按名称升序返回；分组与排序由前端完成。
-- `stateEpoch` 标识服务端本次进程的状态流；`stateVersion` 是该教室最近一次推送的版本号。两者与 SignalR 事件中的同名字段对应。
+- `stateEpoch` 标识服务端本次进程的状态流；`stateVersion` 是该教室最近一次推送的版本号。两者与实时事件中的同名字段对应。
 
 ### `GET /api/rooms/{roomId}/state`
 
@@ -840,7 +840,7 @@
 
 ### `GET /api/controllers/{controllerId}/traffic`
 
-仅 `admin`。返回该中控最近保留的原始收发报文与连接事件（最多 200 条，按时间升序），用于「教室操作 · 通讯数据」面板打开时回填历史；后续实时报文通过 SignalR 的 `controllerTraffic` 事件推送。`direction` 为 `in`（设备上报）、`out`（服务端下发）或 `event`（连接生命周期：开始连接、已连接、连接超时、连接失败、连接断开，此时 `hex` 为空字符串）。
+仅 `admin`。返回该中控最近保留的原始收发报文与连接事件（最多 200 条，按时间升序），用于「教室操作 · 通讯数据」面板打开时回填历史；后续实时报文通过实时通道的 `controllerTraffic` 事件推送。`direction` 为 `in`（设备上报）、`out`（服务端下发）或 `event`（连接生命周期：开始连接、已连接、连接超时、连接失败、连接断开，此时 `hex` 为空字符串）。
 
 ```json
 [
@@ -866,7 +866,7 @@
 
 ### `DELETE /api/controllers/{controllerId}/traffic`
 
-仅 `admin`。清空该中控在服务端内存中的通讯数据缓存，返回 `204`。清空后，通讯数据面板再次打开时不会回填历史报文，直到新的报文通过 SignalR 推送或缓存接口重新写入。
+仅 `admin`。清空该中控在服务端内存中的通讯数据缓存，返回 `204`。清空后，通讯数据面板再次打开时不会回填历史报文，直到新的报文通过实时通道推送或缓存接口重新写入。
 
 ## 11. 控制点
 
@@ -975,7 +975,7 @@
 
 ### `POST /api/joins/{mappingId}/pulse`
 
-`operator` 或 `admin`。向发送 Join 下发一次脉冲并请求中控刷新状态；指令写入连接后返回 `202 Accepted`，设备实际状态以后续上报的 Join 值为准（通过 SignalR 推送，或重新拉取 `GET /api/rooms`）。
+`operator` 或 `admin`。向发送 Join 下发一次脉冲并请求中控刷新状态；指令写入连接后返回 `202 Accepted`，设备实际状态以后续上报的 Join 值为准（通过实时通道推送，或重新拉取 `GET /api/rooms`）。
 
 失败语义：
 
@@ -1443,24 +1443,28 @@
 
 导入写入一条 `configuration` 分类的操作记录（动作「导入配置」）；界面上需管理员二次确认后才会提交。
 
-## 17. 实时推送（SignalR）
+## 17. 实时推送（WebSocket）
 
-- 地址：`/hubs/control`，使用与 REST 相同的 Cookie 会话。
-- 客户端只需加入关心的教室分组，服务端按分组广播，避免无关教室的状态推送到所有终端。
-- 若账号在长连接期间被禁用或删除，服务端在下次加入/离开分组时中止连接。
+- 地址：`/ws/control`，纯 WebSocket 文本通道，协议细节（握手、消息信封、心跳、关闭码）见 [realtime-protocol.md](./realtime-protocol.md)。
+- 与 REST 共用 Cookie 会话；请求与响应均为 UTF-8 JSON 文本帧。
+- 客户端只需订阅关心的教室，服务端按订阅关系推送，避免无关教室的状态推送到所有终端。
+- 若账号在长连接期间被禁用、删除、降权或改密，服务端会立即断开连接；下一次订阅操作前也会重新校验，失效时以 `4401` 关闭连接。
 
-### 客户端调用
+### 客户端消息
 
-| 方法 | 参数 | 说明 |
+| 类型 | 参数 | 说明 |
 | --- | --- | --- |
-| `JoinRoom` | `roomId: string` | 加入分组 `room:{roomId}` |
-| `LeaveRoom` | `roomId: string` | 离开分组 `room:{roomId}` |
-| `SubscribeControllerTraffic` | `controllerId: string` | 加入分组 `controller-traffic:{controllerId}`；仅 `admin` |
-| `UnsubscribeControllerTraffic` | `controllerId: string` | 离开该通讯分组 |
+| `subscribe.room` | `roomId: string` | 订阅教室 `roomId` 的状态事件 |
+| `unsubscribe.room` | `roomId: string` | 取消订阅该教室 |
+| `subscribe.traffic` | `controllerId: string` | 订阅中控原始通讯；仅 `admin`，其他角色收到 `forbidden` 错误 |
+| `unsubscribe.traffic` | `controllerId: string` | 取消订阅该中控通讯 |
+| `ping` / `pong` | 无 | 心跳探测与应答 |
 
-自动重连后必须重新调用 `JoinRoom`；正在监视通讯时还需重新调用 `SubscribeControllerTraffic`。服务端不保留连接级订阅。
+请求可携带 `requestId`，服务端以 `ack` 或 `error` 回应同一 `requestId`。自动重连后必须重新发送所有 `subscribe.room`；正在监视通讯时还需重新发送 `subscribe.traffic`。服务端不保留已断开连接的订阅。
 
 ### 服务端事件
+
+事件以 `{"type":"event","event":"<事件名>","payload":{...}}` 封装，以下为各事件 `payload` 的字段与结构。
 
 **`joinStateChanged`**：数字 Join 的最近值发生变化，或状态回放结束后将未上报的状态 Join 纠偏为低电平。
 
@@ -1499,7 +1503,7 @@
 }
 ```
 
-**`controllerTraffic`**：管理员订阅的中控收到、发出原始报文或产生连接生命周期事件时推送；只有加入对应 `controller-traffic:{controllerId}` 分组的连接会收到。连接事件使用 `direction: "event"` 且 `hex` 为空字符串。
+**`controllerTraffic`**：管理员订阅的中控收到、发出原始报文或产生连接生命周期事件时推送；只有发送过对应 `subscribe.traffic` 的连接会收到。连接事件使用 `direction: "event"` 且 `hex` 为空字符串。
 
 ```json
 {
@@ -1525,7 +1529,7 @@
 
 - `direction`：`in` 为设备上报，`out` 为服务端下发，`event` 为连接生命周期记录（此时 `hex` 为空字符串）。
 - `summary` 为协议解码摘要或连接事件描述；一次写入包含多帧时以中文分号连接。
-- 仅 `admin` 可调用 `SubscribeControllerTraffic`；其他角色会收到订阅错误。
+- 仅 `admin` 可发送 `subscribe.traffic`；其他角色会收到 `forbidden` 错误。
 - 打开监视面板时应先调用 `GET /api/controllers/{controllerId}/traffic` 回填最近缓存，再订阅实时推送；两者用 `sequence` 合并去重。
 
 ### 断线与推送丢失
@@ -1536,7 +1540,7 @@
 
 - 同一 `epoch` 内 `version` 连续递增；出现跳号时调用 `GET /api/rooms/{roomId}/state` 补齐单个教室。
 - `epoch` 与本地不一致说明服务端已重启，应调用 `GET /api/rooms` 整体校准。
-- 首次加入分组、重新加入分组、自动重连以及从后台恢复时，也应至少校准一次；自动重连多次失败后继续重试连接，避免界面长期停留在旧状态。
+- 首次订阅、重新订阅、自动重连以及从后台恢复时，也应至少校准一次；自动重连持续失败时继续按退避重试连接，避免界面长期停留在旧状态。
 
 ## 18. 数据模型
 
@@ -1628,7 +1632,7 @@
 - **手动任务**：一个任务只对应同名控制点，可覆盖多间教室；点击总览按钮立即逐个下发，单间失败不影响其余教室，结果按次保存。任务可配置执行前二次确认。
 - **使能 Join**：只限制 `POST /api/joins/{mappingId}/pulse` 等人工单点操作，定时任务与手动任务不受限，只要求中控在线。
 - **密码与账号**：密码使用 PBKDF2-SHA256（210,000 次迭代、每账号独立随机盐）存储，管理员密码 12–128 个字符、其他角色 8–128 个字符；登录时对不存在账号也执行同样的 KDF 与固定时间比较，避免通过响应差异判断账号是否存在，超长输入在 KDF 之前直接拒绝。初始管理员仅在数据库无任何账号时创建。
-- **浏览器侧纵深**：所有响应带 CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Cross-Origin-Opener-Policy`、`Cross-Origin-Resource-Policy` 与 `X-Permitted-Cross-Domain-Policies`；HTTPS 请求额外带 HSTS。`connect-src` 默认只允许同源与当前主机的 WebSocket，特殊代理场景可用 `Security:AllowedConnectSources` 追加来源，或用 `Security:AllowAnyWebSocket=true` 放行任意 ws/wss。对 `/api` 与 `/hubs` 请求校验 `Origin`，与站点不一致时返回 `403`，作为 `SameSite=Strict` Cookie 之外的 CSRF 防护；非浏览器客户端未带 `Origin` 时保持兼容。反向代理改写 `Host` 时，用 `Security:AllowedOrigins`（数组）补充浏览器实际访问的来源。
+- **浏览器侧纵深**：所有响应带 CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Cross-Origin-Opener-Policy`、`Cross-Origin-Resource-Policy` 与 `X-Permitted-Cross-Domain-Policies`；HTTPS 请求额外带 HSTS。`connect-src` 默认只允许同源与当前主机的 WebSocket，特殊代理场景可用 `Security:AllowedConnectSources` 追加来源，或用 `Security:AllowAnyWebSocket=true` 放行任意 ws/wss。对 `/api` 与 `/ws` 请求校验 `Origin`，与站点不一致时返回 `403`，作为 `SameSite=Strict` Cookie 之外的 CSRF 防护；非浏览器客户端未带 `Origin` 时保持兼容。反向代理改写 `Host` 时，用 `Security:AllowedOrigins`（数组）补充浏览器实际访问的来源。
 - **凭据与密钥**：摄像头密码使用 Data Protection 加密落库（`dp:v1:` 前缀），导出默认脱敏；密钥环通过 `DataProtection:KeysPath` 持久化，安装包指向 `<数据目录>\keys`，需与数据库一起备份。密钥丢失后会话失效且摄像头密码无法解密。
 
 ## 版本与兼容性
