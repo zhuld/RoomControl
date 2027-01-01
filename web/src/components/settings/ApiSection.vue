@@ -3,7 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { readJson, toErrorMessage } from '../../api'
 import { apiGroups, type ApiGroupId } from '../../lib/apiAnnotations'
 import { formatDateTime } from '../../lib/format'
-import { parseOpenApiOperations, type ApiOperationView, type OpenApiDocument } from '../../lib/openapi'
+import {
+  parseOpenApiOperations,
+  withoutInternalPaths,
+  type ApiOperationView,
+  type OpenApiDocument,
+} from '../../lib/openapi'
+import { showToast } from '../../lib/toast'
 import EmptyState from '../ui/EmptyState.vue'
 import StatusPill from '../ui/StatusPill.vue'
 import UiIcon from '../ui/UiIcon.vue'
@@ -25,8 +31,9 @@ const parameterLocationLabels: Record<string, string> = {
 }
 
 // 当前加载的 OpenAPI 文档与加载状态。
-const document = ref<OpenApiDocument | null>(null)
+const apiDocument = ref<OpenApiDocument | null>(null)
 const loading = ref(true)
+const saving = ref(false)
 const loadError = ref('')
 const lastUpdatedAt = ref<Date | null>(null)
 // 搜索关键词与当前选中的接口分组。
@@ -39,7 +46,7 @@ let requestToken = 0
 let unmounted = false
 
 // 解析后的全部接口；始终来自 OpenAPI 文档本身，确保接口清单完整。
-const operations = computed(() => (document.value ? parseOpenApiOperations(document.value) : []))
+const operations = computed(() => (apiDocument.value ? parseOpenApiOperations(apiDocument.value) : []))
 
 // 每个分组的接口数量；分组顺序取自 apiGroups 定义。
 const groupsWithCounts = computed(() =>
@@ -89,7 +96,7 @@ const unannotatedCount = computed(
 
 // OpenAPI 文档的版本与标题信息。
 const documentMeta = computed(() => {
-  const doc = document.value
+  const doc = apiDocument.value
   if (!doc) return ''
   const parts: string[] = []
   if (doc.openapi) parts.push(`OpenAPI ${doc.openapi}`)
@@ -104,7 +111,7 @@ const lastUpdatedLabel = computed(() =>
 
 const summaryText = computed(() => {
   if (loadError.value) return '接口文档读取失败'
-  if (!document.value) return '正在读取接口文档'
+  if (!apiDocument.value) return '正在读取接口文档'
   return `${operations.value.length} 个接口`
 })
 
@@ -124,7 +131,7 @@ async function loadDocument() {
   try {
     const doc = await readJson<OpenApiDocument>('/api/openapi/v1.json')
     if (unmounted || token !== requestToken) return
-    document.value = doc
+    apiDocument.value = doc
     lastUpdatedAt.value = new Date()
   } catch (error) {
     if (unmounted || token !== requestToken) return
@@ -146,6 +153,29 @@ function toggleDetails(key: string) {
 function clearFilters() {
   search.value = ''
   groupFilter.value = 'all'
+}
+
+// 保存当前 OpenAPI 文档为本地 JSON 文件；保存前移除内部接口路径，避免内部契约随文件外传。
+function saveOpenApiDocument() {
+  if (!apiDocument.value || saving.value) return
+  saving.value = true
+  try {
+    const content = `${JSON.stringify(withoutInternalPaths(apiDocument.value), null, 2)}\n`
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'RoomControl.OpenApi.json'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    showToast('OpenAPI 文档已保存。', false)
+  } catch (error) {
+    showToast(toErrorMessage(error), true)
+  } finally {
+    saving.value = false
+  }
 }
 
 // 参数位置的中文标签，未知位置保持原值。
@@ -194,33 +224,34 @@ onBeforeUnmount(() => {
         <div>
           <h3>OpenAPI 接口目录</h3>
           <p class="panel-sub">
-            读取服务端 /api/openapi/v1.json，完整展示全部接口与中文注释。
+            读取服务端 /api/openapi/v1.json，完整展示全部对外接口与中文注释。
             <span v-if="documentMeta">{{ documentMeta }}</span>
           </p>
         </div>
       </div>
       <div class="status-toolbar-actions">
-        <StatusPill
-          :tone="loadError ? 'danger' : operations.length ? 'success' : 'neutral'"
-          :label="operations.length ? `${operations.length} 个接口` : summaryText"
-          dot
-        />
+                <label class="api-search">
+          <span class="sr-only">搜索接口</span>
+          <UiIcon name="search" :size="14" />
+          <input v-model="search" class="input" type="search"
+            placeholder="搜索方法、路径、说明或参数名…" autocomplete="off" />
+        </label>
         <button type="button" class="btn btn-quiet btn-sm" :disabled="loading" @click="loadDocument">
           <UiIcon name="refresh" :size="14" />
           {{ loading ? '刷新中…' : '刷新' }}
         </button>
-        <a class="btn btn-quiet btn-sm" href="/api/openapi/v1.json" target="_blank"
-          rel="noopener noreferrer">
-          原始 JSON
-          <UiIcon name="external" :size="14" />
-        </a>
+        <button type="button" class="btn btn-quiet btn-sm" :disabled="!apiDocument || saving"
+          @click="saveOpenApiDocument">
+          <UiIcon name="save" :size="14" />
+          {{ saving ? '保存中…' : '保存' }}
+        </button>
       </div>
     </div>
 
     <div v-if="loadError" class="banner is-danger" role="alert">
       <UiIcon name="alert" :size="16" />
       <div>
-        <strong>{{ document ? '接口文档刷新失败' : '接口文档读取失败' }}</strong>
+        <strong>{{ apiDocument ? '接口文档刷新失败' : '接口文档读取失败' }}</strong>
         <p>{{ loadError }}</p>
       </div>
       <button type="button" class="btn btn-quiet btn-sm" :disabled="loading" @click="loadDocument">
@@ -228,7 +259,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="document && unannotatedCount > 0" class="banner is-warning" role="status">
+    <div v-if="apiDocument && unannotatedCount > 0" class="banner is-warning" role="status">
       <UiIcon name="info" :size="16" />
       <div>
         <strong>有 {{ unannotatedCount }} 个接口尚未补充中文注释</strong>
@@ -236,16 +267,10 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="!document && loading" class="loading-inline">正在读取 OpenAPI 文档…</div>
+    <div v-if="!apiDocument && loading" class="loading-inline">正在读取 OpenAPI 文档…</div>
 
-    <template v-if="document">
+    <template v-if="apiDocument">
       <div class="api-controls">
-        <label class="api-search">
-          <span class="sr-only">搜索接口</span>
-          <UiIcon name="search" :size="14" />
-          <input v-model="search" class="input" type="search"
-            placeholder="搜索方法、路径、说明或参数名…" autocomplete="off" />
-        </label>
         <div class="chip-row api-groups" role="group" aria-label="按接口分组筛选">
           <button type="button" class="chip" :class="{ active: groupFilter === 'all' }"
             @click="groupFilter = 'all'">

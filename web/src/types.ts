@@ -317,7 +317,7 @@ export const settingsSections = [
     // 步骤图标的名称。
     icon: 'terminal',
     // 步骤功能说明。
-    description: '完整浏览 OpenAPI 文档中的全部接口，查看方法、路径、权限、参数、请求体、响应与中文注释。',
+    description: '完整浏览 OpenAPI 文档中的全部对外接口，查看方法、路径、权限、参数、请求体、响应与中文注释。',
   },
 ] as const
 

@@ -47,6 +47,6 @@ internal static class MediaCatalogEndpoints
                 CameraPassword = request.IncludeCameraCredentials
                     ? secretProtector.Unprotect(room.CameraPassword) : string.Empty
             }).ToArray());
-        });
+        }).ExcludeFromDescription();
     }
 }

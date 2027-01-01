@@ -217,6 +217,24 @@ function isOpenApiMethod(value: string): value is OpenApiMethod {
   return (openApiMethods as readonly string[]).includes(value)
 }
 
+// 判断是否为内部接口路径：内部接口只在服务间调用，不在对外 API 接口页展示。
+export function isInternalApiPath(path: string): boolean {
+  const normalized = path.toLowerCase()
+  return (
+    normalized === '/internal' ||
+    normalized.startsWith('/internal/') ||
+    normalized.startsWith('/api/internal/')
+  )
+}
+
+// 返回移除内部接口路径后的文档副本，用于保存仅含对外接口的 OpenAPI 文件。
+export function withoutInternalPaths(document: OpenApiDocument): OpenApiDocument {
+  const paths = Object.fromEntries(
+    Object.entries(document.paths ?? {}).filter(([path]) => !isInternalApiPath(path)),
+  )
+  return { ...document, paths }
+}
+
 // 沿 $ref 链解析模型，同时返回最外层引用名；循环引用时停止继续展开。
 function resolveSchema(
   document: OpenApiDocument,
@@ -376,6 +394,8 @@ export function parseOpenApiOperations(document: OpenApiDocument): ApiOperationV
   const operations: ApiOperationView[] = []
   for (const [path, pathItem] of Object.entries(document.paths ?? {})) {
     if (!pathItem || typeof pathItem !== 'object') continue
+    // 内部接口不属于对外契约，即使出现在 OpenAPI 文档中也不展示。
+    if (isInternalApiPath(path)) continue
     for (const [methodKey, operation] of Object.entries(pathItem)) {
       if (!isOpenApiMethod(methodKey) || !operation) continue
       const method = methodKey.toUpperCase()

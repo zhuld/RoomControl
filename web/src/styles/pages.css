@@ -2066,7 +2066,8 @@
   display: flex;
   align-items: center;
   width: 100%;
-  max-width: 440px;
+  min-width: 250px;
+  margin-left: auto;
 }
 
 .api-search > svg {
@@ -2127,6 +2128,7 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  user-select: text;
 }
 
 .api-op {

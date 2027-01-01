@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import openApiDocument from '../../../docs/openapi/RoomControl.Api.json'
 import { apiAnnotations } from './apiAnnotations'
-import { formatSchemaType, parseOpenApiOperations, type OpenApiDocument } from './openapi'
+import {
+  formatSchemaType,
+  parseOpenApiOperations,
+  withoutInternalPaths,
+  type OpenApiDocument,
+} from './openapi'
 
 // 读取仓库中的 OpenAPI 契约，确保解析器与中文注释覆盖后端全部接口。
 const document = openApiDocument as unknown as OpenApiDocument
@@ -79,6 +84,27 @@ describe('OpenAPI 接口解析', () => {
         oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/ConfigController' }],
       }),
     ).toBe('null | ConfigController')
+  })
+
+  it('excludes internal endpoints from the external API interface page', () => {
+    const extended: OpenApiDocument = {
+      paths: {
+        '/internal/media/v1/rooms': {
+          post: { responses: { 200: { description: 'OK' } } },
+        },
+        '/api/internal/debug': {
+          get: { responses: { 200: { description: 'OK' } } },
+        },
+        '/api/rooms': {
+          get: { responses: { 200: { description: 'OK' } } },
+        },
+      },
+    }
+    const operations = parseOpenApiOperations(extended)
+    expect(operations.map((operation) => operation.key)).toEqual(['GET /api/rooms'])
+
+    const saved = withoutInternalPaths(extended)
+    expect(Object.keys(saved.paths ?? {})).toEqual(['/api/rooms'])
   })
 
   it('keeps unannotated operations visible for future OpenAPI additions', () => {

@@ -448,16 +448,5 @@ onBeforeUnmount(() => {
     </div>
 
     <span v-if="lastUpdatedLabel" class="form-note">最后更新：{{ lastUpdatedLabel }}</span>
-        <hr class="divider" />
-    <h3>OpenAPI 文档</h3>
-    <p class="panel-sub">通过 OpenAPI 文档了解系统提供的接口及使用方法。</p>
-    <div class="stack">
-      <div class="form-actions is-start">
-        <a class="btn btn-quiet btn-sm" href="/api/openapi/v1.json" target="_blank" rel="noopener noreferrer">
-          查看 OpenAPI 文档
-          <UiIcon name="external" :size="14" />
-        </a>
-      </div>
-    </div>
   </div>
 </template>
