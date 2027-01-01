@@ -56,12 +56,15 @@ public sealed class RemoteMediaService(HttpClient client, MediaOperationCoordina
     /// <param name="ownerUserId">发起录制的用户 ID。</param>
     /// <param name="relayToken">服务端签发的录像中转读取令牌。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="cameraId">指定录制源摄像头；为空时使用传统单摄像头配置。</param>
     /// <returns>更新后的录像状态。</returns>
     public Task<CameraRecordingStatusResponse> StartAsync(
-        Guid roomId, string actor, Guid ownerUserId, string relayToken, CancellationToken cancellationToken) =>
+        Guid roomId, string actor, Guid ownerUserId, string relayToken, CancellationToken cancellationToken,
+        Guid? cameraId = null) =>
         coordinator.RunExclusiveAsync(
             () => CallAsync<CameraRecordingStatusResponse>(
-                new("start", RoomId: roomId, UserId: ownerUserId, Actor: actor, RelayToken: relayToken),
+                new("start", RoomId: roomId, UserId: ownerUserId, Actor: actor, RelayToken: relayToken,
+                    CameraId: cameraId),
                 cancellationToken),
             cancellationToken);
 

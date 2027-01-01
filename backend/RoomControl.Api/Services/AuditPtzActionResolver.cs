@@ -14,7 +14,9 @@ internal static class AuditPtzActionResolver
     {
         var path = context.Request.Path.Value;
         if (string.IsNullOrEmpty(path) ||
-            !path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase))
+            !(path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase) ||
+              (path.Contains("/cameras/", StringComparison.OrdinalIgnoreCase) &&
+               path.Contains("/ptz", StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }

@@ -74,4 +74,7 @@ public static class Limits
 
     /// <summary>摄像头 RTSP 地址的最大长度。</summary>
     public const int MaxCameraRtspUrlLength = 2048;
+
+    /// <summary>单个教室允许接入的最大摄像头数量。</summary>
+    public const int MaxRoomCameras = 16;
 }

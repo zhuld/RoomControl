@@ -13,11 +13,20 @@ public sealed record UpdateUiPreferencesRequest(System.Text.Json.JsonElement Pre
 /// <summary>创建教室时提交的名称及所属楼栋和楼层；更新时 Version 用于乐观并发校验。</summary>
 public sealed record CreateRoomRequest(string Name, string? Building, string? Floor, int? Version = null);
 
+/// <summary>教室列表中的单路摄像头摘要；非管理员不下发 RTSP 地址与用户名。</summary>
+public sealed record RoomCameraResponse(
+    Guid Id,
+    string Name,
+    string CameraRtspUrl,
+    string CameraUsername,
+    string CameraWebRtcUrl);
+
 /// <summary>配置教室网络摄像头；RTSP 地址留空表示不接入，密码留空表示沿用已保存的密码。</summary>
 public sealed record SaveRoomCameraRequest(
     string? RtspUrl,
     string? Username = null,
-    string? Password = null);
+    string? Password = null,
+    string? Name = null);
 
 /// <summary>录像会话中的单个文件分段信息。</summary>
 public sealed record CameraRecordingSegmentResponse(

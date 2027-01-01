@@ -32,6 +32,7 @@ internal sealed class ConfigExporter(
         var rooms = await db.Rooms.AsNoTracking()
             .Include(room => room.Controller)
             .ThenInclude(controller => controller!.JoinMappings)
+            .Include(room => room.Cameras)
             .OrderBy(room => room.Building)
             .ThenBy(room => room.Floor)
             .ThenBy(room => room.Name)
@@ -71,42 +72,43 @@ internal sealed class ConfigExporter(
                     building.SortOrder))
                 .ToList(),
             rooms
-                .Select(room => new ConfigRoom(
-                    room.Name,
-                    room.Building,
-                    room.Floor,
-                    room.Controller is null
-                        ? null
-                        : new ConfigController(
-                            room.Controller.AdapterType,
-                            room.Controller.Host,
-                            room.Controller.Port,
-                            room.Controller.Ipid,
-                            room.Controller.Enabled,
-                            room.Controller.JoinMappings
-                                .OrderBy(join => join.SortOrder)
-                                .ThenBy(join => join.Name)
-                                .Select(join => new ConfigJoin(
-                                    join.Name,
-                                    join.SendJoinNumber,
-                                    join.StateJoinNumber,
-                                    join.EnableJoinNumber,
-                                    join.ShowConfirmationPopup,
-                                    join.Kind))
-                                .ToList()),
-                    // 未接入摄像头的教室导出 null；密码仅在显式请求时解密导出，默认保持脱敏。
-                    room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0
-                        ? null
-                        : new ConfigCamera(
-                            room.CameraHost,
-                            room.CameraPort,
-                            room.CameraChannel,
-                            room.CameraStream,
-                            room.CameraUsername,
-                            includeSecrets && room.CameraPassword.Length > 0
-                                ? secretProtector.Unprotect(room.CameraPassword)
-                                : null,
-                            room.CameraRtspUrl.Length > 0 ? room.CameraRtspUrl : null)))
+                .Select(room =>
+                {
+                    // 多摄像头列表按排序号导出；仅有旧字段的教室回退为单路兼容摄像头。
+                    var cameras = RoomCameraResolver.Ordered(room)
+                        .Select(camera => ToConfigCamera(camera, includeSecrets))
+                        .ToList();
+                    if (cameras.Count == 0 && (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0))
+                    {
+                        cameras.Add(LegacyCamera(room, includeSecrets));
+                    }
+                    return new ConfigRoom(
+                        room.Name,
+                        room.Building,
+                        room.Floor,
+                        room.Controller is null
+                            ? null
+                            : new ConfigController(
+                                room.Controller.AdapterType,
+                                room.Controller.Host,
+                                room.Controller.Port,
+                                room.Controller.Ipid,
+                                room.Controller.Enabled,
+                                room.Controller.JoinMappings
+                                    .OrderBy(join => join.SortOrder)
+                                    .ThenBy(join => join.Name)
+                                    .Select(join => new ConfigJoin(
+                                        join.Name,
+                                        join.SendJoinNumber,
+                                        join.StateJoinNumber,
+                                        join.EnableJoinNumber,
+                                        join.ShowConfirmationPopup,
+                                        join.Kind))
+                                    .ToList()),
+                        // Camera 保留首选摄像头兼容旧版；Cameras 导出全部摄像头。
+                        cameras.Count == 0 ? null : cameras[0],
+                        cameras.Count == 0 ? null : cameras);
+                })
                 .ToList(),
             ExportSchedules(schedules),
             manualTasks
@@ -120,6 +122,30 @@ internal sealed class ConfigExporter(
                 .Where(task => task.Targets is { Count: > 0 })
                 .ToList());
     }
+
+    /// <summary>把多摄像头实体转换为可导出配置；密码仅在显式请求时解密导出。</summary>
+    private ConfigCamera ToConfigCamera(RoomCamera camera, bool includeSecrets) =>
+        new(
+            camera.Host,
+            camera.Port,
+            camera.Channel,
+            camera.Stream,
+            camera.Username,
+            includeSecrets && camera.Password.Length > 0 ? secretProtector.Unprotect(camera.Password) : null,
+            camera.RtspUrl.Length > 0 ? camera.RtspUrl : null,
+            camera.Name);
+
+    /// <summary>把仅存在旧字段中的教室摄像头转换为单路配置，保证旧备份兼容。</summary>
+    private ConfigCamera LegacyCamera(Room room, bool includeSecrets) =>
+        new(
+            room.CameraHost,
+            room.CameraPort,
+            room.CameraChannel,
+            room.CameraStream,
+            room.CameraUsername,
+            includeSecrets && room.CameraPassword.Length > 0 ? secretProtector.Unprotect(room.CameraPassword) : null,
+            room.CameraRtspUrl.Length > 0 ? room.CameraRtspUrl : null,
+            "摄像头 1");
 
     /// <summary>把按教室拆分的定时任务记录按 GroupId 合并回导出结构；任一目标停用则整体视为停用。</summary>
     /// <param name="schedules">已加载目标控制点与教室的定时任务记录。</param>

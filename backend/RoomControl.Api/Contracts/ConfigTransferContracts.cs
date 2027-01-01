@@ -25,13 +25,14 @@ public sealed record ConfigBranding(string? DisplayName, string? Subtitle, strin
 /// <summary>楼栋及其楼层名称；教室通过名称引用位置。</summary>
 public sealed record ConfigBuilding(string? Name, IReadOnlyList<string?>? Floors, int? SortOrder = null);
 
-/// <summary>教室及其可选的中控与网络摄像头配置。</summary>
+/// <summary>教室及其可选的中控与网络摄像头配置；Cameras 为多摄像头列表，Camera 保留首选摄像头兼容旧版。</summary>
 public sealed record ConfigRoom(
     string? Name,
     string? Building,
     string? Floor,
     ConfigController? Controller,
-    ConfigCamera? Camera);
+    ConfigCamera? Camera,
+    IReadOnlyList<ConfigCamera>? Cameras = null);
 
 /// <summary>摄像头连接参数；密码默认脱敏，仅在显式请求 includeSecrets 时导出。</summary>
 public sealed record ConfigCamera(
@@ -41,7 +42,8 @@ public sealed record ConfigCamera(
     int Stream,
     string? Username,
     string? Password,
-    string? RtspUrl = null);
+    string? RtspUrl = null,
+    string? Name = null);
 
 /// <summary>中控连接参数与全部控制点。</summary>
 public sealed record ConfigController(
@@ -84,4 +86,5 @@ public sealed record ConfigImportSummary(
     int ControllerCount,
     int JoinCount,
     int ScheduleCount,
-    int ManualTaskCount);
+    int ManualTaskCount,
+    int CameraCount = 0);

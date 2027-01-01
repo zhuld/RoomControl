@@ -95,7 +95,8 @@ public sealed class CameraRecordingService : IMediaService
         string actor,
         Guid ownerUserId,
         string relayToken,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? cameraId = null)
     {
         await _coordinator.WaitAsync(cancellationToken);
         try
@@ -103,7 +104,19 @@ public sealed class CameraRecordingService : IMediaService
             await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
             var room = await _roomCatalog.FindAsync(roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+            RoomCamera? selectedCamera = null;
+            if (cameraId is { } requestedCameraId)
+            {
+                selectedCamera = room.Cameras.SingleOrDefault(camera => camera.Id == requestedCameraId)
+                    ?? throw new KeyNotFoundException("摄像头不存在，可能已被删除。");
+                if (selectedCamera.RtspUrl.Length == 0)
+                    throw new KeyNotFoundException("该摄像头还没有配置 RTSP 地址。");
+            }
+            else if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+            {
+                selectedCamera = RoomCameraResolver.First(room);
+            }
+            if (selectedCamera is null && room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
                 throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
             if (await db.CameraRecordings.AnyAsync(
                     item => item.RoomId == roomId && item.Status == CameraRecordingStatus.Recording,
@@ -117,22 +130,27 @@ public sealed class CameraRecordingService : IMediaService
             var sessionDirectory = RecordingStorageLayout.GetSessionDirectory(root, directoryName);
             var recordPath = RecordingStorageLayout.BuildRecordPath(sessionDirectory, room);
             Directory.CreateDirectory(sessionDirectory);
-            // 旧配置只保存 Host/Channel/Stream，按约定规则拼出 RTSP 地址。
-            var rtspUrl = room.CameraRtspUrl.Length > 0
-                ? room.CameraRtspUrl
-                : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
+            // 显式指定摄像头时使用该摄像头配置；否则沿用旧版教室单摄像头字段。
+            var rtspUrl = selectedCamera is not null
+                ? selectedCamera.RtspUrl
+                : room.CameraRtspUrl.Length > 0
+                    ? room.CameraRtspUrl
+                    : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
+            var username = selectedCamera?.Username ?? room.CameraUsername;
             try
             {
                 // 数据库中保存的是加密密码，发给 MediaMTX 前解密；旧版明文会原样返回。
-                var cameraPassword = _secretProtector.Unprotect(room.CameraPassword);
+                var cameraPassword = _secretProtector.Unprotect(
+                    selectedCamera?.Password ?? room.CameraPassword);
                 // 先确保预览路径已按当前摄像头配置存在，独立录像路径通过 MediaMTX 本机 RTSP 中转读取它。
                 await _mediaMtx.SetPathAsync(
                     roomId,
                     rtspUrl,
-                    room.CameraUsername,
+                    username,
                     cameraPassword,
-                    cancellationToken);
-                await _mediaMtx.SetRecordingAsync(roomId, recordPath, relayToken, cancellationToken);
+                    cancellationToken,
+                    cameraId);
+                await _mediaMtx.SetRecordingAsync(roomId, recordPath, relayToken, cancellationToken, cameraId);
             }
             catch
             {

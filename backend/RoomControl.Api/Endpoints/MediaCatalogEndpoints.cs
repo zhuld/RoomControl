@@ -30,6 +30,7 @@ internal static class MediaCatalogEndpoints
             context.Response.Headers.CacheControl = "no-store";
             await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
             var rooms = await db.Rooms.AsNoTracking()
+                .Include(room => room.Cameras)
                 .Where(room => request.RoomIds.Contains(room.Id))
                 .ToListAsync(cancellationToken);
             // 未请求凭据时把主机、RTSP 地址与账号密码置空，只返回教室定位与码流配置。
@@ -45,7 +46,22 @@ internal static class MediaCatalogEndpoints
                 CameraRtspUrl = request.IncludeCameraCredentials ? room.CameraRtspUrl : string.Empty,
                 CameraUsername = request.IncludeCameraCredentials ? room.CameraUsername : string.Empty,
                 CameraPassword = request.IncludeCameraCredentials
-                    ? secretProtector.Unprotect(room.CameraPassword) : string.Empty
+                    ? secretProtector.Unprotect(room.CameraPassword) : string.Empty,
+                Cameras = room.Cameras.Select(camera => new RoomCamera
+                {
+                    Id = camera.Id,
+                    RoomId = camera.RoomId,
+                    Name = camera.Name,
+                    SortOrder = camera.SortOrder,
+                    Host = request.IncludeCameraCredentials ? camera.Host : string.Empty,
+                    Port = camera.Port,
+                    Channel = camera.Channel,
+                    Stream = camera.Stream,
+                    Username = request.IncludeCameraCredentials ? camera.Username : string.Empty,
+                    Password = request.IncludeCameraCredentials
+                        ? secretProtector.Unprotect(camera.Password) : string.Empty,
+                    RtspUrl = request.IncludeCameraCredentials ? camera.RtspUrl : string.Empty
+                }).ToList()
             }).ToArray());
         }).ExcludeFromDescription();
     }

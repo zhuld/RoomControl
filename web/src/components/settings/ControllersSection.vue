@@ -1,9 +1,22 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { request, toErrorMessage } from '../../api'
 import { useAsyncAction } from '../../lib/action'
 import { useConfirm } from '../../lib/confirm'
-import { cameraAddressFromUrl, cameraBrandOptions, cameraRtspUrl, cameraStreamOptions } from '../../lib/camera'
+import {
+  cameraAddressFromUrl,
+  cameraBrandOptions,
+  cameraDisplayName,
+  cameraRtspUrl,
+  cameraStreamOptions,
+  roomCameras,
+} from '../../lib/camera'
+import {
+  createCameraWhepPlayer,
+  type CameraPlaybackError,
+  type CameraPlaybackPhase,
+  type CameraWhepPlayer,
+} from '../../lib/whep'
 import {
   buildingOf,
   controllerAddress,
@@ -68,8 +81,12 @@ const controllerForm = reactive({
   enabled: true,
 })
 
+// 摄像头新增/编辑弹窗状态：targetId 为空表示新增，version 为编辑时提交的乐观锁版本。
+const cameraDialogOpen = ref(false)
+const cameraDialogTargetId = ref('')
 // 密码不回显，留空即沿用已保存的密码。
 const cameraForm = reactive({
+  name: '',
   ...cameraAddressFromUrl(''),
   username: '',
   password: '',
@@ -77,6 +94,87 @@ const cameraForm = reactive({
 
 // 根据品牌、地址、端口、通道与码流实时拼出 RTSP 地址；自定义品牌直接使用手填 URL。
 const generatedCameraUrl = computed(() => cameraRtspUrl(cameraForm))
+// 当前教室已配置的摄像头列表。
+const configuredRoomCameras = computed(() => roomCameras(configuredRoom.value))
+// 名称重复校验：同一教室内摄像头名称唯一，编辑时排除当前摄像头。
+const duplicateCameraName = computed(() => {
+  const name = cameraForm.name.trim()
+  return Boolean(name) && configuredRoomCameras.value.some((camera) =>
+    camera.id !== cameraDialogTargetId.value &&
+    cameraDisplayName(camera).trim() === name)
+})
+// 摄像头预览弹窗状态：为已保存摄像头建立临时 WHEP 会话并显示实时画面。
+const previewTarget = ref<Room['camera']>(null)
+const previewVideoEl = ref<HTMLVideoElement | null>(null)
+const previewPlaybackState = ref<CameraPlaybackPhase>('idle')
+const previewError = ref<CameraPlaybackError | null>(null)
+let previewPlayer: CameraWhepPlayer | null = null
+let previewPlayerVideo: HTMLVideoElement | null = null
+const previewTargetName = computed(() => {
+  const target = previewTarget.value
+  if (!target) return ''
+  const index = configuredRoomCameras.value.findIndex((camera) => camera.id === target.id)
+  return cameraDisplayName(target, index >= 0 ? index : 0)
+})
+
+// 预览播放器状态回调：同步连接中/播放中/自动播放被阻止/失败。
+function handlePreviewState(phase: CameraPlaybackPhase, error?: CameraPlaybackError) {
+  previewPlaybackState.value = phase
+  previewError.value = phase === 'error' ? error ?? null : null
+}
+
+// 停止预览播放并清理 WHEP 会话。
+function stopCameraPreview() {
+  previewPlayer?.stop()
+  previewPlayer = null
+  previewPlayerVideo = null
+  previewPlaybackState.value = 'idle'
+  previewError.value = null
+}
+
+// 按当前预览目标启动或重连播放。
+async function startCameraPreview() {
+  const target = previewTarget.value
+  if (!target) return
+  await nextTick()
+  const video = previewVideoEl.value
+  if (!video) return
+  if (previewPlayer && previewPlayerVideo !== video) {
+    previewPlayer.stop()
+    previewPlayer = null
+  }
+  if (!previewPlayer) {
+    previewPlayer = createCameraWhepPlayer(video, { onState: handlePreviewState })
+    previewPlayerVideo = video
+  }
+  previewPlaybackState.value = 'connecting'
+  previewError.value = null
+  previewPlayer.start(target.cameraWebRtcUrl)
+}
+
+// 打开摄像头预览弹窗并开始拉流。
+async function openCameraPreview(camera: Room['camera']) {
+  if (!camera) return
+  stopCameraPreview()
+  previewTarget.value = camera
+  await startCameraPreview()
+}
+
+// 重新连接预览画面。
+function reloadCameraPreview() {
+  void startCameraPreview()
+}
+
+// 浏览器阻止自动播放时由用户点击恢复。
+function resumeCameraPreview() {
+  void previewPlayer?.resume()
+}
+
+// 关闭预览弹窗并停止播放、释放上游会话。
+function closeCameraPreview() {
+  stopCameraPreview()
+  previewTarget.value = null
+}
 
 // 把服务端中控类型能力列表转换成下拉选项。
 const adapterTypeOptions = computed(() =>
@@ -136,12 +234,13 @@ const duplicateJoinName = computed(() => {
   ) ?? null
 })
 
-// 切换教室时分别用该教室的中控连接与摄像头配置重置两份表单。
+// 切换教室时回填中控连接表单，并关闭仍打开的摄像头编辑或预览弹窗。
 watch(
   configuredRoomId,
   () => {
     fillControllerForm()
-    fillCameraForm()
+    closeCameraDialog()
+    closeCameraPreview()
   },
   { immediate: true },
 )
@@ -176,15 +275,36 @@ function fillControllerForm() {
   controllerForm.enabled = controller?.enabled ?? true
 }
 
-// 将当前教室的摄像头配置解析回品牌、地址、通道、码流与账号表单。
-function fillCameraForm() {
-  applyCameraForm(configuredRoom.value?.camera ?? null)
-}
-
+// 把已有摄像头配置解析回品牌、地址、通道、码流与账号表单；密码不回显。
 function applyCameraForm(camera: Room['camera']) {
   Object.assign(cameraForm, cameraAddressFromUrl(camera?.cameraRtspUrl ?? ''))
   cameraForm.username = camera?.cameraUsername ?? ''
-  // 密码不回显：切换教室或移除摄像头后清空，留空提交表示沿用已保存的密码。
+  cameraForm.password = ''
+}
+
+// 打开新增摄像头弹窗：默认填写下一个未占用的摄像头名称。
+function openCreateCamera() {
+  cameraDialogTargetId.value = ''
+  applyCameraForm(null)
+  const usedNames = new Set(configuredRoomCameras.value.map((camera) => cameraDisplayName(camera)))
+  let index = configuredRoomCameras.value.length + 1
+  while (usedNames.has(`摄像头 ${index}`)) index += 1
+  cameraForm.name = `摄像头 ${index}`
+  cameraDialogOpen.value = true
+}
+
+// 打开编辑摄像头弹窗并回填该摄像头配置。
+function openEditCamera(camera: Room['camera']) {
+  cameraDialogTargetId.value = camera?.id ?? ''
+  applyCameraForm(camera)
+  cameraForm.name = camera ? cameraDisplayName(camera) : ''
+  cameraDialogOpen.value = true
+}
+
+// 关闭摄像头弹窗并清理编辑目标。
+function closeCameraDialog() {
+  cameraDialogOpen.value = false
+  cameraDialogTargetId.value = ''
   cameraForm.password = ''
 }
 
@@ -221,38 +341,62 @@ async function saveController() {
   }, controller ? `中控「${controller.name}」配置已更新` : '中控接入配置已保存，后台正在连接')
 }
 
-// 保存摄像头：提交实时生成的 RTSP 地址（为空即移除）与账号密码；成功后清空密码输入。
+// 保存摄像头弹窗：校验名称与 RTSP 地址后新增（POST）或更新（PUT），成功后关闭弹窗并刷新教室数据。
 async function saveCamera() {
   const room = configuredRoom.value
-  if (!room) return
+  if (!room || busy.value) return
+  const name = cameraForm.name.trim()
   const rtspUrl = generatedCameraUrl.value
+  if (!name) {
+    emit('notify', { message: '请填写摄像头名称。', isError: true })
+    return
+  }
+  if (duplicateCameraName.value) {
+    emit('notify', { message: `已存在摄像头「${name}」，请使用其他名称。`, isError: true })
+    return
+  }
+  if (!rtspUrl) {
+    emit('notify', { message: '请填写摄像头 RTSP 地址。', isError: true })
+    return
+  }
+  const targetId = cameraDialogTargetId.value
   await run(async () => {
-    await request(`/api/rooms/${room.id}/camera`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        rtspUrl,
-        username: cameraForm.username.trim(),
-        password: cameraForm.password,
-      }),
-    })
-    cameraForm.password = ''
+    if (targetId) {
+      await request(`/api/rooms/${room.id}/cameras/${targetId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name,
+          rtspUrl,
+          username: cameraForm.username.trim(),
+          password: cameraForm.password,
+        }),
+      })
+    } else {
+      await request(`/api/rooms/${room.id}/cameras`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          rtspUrl,
+          username: cameraForm.username.trim(),
+          password: cameraForm.password,
+        }),
+      })
+    }
+    closeCameraDialog()
     emit('roomsChanged')
-  }, rtspUrl ? `教室「${room.name}」摄像头配置已保存` : `教室「${room.name}」摄像头已移除`)
+  }, targetId ? `摄像头「${name}」配置已更新` : `摄像头「${name}」已添加`)
 }
 
-// 移除摄像头：确认后提交空 rtspUrl，重置摄像头表单并通知父级。
-async function clearCamera() {
+// 移除摄像头：确认后调用删除接口并通知父级刷新。
+async function deleteCamera(camera: Room['camera']) {
   const room = configuredRoom.value
-  if (!room) return
-  if (!(await confirmAction(`移除教室「${room.name}」的网络摄像头配置？操作台将不再显示画面。`))) return
+  if (!room || !camera?.id) return
+  const name = cameraDisplayName(camera)
+  if (!(await confirmAction(`移除教室「${room.name}」的摄像头「${name}」？操作台将不再显示该画面。`))) return
   await run(async () => {
-    await request(`/api/rooms/${room.id}/camera`, {
-      method: 'PUT',
-      body: JSON.stringify({ rtspUrl: '' }),
-    })
-    applyCameraForm(null)
+    await request(`/api/rooms/${room.id}/cameras/${camera.id}`, { method: 'DELETE' })
     emit('roomsChanged')
-  }, `教室「${room.name}」摄像头已移除`)
+  }, `摄像头「${name}」已移除`)
 }
 
 // 移除中控及其控制点与关联定时任务，需二次确认。
@@ -550,6 +694,11 @@ async function copyJoin() {
   }
 }
 
+// 离开设置页时释放摄像头预览会话。
+onBeforeUnmount(() => {
+  stopCameraPreview()
+})
+
 // 合法 Join 号须为 MIN_JOIN_NUMBER–MAX_JOIN_NUMBER 之间的整数。
 function isValidJoinNumber(value: unknown): value is number {
   return (
@@ -644,7 +793,7 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           <div class="controller-form-actions">
             <button v-if="configuredRoom.controller" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
               @click="deleteController">
-              移除
+              删除
             </button>
           </div>
         </form>
@@ -716,79 +865,44 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
           <EmptyState v-else icon="connection" title="尚未配置中控" description="先保存中控连接信息，之后即可添加 CIP 控制点。" />
         </div>
 
-        <!-- 摄像头通过 RTSP 接入 MediaMTX，并以 WebRTC 播放。 -->
+        <!-- 摄像头通过 RTSP 接入 MediaMTX，一个教室可接入多路并以 WebRTC 播放。 -->
         <div class="camera-config">
           <div class="join-config-heading">
             <div>
-              <h3>网络摄像头<span class="optional">可选</span></h3>
-              <p class="panel-sub">接入 RTSP 摄像头后，MediaMTX 会转为 WebRTC 并在「教室操作」中显示。</p>
+              <h3>网络摄像头</h3>
+              <p class="panel-sub">支持一个教室接入多路 RTSP 摄像头，MediaMTX 会转为 WebRTC 并在「教室操作」中切换查看。</p>
             </div>
-            <span class="text-xs muted">
-              {{ configuredRoom.camera ? '已接入 RTSP 摄像头' : '未接入' }}
-            </span>
-          </div>
-
-          <form class="controller-form-grid" @submit.prevent="saveCamera">
-            <div class="field">
-              摄像头品牌
-              <SelectField v-model="cameraForm.brand" :options="cameraBrandOptions" label="摄像头品牌" />
-            </div>
-            <label v-if="cameraForm.brand === 'custom'" class="field field-wide">
-              RTSP 地址
-              <input name="cameraRtspUrl" v-model="cameraForm.rtspUrl" class="input" type="url"
-                placeholder="rtsp://192.168.1.64:554/stream" :maxlength="MAX_CAMERA_RTSP_URL_LENGTH"
-                autocomplete="off" />
-            </label>
-            <template v-else>
-              <label class="field">
-                摄像头地址（IPv4）
-                <input name="cameraHost" v-model.trim="cameraForm.host" class="input" placeholder="例如 192.168.1.64"
-                  :maxlength="MAX_HOST_LENGTH"
-                  pattern="((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
-                  required autocomplete="off" />
-              </label>
-              <label class="field">
-                RTSP 端口
-                <input name="cameraPort" v-model.number="cameraForm.port" class="input" type="number" min="1"
-                  max="65535" required />
-              </label>
-              <label v-if="cameraForm.brand !== 'kedacom'" class="field">
-                通道号
-                <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number" min="1"
-                  max="99" required />
-              </label>
-              <div class="field">
-                码流
-                <SelectField v-model="cameraForm.stream" :options="cameraStreamOptions" label="摄像头码流" />
-              </div>
-              <label class="field field-wide">
-                RTSP 地址（自动生成，只读）
-                <input class="input" type="text" :value="cameraForm.host ? generatedCameraUrl : ''"
-                  placeholder="填写摄像头地址后自动生成" readonly />
-              </label>
-            </template>
-            <label class="field">
-              用户名
-              <input name="cameraUsername" v-model="cameraForm.username" class="input"
-                :maxlength="MAX_CAMERA_USERNAME_LENGTH" autocomplete="off" />
-            </label>
-            <label class="field">
-              密码
-              <input name="cameraPassword" v-model="cameraForm.password" class="input" type="password"
-                :maxlength="MAX_CAMERA_PASSWORD_LENGTH" autocomplete="new-password"
-                :placeholder="configuredRoom.camera ? '留空表示不修改' : '摄像头密码'" />
-            </label>
-            <div class="controller-form-actions">
-              <button class="btn btn-primary" :disabled="busy">保存摄像头</button>
-            </div>
-            <div class="controller-form-actions">
-              <button v-if="configuredRoom.camera" type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy"
-                @click="clearCamera">
-                移除摄像头
+            <div class="row">
+              <span class="text-xs muted">{{ configuredRoomCameras.length }} 路</span>
+              <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="openCreateCamera">
+                <UiIcon name="plus" :size="14" />添加摄像头
               </button>
             </div>
-          </form>
-          <p class="form-note">品牌预设适用于常见型号；如无法播放，请选择自定义并参考设备说明书。账号密码请单独填写，不要放进 URL。自定义地址留空表示移除摄像头。</p>
+          </div>
+
+          <div v-if="configuredRoomCameras.length" class="table-wrap room-table-wrap">
+            <div class="main-table-head camera-table">
+              <span>摄像头名称</span><span>RTSP 地址</span><span>用户名</span><span class="table-actions">操作</span>
+            </div>
+            <div v-for="(camera, index) in configuredRoomCameras" :key="camera.id || index"
+              class="main-table-body camera-table">
+              <strong>{{ cameraDisplayName(camera, index) }}</strong>
+              <span class="text-xs mono">{{ camera.cameraRtspUrl || '—' }}</span>
+              <span class="text-xs">{{ camera.cameraUsername || '—' }}</span>
+              <div class="table-actions">
+                <button type="button" class="btn btn-quiet btn-sm" :disabled="busy"
+                  @click="openCameraPreview(camera)">预览</button>
+                <button type="button" class="btn btn-quiet btn-sm" :disabled="busy"
+                  @click="openEditCamera(camera)">编辑</button>
+                <button type="button" class="btn btn-danger-quiet btn-sm" :disabled="busy || !camera.id"
+                  @click="deleteCamera(camera)">删除</button>
+              </div>
+            </div>
+          </div>
+          <p v-else class="empty-history text-sm muted">
+            还没有接入摄像头，点击「添加摄像头」在弹窗中填写连接信息。
+          </p>
+          <p class="form-note">品牌预设适用于常见型号；如无法播放，请选择自定义并参考设备说明书。账号密码请单独填写，不要放进 URL。</p>
         </div>
       </div>
 
@@ -844,6 +958,128 @@ function isValidOptionalJoinNumber(value: unknown): boolean {
                 busy ? '保存中…' : '保存' }}</button>
           </div>
         </form>
+      </section>
+    </div>
+
+    <div v-if="cameraDialogOpen" class="dialog-overlay" @click.self="closeCameraDialog"
+      @keydown.esc.stop.prevent="closeCameraDialog">
+      <section class="dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="camera-form-title">
+        <h2 id="camera-form-title">{{ cameraDialogTargetId ? '编辑摄像头' : '添加摄像头' }}</h2>
+        <p class="panel-sub">
+          配置摄像头名称、RTSP 地址与登录凭据；保存后 MediaMTX 会按需拉流并转成 WebRTC 播放。
+        </p>
+        <form @submit.prevent="saveCamera">
+          <div class="dialog-body stack">
+            <label class="field">
+              摄像头名称
+              <input name="cameraName" v-model="cameraForm.name" class="input" placeholder="例如：讲台全景"
+                :maxlength="MAX_NAME_LENGTH" required />
+              <span v-if="duplicateCameraName" class="form-note is-error">已存在同名摄像头，请换一个名称</span>
+            </label>
+            <div class="controller-form-grid">
+              <div class="field">
+                摄像头品牌
+                <SelectField v-model="cameraForm.brand" :options="cameraBrandOptions" label="摄像头品牌" />
+              </div>
+              <label v-if="cameraForm.brand === 'custom'" class="field field-wide">
+                RTSP 地址
+                <input name="cameraRtspUrl" v-model="cameraForm.rtspUrl" class="input" type="url"
+                  placeholder="rtsp://192.168.1.64:554/stream" :maxlength="MAX_CAMERA_RTSP_URL_LENGTH"
+                  autocomplete="off" />
+              </label>
+              <template v-else>
+                <label class="field">
+                  摄像头地址（IPv4）
+                  <input name="cameraHost" v-model.trim="cameraForm.host" class="input" placeholder="例如 192.168.1.64"
+                    :maxlength="MAX_HOST_LENGTH"
+                    pattern="((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+                    required autocomplete="off" />
+                </label>
+                <label class="field">
+                  RTSP 端口
+                  <input name="cameraPort" v-model.number="cameraForm.port" class="input" type="number" min="1"
+                    max="65535" required />
+                </label>
+                <label v-if="cameraForm.brand !== 'kedacom'" class="field">
+                  通道号
+                  <input name="cameraChannel" v-model.number="cameraForm.channel" class="input" type="number" min="1"
+                    max="99" required />
+                </label>
+                <div class="field">
+                  码流
+                  <SelectField v-model="cameraForm.stream" :options="cameraStreamOptions" label="摄像头码流" />
+                </div>
+                <label class="field field-wide">
+                  RTSP 地址（自动生成，只读）
+                  <input class="input" type="text" :value="cameraForm.host ? generatedCameraUrl : ''"
+                    placeholder="填写摄像头地址后自动生成" readonly />
+                </label>
+              </template>
+              <label class="field">
+                用户名
+                <input name="cameraUsername" v-model="cameraForm.username" class="input"
+                  :maxlength="MAX_CAMERA_USERNAME_LENGTH" autocomplete="off" />
+              </label>
+              <label class="field">
+                密码
+                <input name="cameraPassword" v-model="cameraForm.password" class="input" type="password"
+                  :maxlength="MAX_CAMERA_PASSWORD_LENGTH" autocomplete="new-password"
+                  :placeholder="cameraDialogTargetId ? '留空表示不修改' : '摄像头密码'" />
+              </label>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-quiet" @click="closeCameraDialog">取消</button>
+            <button type="submit" class="btn btn-primary" :disabled="busy || duplicateCameraName || !generatedCameraUrl">
+              {{ busy ? '保存中…' : cameraDialogTargetId ? '保存' : '添加' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div v-if="previewTarget" class="dialog-overlay" @click.self="closeCameraPreview"
+      @keydown.esc.stop.prevent="closeCameraPreview">
+      <section class="dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="camera-preview-title">
+        <h2 id="camera-preview-title">摄像头预览 · {{ previewTargetName }}</h2>
+        <p class="panel-sub">
+          通过视频服务实时预览当前摄像头画面；关闭弹窗会同时结束本次播放会话。
+        </p>
+        <div class="dialog-body">
+          <div class="control-video-frame has-camera camera-preview-frame"
+            :class="{
+              'is-error': previewPlaybackState === 'error',
+              'is-loading': previewPlaybackState === 'connecting' || previewPlaybackState === 'idle',
+              'is-blocked': previewPlaybackState === 'blocked',
+            }">
+            <video ref="previewVideoEl" class="control-video-stream" muted autoplay playsinline
+              :aria-label="`${previewTargetName} 预览画面`" />
+            <span v-if="previewPlaybackState === 'connecting' || previewPlaybackState === 'idle'"
+              class="control-video-empty" role="status">
+              <UiIcon name="video" :size="26" />
+              <strong>正在连接摄像头画面…</strong>
+              <span>正在通过视频服务建立实时连接，请稍候。</span>
+            </span>
+            <span v-else-if="previewPlaybackState === 'error'" class="control-video-empty" role="alert">
+              <UiIcon name="video" :size="26" />
+              <strong>摄像头画面无法显示</strong>
+              <span>{{ previewError?.message || '请稍后重试；若持续失败请检查摄像头与视频服务。' }}</span>
+              <button v-if="previewError?.retryable !== false" type="button" class="btn btn-outline btn-sm"
+                @click="reloadCameraPreview">重新连接</button>
+            </span>
+            <span v-else-if="previewPlaybackState === 'blocked'" class="control-video-empty" role="status">
+              <UiIcon name="video" :size="26" />
+              <strong>浏览器阻止了视频自动播放</strong>
+              <span>请点击下方按钮开始播放摄像头画面。</span>
+              <button type="button" class="btn btn-outline btn-sm" @click="resumeCameraPreview">播放画面</button>
+            </span>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-quiet" @click="closeCameraPreview">关闭</button>
+          <button type="button" class="btn btn-outline" :disabled="previewPlaybackState === 'connecting'"
+            @click="reloadCameraPreview">重新连接</button>
+        </div>
       </section>
     </div>
 

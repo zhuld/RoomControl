@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Integrations;
 
@@ -84,7 +85,7 @@ public sealed class MediaMtxClient(
     /// <summary>MediaMTX <c>/v3/info</c> 响应中仅需的版本字段。</summary>
     private sealed record MediaMtxInfo(string? Version);
 
-    /// <summary>创建或更新教室对应的 MediaMTX 路径，并把 RTSP 地址与凭据写入路径配置。</summary>
+    /// <summary>创建或更新教室（或指定摄像头）对应的 MediaMTX 路径，并把 RTSP 地址与凭据写入路径配置。</summary>
     /// <remarks>路径不存在时以 POST add 创建（按需拉流、TCP 传输）；已存在时以 PATCH patch 更新源地址与传输方式。</remarks>
     /// <exception cref="CameraUnavailableException">MediaMTX 返回非成功状态或不可达/超时。</exception>
     public async Task SetPathAsync(
@@ -92,9 +93,10 @@ public sealed class MediaMtxClient(
         string rtspUrl,
         string username,
         string password,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? cameraId = null)
     {
-        var path = Uri.EscapeDataString(PathName(roomId));
+        var path = Uri.EscapeDataString(PathName(roomId, cameraId));
         var pathUrl = $"{_apiUrl}/v3/config/paths/get/{path}";
         using var current = await SendAsync(HttpMethod.Get, pathUrl, null, cancellationToken);
         // 先读取现有路径以便决定新增还是更新；404 表示尚无该路径。
@@ -128,10 +130,10 @@ public sealed class MediaMtxClient(
         EnsureSuccess(response, "更新");
     }
 
-    /// <summary>删除教室在 MediaMTX 中的路径配置；路径本就不存在（404）时视为成功。</summary>
-    public async Task RemovePathAsync(Guid roomId, CancellationToken cancellationToken)
+    /// <summary>删除教室（或指定摄像头）在 MediaMTX 中的路径配置；路径本就不存在（404）时视为成功。</summary>
+    public async Task RemovePathAsync(Guid roomId, CancellationToken cancellationToken, Guid? cameraId = null)
     {
-        var path = Uri.EscapeDataString(PathName(roomId));
+        var path = Uri.EscapeDataString(PathName(roomId, cameraId));
         var url = $"{_apiUrl}/v3/config/paths/delete/{path}";
         using var response = await SendAsync(HttpMethod.Delete, url, null, cancellationToken);
         if (response.StatusCode != HttpStatusCode.NotFound)
@@ -142,6 +144,7 @@ public sealed class MediaMtxClient(
 
     /// <summary>创建或更新独立的录像路径并开启录像。</summary>
     /// <param name="recordPath">录像根目录，传给 MediaMTX 前会统一为斜杠分隔。</param>
+    /// <param name="cameraId">录像源摄像头；为空时使用教室传统预览路径。</param>
     /// <remarks>
     /// 录像使用独立路径 <c>recording-{房间Id}</c>，源为 MediaMTX 本机回环 RTSP 中转的预览路径。
     /// 这样开始/停止录像不会修改预览路径配置，MediaMTX 不会重建正在播放的路径并断开 WebRTC 会话。
@@ -151,7 +154,8 @@ public sealed class MediaMtxClient(
         Guid roomId,
         string recordPath,
         string relayToken,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? cameraId = null)
     {
         if (string.IsNullOrWhiteSpace(relayToken))
         {
@@ -169,7 +173,7 @@ public sealed class MediaMtxClient(
         var configUrl = $"{_apiUrl}/v3/config/paths/{operation}/{path}";
         // 经 MediaMTX 本机回环 RTSP 中转读取预览路径，避免为录制再向摄像头建立第二条连接；
         // 查询串携带按教室绑定的中转令牌，鉴权回调不再仅凭回环来源放行。
-        var source = $"rtsp://127.0.0.1:8554/{PathName(roomId)}?roomControlRelayToken={Uri.EscapeDataString(relayToken)}";
+        var source = $"rtsp://127.0.0.1:8554/{PathName(roomId, cameraId)}?roomControlRelayToken={Uri.EscapeDataString(relayToken)}";
         var normalizedPath = recordPath.Replace('\\', '/');
         using var response = await SendAsync(
             method,
@@ -207,7 +211,7 @@ public sealed class MediaMtxClient(
             var config = await response.Content.ReadFromJsonAsync<RecordingPathConfig>(cancellationToken);
             if (config?.Record is null || config.RecordPath is null)
                 throw new CameraUnavailableException("MediaMTX 返回的录像配置无效。");
-            // MediaMTX 的 %path 占位符会替换为 room-{id}，因此期望路径以 sessionDirectory/%path/ 开头。
+            // MediaMTX 的 %path 占位符会替换为 recording-{id}，因此期望路径以 sessionDirectory/%path/ 开头。
             var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionDirectory))
                 .Replace('\\', '/') + "/%path/";
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -248,9 +252,10 @@ public sealed class MediaMtxClient(
         Guid roomId,
         string offerSdp,
         string playbackToken,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? cameraId = null)
     {
-        var baseUrl = GetWebRtcUrl(roomId);
+        var baseUrl = GetWebRtcUrl(roomId, cameraId);
         var whepUri = new Uri($"{baseUrl}/whep?roomControlToken={Uri.EscapeDataString(playbackToken)}");
         using var message = new HttpRequestMessage(HttpMethod.Post, whepUri)
         {
@@ -300,14 +305,14 @@ public sealed class MediaMtxClient(
         return response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound;
     }
 
-    /// <summary>生成服务端访问该教室 WHEP 上游的基础地址（含路径名）。</summary>
+    /// <summary>生成服务端访问该教室（或指定摄像头）WHEP 上游的基础地址（含路径名）。</summary>
     /// <remarks>
     /// 优先使用 <c>Camera:MediaMtxWebRtcUrl</c>；未配置时固定连接本机回环 <c>http://127.0.0.1:8889</c>，
     /// 不使用客户端可控的 Host / X-Forwarded-Host 头推导上游地址。基础地址必须是 http/https 且不含查询串或片段。
     /// </remarks>
     /// <exception cref="InvalidOperationException">配置的 WebRTC 基础地址不合法。</exception>
-    public string GetWebRtcUrl(Guid roomId) =>
-        $"{ResolveWebRtcBaseUri().GetLeftPart(UriPartial.Authority)}/{PathName(roomId)}";
+    public string GetWebRtcUrl(Guid roomId, Guid? cameraId = null) =>
+        $"{ResolveWebRtcBaseUri().GetLeftPart(UriPartial.Authority)}/{PathName(roomId, cameraId)}";
 
     /// <summary>解析并校验配置的 WebRTC 基础地址；未配置时返回本机回环地址。</summary>
     private Uri ResolveWebRtcBaseUri()
@@ -406,6 +411,12 @@ public sealed class MediaMtxClient(
 
     /// <summary>返回教室在 MediaMTX 中使用的稳定预览路径名 <c>room-{Guid:N}</c>，同时用于鉴权请求中的 path 字段。</summary>
     public static string PathName(Guid roomId) => $"room-{roomId:N}";
+
+    /// <summary>返回指定摄像头在 MediaMTX 中的预览路径名；未指定摄像头时沿用教室级传统路径。</summary>
+    public static string PathName(Guid roomId, Guid? cameraId) =>
+        cameraId is { } id && id != Guid.Empty
+            ? $"room-{roomId:N}-camera-{id:N}"
+            : PathName(roomId);
 
     /// <summary>返回教室在 MediaMTX 中使用的独立录像路径名 <c>recording-{Guid:N}</c>，与预览路径分离。</summary>
     public static string RecordingPathName(Guid roomId) => $"recording-{roomId:N}";

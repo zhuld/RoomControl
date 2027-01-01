@@ -27,6 +27,7 @@ internal static class RoomEndpoints
             var rooms = await db.Rooms.AsNoTracking()
                 .Include(room => room.Controller)
                 .ThenInclude(controller => controller!.JoinMappings)
+                .Include(room => room.Cameras)
                 .OrderBy(room => room.Name)
                 .ToListAsync(cancellationToken);
             // 先取版本再读快照：若期间有推送，客户端看到的版本会落后于最新事件，
@@ -56,8 +57,12 @@ internal static class RoomEndpoints
                 return new JoinStateSnapshotResponse(snapshot?.DigitalValue ?? false, snapshot?.LastReportedAtUtc);
             }
 
-            return Results.Ok(rooms.Select(room => new
+            return Results.Ok(rooms.Select(room =>
             {
+                // 密码从不下发；RTSP 地址与摄像头用户名仅管理员配置页需要，其他角色不下发。
+                var cameras = ReadRoomCameras(room, isAdmin);
+                return new
+                {
                 room.Id,
                 room.Name,
                 room.Building,
@@ -67,19 +72,16 @@ internal static class RoomEndpoints
                 // 客户端用 epoch + version 判断实时事件是否连续，跳号时补拉单房间快照。
                 StateEpoch = stateStore.StateEpoch,
                 StateVersion = roomStateVersions.GetValueOrDefault(room.Id),
-                // 密码从不下发；RTSP 地址与摄像头用户名仅管理员配置页需要，其他角色不下发。
-                Camera = room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0
+                // Cameras 返回教室内全部摄像头；Camera 保留为首个摄像头以兼容旧版客户端。
+                Cameras = cameras,
+                Camera = cameras.Count == 0
                     ? null
-                    : new
-                    {
-                        CameraRtspUrl = isAdmin
-                            ? room.CameraRtspUrl.Length > 0
-                                ? room.CameraRtspUrl
-                                : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream)
-                            : string.Empty,
-                        CameraUsername = isAdmin ? room.CameraUsername : string.Empty,
-                        CameraWebRtcUrl = $"/api/rooms/{room.Id}/camera/whep"
-                    },
+                    : new RoomCameraResponse(
+                        cameras[0].Id,
+                        cameras[0].Name,
+                        cameras[0].CameraRtspUrl,
+                        cameras[0].CameraUsername,
+                        $"/api/rooms/{room.Id}/camera/whep"),
                 Controller = room.Controller is null ? null : new
                 {
                     room.Controller.Id,
@@ -110,6 +112,7 @@ internal static class RoomEndpoints
                                 : null
                         })
                 }
+                };
             }));
         });
 
@@ -265,13 +268,16 @@ internal static class RoomEndpoints
             return await mediaCoordinator.RunExclusiveAsync(async () =>
             {
                 var room = await db.Rooms.Include(item => item.Controller)
+                    .Include(item => item.Cameras)
                     .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                     ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
                 EndpointValidation.EnsureVersion(room.Version, version);
                 // 录像文件先进入回收站，再移除 MediaMTX 路径与关联任务，避免删除过程中仍在写盘。
                 await recordingService.TrashRoomsAsync([room.Id], cancellationToken);
-                if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0)
+                if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0 || room.Cameras.Count > 0)
                     await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
+                foreach (var camera in room.Cameras)
+                    await mediaMtx.RemovePathAsync(room.Id, cancellationToken, camera.Id);
                 if (room.Controller is { } controller)
                     await ControllerEndpointSupport.DeleteControllerDependentsAsync(
                         db, scheduleService, manualTaskService, controller.Id, cancellationToken);
@@ -283,7 +289,104 @@ internal static class RoomEndpoints
             }, cancellationToken);
         }).RequireAuthorization("AdminOnly");
 
-        // PUT /api/rooms/{roomId}/camera：管理员保存摄像头 RTSP 源；密码加密存储并同步注册/移除 MediaMTX 路径，返回 204。
+        // POST /api/rooms/{roomId}/cameras：管理员为教室新增一路网络摄像头并注册 MediaMTX 路径，返回 201。
+        api.MapPost("/rooms/{roomId:guid}/cameras", async (
+            Guid roomId,
+            SaveRoomCameraRequest request,
+            ControlDbContext db,
+            ICameraSecretProtector secretProtector,
+            MediaMtxClient mediaMtx,
+            CancellationToken cancellationToken) =>
+        {
+            var room = await db.Rooms.Include(item => item.Cameras)
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+                ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+            if (room.Cameras.Count >= Limits.MaxRoomCameras)
+            {
+                throw new ArgumentException($"单个教室最多接入 {Limits.MaxRoomCameras} 路摄像头。");
+            }
+            if (string.IsNullOrWhiteSpace(request.RtspUrl))
+            {
+                throw new ArgumentException("添加摄像头时必须填写 RTSP 地址。");
+            }
+            var name = RoomCameraConfig.NormalizeName(request.Name, $"教室「{room.Name}」");
+            if (room.Cameras.Any(camera => string.Equals(camera.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ConflictException($"教室「{room.Name}」已存在摄像头「{name}」，请使用其他名称。");
+            }
+
+            var camera = new RoomCamera
+            {
+                RoomId = room.Id,
+                Name = name,
+                SortOrder = RoomCameraResolver.NextSortOrder(room)
+            };
+            RoomCameraConfig.ApplyRtsp(camera, request.RtspUrl, request.Username, request.Password,
+                secretProtector, $"教室「{room.Name}」摄像头「{name}」");
+            await mediaMtx.SetPathAsync(room.Id, camera.RtspUrl, camera.Username,
+                secretProtector.Unprotect(camera.Password), cancellationToken, camera.Id);
+            db.RoomCameras.Add(camera);
+            room.Cameras.Add(camera);
+            RoomCameraResolver.SyncLegacy(room);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Created($"/api/rooms/{room.Id}/cameras/{camera.Id}", new RoomCameraResponse(
+                camera.Id, camera.Name, camera.RtspUrl, camera.Username,
+                $"/api/rooms/{room.Id}/cameras/{camera.Id}/whep"));
+        }).RequireAuthorization("AdminOnly");
+
+        // PUT /api/rooms/{roomId}/cameras/{cameraId}：管理员更新指定摄像头配置并同步 MediaMTX 路径，返回 204。
+        api.MapPut("/rooms/{roomId:guid}/cameras/{cameraId:guid}", async (
+            Guid roomId,
+            Guid cameraId,
+            SaveRoomCameraRequest request,
+            ControlDbContext db,
+            ICameraSecretProtector secretProtector,
+            MediaMtxClient mediaMtx,
+            CancellationToken cancellationToken) =>
+        {
+            var (room, camera) = await RoomCameraResolver.FindAsync(
+                db, roomId, cameraId, tracking: true, cancellationToken);
+            var name = request.Name is null
+                ? camera.Name
+                : RoomCameraConfig.NormalizeName(request.Name, $"教室「{room.Name}」");
+            if (room.Cameras.Any(item => item.Id != camera.Id &&
+                    string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ConflictException($"教室「{room.Name}」已存在摄像头「{name}」，请使用其他名称。");
+            }
+            if (string.IsNullOrWhiteSpace(request.RtspUrl))
+            {
+                throw new ArgumentException("摄像头 RTSP 地址不能为空；如需移除请使用删除操作。");
+            }
+            camera.Name = name;
+            RoomCameraConfig.ApplyRtsp(camera, request.RtspUrl, request.Username, request.Password,
+                secretProtector, $"教室「{room.Name}」摄像头「{name}」");
+            await mediaMtx.SetPathAsync(room.Id, camera.RtspUrl, camera.Username,
+                secretProtector.Unprotect(camera.Password), cancellationToken, camera.Id);
+            RoomCameraResolver.SyncLegacy(room);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        // DELETE /api/rooms/{roomId}/cameras/{cameraId}：管理员移除指定摄像头并删除 MediaMTX 路径，返回 204。
+        api.MapDelete("/rooms/{roomId:guid}/cameras/{cameraId:guid}", async (
+            Guid roomId,
+            Guid cameraId,
+            ControlDbContext db,
+            MediaMtxClient mediaMtx,
+            CancellationToken cancellationToken) =>
+        {
+            var (room, camera) = await RoomCameraResolver.FindAsync(
+                db, roomId, cameraId, tracking: true, cancellationToken);
+            await mediaMtx.RemovePathAsync(room.Id, cancellationToken, camera.Id);
+            db.RoomCameras.Remove(camera);
+            room.Cameras.Remove(camera);
+            RoomCameraResolver.SyncLegacy(room);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+
+        // PUT /api/rooms/{roomId}/camera：兼容旧版单摄像头配置入口，写入首个摄像头并镜像旧字段，返回 204。
         api.MapPut("/rooms/{roomId:guid}/camera", async (
             Guid roomId,
             SaveRoomCameraRequest request,
@@ -292,19 +395,36 @@ internal static class RoomEndpoints
             MediaMtxClient mediaMtx,
             CancellationToken cancellationToken) =>
         {
-            var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+            var room = await db.Rooms.Include(item => item.Cameras)
+                .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            var wasConfigured = room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0;
+            var camera = RoomCameraResolver.First(room);
+            if (camera is null)
+            {
+                if (string.IsNullOrWhiteSpace(request.RtspUrl))
+                {
+                    // 未配置摄像头时提交空地址保持幂等成功。
+                    RoomCameraConfig.MirrorToLegacy(room, null);
+                    await db.SaveChangesAsync(cancellationToken);
+                    return Results.NoContent();
+                }
+                camera = new RoomCamera { RoomId = room.Id, Name = "摄像头 1", SortOrder = 0 };
+                room.Cameras.Add(camera);
+                db.RoomCameras.Add(camera);
+            }
+            var wasConfigured = camera.RtspUrl.Length > 0 || camera.Host.Length > 0;
             RoomCameraConfig.ApplyRtsp(
-                room,
+                camera,
                 request.RtspUrl,
                 request.Username,
                 request.Password,
                 secretProtector,
                 subject: string.Empty);
-            // 清空 RTSP 地址表示移除摄像头；已配置过则同步删除 MediaMTX 路径。
-            if (room.CameraRtspUrl.Length == 0)
+            // 清空 RTSP 地址表示移除该摄像头；已配置过则同步删除旧的 MediaMTX 路径。
+            if (camera.RtspUrl.Length == 0)
             {
+                db.RoomCameras.Remove(camera);
+                room.Cameras.Remove(camera);
                 if (wasConfigured)
                 {
                     await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
@@ -314,17 +434,17 @@ internal static class RoomEndpoints
             {
                 await mediaMtx.SetPathAsync(
                     room.Id,
-                    room.CameraRtspUrl,
-                    room.CameraUsername,
-                    secretProtector.Unprotect(room.CameraPassword),
+                    camera.RtspUrl,
+                    camera.Username,
+                    secretProtector.Unprotect(camera.Password),
                     cancellationToken);
             }
-
+            RoomCameraResolver.SyncLegacy(room);
             await db.SaveChangesAsync(cancellationToken);
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");
 
-        // GET /api/rooms/{roomId}/camera/ptz-capability：操作员/管理员探测教室摄像头是否支持 PTZ；未配置摄像头返回 404，响应禁止缓存。
+        // GET /api/rooms/{roomId}/camera/ptz-capability：操作员/管理员探测教室首个摄像头是否支持 PTZ；未配置摄像头返回 404，响应禁止缓存。
         api.MapGet("/rooms/{roomId:guid}/camera/ptz-capability", async (
             Guid roomId,
             ControlDbContext db,
@@ -333,28 +453,54 @@ internal static class RoomEndpoints
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            var room = await db.Rooms.AsNoTracking()
+            var room = await db.Rooms.AsNoTracking().Include(item => item.Cameras)
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+            if (!RoomCameraResolver.HasAnyCamera(room))
             {
                 throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
             }
 
             httpContext.Response.Headers.CacheControl = "no-store";
+            var camera = RoomCameraResolver.First(room);
             var supportsPtz = await ptzClient.SupportsPtzAsync(
-                room.CameraHost,
-                room.CameraRtspUrl,
-                room.CameraChannel,
-                room.CameraUsername,
-                secretProtector.Unprotect(room.CameraPassword),
+                RoomCameraResolver.ResolveHost(room, camera),
+                RoomCameraResolver.ResolveRtspUrl(room, camera),
+                RoomCameraResolver.ResolveChannel(room, camera),
+                RoomCameraResolver.ResolveUsername(room, camera),
+                secretProtector.Unprotect(RoomCameraResolver.ResolvePassword(room, camera)),
                 cancellationToken);
             return Results.Ok(new { supportsPtz });
         })
             .WithDescription("优先检测 ONVIF PTZ，失败或不支持时尝试海康 ISAPI PTZ。")
             .RequireAuthorization("OperatorOrAdmin");
 
-        // POST /api/rooms/{roomId}/camera/ptz：操作员/管理员控制云台移动/停止；校验方向枚举，摄像头不支持时停止请求静默返回 204。
+        // GET /api/rooms/{roomId}/cameras/{cameraId}/ptz-capability：探测指定摄像头是否支持 PTZ。
+        api.MapGet("/rooms/{roomId:guid}/cameras/{cameraId:guid}/ptz-capability", async (
+            Guid roomId,
+            Guid cameraId,
+            ControlDbContext db,
+            ICameraSecretProtector secretProtector,
+            CameraPtzClient ptzClient,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            var (room, camera) = await RoomCameraResolver.FindAsync(
+                db, roomId, cameraId, tracking: false, cancellationToken);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            var supportsPtz = await ptzClient.SupportsPtzAsync(
+                RoomCameraResolver.ResolveHost(room, camera),
+                RoomCameraResolver.ResolveRtspUrl(room, camera),
+                RoomCameraResolver.ResolveChannel(room, camera),
+                RoomCameraResolver.ResolveUsername(room, camera),
+                secretProtector.Unprotect(RoomCameraResolver.ResolvePassword(room, camera)),
+                cancellationToken);
+            return Results.Ok(new { supportsPtz });
+        })
+            .WithDescription("优先检测 ONVIF PTZ，失败或不支持时尝试海康 ISAPI PTZ。")
+            .RequireAuthorization("OperatorOrAdmin");
+
+        // POST /api/rooms/{roomId}/camera/ptz：操作员/管理员控制教室首个摄像头云台移动/停止。
         api.MapPost("/rooms/{roomId:guid}/camera/ptz", async (
             Guid roomId,
             CameraPtzRequest request,
@@ -363,55 +509,41 @@ internal static class RoomEndpoints
             CameraPtzClient ptzClient,
             CancellationToken cancellationToken) =>
         {
-            var room = await db.Rooms.AsNoTracking()
+            var room = await db.Rooms.AsNoTracking().Include(item => item.Cameras)
                 .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+            if (!RoomCameraResolver.HasAnyCamera(room))
             {
                 throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
             }
-            if (!Enum.IsDefined(request.Direction))
-            {
-                throw new ArgumentException("摄像头 PTZ 移动方向无效。");
-            }
-
-            // 密码以加密形式落库，仅在调用摄像头前解密。
-            var password = secretProtector.Unprotect(room.CameraPassword);
-            var supportsPtz = await ptzClient.SupportsPtzAsync(
-                room.CameraHost,
-                room.CameraRtspUrl,
-                room.CameraChannel,
-                room.CameraUsername,
-                password,
-                cancellationToken);
-            if (request.Moving && !supportsPtz)
-            {
-                throw new ArgumentException("该摄像头未检测到支持的 PTZ 能力。");
-            }
-            if (!supportsPtz)
-            {
-                return Results.NoContent();
-            }
-
-            await ptzClient.MoveAsync(
-                room.CameraHost,
-                room.CameraRtspUrl,
-                room.CameraChannel,
-                room.CameraUsername,
-                password,
-                request.Direction,
-                request.Moving,
-                cancellationToken);
-            return Results.NoContent();
+            return await ExecuteCameraMoveAsync(
+                room, RoomCameraResolver.First(room), request, secretProtector, ptzClient, cancellationToken);
         })
             .WithDescription("通过已检测到的 ONVIF 或海康 ISAPI PTZ 连续移动摄像头或停止移动。")
             .RequireAuthorization("OperatorOrAdmin");
 
-        // PUT /api/rooms/{roomId}/camera/ptz/presets/{presetId}：操作员/管理员把当前位置保存到 1–6 号预置位，返回 204。
+        // POST /api/rooms/{roomId}/cameras/{cameraId}/ptz：操作员/管理员控制指定摄像头云台移动/停止。
+        api.MapPost("/rooms/{roomId:guid}/cameras/{cameraId:guid}/ptz", async (
+            Guid roomId,
+            Guid cameraId,
+            CameraPtzRequest request,
+            ControlDbContext db,
+            ICameraSecretProtector secretProtector,
+            CameraPtzClient ptzClient,
+            CancellationToken cancellationToken) =>
+        {
+            var (room, camera) = await RoomCameraResolver.FindAsync(
+                db, roomId, cameraId, tracking: false, cancellationToken);
+            return await ExecuteCameraMoveAsync(room, camera, request, secretProtector, ptzClient, cancellationToken);
+        })
+            .WithDescription("通过已检测到的 ONVIF 或海康 ISAPI PTZ 连续移动指定摄像头或停止移动。")
+            .RequireAuthorization("OperatorOrAdmin");
+
+        // PUT /api/rooms/{roomId}/camera/ptz/presets/{presetId}：操作员/管理员把首个摄像头当前位置保存到 1–6 号预置位，返回 204。
         api.MapPut("/rooms/{roomId:guid}/camera/ptz/presets/{presetId:int}", async (
             Guid roomId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
             CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
-            await ExecuteCameraPresetAsync(roomId, presetId, true, db, protector, ptzClient, cancellationToken))
+            await ExecuteCameraPresetAsync(roomId, null, presetId, true, db, protector, ptzClient, cancellationToken))
             .WithDescription("将摄像头当前位置保存到 1–6 号预置位。")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -419,12 +551,36 @@ internal static class RoomEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .RequireAuthorization("OperatorOrAdmin");
 
-        // POST /api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall：操作员/管理员调用 1–6 号预置位，返回 204。
+        // POST /api/rooms/{roomId}/camera/ptz/presets/{presetId}/recall：操作员/管理员调用首个摄像头 1–6 号预置位，返回 204。
         api.MapPost("/rooms/{roomId:guid}/camera/ptz/presets/{presetId:int}/recall", async (
             Guid roomId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
             CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
-            await ExecuteCameraPresetAsync(roomId, presetId, false, db, protector, ptzClient, cancellationToken))
+            await ExecuteCameraPresetAsync(roomId, null, presetId, false, db, protector, ptzClient, cancellationToken))
             .WithDescription("调用摄像头的 1–6 号预置位。")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("OperatorOrAdmin");
+
+        // PUT /api/rooms/{roomId}/cameras/{cameraId}/ptz/presets/{presetId}：保存指定摄像头预置位。
+        api.MapPut("/rooms/{roomId:guid}/cameras/{cameraId:guid}/ptz/presets/{presetId:int}", async (
+            Guid roomId, Guid cameraId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
+            CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
+            await ExecuteCameraPresetAsync(roomId, cameraId, presetId, true, db, protector, ptzClient, cancellationToken))
+            .WithDescription("将指定摄像头当前位置保存到 1–6 号预置位。")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("OperatorOrAdmin");
+
+        // POST /api/rooms/{roomId}/cameras/{cameraId}/ptz/presets/{presetId}/recall：调用指定摄像头预置位。
+        api.MapPost("/rooms/{roomId:guid}/cameras/{cameraId:guid}/ptz/presets/{presetId:int}/recall", async (
+            Guid roomId, Guid cameraId, int presetId, ControlDbContext db, ICameraSecretProtector protector,
+            CameraPtzClient ptzClient, CancellationToken cancellationToken) =>
+            await ExecuteCameraPresetAsync(roomId, cameraId, presetId, false, db, protector, ptzClient, cancellationToken))
+            .WithDescription("调用指定摄像头的 1–6 号预置位。")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -542,6 +698,24 @@ internal static class RoomEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAuthorization("OperatorOrAdmin");
 
+        // POST /api/rooms/{roomId}/cameras/{cameraId}/recordings/start：从指定摄像头开始教室手动录像。
+        api.MapPost("/rooms/{roomId:guid}/cameras/{cameraId:guid}/recordings/start", async (
+            Guid roomId,
+            Guid cameraId,
+            HttpContext httpContext,
+            IMediaService recordings,
+            MediaMtxRelayTokenStore relayTokens,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = httpContext.User.Identity?.Name ?? "unknown";
+            var relayToken = relayTokens.Issue(roomId);
+            return Results.Ok(await recordings.StartAsync(
+                roomId, actor, RecordingAccessFor(httpContext.User).UserId, relayToken, cancellationToken, cameraId));
+        })
+            .WithDescription("从指定摄像头开始手动录像。")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization("OperatorOrAdmin");
+
         // POST /api/rooms/{roomId}/camera/recordings/stop：操作员/管理员停止自己发起的录像或由管理员停止任意录像；无权限返回 403。
         api.MapPost("/rooms/{roomId:guid}/camera/recordings/stop", async (
             Guid roomId,
@@ -632,17 +806,101 @@ internal static class RoomEndpoints
     /// <exception cref="ArgumentException"><paramref name="presetId"/> 不在 1–6 之间或摄像头不支持预置位。</exception>
     /// <exception cref="KeyNotFoundException">教室或摄像头配置不存在。</exception>
     /// <exception cref="CameraUnavailableException">摄像头不可达、认证失败或返回无效响应。</exception>
-    private static async Task<IResult> ExecuteCameraPresetAsync(Guid roomId, int presetId, bool save,
+    private static async Task<IResult> ExecuteCameraPresetAsync(Guid roomId, Guid? cameraId, int presetId, bool save,
         ControlDbContext db, ICameraSecretProtector protector, CameraPtzClient ptzClient,
         CancellationToken cancellationToken)
     {
         if (presetId is < 1 or > 6) throw new ArgumentException("预置位编号必须为 1–6。");
-        var room = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
-            ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-        if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
-            throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
-        await ptzClient.PresetAsync(room.CameraHost, room.CameraRtspUrl, room.CameraChannel, room.CameraUsername,
-            protector.Unprotect(room.CameraPassword), presetId, save, cancellationToken);
+        var (room, camera) = await ResolveCameraForPtzAsync(db, roomId, cameraId, cancellationToken);
+        await ptzClient.PresetAsync(
+            RoomCameraResolver.ResolveHost(room, camera),
+            RoomCameraResolver.ResolveRtspUrl(room, camera),
+            RoomCameraResolver.ResolveChannel(room, camera),
+            RoomCameraResolver.ResolveUsername(room, camera),
+            protector.Unprotect(RoomCameraResolver.ResolvePassword(room, camera)),
+            presetId, save, cancellationToken);
         return Results.NoContent();
+    }
+
+    /// <summary>执行云台移动或停止：校验方向与 PTZ 能力，不支持时停止请求静默成功。</summary>
+    private static async Task<IResult> ExecuteCameraMoveAsync(
+        Room room,
+        RoomCamera? camera,
+        CameraPtzRequest request,
+        ICameraSecretProtector secretProtector,
+        CameraPtzClient ptzClient,
+        CancellationToken cancellationToken)
+    {
+        if (!Enum.IsDefined(request.Direction))
+        {
+            throw new ArgumentException("摄像头 PTZ 移动方向无效。");
+        }
+        var host = RoomCameraResolver.ResolveHost(room, camera);
+        var rtspUrl = RoomCameraResolver.ResolveRtspUrl(room, camera);
+        var channel = RoomCameraResolver.ResolveChannel(room, camera);
+        var username = RoomCameraResolver.ResolveUsername(room, camera);
+        // 密码以加密形式落库，仅在调用摄像头前解密。
+        var password = secretProtector.Unprotect(RoomCameraResolver.ResolvePassword(room, camera));
+        var supportsPtz = await ptzClient.SupportsPtzAsync(
+            host, rtspUrl, channel, username, password, cancellationToken);
+        if (request.Moving && !supportsPtz)
+        {
+            throw new ArgumentException("该摄像头未检测到支持的 PTZ 能力。");
+        }
+        if (!supportsPtz)
+        {
+            return Results.NoContent();
+        }
+        await ptzClient.MoveAsync(
+            host, rtspUrl, channel, username, password,
+            request.Direction, request.Moving, cancellationToken);
+        return Results.NoContent();
+    }
+
+    /// <summary>解析 PTZ 操作目标：指定 cameraId 时精确查找，否则取教室首个摄像头或旧字段兼容。</summary>
+    private static async Task<(Room Room, RoomCamera? Camera)> ResolveCameraForPtzAsync(
+        ControlDbContext db, Guid roomId, Guid? cameraId, CancellationToken cancellationToken)
+    {
+        if (cameraId is { } id)
+        {
+            var (room, camera) = await RoomCameraResolver.FindAsync(
+                db, roomId, id, tracking: false, cancellationToken);
+            return (room, camera);
+        }
+        var legacyRoom = await db.Rooms.AsNoTracking().Include(item => item.Cameras)
+            .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
+            ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
+        if (!RoomCameraResolver.HasAnyCamera(legacyRoom))
+            throw new KeyNotFoundException("该教室还没有配置网络摄像头。");
+        return (legacyRoom, RoomCameraResolver.First(legacyRoom));
+    }
+
+    /// <summary>把教室摄像头实体映射为列表响应；旧版仅在传统字段中配置时返回兼容视图。</summary>
+    private static IReadOnlyList<RoomCameraResponse> ReadRoomCameras(Room room, bool isAdmin)
+    {
+        var cameras = RoomCameraResolver.Ordered(room);
+        if (cameras.Count == 0)
+        {
+            if (room.CameraRtspUrl.Length == 0 && room.CameraHost.Length == 0)
+                return [];
+            var legacyUrl = room.CameraRtspUrl.Length > 0
+                ? room.CameraRtspUrl
+                : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
+            return
+            [
+                new RoomCameraResponse(
+                    Guid.Empty,
+                    "摄像头 1",
+                    isAdmin ? legacyUrl : string.Empty,
+                    isAdmin ? room.CameraUsername : string.Empty,
+                    $"/api/rooms/{room.Id}/camera/whep")
+            ];
+        }
+        return cameras.Select(camera => new RoomCameraResponse(
+            camera.Id,
+            camera.Name,
+            isAdmin ? camera.RtspUrl : string.Empty,
+            isAdmin ? camera.Username : string.Empty,
+            $"/api/rooms/{room.Id}/cameras/{camera.Id}/whep")).ToList();
     }
 }

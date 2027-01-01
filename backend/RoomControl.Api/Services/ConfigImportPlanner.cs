@@ -61,6 +61,7 @@ internal sealed class ConfigImportPlanner(
         }
 
         var rooms = new List<Room>();
+        var roomCameras = new List<RoomCamera>();
         var controllers = new List<Controller>();
         var joins = new List<JoinMapping>();
         // 以「楼栋/楼层/教室/控制点名称」为键，供任务目标按位置引用查找已构建的控制点。
@@ -95,12 +96,39 @@ internal sealed class ConfigImportPlanner(
 
             var room = new Room { Name = roomName, Building = buildingName, Floor = floorName };
             // 摄像头配置统一经由 RoomCameraConfig 校验并加密密码，避免导入绕过路径与地址限制。
-            if (entry?.Camera is { } cameraEntry)
+            // 新版文件使用 Cameras 列表；旧文件仅有 Camera 时按单路摄像头兼容导入。
+            var cameraEntries = (entry?.Cameras ?? [])
+                .Where(camera => camera is not null)
+                .Cast<ConfigCamera>()
+                .ToList();
+            if (cameraEntries.Count == 0 && entry?.Camera is { } singleCamera)
+                cameraEntries.Add(singleCamera);
+            var cameraNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var cameraIndex = 0; cameraIndex < cameraEntries.Count; cameraIndex++)
             {
+                var cameraEntry = cameraEntries[cameraIndex];
+                var cameraName = string.IsNullOrWhiteSpace(cameraEntry.Name)
+                    ? $"摄像头 {cameraIndex + 1}"
+                    : cameraEntry.Name.Trim();
+                if (cameraName.Length > Limits.MaxNameLength)
+                {
+                    throw new ArgumentException(
+                        $"教室「{roomName}」的摄像头名称不能超过 {Limits.MaxNameLength} 个字符。");
+                }
+                if (!cameraNames.Add(cameraName))
+                {
+                    throw new ArgumentException($"教室「{roomName}」的摄像头「{cameraName}」重复出现。");
+                }
+                var camera = new RoomCamera
+                {
+                    RoomId = room.Id,
+                    Name = cameraName,
+                    SortOrder = cameraIndex
+                };
                 if (!string.IsNullOrWhiteSpace(cameraEntry.RtspUrl))
                 {
                     RoomCameraConfig.ApplyRtsp(
-                        room,
+                        camera,
                         cameraEntry.RtspUrl,
                         cameraEntry.Username,
                         cameraEntry.Password,
@@ -110,7 +138,7 @@ internal sealed class ConfigImportPlanner(
                 else
                 {
                     RoomCameraConfig.ApplyLegacy(
-                        room,
+                        camera,
                         cameraEntry.Host,
                         cameraEntry.Port,
                         cameraEntry.Channel,
@@ -119,8 +147,22 @@ internal sealed class ConfigImportPlanner(
                         cameraEntry.Password,
                         secretProtector,
                         subject: $"教室「{roomName}」");
+                    if (camera.RtspUrl.Length > 0)
+                    {
+                        // 保留旧配置中的端口、通道与码流元数据，保证导出可往返。
+                        camera.Port = cameraEntry.Port;
+                        camera.Channel = cameraEntry.Channel;
+                        camera.Stream = cameraEntry.Stream;
+                    }
+                }
+                if (camera.RtspUrl.Length > 0)
+                {
+                    roomCameras.Add(camera);
+                    room.Cameras.Add(camera);
                 }
             }
+            // 镜像首选摄像头到教室旧字段，兼容旧代码与旧版导出。
+            RoomCameraResolver.SyncLegacy(room);
             rooms.Add(room);
 
             if (entry?.Controller is not { } controllerEntry)
@@ -293,6 +335,7 @@ internal sealed class ConfigImportPlanner(
             buildings,
             floors,
             rooms,
+            roomCameras,
             controllers,
             joins,
             schedules,
@@ -370,6 +413,7 @@ internal sealed record ConfigImportPlan(
     IReadOnlyList<Building> Buildings,
     IReadOnlyList<Floor> Floors,
     IReadOnlyList<Room> Rooms,
+    IReadOnlyList<RoomCamera> Cameras,
     IReadOnlyList<Controller> Controllers,
     IReadOnlyList<JoinMapping> Joins,
     IReadOnlyList<ControlSchedule> Schedules,

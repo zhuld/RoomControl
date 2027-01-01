@@ -193,7 +193,8 @@ app.MapPost("/internal/media/v1/command", async (
             // 启动指定教室的录制，要求提供操作人、用户标识与录像中转读取令牌。
             return Results.Ok(await media.StartAsync(roomId, command.Actor ?? throw new ArgumentException("缺少操作人。"),
                 command.UserId ?? throw new ArgumentException("缺少用户标识。"),
-                command.RelayToken ?? throw new ArgumentException("缺少录像中转令牌。"), cancellationToken));
+                command.RelayToken ?? throw new ArgumentException("缺少录像中转令牌。"), cancellationToken,
+                command.CameraId));
         case "stop":
             // 停止指定教室的录制，非管理员只能停止自己发起的录像；无权限时返回 null。
             return Results.Ok(await media.StopAsync(roomId, access, cancellationToken));

@@ -109,7 +109,8 @@ CIP 中控 → 设备网关 (RoomControl.Gateway) → 后端状态存储 → RES
 |---|---|
 | `Buildings` | 楼栋选项 |
 | `Floors` | 楼层选项（归属楼栋） |
-| `Rooms` | 教室（含摄像头配置内嵌列） |
+| `Rooms` | 教室（保留旧版单摄像头兼容字段） |
+| `RoomCameras` | 教室接入的网络摄像头（一个教室可配置多路） |
 | `Controllers` | 中控设备与连接配置 |
 | `JoinMappings` | 控制点（Join 映射） |
 | `JoinSnapshots` | 设备最近一次上报的 Join 值 |

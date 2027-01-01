@@ -42,6 +42,20 @@ public static class RoomControlBootstrapper
             room.CameraPassword = cameraSecretProtector.Protect(room.CameraPassword);
             migratedPasswords++;
         }
+        // 多摄像头表同样兼容旧版明文密码，启动时一并转为密文。
+        var camerasWithPassword = await db.RoomCameras
+            .Where(camera => camera.Password != string.Empty)
+            .ToListAsync(CancellationToken.None);
+        foreach (var camera in camerasWithPassword)
+        {
+            if (cameraSecretProtector.IsProtected(camera.Password))
+            {
+                continue;
+            }
+
+            camera.Password = cameraSecretProtector.Protect(camera.Password);
+            migratedPasswords++;
+        }
         if (migratedPasswords > 0)
         {
             await db.SaveChangesAsync(CancellationToken.None);

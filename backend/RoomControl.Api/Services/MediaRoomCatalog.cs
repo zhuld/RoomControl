@@ -28,6 +28,7 @@ public sealed class MediaRoomCatalog(IDbContextFactory<ControlDbContext> context
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await db.Rooms.AsNoTracking()
+            .Include(room => room.Cameras)
             .SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
     }
 

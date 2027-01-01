@@ -15,7 +15,7 @@ import {
 } from '../../lib/rooms'
 import { receiptStatuses } from '../../types'
 import { copyTextNotice } from '../../lib/clipboard'
-import { isRecordingInterrupted } from '../../lib/camera'
+import { cameraDisplayName, isRecordingInterrupted, roomCameras } from '../../lib/camera'
 import {
   createCameraWhepPlayer,
   type CameraPlaybackError,
@@ -42,6 +42,7 @@ import ControllerTrafficPanel from '../operate/ControllerTrafficPanel.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import RoomCascader from '../ui/RoomCascader.vue'
 import RoomTree from '../ui/RoomTree.vue'
+import SelectField from '../ui/SelectField.vue'
 import StatusPill from '../ui/StatusPill.vue'
 import UiIcon from '../ui/UiIcon.vue'
 
@@ -96,12 +97,44 @@ const controller = computed(() => selectedRoom.value?.controller ?? null)
 const joins = computed(() => controller.value?.joins ?? [])
 const canViewTraffic = computed(() => canManage.value && controller.value !== null)
 
-// 摄像头画面通过同源 WHEP 代理建立，服务端负责转发 SDP 并把 MediaMTX 错误转换为中文。
-const camera = computed(() => selectedRoom.value?.camera ?? null)
-// 当前教室的 WHEP 代理地址；同源请求无需暴露 MediaMTX 地址与播放令牌。
-const cameraWhepUrl = computed(() =>
-  selectedRoom.value ? `/api/rooms/${selectedRoom.value.id}/camera/whep` : '',
+// 教室可接入多路摄像头，操作台通过切换栏选择当前查看的摄像头。
+const cameras = computed(() => roomCameras(selectedRoom.value))
+const activeCameraId = ref('')
+const activeCameraIndex = computed(() => {
+  const index = cameras.value.findIndex((item) => item.id === activeCameraId.value)
+  return index >= 0 ? index : 0
+})
+const activeCamera = computed(
+  () => cameras.value.find((item) => item.id === activeCameraId.value) ?? cameras.value[0] ?? null,
 )
+const activeCameraName = computed(() => activeCamera.value
+  ? cameraDisplayName(activeCamera.value, activeCameraIndex.value)
+  : '')
+// 摄像头下拉选项：多路摄像头时在视频框内通过下拉框切换当前画面。
+const cameraSwitchOptions = computed(() => cameras.value.map((camera, index) => ({
+  value: camera.id || `camera-${index}`,
+  label: cameraDisplayName(camera, index),
+})))
+const activeCameraSelectValue = computed(() => {
+  const camera = activeCamera.value
+  if (!camera) return ''
+  return camera.id || `camera-${activeCameraIndex.value}`
+})
+function selectCameraOption(value: string) {
+  const index = cameraSwitchOptions.value.findIndex((option) => option.value === value)
+  if (index >= 0) activeCameraId.value = cameras.value[index]?.id || ''
+}
+// 构造指定摄像头（未提供 ID 时回退旧版教室单摄像头路由）的接口前缀。
+function cameraBasePath(roomId: string, cameraId?: string) {
+  return cameraId ? `/api/rooms/${roomId}/cameras/${cameraId}` : `/api/rooms/${roomId}/camera`
+}
+// 当前教室活动摄像头的 WHEP 代理地址；同源请求无需暴露 MediaMTX 地址与播放令牌。
+const cameraWhepUrl = computed(() => {
+  if (!selectedRoom.value || !activeCamera.value) return ''
+  return activeCamera.value.id
+    ? activeCamera.value.cameraWebRtcUrl || `/api/rooms/${selectedRoom.value.id}/cameras/${activeCamera.value.id}/whep`
+    : activeCamera.value.cameraWebRtcUrl
+})
 // 视频元素引用与 WebRTC 播放器实例。
 const videoEl = ref<HTMLVideoElement | null>(null)
 let cameraPlayer: CameraWhepPlayer | null = null
@@ -141,8 +174,9 @@ let cameraRecordingPollTimer: number | null = null
 let cameraRecordingRequestVersion = 0
 // 当前按下的云台移动方向；null 表示未移动。
 const activePtzDirection = ref<CameraPtzDirection | null>(null)
-// 发起云台移动时所在教室 ID，停止时据此发送对应停止指令。
+// 发起云台移动时所在教室与摄像头 ID，停止时据此发送对应停止指令。
 let activePtzRoomId = ''
+let activePtzCameraId = ''
 // 云台开始、停止、续发请求的 Promise，用于串行化「先等开始/续发完成再发停止」。
 let ptzStartTask: Promise<void> | null = null
 let ptzStopTask: Promise<void> | null = null
@@ -169,7 +203,7 @@ function stopCameraPlayback() {
 // 根据教室、摄像头配置与媒体服务状态启动或停止播放。
 async function startCameraPlayback() {
   if (!cameraPlaybackMounted) return
-  if (!selectedRoom.value || !camera.value || props.mediaMtxState !== 'available') {
+  if (!selectedRoom.value || !activeCamera.value || props.mediaMtxState !== 'available') {
     stopCameraPlayback()
     return
   }
@@ -189,10 +223,11 @@ async function startCameraPlayback() {
   cameraPlayer.start(cameraWhepUrl.value)
 }
 
-// 切换教室时停止云台动作，并清空上一个教室的视频状态、能力与录像状态。
+// 切换教室时重置为默认首个摄像头，停止云台动作，并清空上一个教室的视频状态、能力与录像状态。
 watch(
   () => props.selectedRoomId,
   () => {
+    activeCameraId.value = ''
     stopCameraMove()
     stopCameraPlayback()
     cameraPtzSupported.value = false
@@ -201,23 +236,24 @@ watch(
   },
 )
 
-// 切换教室或媒体服务恢复后重新建立播放连接；服务不可用时保持占位提示。
+// 切换教室、切换摄像头或媒体服务恢复后重新建立播放连接；服务不可用时保持占位提示。
 watch(
-  [() => props.selectedRoomId, () => cameraWhepUrl.value, () => props.mediaMtxState],
+  [() => props.selectedRoomId, () => activeCameraId.value, () => cameraWhepUrl.value, () => props.mediaMtxState],
   () => {
     if (cameraPlaybackMounted) void startCameraPlayback()
   },
   { flush: 'post' },
 )
 
-// 切换教室或摄像头配置变化时关闭云台面板，重新探测 PTZ 支持并刷新录像状态。
+// 切换教室、切换摄像头或摄像头配置变化时关闭云台面板，重新探测 PTZ 支持并刷新录像状态。
 watch(
-  [() => props.selectedRoomId, () => camera.value, canOperate],
+  [() => props.selectedRoomId, () => activeCamera.value, canOperate],
   async ([roomId, selectedCamera, operable], previous) => {
     const probeVersion = ++ptzProbeVersion
     stopCameraMove()
     const [previousRoomId, previousCamera] = previous ?? []
     if (!operable || roomId !== previousRoomId ||
+      selectedCamera?.id !== previousCamera?.id ||
       selectedCamera?.cameraRtspUrl !== previousCamera?.cameraRtspUrl ||
       selectedCamera?.cameraUsername !== previousCamera?.cameraUsername ||
       selectedCamera?.cameraWebRtcUrl !== previousCamera?.cameraWebRtcUrl) {
@@ -233,7 +269,7 @@ watch(
 
     try {
       const result = await readJson<{ supportsPtz: boolean }>(
-        `/api/rooms/${roomId}/camera/ptz-capability`,
+        `${cameraBasePath(roomId, selectedCamera.id)}/ptz-capability`,
       )
       if (probeVersion === ptzProbeVersion) {
         cameraPtzSupported.value = result.supportsPtz
@@ -294,7 +330,11 @@ async function startCameraRecording() {
   cameraRecordingRequestVersion += 1
   cameraRecordingBusy.value = true
   try {
-    const response = await request(`/api/rooms/${room.id}/camera/recordings/start`, { method: 'POST' })
+    const cameraId = activeCamera.value?.id
+    const startUrl = cameraId
+      ? `/api/rooms/${room.id}/cameras/${cameraId}/recordings/start`
+      : `/api/rooms/${room.id}/camera/recordings/start`
+    const response = await request(startUrl, { method: 'POST' })
     const status = await response.json() as CameraRecordingStatus
     if (selectedRoom.value?.id === room.id) cameraRecordingStatus.value = status
     showToast(`${room.name}：录像已开始。`, false)
@@ -313,7 +353,7 @@ async function stopCameraRecording() {
   const activeRecordingId = cameraRecordingStatus.value.activeRecordingId
   if (!(await confirmStopCameraRecording(`确定停止「${room.name}」的录像吗？已录制的片段将保存。`))) return
   if (selectedRoom.value?.id !== room.id || cameraRecordingBusy.value ||
-      !cameraRecordingStatus.value?.isRecording || cameraRecordingStatus.value.activeRecordingId !== activeRecordingId) return
+    !cameraRecordingStatus.value?.isRecording || cameraRecordingStatus.value.activeRecordingId !== activeRecordingId) return
   cameraRecordingRequestVersion += 1
   cameraRecordingBusy.value = true
   try {
@@ -388,9 +428,10 @@ async function useCameraPreset(preset: number, saveOverride?: boolean) {
   const save = saveOverride ?? cameraPtzPresetSaveMode.value
   cameraPtzPresetBusy.value = true
   try {
-    await request(`/api/rooms/${room.id}/camera/ptz/presets/${preset}${save ? '' : '/recall'}`, {
-      method: save ? 'PUT' : 'POST',
-    })
+    await request(
+      `${cameraBasePath(room.id, activeCamera.value?.id)}/ptz/presets/${preset}${save ? '' : '/recall'}`,
+      { method: save ? 'PUT' : 'POST' },
+    )
     if (save && selectedRoom.value?.id === room.id) cameraPtzPresetSaveMode.value = false
     showToast(`${room.name}：预置位 ${preset} ${save ? '已保存' : '已调用'}。`, false)
   } catch (error) {
@@ -410,12 +451,13 @@ function startCameraMove(direction: CameraPtzDirection) {
 
   activePtzDirection.value = direction
   activePtzRoomId = room.id
-  ptzStartTask = request(`/api/rooms/${room.id}/camera/ptz`, {
+  activePtzCameraId = activeCamera.value?.id ?? ''
+  ptzStartTask = request(`${cameraBasePath(room.id, activePtzCameraId)}/ptz`, {
     method: 'POST',
     body: JSON.stringify({ direction, moving: true }),
   }).then(() => {
     if (activePtzDirection.value === direction) {
-      ptzRefreshTimer = window.setInterval(() => refreshCameraMove(direction, room.id), 3000)
+      ptzRefreshTimer = window.setInterval(() => refreshCameraMove(direction, room.id, activePtzCameraId), 3000)
     }
   }).catch((error: unknown) => {
     showToast(`PTZ 控制失败：${toErrorMessage(error)}`, true)
@@ -423,10 +465,10 @@ function startCameraMove(direction: CameraPtzDirection) {
 }
 
 // 持续移动期间的续发请求；失败时自动停止移动。
-function refreshCameraMove(direction: CameraPtzDirection, roomId: string) {
+function refreshCameraMove(direction: CameraPtzDirection, roomId: string, cameraId: string) {
   if (ptzRefreshTask !== null || activePtzDirection.value !== direction) return
   let failed = false
-  ptzRefreshTask = request(`/api/rooms/${roomId}/camera/ptz`, {
+  ptzRefreshTask = request(`${cameraBasePath(roomId, cameraId)}/ptz`, {
     method: 'POST',
     body: JSON.stringify({ direction, moving: true }),
   }).then(() => undefined).catch((error: unknown) => {
@@ -443,9 +485,13 @@ function refreshCameraMove(direction: CameraPtzDirection, roomId: string) {
 function stopCameraMove(force = false) {
   if (ptzStopTask !== null) return
   const direction = activePtzDirection.value
+  const shouldForce = direction === null && force && cameraPtzSupported.value
   const roomId = direction === null
-    ? (force && cameraPtzSupported.value ? selectedRoom.value?.id ?? '' : '')
+    ? (shouldForce ? selectedRoom.value?.id ?? '' : '')
     : activePtzRoomId
+  const cameraId = direction === null
+    ? (shouldForce ? activeCamera.value?.id ?? '' : '')
+    : activePtzCameraId
   if (!roomId) return
 
   activePtzDirection.value = null
@@ -458,7 +504,7 @@ function stopCameraMove(force = false) {
   ptzStopTask = (async () => {
     await startTask
     await refreshTask
-    await request(`/api/rooms/${roomId}/camera/ptz`, {
+    await request(`${cameraBasePath(roomId, cameraId)}/ptz`, {
       method: 'POST',
       body: JSON.stringify({ direction: direction ?? 'Up', moving: false }),
     })
@@ -469,6 +515,7 @@ function stopCameraMove(force = false) {
     ptzStopTask = null
     ptzRefreshTask = null
     activePtzRoomId = ''
+    activePtzCameraId = ''
   })
 }
 
@@ -980,17 +1027,16 @@ function roomMenuLabel(room: Room) {
           </div>
           <div class="operate-panel" :class="{ 'is-rail-open': receiptRailOpen, 'is-traffic-open': trafficPanelOpen }">
             <section class="panel operate-panel" aria-label="设备控制">
-              <div v-if="joins.length" class="panel-body control-stage" :class="{ 'no-camera': !camera }">
+              <div v-if="joins.length" class="panel-body control-stage" :class="{ 'no-camera': !activeCamera }">
                 <!-- 视频区：同源 WHEP 代理将 RTSP 转成 WebRTC，并由前端统一展示中文错误状态。 -->
-                <figure v-if="camera" class="control-video" aria-label="教室视频画面">
-                  <div ref="cameraFrame" class="control-video-frame has-camera"
-                    :class="{
-                      'is-error': mediaMtxState !== 'available' || cameraPlaybackState === 'error',
-                      'is-loading': mediaMtxState === 'available' && cameraPlaybackState === 'connecting',
-                      'is-blocked': mediaMtxState === 'available' && cameraPlaybackState === 'blocked',
-                    }">
-                    <video v-if="mediaMtxState === 'available'" ref="videoEl" class="control-video-stream"
-                      muted autoplay playsinline :aria-label="`${selectedRoom.name} 摄像头画面`" />
+                <figure v-if="activeCamera" class="control-video" aria-label="教室视频画面">
+                  <div ref="cameraFrame" class="control-video-frame has-camera" :class="{
+                    'is-error': mediaMtxState !== 'available' || cameraPlaybackState === 'error',
+                    'is-loading': mediaMtxState === 'available' && cameraPlaybackState === 'connecting',
+                    'is-blocked': mediaMtxState === 'available' && cameraPlaybackState === 'blocked',
+                  }">
+                    <video v-if="mediaMtxState === 'available'" ref="videoEl" class="control-video-stream" muted
+                      autoplay playsinline :aria-label="`${selectedRoom.name} 摄像头画面`" />
                     <div v-if="cameraPtzPanelOpen" class="camera-ptz-dismiss-layer" aria-hidden="true" />
                     <span v-if="mediaMtxState !== 'available'" class="control-video-empty" role="status">
                       <UiIcon name="video" :size="26" />
@@ -1023,8 +1069,10 @@ function roomMenuLabel(room: Room) {
                       </button>
                     </span>
                     <div class="control-video-toolbar">
-                      <span class="control-video-caption">{{ selectedRoom.name }}</span>
-                      <button v-if="camera && canOperate && mediaMtxState === 'available'
+                      <span class="control-video-caption">
+                        {{ selectedRoom.name }}
+                      </span>
+                      <button v-if="activeCamera && canOperate && mediaMtxState === 'available'
                         && (cameraPlaybackState === 'playing' || cameraRecordingStatus?.isRecording)" type="button"
                         class="control-video-retry" :class="{ 'is-recording': cameraRecordingStatus?.isRecording }"
                         :title="cameraRecordingStatus?.isRecording ? '停止录像' : '开始录像'"
@@ -1033,18 +1081,19 @@ function roomMenuLabel(room: Room) {
                         @click="cameraRecordingStatus?.isRecording ? stopCameraRecording() : startCameraRecording()">
                         <UiIcon :name="cameraRecordingStatus?.isRecording ? 'stop' : 'video'" :size="14" />
                       </button>
-                      <button v-if="cameraPtzSupported && canOperate" type="button"
-                        ref="cameraPtzToggle" class="control-video-retry camera-ptz-toggle"
-                        :class="{ 'is-active': cameraPtzPanelOpen }"
+                      <button v-if="cameraPtzSupported && canOperate" type="button" ref="cameraPtzToggle"
+                        class="control-video-retry camera-ptz-toggle" :class="{ 'is-active': cameraPtzPanelOpen }"
                         title="云台控制（方向键移动，+/- 缩放，Esc 关闭）" aria-label="云台控制" aria-controls="camera-ptz-panel"
                         :aria-expanded="cameraPtzPanelOpen" @click="toggleCameraPtzPanel">
                         <UiIcon name="ptz" :size="16" />
                       </button>
-                      <button v-if="camera && mediaMtxState === 'available' && cameraPlaybackState === 'playing'" type="button"
-                        class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头" @click="reloadCamera">
+                      <button v-if="activeCamera && mediaMtxState === 'available' && cameraPlaybackState === 'playing'"
+                        type="button" class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头"
+                        @click="reloadCamera">
                         <UiIcon name="refresh" :size="14" />
                       </button>
-                      <button v-if="camera && (isCameraFullscreen || (mediaMtxState === 'available' && cameraPlaybackState === 'playing'))"
+                      <button
+                        v-if="activeCamera && (isCameraFullscreen || (mediaMtxState === 'available' && cameraPlaybackState === 'playing'))"
                         type="button" class="control-video-retry" :title="isCameraFullscreen ? '退出全屏' : '全屏播放'"
                         :aria-label="isCameraFullscreen ? '退出全屏' : '全屏播放'" @click="toggleCameraFullscreen">
                         <UiIcon :name="isCameraFullscreen ? 'minimize' : 'maximize'" :size="14" />
@@ -1114,6 +1163,11 @@ function roomMenuLabel(room: Room) {
                           </div>
                         </div>
                       </Transition>
+                      <!-- 多路摄像头切换：悬浮在视频框内，通过下拉框选择当前查看的摄像头。 -->
+                      <div v-if="cameras.length > 1" class="camera-switcher">
+                        <SelectField :model-value="activeCameraSelectValue" :options="cameraSwitchOptions"
+                          label="选择摄像头" @update:model-value="selectCameraOption" />
+                      </div>
                     </div>
                   </div>
                 </figure>

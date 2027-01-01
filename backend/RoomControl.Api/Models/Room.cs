@@ -15,6 +15,8 @@ public sealed class Room
     public int Version { get; set; }
     /// <summary>关联的中控设备。</summary>
     public Controller? Controller { get; set; }
+    /// <summary>教室内接入的多路网络摄像头。</summary>
+    public ICollection<RoomCamera> Cameras { get; set; } = [];
 
     // 通用 RTSP 摄像头；旧字段保留用于迁移既有海康配置和旧版配置文件。
     /// <summary>摄像头主机地址，为空表示未接入。</summary>

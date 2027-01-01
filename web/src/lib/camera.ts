@@ -1,9 +1,23 @@
-import type { CameraRecording } from '../types'
+import type { CameraRecording, RoomCamera } from '../types'
 
 // 摄像头品牌；custom 表示直接使用用户填写的完整 RTSP 地址。
 export type CameraBrand = 'custom' | 'hikvision' | 'dahua' | 'uniview' | 'kedacom'
 // 摄像头码流：主码流或子码流。
 export type CameraStream = 'main' | 'sub'
+
+// 读取教室内全部摄像头；优先使用多摄像头列表，旧数据回退到单个摄像头字段。
+export function roomCameras(
+  room: Pick<{ camera: RoomCamera | null; cameras?: RoomCamera[] }, 'camera' | 'cameras'> | null | undefined,
+): RoomCamera[] {
+  if (!room) return []
+  if (room.cameras && room.cameras.length > 0) return room.cameras
+  return room.camera ? [room.camera] : []
+}
+
+// 返回摄像头显示名称；旧数据缺少名称时按序号生成可读名称。
+export function cameraDisplayName(camera: RoomCamera, index = 0): string {
+  return camera.name?.trim() || `摄像头 ${index + 1}`
+}
 
 // 判断指定录像是否在列表中且状态为 Failed（即录像中断）。
 export function isRecordingInterrupted(

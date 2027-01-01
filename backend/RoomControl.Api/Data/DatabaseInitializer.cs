@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using RoomControl.Api.Models;
 
 namespace RoomControl.Api.Data;
 
@@ -22,6 +23,7 @@ public static class DatabaseInitializer
         {
             await UpgradeRecordingTrashAsync(db, backupBeforeUpgrade, cancellationToken);
             await UpgradeRecordingOwnershipAsync(db, backupBeforeUpgrade, cancellationToken);
+            await UpgradeRoomCamerasAsync(db, backupBeforeUpgrade, cancellationToken);
             await ValidateSchemaAsync(db, cancellationToken);
         }
 
@@ -127,6 +129,73 @@ public static class DatabaseInitializer
             ALTER TABLE "TrashedRecordingSegments" ADD COLUMN "OwnerUserId" TEXT NULL;
             ALTER TABLE "TrashedRecordingSegments" ADD COLUMN "DeletedByUserId" TEXT NULL;
             """, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>为旧库新增 RoomCameras 表，并把教室传统摄像头字段迁移为多摄像头记录。</summary>
+    /// <param name="db">核心库上下文。</param>
+    /// <param name="backupBeforeUpgrade">升级前必须执行的备份回调。</param>
+    /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
+    private static async Task UpgradeRoomCamerasAsync(
+        ControlDbContext db,
+        Func<CancellationToken, Task>? backupBeforeUpgrade,
+        CancellationToken cancellationToken)
+    {
+        var tables = await ReadTablesAsync(db, cancellationToken);
+        if (tables.Contains("RoomCameras"))
+            return;
+        var expectedTables = db.Model.GetEntityTypes().Select(entity => entity.GetTableName())
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Cast<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missingTables = expectedTables.Where(name => !tables.Contains(name)).ToArray();
+        // 仅处理唯一缺表为 RoomCameras 的旧版本；其他缺失交给后续结构校验拒绝启动。
+        if (missingTables.Length != 1 || missingTables[0] != "RoomCameras")
+            return;
+        if (backupBeforeUpgrade is null)
+            throw new InvalidOperationException("数据库升级前必须先创建备份。");
+
+        await backupBeforeUpgrade(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE "RoomCameras" (
+                "Id" TEXT NOT NULL PRIMARY KEY,
+                "RoomId" TEXT NOT NULL,
+                "Name" TEXT NOT NULL,
+                "SortOrder" INTEGER NOT NULL,
+                "Host" TEXT NOT NULL,
+                "Port" INTEGER NOT NULL,
+                "Channel" INTEGER NOT NULL,
+                "Stream" INTEGER NOT NULL,
+                "Username" TEXT NOT NULL,
+                "Password" TEXT NOT NULL,
+                "RtspUrl" TEXT NOT NULL,
+                CONSTRAINT "FK_RoomCameras_Rooms_RoomId" FOREIGN KEY ("RoomId") REFERENCES "Rooms" ("Id") ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX "IX_RoomCameras_RoomId_Name" ON "RoomCameras" ("RoomId", "Name");
+            CREATE INDEX "IX_RoomCameras_RoomId_SortOrder" ON "RoomCameras" ("RoomId", "SortOrder");
+            """, cancellationToken);
+
+        // 将旧版教室中的单路摄像头配置迁移为一行 RoomCamera，并保留原密码密文或明文由启动流程继续加密。
+        var legacyRooms = await db.Rooms.AsNoTracking()
+            .Where(room => room.CameraRtspUrl != string.Empty || room.CameraHost != string.Empty)
+            .ToListAsync(cancellationToken);
+        foreach (var room in legacyRooms)
+        {
+            db.RoomCameras.Add(new RoomCamera
+            {
+                RoomId = room.Id,
+                Name = "摄像头 1",
+                SortOrder = 0,
+                Host = room.CameraHost,
+                Port = room.CameraPort,
+                Channel = room.CameraChannel,
+                Stream = room.CameraStream,
+                Username = room.CameraUsername,
+                Password = room.CameraPassword,
+                RtspUrl = room.CameraRtspUrl,
+            });
+        }
+        await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

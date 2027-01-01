@@ -86,7 +86,8 @@ internal static partial class AuditRequestClassifier
             return AuditLogCategories.Authentication;
         }
         if (path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase) ||
-            path.Contains("/camera/recordings", StringComparison.OrdinalIgnoreCase))
+            path.Contains("/camera/recordings", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/cameras", StringComparison.OrdinalIgnoreCase))
         {
             return AuditLogCategories.Camera;
         }

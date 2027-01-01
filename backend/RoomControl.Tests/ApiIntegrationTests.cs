@@ -1387,6 +1387,103 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(url, camera.GetProperty("cameraRtspUrl").GetString());
     }
 
+    /// <summary>验证一个教室可添加多路摄像头并按摄像头维度播放与删除。</summary>
+    [Fact]
+    public async Task Cameras_SupportMultiplePerRoomAndScopedPlayback()
+    {
+        using var client = await LoginAsync();
+        var building = $"多摄像头楼-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/buildings", new { name = building, floorCount = 1 })).StatusCode);
+        var floor = await ReadSingleFloorAsync(client, building);
+        using var roomResponse = JsonDocument.Parse(await (await client.PostAsJsonAsync(
+            "/api/rooms", new { name = "多摄教室", building, floor })).Content.ReadAsStringAsync());
+        var roomId = roomResponse.RootElement.GetProperty("id").GetGuid();
+
+        // 第一路摄像头
+        using var createFirst = await client.PostAsJsonAsync($"/api/rooms/{roomId}/cameras", new
+        {
+            name = "讲台",
+            rtspUrl = "rtsp://192.168.1.64:554/Streaming/Channels/102",
+            username = "admin",
+            password = "Camera#2024"
+        });
+        Assert.Equal(HttpStatusCode.Created, createFirst.StatusCode);
+        using var firstJson = JsonDocument.Parse(await createFirst.Content.ReadAsStringAsync());
+        var firstId = firstJson.RootElement.GetProperty("id").GetGuid();
+
+        // 第二路摄像头
+        using var createSecond = await client.PostAsJsonAsync($"/api/rooms/{roomId}/cameras", new
+        {
+            name = "学生区",
+            rtspUrl = "rtsp://192.168.1.65:554/Streaming/Channels/102",
+            username = "admin",
+            password = "Camera#2024"
+        });
+        Assert.Equal(HttpStatusCode.Created, createSecond.StatusCode);
+        using var secondJson = JsonDocument.Parse(await createSecond.Content.ReadAsStringAsync());
+        var secondId = secondJson.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal($"/api/rooms/{roomId}/cameras/{secondId}/whep",
+            secondJson.RootElement.GetProperty("cameraWebRtcUrl").GetString());
+
+        // 重名校验
+        using var duplicate = await client.PostAsJsonAsync($"/api/rooms/{roomId}/cameras", new
+        {
+            name = "讲台",
+            rtspUrl = "rtsp://192.168.1.66:554/stream"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        // 列表按名称与排序返回全部摄像头，旧版 camera 字段保留首个
+        using (var rooms = JsonDocument.Parse(await client.GetStringAsync("/api/rooms")))
+        {
+            var roomJson = rooms.RootElement.EnumerateArray()
+                .Single(room => room.GetProperty("id").GetGuid() == roomId);
+            Assert.Equal(2, roomJson.GetProperty("cameras").GetArrayLength());
+            Assert.Equal("讲台", roomJson.GetProperty("camera").GetProperty("name").GetString());
+        }
+
+        // 第二路摄像头 WHEP 使用带摄像头 ID 的 MediaMTX 路径
+        var previousStatus = factory.WhepStatus;
+        var previousLocation = factory.WhepLocation;
+        try
+        {
+            factory.WhepStatus = HttpStatusCode.Created;
+            factory.WhepLocation = "http://mediamtx.test:8889/camera-session";
+            lock (factory.MediaMtxRequests) factory.MediaMtxRequests.Clear();
+            using var whep = await client.PostAsync(
+                $"/api/rooms/{roomId}/cameras/{secondId}/whep",
+                new StringContent("v=0\r\no=offer", Encoding.UTF8, "application/sdp"));
+            Assert.Equal(HttpStatusCode.Created, whep.StatusCode);
+            Assert.StartsWith($"/api/rooms/{roomId}/cameras/{secondId}/whep/", whep.Headers.Location?.ToString());
+            lock (factory.MediaMtxRequests)
+            {
+                Assert.Contains(factory.MediaMtxRequests, item =>
+                    item.Method == "POST" &&
+                    item.Url.Contains($"/room-{roomId:N}-camera-{secondId:N}/whep?roomControlToken="));
+            }
+        }
+        finally
+        {
+            factory.WhepStatus = previousStatus;
+            factory.WhepLocation = previousLocation;
+            lock (factory.MediaMtxRequests) factory.MediaMtxRequests.Clear();
+        }
+
+        // 更新第二路摄像头名称后列表反映新名称，删除后只剩一路
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
+            $"/api/rooms/{roomId}/cameras/{secondId}",
+            new { name = "后排", rtspUrl = "rtsp://192.168.1.65:554/Streaming/Channels/102", username = "admin" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.DeleteAsync($"/api/rooms/{roomId}/cameras/{firstId}")).StatusCode);
+        using var afterDelete = JsonDocument.Parse(await client.GetStringAsync("/api/rooms"));
+        var remaining = afterDelete.RootElement.EnumerateArray()
+            .Single(room => room.GetProperty("id").GetGuid() == roomId)
+            .GetProperty("cameras");
+        Assert.Equal(1, remaining.GetArrayLength());
+        Assert.Equal("后排", remaining[0].GetProperty("name").GetString());
+    }
+
     /// <summary>打开Api Document_Requires Admin And Lists Endpoints。</summary>
     [Fact]
     public async Task OpenApiDocument_RequiresAdminAndListsEndpoints()

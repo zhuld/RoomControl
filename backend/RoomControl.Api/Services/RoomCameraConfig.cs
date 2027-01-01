@@ -9,14 +9,47 @@ namespace RoomControl.Api.Services;
 /// <summary>教室摄像头参数的统一校验；接口保存与配置导入共用同一套规则。</summary>
 public static class RoomCameraConfig
 {
-    /// <summary>应用通用 RTSP 配置；地址不含认证信息，凭据单独加密保存。</summary>
-    /// <param name="room">要更新摄像头字段的教室实体。</param>
-    /// <param name="rtspUrl">RTSP 地址；为空表示清空摄像头配置。</param>
+    /// <summary>应用通用 RTSP 配置到教室下的一路摄像头；地址不含认证信息，凭据单独加密保存。</summary>
+    /// <param name="camera">要更新配置的摄像头实体。</param>
+    /// <param name="rtspUrl">RTSP 地址；为空表示清空该摄像头配置。</param>
     /// <param name="username">摄像头登录用户名。</param>
     /// <param name="password">摄像头登录密码；为空表示沿用已保存的加密密码。</param>
     /// <param name="secretProtector">摄像头密码加密保护器。</param>
     /// <param name="subject">错误消息中的对象名称（如教室名）。</param>
     /// <exception cref="ArgumentException">地址、主机、端口或凭据字段不合法时抛出。</exception>
+    public static void ApplyRtsp(
+        RoomCamera camera,
+        string? rtspUrl,
+        string? username,
+        string? password,
+        ICameraSecretProtector secretProtector,
+        string subject)
+    {
+        var normalized = NormalizeRtsp(rtspUrl, subject);
+        if (normalized is null)
+        {
+            Clear(camera);
+            return;
+        }
+
+        var (host, port, normalizedUrl) = normalized.Value;
+        var trimmedUsername = NormalizeUsername(username, subject);
+        var protectedPassword = ProtectPassword(password, secretProtector, subject);
+
+        camera.Host = host;
+        camera.Port = port;
+        camera.Channel = RoomCameraDefaults.Channel;
+        camera.Stream = RoomCameraDefaults.Stream;
+        camera.RtspUrl = normalizedUrl;
+        camera.Username = trimmedUsername;
+        // 密码留空表示沿用已保存的密码：接口不回显密码，界面留空即视为不修改。
+        if (protectedPassword is not null)
+        {
+            camera.Password = protectedPassword;
+        }
+    }
+
+    /// <summary>旧接口兼容重载：将 RTSP 配置写入教室实体的传统摄像头字段。</summary>
     public static void ApplyRtsp(
         Room room,
         string? rtspUrl,
@@ -25,12 +58,131 @@ public static class RoomCameraConfig
         ICameraSecretProtector secretProtector,
         string subject)
     {
+        var normalized = NormalizeRtsp(rtspUrl, subject);
+        if (normalized is null)
+        {
+            Clear(room);
+            return;
+        }
+
+        var (host, port, normalizedUrl) = normalized.Value;
+        var trimmedUsername = NormalizeUsername(username, subject);
+        var protectedPassword = ProtectPassword(password, secretProtector, subject);
+        room.CameraHost = host;
+        room.CameraPort = port;
+        room.CameraChannel = RoomCameraDefaults.Channel;
+        room.CameraStream = RoomCameraDefaults.Stream;
+        room.CameraRtspUrl = normalizedUrl;
+        room.CameraUsername = trimmedUsername;
+        if (protectedPassword is not null)
+        {
+            room.CameraPassword = protectedPassword;
+        }
+    }
+
+    /// <summary>将旧版海康字段转换为常见的 RTSP 通道 URL，供旧配置导入与数据库迁移使用。</summary>
+    /// <param name="host">摄像头主机名或 IP。</param>
+    /// <param name="channel">通道号（1–99）。</param>
+    /// <param name="stream">码流号：1 主码流，2 子码流。</param>
+    /// <returns>海康通道 RTSP 地址；主机为空时返回空字符串。</returns>
+    public static string LegacyRtspUrl(string host, int channel, int stream) =>
+        string.IsNullOrWhiteSpace(host)
+            ? string.Empty
+            : $"rtsp://{host}:{RoomCameraDefaults.Port}/Streaming/Channels/{channel * 100 + stream}";
+
+    /// <summary>兼容旧版配置文档中的海康主机/通道字段，并写入摄像头实体。</summary>
+    public static void ApplyLegacy(
+        RoomCamera camera,
+        string? host,
+        int port,
+        int channel,
+        int stream,
+        string? username,
+        string? password,
+        ICameraSecretProtector secretProtector,
+        string subject)
+    {
+        var normalizedUrl = NormalizeLegacy(host, port, channel, stream, subject);
+        if (normalizedUrl is null)
+        {
+            Clear(camera);
+            return;
+        }
+
+        ApplyRtsp(camera, normalizedUrl, username, password, secretProtector, subject);
+        // 保留旧配置字段的值，使旧版本导出的配置仍可被新版本往返兼容。
+        camera.Port = port;
+        camera.Channel = channel;
+        camera.Stream = stream;
+    }
+
+    /// <summary>旧接口兼容重载：兼容旧版海康主机/通道字段并写入教室实体。</summary>
+    public static void ApplyLegacy(
+        Room room,
+        string? host,
+        int port,
+        int channel,
+        int stream,
+        string? username,
+        string? password,
+        ICameraSecretProtector secretProtector,
+        string subject)
+    {
+        var normalizedUrl = NormalizeLegacy(host, port, channel, stream, subject);
+        if (normalizedUrl is null)
+        {
+            Clear(room);
+            return;
+        }
+
+        ApplyRtsp(room, normalizedUrl, username, password, secretProtector, subject);
+        room.CameraPort = port;
+        room.CameraChannel = channel;
+        room.CameraStream = stream;
+    }
+
+    /// <summary>把一路摄像头的传统字段镜像到教室旧字段，保持旧版接口与导出兼容。</summary>
+    /// <param name="room">目标教室实体。</param>
+    /// <param name="camera">作为主摄像头的配置；为 null 时清空旧字段。</param>
+    public static void MirrorToLegacy(Room room, RoomCamera? camera)
+    {
+        if (camera is null)
+        {
+            Clear(room);
+            return;
+        }
+
+        room.CameraHost = camera.Host;
+        room.CameraPort = camera.Port;
+        room.CameraChannel = camera.Channel;
+        room.CameraStream = camera.Stream;
+        room.CameraUsername = camera.Username;
+        room.CameraPassword = camera.Password;
+        room.CameraRtspUrl = camera.RtspUrl;
+    }
+
+    /// <summary>规范化并校验摄像头名称；同一教室内名称不能为空。</summary>
+    public static string NormalizeName(string? name, string subject)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            throw new ArgumentException($"{subject}的摄像头名称不能为空。");
+        }
+        if (trimmed.Length > Limits.MaxNameLength)
+        {
+            throw new ArgumentException($"{subject}的摄像头名称不能超过 {Limits.MaxNameLength} 个字符。");
+        }
+        return trimmed;
+    }
+
+    private static (string Host, int Port, string Url)? NormalizeRtsp(string? rtspUrl, string subject)
+    {
         // 空地址表示移除摄像头配置并恢复到未接入状态。
         var trimmedUrl = rtspUrl?.Trim() ?? string.Empty;
         if (trimmedUrl.Length == 0)
         {
-            Clear(room);
-            return;
+            return null;
         }
 
         // 禁止内嵌账号密码与片段；仅放行大华 /cam/realmonitor 的 channel/subtype 查询参数。
@@ -64,82 +216,46 @@ public static class RoomCameraConfig
             throw new ArgumentException($"{subject}的摄像头 RTSP 端口需在 1–{Limits.MaxCameraPort} 之间。");
         }
 
-        // 用户名可为空，超长时拒绝。
-        var trimmedUsername = username?.Trim() ?? string.Empty;
-        if (trimmedUsername.Length > Limits.MaxCameraUsernameLength)
-        {
-            throw new ArgumentException(
-                $"{subject}的摄像头用户名不能超过 {Limits.MaxCameraUsernameLength} 个字符。");
-        }
-
-        // 密码为空表示不修改已保存密文，非空时校验长度后加密保存。
-        var trimmedPassword = password ?? string.Empty;
-        if (trimmedPassword.Length > Limits.MaxCameraPasswordLength)
-        {
-            throw new ArgumentException(
-                $"{subject}的摄像头密码不能超过 {Limits.MaxCameraPasswordLength} 个字符。");
-        }
-
         // 提取转义后的路径并按固定格式重建规范 URL，去除账号信息与默认端口歧义。
         var path = uri.GetComponents(UriComponents.Path, UriFormat.UriEscaped);
-        // 规范化地址不含认证信息，可安全展示、保存或导出。
         var normalizedUrl = $"rtsp://{host}:{port}/{path}{uri.Query}";
         if (normalizedUrl.Length > Limits.MaxCameraRtspUrlLength)
         {
             throw new ArgumentException(
                 $"{subject}的摄像头 RTSP 地址不能超过 {Limits.MaxCameraRtspUrlLength} 个字符。");
         }
-
-        room.CameraRtspUrl = normalizedUrl;
-        room.CameraHost = host;
-        room.CameraPort = port;
-        room.CameraChannel = RoomCameraDefaults.Channel;
-        room.CameraStream = RoomCameraDefaults.Stream;
-        room.CameraUsername = trimmedUsername;
-        // 密码留空表示沿用已保存的密码：接口不回显密码，界面留空即视为不修改。
-        if (trimmedPassword.Length > 0)
-        {
-            room.CameraPassword = secretProtector.Protect(trimmedPassword);
-        }
+        return (host, port, normalizedUrl);
     }
 
-    /// <summary>将旧版海康字段转换为常见的 RTSP 通道 URL，供旧配置导入与数据库迁移使用。</summary>
-    /// <param name="host">摄像头主机名或 IP。</param>
-    /// <param name="channel">通道号（1–99）。</param>
-    /// <param name="stream">码流号：1 主码流，2 子码流。</param>
-    /// <returns>海康通道 RTSP 地址；主机为空时返回空字符串。</returns>
-    public static string LegacyRtspUrl(string host, int channel, int stream) =>
-        string.IsNullOrWhiteSpace(host)
-            ? string.Empty
-            : $"rtsp://{host}:{RoomCameraDefaults.Port}/Streaming/Channels/{channel * 100 + stream}";
-
-    /// <summary>兼容旧版配置文档中的海康主机/通道字段。</summary>
-    /// <param name="room">要更新摄像头字段的教室实体。</param>
-    /// <param name="host">旧版海康摄像头主机；为空表示清空配置。</param>
-    /// <param name="port">旧版端口，校验后保留以兼容往返导入导出。</param>
-    /// <param name="channel">通道号（1–99）。</param>
-    /// <param name="stream">码流号：1 主码流，2 子码流。</param>
-    /// <param name="username">摄像头用户名。</param>
-    /// <param name="password">摄像头密码；为空表示沿用已保存密码。</param>
-    /// <param name="secretProtector">摄像头密码加密保护器。</param>
-    /// <param name="subject">错误消息中的对象名称。</param>
-    public static void ApplyLegacy(
-        Room room,
-        string? host,
-        int port,
-        int channel,
-        int stream,
-        string? username,
-        string? password,
-        ICameraSecretProtector secretProtector,
-        string subject)
+    private static string NormalizeUsername(string? username, string subject)
     {
-        // 主机为空时清空摄像头配置。
+        var trimmedUsername = username?.Trim() ?? string.Empty;
+        if (trimmedUsername.Length > Limits.MaxCameraUsernameLength)
+        {
+            throw new ArgumentException(
+                $"{subject}的摄像头用户名不能超过 {Limits.MaxCameraUsernameLength} 个字符。");
+        }
+        return trimmedUsername;
+    }
+
+    private static string? ProtectPassword(string? password, ICameraSecretProtector secretProtector, string subject)
+    {
+        var trimmedPassword = password ?? string.Empty;
+        if (trimmedPassword.Length > Limits.MaxCameraPasswordLength)
+        {
+            throw new ArgumentException(
+                $"{subject}的摄像头密码不能超过 {Limits.MaxCameraPasswordLength} 个字符。");
+        }
+        // 密码为空表示不修改已保存密文，非空时校验长度后加密保存。
+        return trimmedPassword.Length > 0 ? secretProtector.Protect(trimmedPassword) : null;
+    }
+
+    private static string? NormalizeLegacy(string? host, int port, int channel, int stream, string subject)
+    {
         var trimmedHost = host?.Trim() ?? string.Empty;
         if (trimmedHost.Length == 0)
         {
-            Clear(room);
-            return;
+            return null;
         }
         // 旧版字段同样只接受点分十进制 IPv4，拒绝主机名借 MediaMTX 解析绕过地址策略。
         if (trimmedHost.Length > Limits.MaxHostLength ||
@@ -163,22 +279,22 @@ public static class RoomCameraConfig
         {
             throw new ArgumentException($"{subject}的摄像头码流只能是主码流或子码流。");
         }
-
-        // 复用通用 RTSP 校验与密码加密规则。
-        ApplyRtsp(
-            room,
-            LegacyRtspUrl(trimmedHost, channel, stream),
-            username,
-            password,
-            secretProtector,
-            subject);
-        // 保留旧配置字段的值，使旧版本导出的配置仍可被新版本往返兼容。
-        room.CameraPort = port;
-        room.CameraChannel = channel;
-        room.CameraStream = stream;
+        return LegacyRtspUrl(trimmedHost, channel, stream);
     }
 
-    /// <summary>清空摄像头配置，恢复为未接入状态。</summary>
+    /// <summary>清空摄像头的全部连接字段，恢复为未接入状态。</summary>
+    private static void Clear(RoomCamera camera)
+    {
+        camera.Host = string.Empty;
+        camera.Port = RoomCameraDefaults.Port;
+        camera.Channel = RoomCameraDefaults.Channel;
+        camera.Stream = RoomCameraDefaults.Stream;
+        camera.Username = string.Empty;
+        camera.Password = string.Empty;
+        camera.RtspUrl = string.Empty;
+    }
+
+    /// <summary>清空教室实体的传统摄像头字段，恢复为未接入状态。</summary>
     private static void Clear(Room room)
     {
         room.CameraHost = string.Empty;

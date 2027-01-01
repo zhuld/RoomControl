@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
+import { roomCameras } from '../../lib/camera'
 import { useConfirm } from '../../lib/confirm'
 import { formatClock, formatRelative, isOverdue } from '../../lib/format'
 import {
@@ -871,10 +872,10 @@ async function toggleTaskState(task: ScheduleGroup) {
                 </button>
               </div>
               <div class="room-card-tools">
-                <span v-if="room.camera" class="room-camera-indicator"
+                <span v-if="roomCameras(room).length" class="room-camera-indicator"
                   :class="{ 'is-recording': recordingRoomIds.has(room.id) }" role="img"
-                  :aria-label="`${room.name}：${recordingRoomIds.has(room.id) ? '正在录像' : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'}`"
-                  :title="recordingRoomIds.has(room.id) ? '正在录像' : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'">
+                  :aria-label="`${room.name}：${recordingRoomIds.has(room.id) ? '正在录像' : roomCameras(room).length > 1 ? `${roomCameras(room).length} 路摄像头已配置，${recordingStatusKnown ? '未录像' : '录像状态未知'}` : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'}`"
+                  :title="recordingRoomIds.has(room.id) ? '正在录像' : roomCameras(room).length > 1 ? `${roomCameras(room).length} 路摄像头已配置，${recordingStatusKnown ? '未录像' : '录像状态未知'}` : recordingStatusKnown ? '摄像头已配置，未录像' : '摄像头已配置，录像状态未知'">
                   <UiIcon name="video" :size="17" />
                 </span>
                 <StatusPill :tone="roomStatusTone(room)" :label="roomStatusLabel(room)" dot />

@@ -880,6 +880,24 @@
   gap: var(--space-4);
 }
 
+.camera-switcher {
+  min-width: 100px;
+  max-width: min(240px, calc(100% - 16px));
+  pointer-events: auto;
+}
+
+.camera-switcher .select-field {
+  width: 100%;
+}
+
+.camera-switcher .select-trigger {
+  width: 100%;
+  background: var(--surface-overlay, var(--surface-raised));
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
 .control-stage.no-camera {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -2778,6 +2796,31 @@
 .camera-config {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.camera-table {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 2.6fr) minmax(0, 1.2fr) minmax(0, 160px);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.camera-table .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.camera-table .table-actions {
+  justify-content: flex-end;
+}
+
+/* 摄像头预览弹窗内的 16:9 视频占位区域。 */
+.camera-preview-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 240px;
 }
 
 .optional {

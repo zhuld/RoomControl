@@ -69,10 +69,13 @@ public sealed class ConfigTransferService(
         var previousScheduleIds = await db.Schedules.AsNoTracking()
             .Select(schedule => schedule.Id)
             .ToListAsync(cancellationToken);
-        // 先记下旧配置中接入摄像头的教室，事务后需要移除 MediaMTX 中的对应路径。
+        // 先记下旧配置中接入摄像头的教室与多摄像头，事务后需要移除 MediaMTX 中的对应路径。
         var previousCameraRoomIds = await db.Rooms.AsNoTracking()
             .Where(room => room.CameraRtspUrl != string.Empty || room.CameraHost != string.Empty)
             .Select(room => room.Id)
+            .ToListAsync(cancellationToken);
+        var previousCameras = await db.RoomCameras.AsNoTracking()
+            .Select(camera => new { camera.RoomId, camera.Id })
             .ToListAsync(cancellationToken);
         var allRoomIds = await db.Rooms.AsNoTracking().Select(room => room.Id).ToArrayAsync(cancellationToken);
         // 教室将被整体删除，先把所有录像片段移入回收站，避免文件成为无主数据。
@@ -80,6 +83,10 @@ public sealed class ConfigTransferService(
         foreach (var roomId in previousCameraRoomIds)
         {
             await mediaMtx.RemovePathAsync(roomId, cancellationToken);
+        }
+        foreach (var camera in previousCameras)
+        {
+            await mediaMtx.RemovePathAsync(camera.RoomId, cancellationToken, camera.Id);
         }
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
@@ -94,6 +101,7 @@ public sealed class ConfigTransferService(
             await db.JoinSnapshots.ExecuteDeleteAsync(cancellationToken);
             await db.JoinMappings.ExecuteDeleteAsync(cancellationToken);
             await db.Controllers.ExecuteDeleteAsync(cancellationToken);
+            await db.RoomCameras.ExecuteDeleteAsync(cancellationToken);
             await db.Rooms.ExecuteDeleteAsync(cancellationToken);
             await db.Floors.ExecuteDeleteAsync(cancellationToken);
             await db.Buildings.ExecuteDeleteAsync(cancellationToken);
@@ -101,6 +109,7 @@ public sealed class ConfigTransferService(
             db.Buildings.AddRange(plan.Buildings);
             db.Floors.AddRange(plan.Floors);
             db.Rooms.AddRange(plan.Rooms);
+            db.RoomCameras.AddRange(plan.Cameras);
             db.Controllers.AddRange(plan.Controllers);
             db.JoinMappings.AddRange(plan.Joins);
             db.Schedules.AddRange(plan.Schedules);
@@ -151,11 +160,13 @@ public sealed class ConfigTransferService(
             plan.Controllers.Count,
             plan.Joins.Count,
             plan.Schedules.Count,
-            plan.ManualTasks.Count);
+            plan.ManualTasks.Count,
+            plan.Cameras.Count);
         logger.LogInformation(
-            "Configuration imported: {Buildings} buildings, {Rooms} rooms, {Controllers} controllers, {Joins} joins, {Schedules} schedules, {ManualTasks} manual tasks.",
+            "Configuration imported: {Buildings} buildings, {Rooms} rooms, {Cameras} cameras, {Controllers} controllers, {Joins} joins, {Schedules} schedules, {ManualTasks} manual tasks.",
             summary.BuildingCount,
             summary.RoomCount,
+            summary.CameraCount,
             summary.ControllerCount,
             summary.JoinCount,
             summary.ScheduleCount,

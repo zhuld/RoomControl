@@ -396,7 +396,25 @@ export const apiAnnotations: Record<string, ApiAnnotation> = {
   'PUT /api/rooms/{roomId}/camera': {
     group: 'rooms',
     summary: '配置教室摄像头',
-    description: '保存或清除教室摄像头的 RTSP 地址、用户名与密码。',
+    description: '兼容旧版单摄像头入口：保存或清除教室首个摄像头的 RTSP 地址、用户名与密码。',
+    permission: 'admin',
+  },
+  'POST /api/rooms/{roomId}/cameras': {
+    group: 'rooms',
+    summary: '添加教室摄像头',
+    description: '为指定教室新增一路网络摄像头，校验名称唯一并注册 MediaMTX 路径。',
+    permission: 'admin',
+  },
+  'PUT /api/rooms/{roomId}/cameras/{cameraId}': {
+    group: 'rooms',
+    summary: '更新教室摄像头',
+    description: '更新指定摄像头的名称、RTSP 地址与登录凭据；密码留空表示沿用已保存密码。',
+    permission: 'admin',
+  },
+  'DELETE /api/rooms/{roomId}/cameras/{cameraId}': {
+    group: 'rooms',
+    summary: '移除教室摄像头',
+    description: '移除指定摄像头配置并删除 MediaMTX 路径；教室其他摄像头不受影响。',
     permission: 'admin',
   },
 
@@ -423,6 +441,30 @@ export const apiAnnotations: Record<string, ApiAnnotation> = {
     group: 'camera',
     summary: '调用摄像头预置位',
     description: '调用摄像头 1–6 号预置位。',
+    permission: 'operator / admin',
+  },
+  'GET /api/rooms/{roomId}/cameras/{cameraId}/ptz-capability': {
+    group: 'camera',
+    summary: '检测指定摄像头 PTZ 能力',
+    description: '检测教室中指定摄像头是否支持 ONVIF 或海康 ISAPI PTZ；检测结果不缓存。',
+    permission: 'operator / admin',
+  },
+  'POST /api/rooms/{roomId}/cameras/{cameraId}/ptz': {
+    group: 'camera',
+    summary: '控制指定摄像头云台',
+    description: '按 direction 移动指定摄像头或停止移动；摄像头不支持 PTZ 时停止请求静默返回 204。',
+    permission: 'operator / admin',
+  },
+  'PUT /api/rooms/{roomId}/cameras/{cameraId}/ptz/presets/{presetId}': {
+    group: 'camera',
+    summary: '保存指定摄像头预置位',
+    description: '将指定摄像头当前位置保存到 1–6 号预置位。',
+    permission: 'operator / admin',
+  },
+  'POST /api/rooms/{roomId}/cameras/{cameraId}/ptz/presets/{presetId}/recall': {
+    group: 'camera',
+    summary: '调用指定摄像头预置位',
+    description: '调用指定摄像头 1–6 号预置位。',
     permission: 'operator / admin',
   },
   'GET /api/camera/recording-rooms': {
@@ -491,6 +533,12 @@ export const apiAnnotations: Record<string, ApiAnnotation> = {
     description: '为教室摄像头开始手动录像；重复启动返回 409。',
     permission: 'operator / admin',
   },
+  'POST /api/rooms/{roomId}/cameras/{cameraId}/recordings/start': {
+    group: 'camera',
+    summary: '从指定摄像头开始手动录像',
+    description: '以教室中指定摄像头为录制源开始手动录像；重复启动返回 409。',
+    permission: 'operator / admin',
+  },
   'POST /api/rooms/{roomId}/camera/recordings/stop': {
     group: 'camera',
     summary: '停止手动录像',
@@ -525,6 +573,18 @@ export const apiAnnotations: Record<string, ApiAnnotation> = {
     group: 'camera',
     summary: '关闭 WebRTC 播放会话',
     description: '关闭本人创建的 WHEP 播放会话，管理员可关闭任意会话。',
+    permission: 'operator / admin',
+  },
+  'POST /api/rooms/{roomId}/cameras/{cameraId}/whep': {
+    group: 'camera',
+    summary: '建立指定摄像头 WebRTC 播放会话',
+    description: '同源 WHEP 代理：转发指定摄像头的 SDP offer 到 MediaMTX，并返回 SDP answer 与本机会话地址。',
+    permission: 'operator / admin',
+  },
+  'DELETE /api/rooms/{roomId}/cameras/{cameraId}/whep/{sessionId}': {
+    group: 'camera',
+    summary: '关闭指定摄像头 WebRTC 播放会话',
+    description: '关闭本人创建的指定摄像头 WHEP 播放会话，管理员可关闭任意会话。',
     permission: 'operator / admin',
   },
 

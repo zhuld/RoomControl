@@ -161,7 +161,17 @@
 | POST | `/api/rooms` | admin | 创建教室 |
 | PUT | `/api/rooms/{roomId}` | admin | 更新教室名称与位置 |
 | DELETE | `/api/rooms/{roomId}` | admin | 删除教室及其中控 |
-| PUT | `/api/rooms/{roomId}/camera` | admin | 配置或清除教室网络摄像头 |
+| PUT | `/api/rooms/{roomId}/camera` | admin | 兼容旧版：配置或清除教室首个网络摄像头 |
+| POST | `/api/rooms/{roomId}/cameras` | admin | 为教室添加一路网络摄像头 |
+| PUT | `/api/rooms/{roomId}/cameras/{cameraId}` | admin | 更新指定网络摄像头 |
+| DELETE | `/api/rooms/{roomId}/cameras/{cameraId}` | admin | 移除指定网络摄像头 |
+| GET | `/api/rooms/{roomId}/cameras/{cameraId}/ptz-capability` | operator / admin | 检测指定摄像头 PTZ 能力 |
+| POST | `/api/rooms/{roomId}/cameras/{cameraId}/ptz` | operator / admin | 移动或停止指定摄像头 |
+| PUT | `/api/rooms/{roomId}/cameras/{cameraId}/ptz/presets/{presetId}` | operator / admin | 保存指定摄像头预置位 |
+| POST | `/api/rooms/{roomId}/cameras/{cameraId}/ptz/presets/{presetId}/recall` | operator / admin | 调用指定摄像头预置位 |
+| POST | `/api/rooms/{roomId}/cameras/{cameraId}/recordings/start` | operator / admin | 从指定摄像头开始手动录像 |
+| POST | `/api/rooms/{roomId}/cameras/{cameraId}/whep` | operator / admin | 建立指定摄像头 WebRTC 播放会话 |
+| DELETE | `/api/rooms/{roomId}/cameras/{cameraId}/whep/{sessionId}` | operator / admin | 关闭指定摄像头 WebRTC 播放会话 |
 | GET | `/api/rooms/{roomId}/camera/ptz-capability` | operator / admin | 自动检查 ONVIF 或海康 ISAPI PTZ 能力 |
 | POST | `/api/rooms/{roomId}/camera/ptz` | operator / admin | 通过 ONVIF 或海康 ISAPI 移动或停止摄像头 |
 | PUT | `/api/rooms/{roomId}/camera/ptz/presets/{presetId}` | operator / admin | 保存摄像头预置位 1–6 |
@@ -613,7 +623,7 @@
 - `stateSnapshot.digitalValue` 为 `false` 表示低电平/关闭；从未上报过的 Join 同样返回 `false`，`lastReportedAtUtc` 为 `null`。
 - 未配置使能 Join（`enableJoinNumber <= 0`）时 `enableSnapshot` 为 `null`。
 - 未接入中控的教室 `controller` 为 `null`。
-- 未接入网络摄像头的教室 `camera` 为 `null`；接口返回 RTSP URL、用户名与 MediaMTX WebRTC 播放地址，不返回摄像头密码。
+- 未接入网络摄像头的教室 `camera` 为 `null`，`cameras` 为空数组；`cameras` 列出教室内全部摄像头，`camera` 保留为首个摄像头兼容旧版。接口返回 RTSP URL、用户名与 MediaMTX WebRTC 播放地址，不返回摄像头密码。
 - 教室按名称升序返回；分组与排序由前端完成。
 - `stateEpoch` 标识服务端本次进程的状态流；`stateVersion` 是该教室最近一次推送的版本号。两者与 SignalR 事件中的同名字段对应。
 
@@ -1410,8 +1420,8 @@
 
 - 教室与任务目标均以**名称**引用，不含数据库 ID，因此可以导入到另一个实例。
 - `rooms[].controller.joins` 的数组顺序即控制台按钮顺序。
-- `rooms[].camera` 只包含已接入摄像头的教室；`password` 默认脱敏为 `null`，传入 `includeSecrets=true` 时才返回明文密码。
-- 新版摄像头配置使用 `rtspUrl`；仍可导入旧版 `host`、`channel`、`stream` 字段并转换为海康常见 RTSP 路径。
+- `rooms[].camera` 为首个摄像头兼容字段，`rooms[].cameras` 列出该教室的全部摄像头并带 `name`；未接入摄像头的教室两者均为 `null` / 省略。`password` 默认脱敏为 `null`，传入 `includeSecrets=true` 时才返回明文密码。
+- 新版摄像头配置使用 `rtspUrl`；仍可导入仅含 `camera` 的旧版文档及 `host`、`channel`、`stream` 字段并转换为海康常见 RTSP 路径。
 - `schedules` 表示任务**组**：每条记录对应共享 `groupId` 的同一计划，`targets` 列出覆盖的教室控制点；组内全部目标启用时 `enabled` 为 `true`。
 - 无法解析控制点的旧任务目标不会写入导出文件。
 
@@ -1428,7 +1438,7 @@
 - 响应为导入后的数量摘要：
 
 ```json
-{ "buildingCount": 1, "roomCount": 2, "controllerCount": 2, "joinCount": 2, "scheduleCount": 2, "manualTaskCount": 1 }
+{ "buildingCount": 1, "roomCount": 2, "controllerCount": 2, "joinCount": 2, "scheduleCount": 2, "manualTaskCount": 1, "cameraCount": 2 }
 ```
 
 导入写入一条 `configuration` 分类的操作记录（动作「导入配置」）；界面上需管理员二次确认后才会提交。
@@ -1542,16 +1552,19 @@
 | `floor` | string | 楼层名称快照（≤ 60） |
 | `stateEpoch` | string | 服务端进程的状态流标识；重启后变化 |
 | `stateVersion` | int | 该教室最近一次状态推送的版本号，没有推送过时为 `0` |
-| `camera` | object \| null | 可选网络摄像头（见下），未接入时为 `null` |
+| `camera` | object \| null | 首个网络摄像头（见下），未接入时为 `null` |
+| `cameras` | array | 教室内接入的全部网络摄像头（`RoomCamera` 列表） |
 | `controller` | object \| null | 唯一中控连接 |
 
 ### RoomCamera
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `id` | guid | 摄像头主键；旧版兼容数据的 `camera` 视图可能为空 GUID |
+| `name` | string | 摄像头名称（同一教室内唯一） |
 | `cameraRtspUrl` | string | RTSP 地址（不含认证信息）；仅管理员返回，其他角色为空串 |
 | `cameraUsername` | string | 登录用户名（≤ 120）；仅管理员返回，其他角色为空串 |
-| `cameraWebRtcUrl` | string | 同源 WHEP 播放代理地址 `/api/rooms/{roomId}/camera/whep` |
+| `cameraWebRtcUrl` | string | 同源 WHEP 播放代理地址；`cameras[]` 中为 `/api/rooms/{roomId}/cameras/{cameraId}/whep`，旧版 `camera` 为 `/api/rooms/{roomId}/camera/whep` |
 
 密码只保存不返回，因此响应中没有密码字段。中控 `host`、`port`、`ipid` 同样仅管理员返回。
 

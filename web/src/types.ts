@@ -500,6 +500,10 @@ export interface ControllerTrafficEntry {
 
 // RTSP 摄像头的连接参数；接口不返回密码，画面由 MediaMTX 以 WebRTC 提供。
 export interface RoomCamera {
+  // 摄像头唯一标识（旧版兼容数据可能为空）。
+  id?: string
+  // 摄像头显示名称（同一教室内唯一；旧版兼容数据可能为空）。
+  name?: string
   // 摄像头 RTSP 地址（仅管理员返回，其他角色为空串）。
   cameraRtspUrl: string
   // 摄像头认证用户名（仅管理员返回，其他角色为空串）。
@@ -559,8 +563,10 @@ export interface Room {
   stateEpoch?: string
   // 当前实时推送的状态版本号。
   stateVersion?: number
-  // 摄像头配置；未接入时为 null。
+  // 首个摄像头配置；未接入时为 null（兼容旧版接口字段）。
   camera: RoomCamera | null
+  // 教室内接入的全部摄像头；旧版接口或测试数据可能不含该字段。
+  cameras?: RoomCamera[]
   // 中控配置与实时状态；未接入时为 null。
   controller: ControllerInfo | null
 }

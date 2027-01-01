@@ -99,12 +99,10 @@ internal static class PublicEndpoints
                 IPAddress.TryParse(request.Ip, out var sourceIp) &&
                 IPAddress.IsLoopback(sourceIp);
             // 同时校验请求动作/协议、路径格式及教室摄像头配置，任一不满足都按未授权处理。
+            // 路径支持传统 room-{房间Id} 与多摄像头 room-{房间Id}-camera-{摄像头Id} 两种形式。
             if (!(isWebRtcRead || isLocalRtspRelayRead) ||
-                !TryGetRoomId(request.Path, out var roomId) ||
-                !await db.Rooms.AsNoTracking().AnyAsync(
-                    room => room.Id == roomId &&
-                        (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0),
-                    cancellationToken))
+                !TryGetRoomAndCameraIds(request.Path, out var roomId, out var cameraId) ||
+                !await IsAuthorizedCameraPathAsync(db, roomId, cameraId, cancellationToken))
             {
                 return Results.Unauthorized();
             }
@@ -169,13 +167,45 @@ internal static class PublicEndpoints
         return app;
     }
 
-    /// <summary>解析 MediaMTX 路径名 <c>room-{Guid:N}</c> 中的教室 Id，格式不符时返回 <c>false</c> 而不抛异常。</summary>
-    private static bool TryGetRoomId(string? path, out Guid roomId)
+    /// <summary>解析 MediaMTX 路径名中的教室 Id 与可选摄像头 Id，格式不符时返回 <c>false</c> 而不抛异常。</summary>
+    private static bool TryGetRoomAndCameraIds(string? path, out Guid roomId, out Guid? cameraId)
     {
         roomId = Guid.Empty;
-        return path is not null &&
-            path.StartsWith("room-", StringComparison.Ordinal) &&
-            Guid.TryParseExact(path.AsSpan("room-".Length), "N", out roomId);
+        cameraId = null;
+        if (path is null || !path.StartsWith("room-", StringComparison.Ordinal))
+            return false;
+        var rest = path.AsSpan("room-".Length);
+        // 传统路径：room-{32位教室Id}。
+        if (rest.Length == 32 && Guid.TryParseExact(rest, "N", out roomId))
+            return true;
+        // 多摄像头路径：room-{32位教室Id}-camera-{32位摄像头Id}。
+        const string marker = "-camera-";
+        if (rest.Length == 32 + marker.Length + 32 &&
+            Guid.TryParseExact(rest[..32], "N", out roomId) &&
+            rest.Slice(32, marker.Length).SequenceEqual(marker) &&
+            Guid.TryParseExact(rest[(32 + marker.Length)..], "N", out var parsedCameraId))
+        {
+            cameraId = parsedCameraId;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>校验路径对应的教室或摄像头确实配置了可用 RTSP 地址。</summary>
+    private static async Task<bool> IsAuthorizedCameraPathAsync(
+        ControlDbContext db, Guid roomId, Guid? cameraId, CancellationToken cancellationToken)
+    {
+        if (cameraId is { } id)
+        {
+            return await db.RoomCameras.AsNoTracking().AnyAsync(
+                camera => camera.Id == id && camera.RoomId == roomId && camera.RtspUrl != string.Empty,
+                cancellationToken);
+        }
+        return await db.Rooms.AsNoTracking().AnyAsync(
+            room => room.Id == roomId &&
+                ((room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0) ||
+                 db.RoomCameras.Any(camera => camera.RoomId == roomId && camera.RtspUrl != string.Empty)),
+            cancellationToken);
     }
 
     /// <summary>MediaMTX 鉴权回调提交的请求体，包含用户名密码或查询串中的播放令牌及目标路径/动作。</summary>

@@ -49,10 +49,12 @@ public interface IMediaService
     /// <param name="ownerUserId">录像归属用户主键。</param>
     /// <param name="relayToken">服务端签发的录像中转读取令牌，写入 MediaMTX 录像源地址用于鉴权回调校验。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="cameraId">指定录制源摄像头；为空时使用教室传统单摄像头配置。</param>
     /// <returns>启动后的教室录制状态。</returns>
     /// <remarks>教室不存在或未配置摄像头抛出 <see cref="KeyNotFoundException"/>；已在录制抛出 <see cref="ConflictException"/>。</remarks>
     Task<CameraRecordingStatusResponse> StartAsync(
-        Guid roomId, string actor, Guid ownerUserId, string relayToken, CancellationToken cancellationToken);
+        Guid roomId, string actor, Guid ownerUserId, string relayToken, CancellationToken cancellationToken,
+        Guid? cameraId = null);
 
     /// <summary>停止教室当前录像会话，扫描分段并完成会话。</summary>
     /// <param name="roomId">教室主键。</param>

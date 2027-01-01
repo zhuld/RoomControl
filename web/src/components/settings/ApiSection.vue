@@ -11,7 +11,6 @@ import {
 } from '../../lib/openapi'
 import { showToast } from '../../lib/toast'
 import EmptyState from '../ui/EmptyState.vue'
-import StatusPill from '../ui/StatusPill.vue'
 import UiIcon from '../ui/UiIcon.vue'
 
 // API 接口页：读取服务端 OpenAPI 文档，完整列出全部接口并叠加中文注释。

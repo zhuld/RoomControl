@@ -24,7 +24,7 @@
 ## 1. 维护方式
 
 - 首次启动时由 [DatabaseInitializer.cs](../backend/RoomControl.Api/Data/DatabaseInitializer.cs) 调用 EF Core `EnsureCreated` 创建核心库，并由启动或部署初始化流程创建独立媒体库。媒体库默认位于核心数据库同目录，文件名为 `roomcontrol.media.db`，可通过 `ConnectionStrings:Media` 覆盖。媒体库默认由独立 `RoomControl.Media.Host` 进程独占写入；设置 `MediaHost:Mode=InProcess` 时改由 API 进程写入。
-- 已有数据库会校验表和列。仅对已知的录像回收站及录像归属旧结构，启动时先创建 SQLite 一致性备份，再以事务升级；备份或升级失败则拒绝启动。旧录像和回收站记录的账号 ID 不作推断，仅管理员可处理。其他未知结构仍明确报错。
+- 已有数据库会校验表和列。仅对已知的录像回收站、录像归属及多摄像头表旧结构，启动时先创建 SQLite 一致性备份，再以事务升级（旧版教室摄像头字段会迁移到 `RoomCameras`）；备份或升级失败则拒绝启动。旧录像和回收站记录的账号 ID 不作推断，仅管理员可处理。其他未知结构仍明确报错。
 - 启动时将旧核心库内的录像会话、分段、回收站和回收站保留设置一次性复制到媒体库，并校验记录数后提交迁移标记。旧库中的三张录像表暂时保留为只读回滚来源；运行时的新媒体操作只写媒体库，禁止双写。
 - `Rooms`、`JoinMappings`、`ManualTasks` 带 `Version` 乐观并发列：更新时由 `ControlDbContext.SaveChanges` 自动递增，EF 以旧版本作为 `WHERE` 条件；版本落后返回 `409`。
 - 表名由 EF 按 `DbSet` 复数化生成（如 `Schedules`、`ManualTaskTargets`）；列名为 PascalCase。
@@ -36,7 +36,8 @@
 | --- | --- | --- |
 | `Buildings` | `Building` | 楼栋选项（含显示顺序） |
 | `Floors` | `Floor` | 楼层选项（归属楼栋） |
-| `Rooms` | `Room` | 教室 |
+| `Rooms` | `Room` | 教室（保留旧版单摄像头兼容字段） |
+| `RoomCameras` | `RoomCamera` | 教室接入的多路网络摄像头 |
 | `Controllers` | `Controller` | 教室接入的中控设备与连接配置 |
 | `JoinMappings` | `JoinMapping` | 控制点（界面按钮 ↔ Join 映射） |
 | `JoinSnapshots` | `JoinSnapshot` | 设备最近一次上报的 Join 值 |
@@ -53,7 +54,7 @@
 | `CameraRecordingSegments` | `CameraRecordingSegment` | 单次录像包含的媒体分段 |
 | `TrashedRecordingSegments` | `TrashedRecordingSegment` | 已删除录像的文件路径、教室与会话快照及删除时间 |
 
-共 18 张表。
+共 19 张表。
 
 迁移后核心库中的三张录像表仅用于兼容和回滚，不是当前录像数据的事实来源。录像与分段、回收站、回收站保留设置及迁移标记存放于独立媒体库；媒体库中的 `RoomId` 为不带外键的核心房间标识。
 

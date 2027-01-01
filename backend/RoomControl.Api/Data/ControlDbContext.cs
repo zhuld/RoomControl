@@ -10,6 +10,8 @@ public sealed class ControlDbContext(
 {
     /// <summary>教室及其摄像头配置。</summary>
     public DbSet<Room> Rooms => Set<Room>();
+    /// <summary>教室接入的网络摄像头。</summary>
+    public DbSet<RoomCamera> RoomCameras => Set<RoomCamera>();
     /// <summary>中控设备及其网络连接配置。</summary>
     public DbSet<Controller> Controllers => Set<Controller>();
     /// <summary>中控下的控制点 Join 映射。</summary>
@@ -101,6 +103,23 @@ public sealed class ControlDbContext(
             .WithOne(controller => controller.Room)
             .HasForeignKey<Controller>(controller => controller.RoomId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // 删除教室时级联删除其全部摄像头；同一教室内摄像头名称唯一。
+        modelBuilder.Entity<RoomCamera>()
+            .HasOne(camera => camera.Room)
+            .WithMany(room => room.Cameras)
+            .HasForeignKey(camera => camera.RoomId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RoomCamera>()
+            .HasIndex(camera => new { camera.RoomId, camera.Name })
+            .IsUnique();
+        modelBuilder.Entity<RoomCamera>()
+            .HasIndex(camera => new { camera.RoomId, camera.SortOrder });
+        modelBuilder.Entity<RoomCamera>().Property(camera => camera.Name).HasMaxLength(Limits.MaxNameLength);
+        modelBuilder.Entity<RoomCamera>().Property(camera => camera.Host).HasMaxLength(Limits.MaxHostLength);
+        modelBuilder.Entity<RoomCamera>().Property(camera => camera.Username).HasMaxLength(Limits.MaxCameraUsernameLength);
+        modelBuilder.Entity<RoomCamera>().Property(camera => camera.Password).HasMaxLength(Limits.MaxCameraPasswordCipherLength);
+        modelBuilder.Entity<RoomCamera>().Property(camera => camera.RtspUrl).HasMaxLength(Limits.MaxCameraRtspUrlLength);
 
         modelBuilder.Entity<Floor>()
             .HasOne(floor => floor.Building)

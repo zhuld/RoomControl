@@ -23,9 +23,44 @@ internal static class RoomCameraWhepEndpoints
     /// <summary>注册摄像头 WebRTC 同源代理端点。</summary>
     public static IEndpointRouteBuilder MapCameraWhepEndpoints(this IEndpointRouteBuilder api)
     {
-        // POST /api/rooms/{roomId}/camera/whep：创建 MediaMTX WHEP 会话，返回 SDP answer 与本地会话 Location。
-        api.MapPost("/rooms/{roomId:guid}/camera/whep", OpenAsync)
+        // POST /api/rooms/{roomId}/camera/whep：创建教室首个摄像头的 MediaMTX WHEP 会话。
+        api.MapPost("/rooms/{roomId:guid}/camera/whep", (
+                Guid roomId,
+                HttpContext httpContext,
+                ControlDbContext db,
+                ICameraSecretProtector secretProtector,
+                MediaMtxClient mediaMtx,
+                MediaMtxPlaybackTokenStore playbackTokens,
+                CameraWhepSessionStore sessions,
+                ClaimsPrincipal user,
+                ILoggerFactory loggerFactory,
+                CancellationToken cancellationToken) =>
+                OpenAsync(roomId, null, httpContext, db, secretProtector, mediaMtx, playbackTokens, sessions,
+                    user, loggerFactory, cancellationToken))
             .WithSummary("建立摄像头 WebRTC 播放会话")
+            .Produces(StatusCodes.Status201Created)
+            .Produces<CameraPlaybackErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<CameraPlaybackErrorResponse>(StatusCodes.Status404NotFound)
+            .Produces<CameraPlaybackErrorResponse>(StatusCodes.Status503ServiceUnavailable)
+            .Produces<CameraPlaybackErrorResponse>(StatusCodes.Status504GatewayTimeout)
+            .RequireAuthorization("OperatorOrAdmin");
+
+        // POST /api/rooms/{roomId}/cameras/{cameraId}/whep：创建指定摄像头的 MediaMTX WHEP 会话。
+        api.MapPost("/rooms/{roomId:guid}/cameras/{cameraId:guid}/whep", (
+                Guid roomId,
+                Guid cameraId,
+                HttpContext httpContext,
+                ControlDbContext db,
+                ICameraSecretProtector secretProtector,
+                MediaMtxClient mediaMtx,
+                MediaMtxPlaybackTokenStore playbackTokens,
+                CameraWhepSessionStore sessions,
+                ClaimsPrincipal user,
+                ILoggerFactory loggerFactory,
+                CancellationToken cancellationToken) =>
+                OpenAsync(roomId, cameraId, httpContext, db, secretProtector, mediaMtx, playbackTokens, sessions,
+                    user, loggerFactory, cancellationToken))
+            .WithSummary("建立指定摄像头 WebRTC 播放会话")
             .Produces(StatusCodes.Status201Created)
             .Produces<CameraPlaybackErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<CameraPlaybackErrorResponse>(StatusCodes.Status404NotFound)
@@ -39,12 +74,19 @@ internal static class RoomCameraWhepEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .RequireAuthorization("OperatorOrAdmin");
 
+        // DELETE /api/rooms/{roomId}/cameras/{cameraId}/whep/{sessionId}：关闭指定摄像头播放会话。
+        api.MapDelete("/rooms/{roomId:guid}/cameras/{cameraId:guid}/whep/{sessionId}", CloseAsync)
+            .WithSummary("关闭指定摄像头 WebRTC 播放会话")
+            .Produces(StatusCodes.Status204NoContent)
+            .RequireAuthorization("OperatorOrAdmin");
+
         return api;
     }
 
     /// <summary>校验教室与摄像头配置、同步 MediaMTX 路径并转发 SDP offer，所有失败都以中文 JSON 返回。</summary>
     private static async Task<IResult> OpenAsync(
         Guid roomId,
+        Guid? cameraId,
         HttpContext httpContext,
         ControlDbContext db,
         ICameraSecretProtector secretProtector,
@@ -57,6 +99,7 @@ internal static class RoomCameraWhepEndpoints
     {
         var logger = loggerFactory.CreateLogger("CameraWhep");
         var room = await db.Rooms.AsNoTracking()
+            .Include(item => item.Cameras)
             .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken);
         if (room is null)
         {
@@ -64,9 +107,21 @@ internal static class RoomCameraWhepEndpoints
                 "room_not_found", "教室不存在，可能已被删除。", false), StatusCodes.Status404NotFound);
         }
 
-        var rtspUrl = room.CameraRtspUrl.Length > 0
-            ? room.CameraRtspUrl
-            : RoomCameraConfig.LegacyRtspUrl(room.CameraHost, room.CameraChannel, room.CameraStream);
+        RoomCamera? camera = null;
+        if (cameraId is { } id)
+        {
+            camera = room.Cameras.SingleOrDefault(item => item.Id == id);
+            if (camera is null)
+            {
+                return ErrorResult(new CameraPlaybackErrorResponse(
+                    "camera_not_found", "摄像头不存在，可能已被删除。", false), StatusCodes.Status404NotFound);
+            }
+        }
+        else
+        {
+            camera = RoomCameraResolver.First(room);
+        }
+        var rtspUrl = RoomCameraResolver.ResolveRtspUrl(room, camera);
         if (rtspUrl.Length == 0)
         {
             return ErrorResult(new CameraPlaybackErrorResponse(
@@ -95,15 +150,16 @@ internal static class RoomCameraWhepEndpoints
             await mediaMtx.SetPathAsync(
                 room.Id,
                 rtspUrl,
-                room.CameraUsername,
-                secretProtector.Unprotect(room.CameraPassword),
-                cancellationToken);
+                RoomCameraResolver.ResolveUsername(room, camera),
+                secretProtector.Unprotect(RoomCameraResolver.ResolvePassword(room, camera)),
+                cancellationToken,
+                cameraId);
             var playbackToken = playbackTokens.Issue(room.Id, parsedUserId, securityStamp);
             MediaMtxWhepResult whep;
             try
             {
                 whep = await mediaMtx.CreateWhepSessionAsync(
-                    room.Id, offerSdp, playbackToken, cancellationToken);
+                    room.Id, offerSdp, playbackToken, cancellationToken, cameraId);
             }
             catch
             {
@@ -163,7 +219,9 @@ internal static class RoomCameraWhepEndpoints
                         true), StatusCodes.Status429TooManyRequests);
                 }
 
-                httpContext.Response.Headers.Location = $"/api/rooms/{roomId}/camera/whep/{sessionId}";
+                httpContext.Response.Headers.Location = cameraId is { } locationCameraId
+                    ? $"/api/rooms/{roomId}/cameras/{locationCameraId}/whep/{sessionId}"
+                    : $"/api/rooms/{roomId}/camera/whep/{sessionId}";
             }
 
             return Results.Text(whep.AnswerSdp, "application/sdp", Encoding.UTF8, StatusCodes.Status201Created);
