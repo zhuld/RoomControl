@@ -1,0 +1,10 @@
+api: yes
+apiAddress: 127.0.0.1:9997
+rtspAddress: 127.0.0.1:8554
+authMethod: http
+authHTTPAddress: http://127.0.0.1:5000/internal/mediamtx/auth
+webrtc: yes
+webrtcAddress: 0.0.0.0:8889
+webrtcLocalUDPAddress: :8189
+moq: no
+paths: {}
