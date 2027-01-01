@@ -40,14 +40,14 @@ public sealed class CameraPtzClient(OnvifPtzClient onvif, IsapiPtzClient isapi, 
     /// <param name="save">为 <c>true</c> 时保存到预置位；为 <c>false</c> 时转到该预置位。</param>
     /// <exception cref="ArgumentException">预置位编号不在 1–6 范围内，或摄像头未检测到受支持的 PTZ 协议。</exception>
     public async Task PresetAsync(string host, string rtspUrl, int legacyChannel, string username, string password,
-        int presetId, bool save, CancellationToken cancellationToken)
+        string roomName, int presetId, bool save, CancellationToken cancellationToken)
     {
         if (presetId is < 1 or > 6) throw new ArgumentException("预置位编号必须为 1–6。");
         var protocol = await ResolveAsync(host, rtspUrl, legacyChannel, username, password, cancellationToken);
         if (protocol == Protocol.Onvif)
-            await onvif.PresetAsync(host, username, password, presetId, save, cancellationToken);
+            await onvif.PresetAsync(host, username, password, roomName, presetId, save, cancellationToken);
         else if (protocol == Protocol.Isapi)
-            await isapi.PresetAsync(host, Channel(rtspUrl, legacyChannel), username, password, presetId, save, cancellationToken);
+            await isapi.PresetAsync(host, Channel(rtspUrl, legacyChannel), username, password, roomName, presetId, save, cancellationToken);
         else
             throw new ArgumentException("该摄像头未检测到支持的 PTZ 能力。");
     }

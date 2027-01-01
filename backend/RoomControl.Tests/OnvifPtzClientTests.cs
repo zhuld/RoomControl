@@ -138,6 +138,47 @@ public sealed class OnvifPtzClientTests
         Assert.Equal(1, callCount);
     }
 
+    [Fact]
+    public async Task SupportsPtzAsync_RejectsHttpEndpointUnlessExplicitlyAllowed()
+    {
+        using var rejecting = new OnvifPtzClient(new StubHandler((request, _) =>
+            Task.FromResult(SoapResponse("""
+                <s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl">
+                  <s:Body><tds:GetCapabilitiesResponse><tds:Capabilities>
+                    <tds:Media><tds:XAddr>http://192.168.1.64/onvif/media_service</tds:XAddr></tds:Media>
+                    <tds:PTZ><tds:XAddr>http://192.168.1.64/onvif/ptz_service</tds:XAddr></tds:PTZ>
+                  </tds:Capabilities></tds:GetCapabilitiesResponse></s:Body>
+                </s:Envelope>
+                """))), allowInsecureHttp: false);
+
+        await Assert.ThrowsAsync<CameraUnavailableException>(() =>
+            rejecting.SupportsPtzAsync("192.168.1.64", "", "", CancellationToken.None));
+
+        using var compat = new OnvifPtzClient(new StubHandler((request, _) =>
+        {
+            Assert.Equal("http", request.RequestUri!.Scheme);
+            var response = request.RequestUri.AbsolutePath switch
+            {
+                "/onvif/device_service" => """
+                    <s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl">
+                      <s:Body><tds:GetCapabilitiesResponse><tds:Capabilities>
+                        <tds:Media><tds:XAddr>http://192.168.1.64/onvif/media_service</tds:XAddr></tds:Media>
+                        <tds:PTZ><tds:XAddr>http://192.168.1.64/onvif/ptz_service</tds:XAddr></tds:PTZ>
+                      </tds:Capabilities></tds:GetCapabilitiesResponse></s:Body>
+                    </s:Envelope>
+                    """,
+                _ => """
+                    <s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">
+                      <s:Body><Profiles token="profile"><PTZConfiguration /></Profiles></s:Body>
+                    </s:Envelope>
+                    """
+            };
+            return Task.FromResult(SoapResponse(response));
+        }), allowInsecureHttp: true);
+
+        Assert.True(await compat.SupportsPtzAsync("192.168.1.64", "", "", CancellationToken.None));
+    }
+
     [Theory]
     [InlineData(1)]
     /// <summary>执行Preset Async_Uses Stored Opaque Token For Recall And Overwrite的具体处理。</summary>
@@ -160,7 +201,7 @@ public sealed class OnvifPtzClientTests
                 "/onvif/device_service" => "<Envelope><Media><XAddr>http://192.168.1.64/media</XAddr></Media><PTZ><XAddr>http://192.168.1.64/ptz</XAddr></PTZ></Envelope>",
                 "/media" => "<Envelope><Profiles token=\"profile\"><PTZConfiguration /></Profiles></Envelope>",
                 _ when document.Descendants().Any(element => element.Name.LocalName == "GetPresets") =>
-                    $"<Envelope><GetPresetsResponse><Preset token=\"opaque-token\"><Name>RoomControl {presetId}</Name></Preset></GetPresetsResponse></Envelope>",
+                    $"<Envelope><GetPresetsResponse><Preset token=\"opaque-token\"><Name>A101 {presetId}</Name></Preset></GetPresetsResponse></Envelope>",
                 _ when document.Descendants().Any(element => element.Name.LocalName == "SetPreset") =>
                     "<Envelope><SetPresetResponse><PresetToken>opaque-token</PresetToken></SetPresetResponse></Envelope>",
                 _ => "<Envelope><GotoPresetResponse /></Envelope>"
@@ -168,8 +209,8 @@ public sealed class OnvifPtzClientTests
             return SoapResponse(response);
         }));
 
-        await client.PresetAsync("192.168.1.64", "", "", presetId, false, CancellationToken.None);
-        await client.PresetAsync("192.168.1.64", "", "", presetId, true, CancellationToken.None);
+        await client.PresetAsync("192.168.1.64", "", "", "A101", presetId, false, CancellationToken.None);
+        await client.PresetAsync("192.168.1.64", "", "", "A101", presetId, true, CancellationToken.None);
 
         // recall：保存recall值。
         var recall = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "GotoPreset"));
@@ -177,7 +218,38 @@ public sealed class OnvifPtzClientTests
         var save = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "SetPreset"));
         Assert.Contains(recall.Descendants(), e => e.Name.LocalName == "PresetToken" && e.Value == "opaque-token");
         Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetToken" && e.Value == "opaque-token");
-        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == $"RoomControl {presetId}");
+        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == $"A101 {presetId}");
+    }
+
+    [Theory]
+    [InlineData("RoomControl 4", "opaque-token")]
+    [InlineData("其他预置位", "4")]
+    public async Task PresetAsync_DoesNotMatchLegacyNameOrNumericToken(string name, string token)
+    {
+        var commands = new List<XDocument>();
+        using var client = new OnvifPtzClient(new StubHandler(async (request, cancellationToken) =>
+        {
+            var document = XDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            commands.Add(document);
+            var response = request.RequestUri!.AbsolutePath switch
+            {
+                "/onvif/device_service" => "<Envelope><Media><XAddr>http://192.168.1.64/media</XAddr></Media><PTZ><XAddr>http://192.168.1.64/ptz</XAddr></PTZ></Envelope>",
+                "/media" => "<Envelope><Profiles token=\"profile\"><PTZConfiguration /></Profiles></Envelope>",
+                _ when document.Descendants().Any(e => e.Name.LocalName == "GetPresets") =>
+                    $"<Envelope><GetPresetsResponse><Preset token=\"{token}\"><Name>{name}</Name></Preset></GetPresetsResponse></Envelope>",
+                _ => "<Envelope><SetPresetResponse><PresetToken>new-token</PresetToken></SetPresetResponse></Envelope>"
+            };
+            return SoapResponse(response);
+        }));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.PresetAsync("192.168.1.64", "", "", "A101", 4, false, CancellationToken.None));
+        Assert.DoesNotContain(commands, document => document.Descendants().Any(e => e.Name.LocalName == "GotoPreset"));
+
+        await client.PresetAsync("192.168.1.64", "", "", "A101", 4, true, CancellationToken.None);
+        var save = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "SetPreset"));
+        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == "A101 4");
+        Assert.DoesNotContain(save.Descendants(), e => e.Name.LocalName == "PresetToken");
     }
 
     /// <summary>执行Preset Async_Creates Missing Slot And Rejects Missing Recall的具体处理。</summary>
@@ -204,11 +276,11 @@ public sealed class OnvifPtzClientTests
             return SoapResponse(response);
         }));
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            client.PresetAsync("192.168.1.64", "", "", 4, false, CancellationToken.None));
-        await client.PresetAsync("192.168.1.64", "", "", 4, true, CancellationToken.None);
+            client.PresetAsync("192.168.1.64", "", "", "A101", 4, false, CancellationToken.None));
+        await client.PresetAsync("192.168.1.64", "", "", "A101", 4, true, CancellationToken.None);
         // save：保存save值。
         var save = commands.Single(document => document.Descendants().Any(e => e.Name.LocalName == "SetPreset"));
-        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == "RoomControl 4");
+        Assert.Contains(save.Descendants(), e => e.Name.LocalName == "PresetName" && e.Value == "A101 4");
         Assert.DoesNotContain(save.Descendants(), e => e.Name.LocalName == "PresetToken");
     }
 
@@ -228,13 +300,13 @@ public sealed class OnvifPtzClientTests
             {
                 "/onvif/device_service" => "<Envelope><Media><XAddr>http://192.168.1.64/media</XAddr></Media><PTZ><XAddr>http://192.168.1.64/ptz</XAddr></PTZ></Envelope>",
                 "/media" => "<Envelope><Profiles token=\"profile\"><PTZConfiguration /></Profiles></Envelope>",
-                _ => "<Envelope><GetPresetsResponse><Preset token=\"a\"><Name>RoomControl 1</Name></Preset><Preset token=\"b\"><Name>RoomControl 1</Name></Preset></GetPresetsResponse></Envelope>"
+                _ => "<Envelope><GetPresetsResponse><Preset token=\"a\"><Name>A101 1</Name></Preset><Preset token=\"b\"><Name>A101 1</Name></Preset></GetPresetsResponse></Envelope>"
             };
             if (document.Descendants().Any(e => e.Name.LocalName == "SetPreset")) writes++;
             return SoapResponse(response);
         }));
         await Assert.ThrowsAsync<CameraUnavailableException>(() =>
-            client.PresetAsync("192.168.1.64", "", "", 1, true, CancellationToken.None));
+            client.PresetAsync("192.168.1.64", "", "", "A101", 1, true, CancellationToken.None));
         Assert.Equal(0, writes);
     }
 

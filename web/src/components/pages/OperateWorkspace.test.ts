@@ -1,6 +1,7 @@
-import { createSSRApp, h } from 'vue'
+import { createSSRApp, h, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as ptzCapability from '../../composables/useCameraPtzCapability'
 import type { MediaMtxState, Room } from '../../types'
 import OperateWorkspace from './OperateWorkspace.vue'
 
@@ -104,6 +105,21 @@ function renderWorkspace(mediaMtxState: MediaMtxState, selectedRoom: Room = room
 }
 
 describe('视频服务状态', () => {
+  it.each([true, false])('仅在支持云台时显示控制按钮：%s', async (supported) => {
+    const spy = vi.spyOn(ptzCapability, 'useCameraPtzCapability').mockReturnValue({
+      supported: ref(supported),
+      probe: vi.fn().mockResolvedValue(false),
+      reset: vi.fn(),
+    })
+    try {
+      const html = await renderWorkspace('available')
+      expect(html.includes('aria-label="云台控制"')).toBe(supported)
+      expect(html).not.toContain('云台检测失败')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it.each([
     ['unavailable', '视频服务暂不可用'],
     ['unknown', '无法确认视频服务状态'],
@@ -123,6 +139,7 @@ describe('视频服务状态', () => {
     // expect 方法：执行该对象的expect操作并更新或返回所需状态。
     expect(html).toContain('<video')
     expect(html).toContain('control-video-stream')
+    expect(html).toMatch(/<video[^>]*\smuted(?:\s|>)/)
     expect(html).toContain('aria-label="教室 摄像头画面"')
     expect(html).not.toContain('<iframe')
     expect(html).not.toContain('aria-label="录像列表"')

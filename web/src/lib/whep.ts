@@ -123,14 +123,8 @@ export class CameraWhepPlayer {
 
     pc.ontrack = (event) => {
       if (run !== this.generation) return
-      const incoming = event.streams[0]
-      if (incoming) {
-        if (this.video.srcObject !== incoming) this.video.srcObject = incoming
-        for (const track of incoming.getTracks()) this.watchTrackEnded(track, run)
-      } else {
-        localStream.addTrack(event.track)
-        this.watchTrackEnded(event.track, run)
-      }
+      localStream.addTrack(event.track)
+      this.watchTrackEnded(event.track, run)
       void this.tryPlay(run)
     }
 

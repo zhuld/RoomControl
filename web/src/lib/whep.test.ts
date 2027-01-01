@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { parseWhepError } from './whep'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CameraWhepPlayer, parseWhepError } from './whep'
 
 describe('WHEP 播放错误解析', () => {
   it('优先使用后端返回的中文错误与重试标记', () => {
@@ -12,6 +12,52 @@ describe('WHEP 播放错误解析', () => {
     expect(error.code).toBe('camera_auth_failed')
     expect(error.message).toContain('鉴权失败')
     expect(error.retryable).toBe(true)
+  })
+
+  describe('WHEP 音视频轨道', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('将来自不同媒体流的音频和视频轨道合并到播放器', () => {
+      type Track = { kind: string; onended: (() => void) | null }
+      const streams: FakeStream[] = []
+      class FakeStream {
+        private tracks: Track[]
+        constructor(tracks: Track[] = []) {
+          this.tracks = tracks
+          streams.push(this)
+        }
+        addTrack(track: Track) { this.tracks.push(track) }
+        getTracks() { return this.tracks }
+      }
+      class FakePeerConnection {
+        ontrack: ((event: { track: Track; streams: FakeStream[] }) => void) | null = null
+        onconnectionstatechange: (() => void) | null = null
+        addTransceiver = vi.fn()
+        createOffer = () => new Promise<RTCSessionDescriptionInit>(() => {})
+        close = vi.fn()
+      }
+      const peer = new FakePeerConnection()
+      vi.stubGlobal('MediaStream', FakeStream)
+      vi.stubGlobal('RTCPeerConnection', class {
+        constructor() { return peer }
+      })
+      const video = Object.assign(Object.create(null) as HTMLVideoElement, {
+        srcObject: null,
+        play: vi.fn().mockResolvedValue(undefined),
+      })
+      const player = new CameraWhepPlayer(video, { onState: vi.fn() })
+      player.start('/whep')
+
+      const videoTrack: Track = { kind: 'video', onended: null }
+      const audioTrack: Track = { kind: 'audio', onended: null }
+      peer.ontrack?.({ track: videoTrack, streams: [new FakeStream([videoTrack])] })
+      peer.ontrack?.({ track: audioTrack, streams: [new FakeStream([audioTrack])] })
+
+      expect(peer.addTransceiver).toHaveBeenCalledWith('audio', { direction: 'recvonly' })
+      expect(video.srcObject).toBe(streams[0])
+      expect(streams[0].getTracks()).toEqual([videoTrack, audioTrack])
+      player.stop()
+    })
   })
 
   it('登录失效返回中文提示而不是原始状态文本', () => {

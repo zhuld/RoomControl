@@ -10,6 +10,30 @@ namespace RoomControl.Tests;
 /// <summary>验证Isapi Ptz Client Tests相关行为及约束。</summary>
 public sealed class IsapiPtzClientTests
 {
+    [Fact]
+    public async Task MoveAsync_UsesHttpsByDefaultAndAllowsExplicitHttpCompatibility()
+    {
+        string? secureScheme = null;
+        using var secure = new IsapiPtzClient(new StubHandler((request, _) =>
+        {
+            secureScheme = request.RequestUri!.Scheme;
+            return Task.FromResult(Xml(Ok));
+        }), NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromSeconds(1), allowInsecureHttp: false);
+
+        await secure.MoveAsync("192.168.1.64", 1, "", "", CameraPtzDirection.Up, false, CancellationToken.None);
+        Assert.Equal("https", secureScheme);
+
+        string? compatScheme = null;
+        using var compat = new IsapiPtzClient(new StubHandler((request, _) =>
+        {
+            compatScheme = request.RequestUri!.Scheme;
+            return Task.FromResult(Xml(Ok));
+        }), NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromSeconds(1), allowInsecureHttp: true);
+
+        await compat.MoveAsync("192.168.1.64", 1, "", "", CameraPtzDirection.Up, false, CancellationToken.None);
+        Assert.Equal("http", compatScheme);
+    }
+
     /// <summary>保存用于Capabilities的类型级状态。</summary>
     private const string Capabilities = """
         <PTZChanelCap xmlns="http://www.hikvision.com/ver20/XMLSchema">
@@ -192,11 +216,12 @@ public sealed class IsapiPtzClientTests
         // client：新创建的 远程通信客户端。
         var client = new CameraPtzClient(onvif, isapi, NullLogger<CameraPtzClient>.Instance);
         await client.PresetAsync("192.168.1.64", "rtsp://192.168.1.64/Streaming/Channels/202",
-            1, "admin", "secret", presetId, true, CancellationToken.None);
+            1, "admin", "secret", "A101", presetId, true, CancellationToken.None);
         await client.PresetAsync("192.168.1.64", "rtsp://192.168.1.64/Streaming/Channels/202",
-            1, "admin", "secret", presetId, false, CancellationToken.None);
+            1, "admin", "secret", "A101", presetId, false, CancellationToken.None);
         Assert.Equal($"/ISAPI/PTZCtrl/channels/2/presets/{presetId}", commands[0].Path);
         Assert.Equal(presetId.ToString(), XDocument.Parse(commands[0].Body).Root!.Element("id")!.Value);
+        Assert.Equal($"A101 {presetId}", XDocument.Parse(commands[0].Body).Root!.Element("presetName")!.Value);
         Assert.Equal($"/ISAPI/PTZCtrl/channels/2/presets/{presetId}/goto", commands[1].Path);
         Assert.Empty(commands[1].Body);
     }
@@ -214,7 +239,7 @@ public sealed class IsapiPtzClientTests
             return Task.FromResult(Xml(Ok));
         }), NullLogger<IsapiPtzClient>.Instance, TimeSpan.FromMilliseconds(100));
         await isapi.MoveAsync("192.168.1.64", 1, "", "", CameraPtzDirection.Up, true, CancellationToken.None);
-        await isapi.PresetAsync("192.168.1.64", 1, "", "", 1, false, CancellationToken.None);
+        await isapi.PresetAsync("192.168.1.64", 1, "", "", "A101", 1, false, CancellationToken.None);
         await Task.Delay(250);
         Assert.Equal(new[]
         {

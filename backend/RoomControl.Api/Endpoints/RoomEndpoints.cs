@@ -818,6 +818,7 @@ internal static class RoomEndpoints
             RoomCameraResolver.ResolveChannel(room, camera),
             RoomCameraResolver.ResolveUsername(room, camera),
             protector.Unprotect(RoomCameraResolver.ResolvePassword(room, camera)),
+            room.Name,
             presetId, save, cancellationToken);
         return Results.NoContent();
     }

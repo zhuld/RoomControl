@@ -40,17 +40,22 @@ public sealed class OnvifPtzClient : IDisposable
         new(StringComparer.OrdinalIgnoreCase);
     /// <summary>按主机与配置文件令牌串行化预置位读写，避免并发保存产生重名预置位。</summary>
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _presetLocks = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>是否通过显式兼容配置允许明文 HTTP PTZ 控制。</summary>
+    private readonly bool _allowInsecureHttp;
 
     /// <summary>创建默认实例：使用不自动跳转、连接超时 5 秒的 HTTP 处理器，请求超时由每次调用单独控制。</summary>
-    public OnvifPtzClient()
-        : this(CameraNetworkPolicy.CreateHttpHandler(TimeSpan.FromSeconds(5)))
+    public OnvifPtzClient(IConfiguration configuration)
+        : this(
+            CameraNetworkPolicy.CreateHttpHandler(TimeSpan.FromSeconds(5)),
+            CameraNetworkPolicy.AllowsInsecurePtzHttp(configuration))
     {
     }
 
     /// <summary>使用指定 HTTP 处理器创建实例，供测试替换网络层。</summary>
-    internal OnvifPtzClient(HttpMessageHandler handler)
+    internal OnvifPtzClient(HttpMessageHandler handler, bool allowInsecureHttp = true)
     {
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        _allowInsecureHttp = allowInsecureHttp;
     }
 
     /// <summary>发送摄像头连续移动指令，或停止当前移动。</summary>
@@ -122,8 +127,8 @@ public sealed class OnvifPtzClient : IDisposable
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="presetId"/> 不在 1–6 之间。</exception>
     /// <exception cref="ArgumentException">调用尚未保存的预置位。</exception>
     /// <exception cref="CameraUnavailableException">摄像头不支持 ONVIF PTZ 或请求失败。</exception>
-    public async Task PresetAsync(string host, string username, string password, int presetId, bool save,
-        CancellationToken cancellationToken)
+    public async Task PresetAsync(string host, string username, string password, string roomName,
+        int presetId, bool save, CancellationToken cancellationToken)
     {
         if (presetId is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(presetId));
         var credentials = new CameraCredentials(username, password);
@@ -134,7 +139,7 @@ public sealed class OnvifPtzClient : IDisposable
         await gate.WaitAsync(cancellationToken);
         try
         {
-            await ExecutePresetAsync(profile, credentials, presetId, save, cancellationToken);
+            await ExecutePresetAsync(profile, credentials, roomName, presetId, save, cancellationToken);
         }
         finally
         {
@@ -142,9 +147,9 @@ public sealed class OnvifPtzClient : IDisposable
         }
     }
 
-    /// <summary>读取设备预置位列表，按 <c>RoomControl {编号}</c> 名称或数字 token 定位预置位，并执行保存或调用。</summary>
-    private async Task ExecutePresetAsync(ServiceProfile profile, CameraCredentials credentials, int presetId, bool save,
-        CancellationToken cancellationToken)
+    /// <summary>读取设备预置位列表，按教室名称和预置位编号定位预置位，并执行保存或调用。</summary>
+    private async Task ExecutePresetAsync(ServiceProfile profile, CameraCredentials credentials, string roomName,
+        int presetId, bool save, CancellationToken cancellationToken)
     {
         var presets = await SendSoapAsync(profile.PtzEndpoint,
             "http://www.onvif.org/ver20/ptz/wsdl/GetPresets",
@@ -153,15 +158,13 @@ public sealed class OnvifPtzClient : IDisposable
         var result = presets.Descendants().FirstOrDefault(element => element.Name.LocalName == "GetPresetsResponse")
             ?? throw new CameraUnavailableException("摄像头 ONVIF 预置位列表响应无效。");
         // 统一用业务命名的预置位名称识别本系统保存的槽位，避免不同摄像头 token 分配差异。
-        var name = $"RoomControl {presetId}";
+        var name = PresetName(roomName, presetId);
         var entries = result.Elements().Where(element => element.Name.LocalName == "Preset").ToArray();
         var named = entries.Where(element =>
             element.Elements().Any(child => child.Name.LocalName == "Name" && child.Value == name)).ToArray();
         if (named.Length > 1)
             throw new CameraUnavailableException($"摄像头存在多个名称为 {name} 的预置位。");
-        // 优先按名称匹配；旧数据可能只存在 token 等于编号的预置位。
-        var preset = named.SingleOrDefault() ?? entries.FirstOrDefault(element =>
-            element.Attribute("token")?.Value == presetId.ToString(CultureInfo.InvariantCulture));
+        var preset = named.SingleOrDefault();
         var token = preset?.Attribute("token")?.Value;
         if (preset is not null && string.IsNullOrWhiteSpace(token))
             throw new CameraUnavailableException("摄像头 ONVIF 预置位缺少标识。");
@@ -187,6 +190,10 @@ public sealed class OnvifPtzClient : IDisposable
             throw new CameraUnavailableException("摄像头 ONVIF 保存预置位的响应缺少标识。");
     }
 
+    /// <summary>按教室名称和预置位编号生成设备端预置位名称。</summary>
+    internal static string PresetName(string roomName, int presetId) =>
+        $"{roomName.Trim()} {presetId}";
+
     /// <summary>释放底层 HTTP 客户端。</summary>
     public void Dispose() => _http.Dispose();
 
@@ -203,7 +210,12 @@ public sealed class OnvifPtzClient : IDisposable
             return cached.Profile;
         }
 
-        var deviceEndpoint = new UriBuilder(Uri.UriSchemeHttp, host, 80, "/onvif/device_service").Uri;
+        var deviceEndpoint = new UriBuilder(
+            _allowInsecureHttp ? Uri.UriSchemeHttp : Uri.UriSchemeHttps,
+            host,
+            _allowInsecureHttp ? 80 : 443,
+            "/onvif/device_service").Uri;
+        CameraNetworkPolicy.ValidatePtzEndpoint(deviceEndpoint, _allowInsecureHttp);
         // 先取设备能力中的 PTZ 与 Media 服务地址，再取媒体配置文件确认 PTZ 能力。
         var capabilities = await SendSoapAsync(
             deviceEndpoint,
@@ -375,7 +387,7 @@ public sealed class OnvifPtzClient : IDisposable
     }
 
     /// <summary>从 GetCapabilities 响应中查找指定服务的 XAddr，并校验其为 HTTP(S) 且主机与 RTSP 主机一致，防止被引导到其它地址。</summary>
-    private static Uri? FindServiceEndpoint(XDocument capabilities, string serviceName, string expectedHost)
+    private Uri? FindServiceEndpoint(XDocument capabilities, string serviceName, string expectedHost)
     {
         var service = capabilities.Descendants().FirstOrDefault(element => element.Name.LocalName == serviceName);
         var address = service?.DescendantsAndSelf()
@@ -395,6 +407,7 @@ public sealed class OnvifPtzClient : IDisposable
                 $"摄像头返回的 ONVIF {serviceName} 服务地址无效，或主机与 RTSP 地址不一致。");
         }
 
+        CameraNetworkPolicy.ValidatePtzEndpoint(endpoint, _allowInsecureHttp);
         return endpoint;
     }
 

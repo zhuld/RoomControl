@@ -2,6 +2,8 @@
 
 本文档说明 RoomControl 的认证、授权、限流、数据保护及安全配置建议，帮助管理员在生产环境中安全部署平台。
 
+当前附带配置启用了摄像头 PTZ 的 HTTP 兼容模式（`Camera:AllowInsecurePtzHttp=true`）：所有摄像头的 ISAPI 控制和 ONVIF 初始探测使用 HTTP（80 端口），ONVIF 后续服务也允许使用 HTTP。明文请求可能被网络攻击者窃听或篡改，不要在不可信网络中使用。支持 HTTPS 的部署应将该选项设为 `false` 并重启 API；此时使用 HTTPS（443 端口），摄像头证书须被服务端信任且与摄像头地址匹配，ONVIF 返回的服务地址也必须使用 HTTPS。该选项也可通过环境变量 `Camera__AllowInsecurePtzHttp` 设置。
+
 ---
 
 ## 1. 认证与会话

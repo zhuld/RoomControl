@@ -20,6 +20,8 @@ const icons: Record<string, string[]> = {
   refresh: ['M20 11a8 8 0 1 0-.6 4', 'M20 4v7h-7'],
   maximize: ['M8 3H3v5', 'M16 3h5v5', 'M3 16v5h5', 'M21 16v5h-5'],
   minimize: ['M3 8h5V3', 'M21 8h-5V3', 'M3 16h5v5', 'M21 16h-5v5'],
+  'volume-on': ['M4 9v6h4l5 4V5L8 9H4z', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
+  'volume-off': ['M4 9v6h4l5 4V5L8 9H4z', 'M16 9l5 6', 'M21 9l-5 6'],
   check: ['M20 6 9 17l-5-5'],
   x: ['M18 6 6 18', 'M6 6l12 12'],
   plus: ['M12 5v14', 'M5 12h14'],

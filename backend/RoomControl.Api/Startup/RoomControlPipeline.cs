@@ -51,6 +51,10 @@ public static class RoomControlPipeline
             app.Logger.LogWarning(
                 "已显式启用不安全 HTTP 部署；登录密码与会话 Cookie 可能被网络路径上的攻击者窃听。");
         }
+        if (CameraNetworkPolicy.AllowsInsecurePtzHttp(app.Configuration))
+        {
+            app.Logger.LogWarning("已启用摄像头 PTZ 明文 HTTP 兼容模式；控制请求可能被网络攻击者窃听或篡改。");
+        }
         app.UseMiddleware<HttpsEnforcementMiddleware>();
         // 关联 ID 必须在请求日志之前注入，异常与审计日志会复用同一个标识。
         app.UseMiddleware<RequestIdMiddleware>();

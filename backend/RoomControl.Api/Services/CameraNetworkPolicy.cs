@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using RoomControl.Api.Integrations;
 
 namespace RoomControl.Api.Services;
 
@@ -9,6 +10,32 @@ namespace RoomControl.Api.Services;
 /// </summary>
 public static class CameraNetworkPolicy
 {
+    /// <summary>摄像机明文 PTZ HTTP 的显式兼容开关配置项。</summary>
+    public const string AllowInsecurePtzHttpKey = "Camera:AllowInsecurePtzHttp";
+
+    /// <summary>读取摄像机明文 PTZ HTTP 是否经过显式兼容配置启用。</summary>
+    public static bool AllowsInsecurePtzHttp(IConfiguration configuration) =>
+        configuration.GetValue<bool>(AllowInsecurePtzHttpKey);
+
+    /// <summary>校验摄像机控制端点；明文 HTTP 只能由显式兼容开关启用。</summary>
+    public static void ValidatePtzEndpoint(Uri endpoint, bool allowInsecureHttp)
+    {
+        if ((!string.Equals(endpoint.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+             !string.Equals(endpoint.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) ||
+            !string.IsNullOrEmpty(endpoint.UserInfo) ||
+            !string.IsNullOrEmpty(endpoint.Fragment))
+        {
+            throw new CameraUnavailableException("摄像头 PTZ 服务地址无效。");
+        }
+
+        if (string.Equals(endpoint.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !allowInsecureHttp)
+        {
+            throw new CameraUnavailableException(
+                "已拒绝明文 HTTP 摄像头 PTZ 服务，请启用摄像头 HTTPS 或显式配置 Camera:AllowInsecurePtzHttp=true。");
+        }
+    }
+
     /// <summary>判断地址是否禁止作为摄像头访问目标（IPv4 与 IPv6 均检查）。</summary>
     public static bool IsBlocked(IPAddress address)
     {

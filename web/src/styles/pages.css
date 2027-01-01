@@ -892,7 +892,7 @@
 
 .camera-switcher .select-trigger {
   width: 100%;
-  background: var(--surface-overlay, var(--surface-raised));
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
   border-color: var(--border-strong);
   color: var(--text);
   font-size: var(--text-xs);
@@ -992,8 +992,7 @@
   place-items: center;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
-  /* 视频画面上的悬浮按钮使用实色表面，保证画面变化时仍可辨认。 */
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
   color: var(--text);
   box-shadow: var(--shadow-sm);
   transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
@@ -1001,7 +1000,7 @@
 }
 
 .control-video-retry:hover {
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--surface-hover) 88%, transparent);
   border-color: var(--text-muted);
   color: var(--text);
 }
@@ -1013,13 +1012,13 @@
 
 .control-video-retry.is-recording {
   border-color: var(--danger);
-  background: var(--danger);
+  background: color-mix(in srgb, var(--danger) 90%, transparent);
   color: var(--danger-contrast);
 }
 
 .camera-ptz-toggle.is-active {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
   color: var(--accent-strong);
 }
 
@@ -1034,7 +1033,7 @@
   gap: var(--space-2);
   padding: 8px 10px;
   border: 1px solid var(--border);
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--surface-raised) 62%, transparent);
   border-radius: var(--radius-md);
   color: var(--text);
   box-shadow: var(--shadow-md);
@@ -1058,7 +1057,7 @@
   place-items: center;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
-  background: var(--surface-inset);
+  background: color-mix(in srgb, var(--surface-inset) 40%, transparent);
   color: var(--text);
   font: inherit;
   touch-action: none;
@@ -1069,7 +1068,7 @@
 .camera-ptz-zoom button:hover,
 .camera-ptz-presets button:hover {
   border-color: var(--accent);
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--surface-hover) 75%, transparent);
 }
 
 .camera-ptz-pad button:focus-visible,
@@ -1085,7 +1084,7 @@
 .camera-ptz-pad button.is-pressed,
 .camera-ptz-zoom button.is-pressed,
 .camera-ptz-presets button.is-pressed {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent-soft) 80%, transparent);
   border-color: var(--accent);
 }
 
@@ -1144,6 +1143,63 @@
 
 .camera-ptz-presets button.is-saving {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 80%, transparent);
+  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.camera-ptz-presets button.is-requesting {
+  background: color-mix(in srgb, var(--accent) 90%, transparent);
+  border-color: var(--accent-strong);
+  color: var(--surface-raised);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transform: scale(0.94);
+}
+
+.camera-ptz-presets button.is-saved {
+  position: relative;
+  background: color-mix(in srgb, var(--success) 90%, transparent);
+  border-color: var(--success);
+  color: var(--surface-raised);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 24%, transparent);
+  animation: camera-preset-saved 360ms ease-out;
+}
+
+.camera-ptz-presets button.is-saved::after {
+  content: '✓';
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--surface-raised);
+  border-radius: 999px;
+  background: var(--success);
+  color: var(--surface-raised);
+  font-size: 10px;
+  line-height: 1;
+}
+
+
+.camera-ptz-save .camera-ptz-preset-save.is-active {
+  border: 2px solid var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 90%, transparent);
+  color: var(--surface-raised);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+@keyframes camera-preset-saved {
+  0% {
+    transform: scale(0.82);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .control-video-frame:fullscreen {
@@ -1184,7 +1240,7 @@
   height: var(--space-7);
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
   box-shadow: var(--shadow-sm);
   font-size: var(--text-sm);
   font-weight: 600;

@@ -18,20 +18,27 @@ public sealed class IsapiPtzClient : IDisposable
     private readonly HttpClient _http;
     /// <summary>记录自动停止失败等非致命错误的日志器。</summary>
     private readonly ILogger<IsapiPtzClient> _logger;
+    /// <summary>是否通过显式兼容配置允许明文 HTTP PTZ 控制。</summary>
+    private readonly bool _allowInsecureHttp;
     /// <summary>连续移动后自动发送停止指令的延迟；测试可缩短该值。</summary>
     private readonly TimeSpan _stopDelay;
     /// <summary>按“主机+通道”保存运动互斥锁与自动停止定时器。</summary>
     private readonly ConcurrentDictionary<string, MotionState> _motions = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>创建默认实例：使用不自动跳转、连接超时 5 秒的 HTTP 处理器，并在移动 5 秒后自动停止。</summary>
-    public IsapiPtzClient(ILogger<IsapiPtzClient> logger)
+    public IsapiPtzClient(ILogger<IsapiPtzClient> logger, IConfiguration configuration)
         : this(CameraNetworkPolicy.CreateHttpHandler(TimeSpan.FromSeconds(5)),
-            logger, TimeSpan.FromSeconds(5))
+            logger, TimeSpan.FromSeconds(5),
+            CameraNetworkPolicy.AllowsInsecurePtzHttp(configuration))
     {
     }
 
     /// <summary>创建可注入处理器与自动停止延迟的实例，供测试替换网络与时间参数。</summary>
-    internal IsapiPtzClient(HttpMessageHandler handler, ILogger<IsapiPtzClient> logger, TimeSpan stopDelay)
+    internal IsapiPtzClient(
+        HttpMessageHandler handler,
+        ILogger<IsapiPtzClient> logger,
+        TimeSpan stopDelay,
+        bool allowInsecureHttp = false)
     {
         // 不用 HttpClient.Timeout，改由每个请求的 CancellationTokenSource 统一控制超时。
         _http = new HttpClient(handler)
@@ -41,6 +48,7 @@ public sealed class IsapiPtzClient : IDisposable
         };
         _logger = logger;
         _stopDelay = stopDelay;
+        _allowInsecureHttp = allowInsecureHttp;
     }
 
     /// <summary>查询摄像头是否公开了可用的 ISAPI PTZ 能力。</summary>
@@ -106,8 +114,8 @@ public sealed class IsapiPtzClient : IDisposable
     /// <param name="save">为 <c>true</c> 时保存当前位置；为 <c>false</c> 时转到该预置位。</param>
     /// <remarks>保存或调用预置位前会先停止正在进行的连续移动，避免记录到移动中的位置。</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="presetId"/> 不在 1–6 之间。</exception>
-    public async Task PresetAsync(string host, int channel, string username, string password, int presetId,
-        bool save, CancellationToken cancellationToken)
+    public async Task PresetAsync(string host, int channel, string username, string password, string roomName,
+        int presetId, bool save, CancellationToken cancellationToken)
     {
         if (presetId is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(presetId));
         var state = _motions.GetOrAdd($"{host}\n{channel}", _ => new MotionState());
@@ -123,7 +131,7 @@ public sealed class IsapiPtzClient : IDisposable
             // 保存时 PUT presets/{id} 并携带预置位名称；调用时 PUT presets/{id}/goto 且无请求体。
             var body = save
                 ? new XElement("PTZPreset", new XElement("enabled", true), new XElement("id", presetId),
-                    new XElement("presetName", $"RoomControl {presetId}")).ToString(SaveOptions.DisableFormatting)
+                    new XElement("presetName", PresetName(roomName, presetId))).ToString(SaveOptions.DisableFormatting)
                 : null;
             var operation = save ? $"presets/{presetId}" : $"presets/{presetId}/goto";
             using var response = await SendAsync(Endpoint(host, channel, operation), HttpMethod.Put,
@@ -135,6 +143,10 @@ public sealed class IsapiPtzClient : IDisposable
             state.Gate.Release();
         }
     }
+
+    /// <summary>按教室名称和预置位编号生成设备端预置位名称。</summary>
+    internal static string PresetName(string roomName, int presetId) =>
+        $"{roomName.Trim()} {presetId}";
 
     /// <summary>连续移动开始后延迟发送停止指令，防止前端停止事件丢失导致云台持续转动。</summary>
     private async Task StopAfterDelayAsync(MotionState state, CancellationTokenSource timer,
@@ -278,9 +290,13 @@ public sealed class IsapiPtzClient : IDisposable
             (minimum < 0 || maximum > 0) && minimum < maximum;
     }
 
-    /// <summary>构造海康 ISAPI PTZ 接口地址（固定 HTTP 80 端口）。</summary>
-    private static Uri Endpoint(string host, int channel, string operation) =>
-        new UriBuilder(Uri.UriSchemeHttp, host, 80, $"/ISAPI/PTZCtrl/channels/{channel}/{operation}").Uri;
+    /// <summary>构造海康 ISAPI PTZ 接口地址；默认 HTTPS 443，兼容模式才使用 HTTP 80。</summary>
+    private Uri Endpoint(string host, int channel, string operation) =>
+        new UriBuilder(
+            _allowInsecureHttp ? Uri.UriSchemeHttp : Uri.UriSchemeHttps,
+            host,
+            _allowInsecureHttp ? 80 : 443,
+            $"/ISAPI/PTZCtrl/channels/{channel}/{operation}").Uri;
 
     /// <summary>释放底层 HTTP 客户端。</summary>
     public void Dispose() => _http.Dispose();

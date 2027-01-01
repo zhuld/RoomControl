@@ -16,6 +16,8 @@ import {
 import { receiptStatuses } from '../../types'
 import { copyTextNotice } from '../../lib/clipboard'
 import { cameraDisplayName, isRecordingInterrupted, roomCameras } from '../../lib/camera'
+import { useCameraAudio } from '../../composables/useCameraAudio'
+import { useCameraPtzCapability } from '../../composables/useCameraPtzCapability'
 import {
   createCameraWhepPlayer,
   type CameraPlaybackError,
@@ -134,6 +136,10 @@ const cameraWhepUrl = computed(() => {
 })
 // 视频元素引用与 WebRTC 播放器实例。
 const videoEl = ref<HTMLVideoElement | null>(null)
+const { muted: cameraMuted, reset: resetCameraAudio, toggle: toggleCameraAudio } = useCameraAudio(
+  () => videoEl.value,
+  () => showToast('无法开启摄像头声音，请检查浏览器播放权限后重试。', true),
+)
 let cameraPlayer: CameraWhepPlayer | null = null
 let cameraPlayerVideo: HTMLVideoElement | null = null
 // 播放阶段与重置后仍保留的错误详情。
@@ -142,7 +148,8 @@ const cameraErrorInfo = ref<CameraPlaybackError | null>(null)
 // 仅在浏览器端挂载后才允许启动播放，避免 SSR 访问 WebRTC API。
 let cameraPlaybackMounted = false
 // 摄像头是否支持 PTZ（由能力探测接口返回）。
-const cameraPtzSupported = ref(false)
+const { supported: cameraPtzSupported, probe: probePtz, reset: resetPtzProbe } =
+  useCameraPtzCapability()
 // 云台控制面板是否展开。
 const cameraPtzPanelOpen = ref(false)
 // 预置位处于「保存模式」时为 true，否则点击编号为调用。
@@ -151,6 +158,9 @@ const cameraPtzPresetSaveMode = ref(false)
 const cameraPtzPresetBusy = ref(false)
 // 键盘/点击操作中的预置位编号，用于按压态高亮。
 const activePtzPreset = ref<number | null>(null)
+// 最近一次保存成功的预置位编号，用于短暂显示明显的成功反馈。
+const savedPtzPreset = ref<number | null>(null)
+let savedPtzPresetTimer: number | null = null
 // 云台面板切换按钮与面板元素引用，用于点击外部关闭判定。
 const cameraPtzToggle = ref<HTMLElement | null>(null)
 const cameraPtzPanel = ref<HTMLElement | null>(null)
@@ -180,8 +190,6 @@ let ptzStopTask: Promise<void> | null = null
 let ptzRefreshTask: Promise<void> | null = null
 // 持续移动时每 3 秒续发一次保持移动的报文。
 let ptzRefreshTimer: number | null = null
-// PTZ 能力探测请求版本号，避免旧教室的探测结果覆盖当前状态。
-let ptzProbeVersion = 0
 // 播放器状态回调：连接中/播放中/自动播放被阻止/失败都同步到界面。
 function handleCameraPlaybackState(phase: CameraPlaybackPhase, error?: CameraPlaybackError) {
   cameraPlaybackState.value = phase
@@ -227,7 +235,7 @@ watch(
     activeCameraId.value = ''
     stopCameraMove()
     stopCameraPlayback()
-    cameraPtzSupported.value = false
+    resetPtzProbe()
     cameraRecordingRequestVersion += 1
     cameraRecordingStatus.value = null
   },
@@ -237,6 +245,7 @@ watch(
 watch(
   [() => props.selectedRoomId, () => activeCameraId.value, () => cameraWhepUrl.value, () => props.mediaMtxState],
   () => {
+    resetCameraAudio()
     if (cameraPlaybackMounted) void startCameraPlayback()
   },
   { flush: 'post' },
@@ -246,7 +255,6 @@ watch(
 watch(
   [() => props.selectedRoomId, () => activeCamera.value, canOperate],
   async ([roomId, selectedCamera, operable], previous) => {
-    const probeVersion = ++ptzProbeVersion
     stopCameraMove()
     const [previousRoomId, previousCamera] = previous ?? []
     if (!operable || roomId !== previousRoomId ||
@@ -257,26 +265,15 @@ watch(
       cameraPtzPanelOpen.value = false
       cameraPtzPresetSaveMode.value = false
     }
-    cameraPtzSupported.value = false
+    resetPtzProbe()
     if (!selectedCamera || !operable) {
       cameraRecordingStatus.value = null
       return
     }
     void refreshCameraRecordings(roomId)
 
-    try {
-      const result = await readJson<{ supportsPtz: boolean }>(
-        `${cameraBasePath(roomId, selectedCamera.id)}/ptz-capability`,
-      )
-      if (probeVersion === ptzProbeVersion) {
-        cameraPtzSupported.value = result.supportsPtz
-        if (!result.supportsPtz) cameraPtzPanelOpen.value = false
-      }
-    } catch {
-      if (probeVersion === ptzProbeVersion) {
-        cameraPtzSupported.value = false
-        cameraPtzPanelOpen.value = false
-      }
+    if (await probePtz(`${cameraBasePath(roomId, selectedCamera.id)}/ptz-capability`)) {
+      if (!cameraPtzSupported.value) cameraPtzPanelOpen.value = false
     }
   },
   { immediate: true },
@@ -400,6 +397,11 @@ function closeCameraPtzPanel() {
   if (!cameraPtzPanelOpen.value) return
   stopCameraMove()
   activePtzPreset.value = null
+  savedPtzPreset.value = null
+  if (savedPtzPresetTimer !== null) {
+    window.clearTimeout(savedPtzPresetTimer)
+    savedPtzPresetTimer = null
+  }
   cameraPtzPresetSaveMode.value = false
   cameraPtzPanelOpen.value = false
 }
@@ -423,18 +425,30 @@ async function useCameraPreset(preset: number, saveOverride?: boolean) {
   }
 
   const save = saveOverride ?? cameraPtzPresetSaveMode.value
+  activePtzPreset.value = preset
   cameraPtzPresetBusy.value = true
   try {
     await request(
       `${cameraBasePath(room.id, activeCamera.value?.id)}/ptz/presets/${preset}${save ? '' : '/recall'}`,
       { method: save ? 'PUT' : 'POST' },
     )
-    if (save && selectedRoom.value?.id === room.id) cameraPtzPresetSaveMode.value = false
+    if (save && selectedRoom.value?.id === room.id) {
+      cameraPtzPresetSaveMode.value = false
+      savedPtzPreset.value = preset
+      if (savedPtzPresetTimer !== null) window.clearTimeout(savedPtzPresetTimer)
+      savedPtzPresetTimer = window.setTimeout(() => {
+        savedPtzPreset.value = null
+        savedPtzPresetTimer = null
+      }, 1800)
+    }
     showToast(`${room.name}：预置位 ${preset} ${save ? '已保存' : '已调用'}。`, false)
   } catch (error) {
     showToast(`预置位操作失败：${toErrorMessage(error)}`, true)
   } finally {
     cameraPtzPresetBusy.value = false
+    window.setTimeout(() => {
+      if (activePtzPreset.value === preset) activePtzPreset.value = null
+    }, 220)
   }
 }
 
@@ -689,6 +703,7 @@ watch(canManage, (canView) => {
 
 onBeforeUnmount(() => {
   cameraPlaybackMounted = false
+  resetCameraAudio()
   stopCameraPlayback()
   cameraRecordingRequestVersion += 1
   document.removeEventListener('fullscreenchange', updateCameraFullscreen)
@@ -702,6 +717,7 @@ onBeforeUnmount(() => {
     cameraRecordingPollTimer = null
   }
   stopCameraMove()
+  resetPtzProbe()
   if (trafficPanelOpen.value) emit('watchTraffic', '')
 })
 
@@ -1032,7 +1048,7 @@ function roomMenuLabel(room: Room) {
                     'is-loading': mediaMtxState === 'available' && cameraPlaybackState === 'connecting',
                     'is-blocked': mediaMtxState === 'available' && cameraPlaybackState === 'blocked',
                   }">
-                    <video v-if="mediaMtxState === 'available'" ref="videoEl" class="control-video-stream" muted
+                    <video v-if="mediaMtxState === 'available'" ref="videoEl" class="control-video-stream" :muted="cameraMuted"
                       autoplay playsinline :aria-label="`${selectedRoom.name} 摄像头画面`" />
                     <div v-if="cameraPtzPanelOpen" class="camera-ptz-dismiss-layer" aria-hidden="true" />
                     <span v-if="mediaMtxState !== 'available'" class="control-video-empty" role="status">
@@ -1069,6 +1085,13 @@ function roomMenuLabel(room: Room) {
                       <span class="control-video-caption">
                         {{ selectedRoom.name }}
                       </span>
+                      <button v-if="activeCamera && mediaMtxState === 'available' && cameraPlaybackState === 'playing'"
+                        type="button" class="control-video-retry"
+                        :title="cameraMuted ? '开启声音' : '关闭声音'"
+                        :aria-label="cameraMuted ? '开启摄像头声音' : '关闭摄像头声音'"
+                        :aria-pressed="!cameraMuted" @click="toggleCameraAudio">
+                        <UiIcon :name="cameraMuted ? 'volume-off' : 'volume-on'" :size="16" />
+                      </button>
                       <button v-if="activeCamera && canOperate && mediaMtxState === 'available'
                         && (cameraPlaybackState === 'playing' || cameraRecordingStatus?.isRecording)" type="button"
                         class="control-video-retry" :class="{ 'is-recording': cameraRecordingStatus?.isRecording }"
@@ -1078,16 +1101,16 @@ function roomMenuLabel(room: Room) {
                         @click="cameraRecordingStatus?.isRecording ? stopCameraRecording() : startCameraRecording()">
                         <UiIcon :name="cameraRecordingStatus?.isRecording ? 'stop' : 'video'" :size="14" />
                       </button>
+                      <button v-if="activeCamera && mediaMtxState === 'available' && cameraPlaybackState === 'playing'"
+                        type="button" class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头"
+                        @click="reloadCamera">
+                        <UiIcon name="refresh" :size="14" />
+                      </button>
                       <button v-if="cameraPtzSupported && canOperate" type="button" ref="cameraPtzToggle"
                         class="control-video-retry camera-ptz-toggle" :class="{ 'is-active': cameraPtzPanelOpen }"
                         title="云台控制（方向键移动，+/- 缩放，Esc 关闭）" aria-label="云台控制" aria-controls="camera-ptz-panel"
                         :aria-expanded="cameraPtzPanelOpen" @click="toggleCameraPtzPanel">
                         <UiIcon name="ptz" :size="16" />
-                      </button>
-                      <button v-if="activeCamera && mediaMtxState === 'available' && cameraPlaybackState === 'playing'"
-                        type="button" class="control-video-retry" title="重新连接摄像头" aria-label="重新连接摄像头"
-                        @click="reloadCamera">
-                        <UiIcon name="refresh" :size="14" />
                       </button>
                       <button
                         v-if="activeCamera && (isCameraFullscreen || (mediaMtxState === 'available' && cameraPlaybackState === 'playing'))"
@@ -1144,8 +1167,12 @@ function roomMenuLabel(room: Room) {
                           </div>
                           <div class="camera-ptz-presets" role="group" aria-label="摄像头预置位">
                             <button v-for="preset in 6" :key="preset" type="button" :disabled="cameraPtzPresetBusy"
-                              :class="{ 'is-saving': cameraPtzPresetSaveMode, 'is-pressed': activePtzPreset === preset }"
-                              :aria-label="`${cameraPtzPresetSaveMode ? '保存' : '调用'}预置位 ${preset}`"
+                              :class="{
+                                'is-saving': cameraPtzPresetSaveMode,
+                                'is-requesting': cameraPtzPresetBusy && activePtzPreset === preset,
+                                'is-saved': savedPtzPreset === preset,
+                                'is-pressed': activePtzPreset === preset,
+                              }" :aria-label="`${cameraPtzPresetSaveMode ? '保存' : '调用'}预置位 ${preset}`"
                               :title="cameraPtzPresetSaveMode ? `保存当前位置到预置位 ${preset}（覆盖原有位置）` : `调用预置位 ${preset}`"
                               @click="useCameraPreset(preset)">{{ preset }}</button>
                           </div>
