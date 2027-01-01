@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using RoomControl.Api.Data;
 using RoomControl.Api.Models;
 using RoomControl.Api.Services;
 
@@ -14,8 +15,12 @@ public sealed class ControlWebSocketHandler(
     RealtimeHub hub,
     RealtimeConnectionRegistry connections,
     RealtimeSessionValidator sessions,
+    IServiceScopeFactory scopeFactory,
     ILogger<ControlWebSocketHandler> logger)
 {
+    /// <summary>单个账号允许同时保持的最大实时连接数，防止单一账号耗尽连接与内存资源。</summary>
+    public const int MaxConnectionsPerUser = 32;
+
     /// <summary>处理一次 WebSocket 升级请求并维持连接直到对端关闭或会话失效。</summary>
     /// <param name="context">当前 HTTP 上下文；调用前已通过 Cookie 认证与授权。</param>
     public async Task HandleAsync(HttpContext context)
@@ -31,6 +36,13 @@ public sealed class ControlWebSocketHandler(
         if (string.IsNullOrWhiteSpace(username))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        // 单账号连接数上限：升级前拒绝，避免单个账号建立大量长连接占用内存与数据库查询。
+        if (hub.CountConnectionsForUser(username) >= MaxConnectionsPerUser)
+        {
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             return;
         }
 
@@ -188,6 +200,7 @@ public sealed class ControlWebSocketHandler(
         CancellationToken cancellationToken)
     {
         var buffer = new byte[4096];
+        var budget = new RealtimeMessageBudget();
         while (!cancellationToken.IsCancellationRequested && socket.State == WebSocketState.Open)
         {
             using var payload = new MemoryStream();
@@ -218,6 +231,13 @@ public sealed class ControlWebSocketHandler(
 
             // 任意完整消息都刷新活跃时间，心跳 pong 也走这条路径。
             connection.Touch();
+            // 入站消息配额：超出后按策略违规关闭连接，避免高速刷请求放大数据库查询。
+            if (!budget.TryConsume(DateTimeOffset.UtcNow))
+            {
+                connection.RequestClose((int)WebSocketCloseStatus.PolicyViolation, "message rate limit exceeded");
+                return;
+            }
+
             var text = Encoding.UTF8.GetString(payload.GetBuffer(), 0, (int)payload.Length);
             if (!HandleMessage(connection, text))
             {
@@ -270,6 +290,8 @@ public sealed class ControlWebSocketHandler(
                 case "subscribe.room":
                 case "unsubscribe.room":
                     return HandleRoomSubscription(connection, root, type, requestId);
+                case "subscribe.rooms":
+                    return HandleRoomBatchSubscription(connection, root, requestId);
                 case "subscribe.traffic":
                 case "unsubscribe.traffic":
                     return HandleTrafficSubscription(connection, root, type, requestId);
@@ -306,6 +328,13 @@ public sealed class ControlWebSocketHandler(
 
         if (type == "subscribe.room")
         {
+            // 只允许订阅真实存在的教室：避免任意 GUID 在服务端订阅组与连接集合中无限累积。
+            if (!RoomExists(roomId))
+            {
+                Send(connection, RealtimeProtocol.SerializeError(requestId, "not_found", "教室不存在。"));
+                return true;
+            }
+
             hub.SubscribeRoom(connection, roomId);
         }
         else
@@ -315,6 +344,75 @@ public sealed class ControlWebSocketHandler(
 
         Send(connection, RealtimeProtocol.SerializeAck(requestId));
         return true;
+    }
+
+    /// <summary>处理批量教室订阅；忽略不存在的教室，避免大站点初始化时逐条订阅耗尽消息配额。</summary>
+    /// <param name="connection">来源连接。</param>
+    /// <param name="root">消息根元素。</param>
+    /// <param name="requestId">请求标识。</param>
+    /// <returns>连接可继续读取时返回 true；会话失效已请求关闭时返回 false。</returns>
+    private bool HandleRoomBatchSubscription(RealtimeConnection connection, JsonElement root, string? requestId)
+    {
+        if (!TryGetGuidArray(root, "roomIds", out var roomIds))
+        {
+            Send(connection, RealtimeProtocol.SerializeError(requestId, "bad_request", "roomIds 必须是 GUID 字符串数组。"));
+            return true;
+        }
+
+        if (roomIds.Count > RealtimeProtocol.MaxRoomIdsPerBatch)
+        {
+            Send(
+                connection,
+                RealtimeProtocol.SerializeError(
+                    requestId,
+                    "bad_request",
+                    $"单次最多订阅 {RealtimeProtocol.MaxRoomIdsPerBatch} 个教室。"));
+            return true;
+        }
+
+        if (!sessions.IsCurrentSession(connection, out _))
+        {
+            connection.RequestClose(RealtimeProtocol.CloseSessionInvalid, "session expired");
+            return false;
+        }
+
+        if (roomIds.Count > 0)
+        {
+            // 一次查询取出全部真实教室主键，只订阅存在的教室，避免任意 GUID 在订阅组中累积。
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+            var existing = db.Rooms.Select(room => room.Id).ToHashSet();
+            foreach (var roomId in roomIds)
+            {
+                if (existing.Contains(roomId))
+                {
+                    hub.SubscribeRoom(connection, roomId);
+                }
+            }
+        }
+
+        Send(connection, RealtimeProtocol.SerializeAck(requestId));
+        return true;
+    }
+
+    /// <summary>判断指定主键的教室是否存在于数据库。</summary>
+    /// <param name="roomId">教室主键。</param>
+    /// <returns>存在时返回 true。</returns>
+    private bool RoomExists(Guid roomId)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+        return db.Rooms.Any(room => room.Id == roomId);
+    }
+
+    /// <summary>判断指定主键的中控是否存在于数据库。</summary>
+    /// <param name="controllerId">中控主键。</param>
+    /// <returns>存在时返回 true。</returns>
+    private bool ControllerExists(Guid controllerId)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+        return db.Controllers.Any(controller => controller.Id == controllerId);
     }
 
     /// <summary>处理中控通讯订阅或退订；订阅仅限当前角色为管理员的会话。</summary>
@@ -347,6 +445,13 @@ public sealed class ControlWebSocketHandler(
             {
                 // 权限不足只回错误消息，不断开连接；与旧 HubException 行为一致。
                 Send(connection, RealtimeProtocol.SerializeError(requestId, "forbidden", "只有管理员可以查看通讯数据。"));
+                return true;
+            }
+
+            // 只允许订阅真实存在的中控，避免任意 GUID 在服务端订阅组中无限累积。
+            if (!ControllerExists(controllerId))
+            {
+                Send(connection, RealtimeProtocol.SerializeError(requestId, "not_found", "中控不存在。"));
                 return true;
             }
 
@@ -385,6 +490,32 @@ public sealed class ControlWebSocketHandler(
         return root.TryGetProperty(name, out var element) &&
             element.ValueKind == JsonValueKind.String &&
             Guid.TryParse(element.GetString(), out value);
+    }
+
+    /// <summary>从消息根元素读取指定名称的 GUID 数组字段。</summary>
+    /// <param name="root">消息根元素。</param>
+    /// <param name="name">字段名。</param>
+    /// <param name="values">解析成功时输出 GUID 列表。</param>
+    /// <returns>字段存在且全部元素都是可解析为 GUID 的字符串时返回 true。</returns>
+    private static bool TryGetGuidArray(JsonElement root, string name, out List<Guid> values)
+    {
+        values = [];
+        if (!root.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !Guid.TryParse(item.GetString(), out var value))
+            {
+                return false;
+            }
+
+            values.Add(value);
+        }
+
+        return true;
     }
 
     /// <summary>发送 WebSocket 关闭帧；对端已断开时静默忽略。</summary>

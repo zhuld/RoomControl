@@ -132,6 +132,36 @@ public sealed class RealtimeHubTests
         Assert.True(healthy.Outbound.TryRead(out _));
     }
 
+    /// <summary>入站消息配额在窗口内放行固定数量，窗口滚动后恢复额度。</summary>
+    [Fact]
+    public void MessageBudget_AllowsConfiguredCountPerWindow()
+    {
+        var budget = new RealtimeMessageBudget();
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        for (var index = 0; index < RealtimeMessageBudget.MaxMessagesPerWindow; index++)
+        {
+            Assert.True(budget.TryConsume(now));
+        }
+
+        Assert.False(budget.TryConsume(now));
+        Assert.False(budget.TryConsume(now.AddSeconds(RealtimeMessageBudget.WindowSeconds - 1)));
+        Assert.True(budget.TryConsume(now.AddSeconds(RealtimeMessageBudget.WindowSeconds)));
+    }
+
+    /// <summary>按账号统计活动连接数，不把其他账号的连接计入。</summary>
+    [Fact]
+    public void CountConnectionsForUser_CountsOnlyMatchingUsername()
+    {
+        var hub = new RealtimeHub();
+        CreateConnection(hub, out _, "ops");
+        CreateConnection(hub, out _, "ops");
+        CreateConnection(hub, out _, "admin");
+
+        Assert.Equal(2, hub.CountConnectionsForUser("ops"));
+        Assert.Equal(1, hub.CountConnectionsForUser("admin"));
+        Assert.Equal(0, hub.CountConnectionsForUser("viewer"));
+    }
+
     /// <summary>连接中止只触发一次底层中止回调，可重复调用。</summary>
     [Fact]
     public void Abort_IsIdempotent()
@@ -154,12 +184,15 @@ public sealed class RealtimeHubTests
     }
 
     /// <summary>创建并登记测试连接，输出记录中止回调次数的读取委托。</summary>
-    private static RealtimeConnection CreateConnection(RealtimeHub hub, out Func<bool> wasAborted)
+    private static RealtimeConnection CreateConnection(
+        RealtimeHub hub,
+        out Func<bool> wasAborted,
+        string username = "ops")
     {
         var aborted = 0;
         var connection = new RealtimeConnection(
             Guid.NewGuid().ToString("N"),
-            "ops",
+            username,
             "stamp",
             null,
             DateTimeOffset.UtcNow,

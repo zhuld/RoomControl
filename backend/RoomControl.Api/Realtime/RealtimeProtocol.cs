@@ -18,6 +18,9 @@ public static class RealtimeProtocol
     /// <summary>单条客户端消息允许的最大字节数，超出后以 1009 关闭连接。</summary>
     public const int MaxMessageBytes = 64 * 1024;
 
+    /// <summary>单条 subscribe.rooms 消息允许携带的最大教室数量。</summary>
+    public const int MaxRoomIdsPerBatch = 1_000;
+
     /// <summary>会话已失效（账号禁用、改密、过期或降权）时关闭连接的关闭码。</summary>
     public const int CloseSessionInvalid = 4401;
 

@@ -37,10 +37,10 @@ class FakeWebSocket {
     this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(message) }))
   }
 
-  // 模拟连接被服务端或网络关闭。
-  drop(): void {
+  // 模拟连接被服务端或网络关闭；默认 1006 表示异常断开。
+  drop(code = 1006): void {
     this.readyState = 3
-    this.onclose?.(new CloseEvent('close'))
+    this.onclose?.(new CloseEvent('close', { code }))
   }
 
   // 读取最后一条发送的 JSON 消息。
@@ -93,6 +93,25 @@ describe('ControlSocket', () => {
     expect(typeof subscribe.requestId).toBe('string')
 
     sockets[0].receive({ type: 'ack', requestId: subscribe.requestId })
+    await expect(pending).resolves.toBeUndefined()
+  })
+
+  it('sends batch room subscriptions in chunks and resolves on ack', async () => {
+    const { client, sockets } = createClient()
+    client.start()
+    sockets[0].open()
+
+    const roomIds = Array.from({ length: 501 }, (_, index) => `room-${index}`)
+    const pending = client.subscribeRooms(roomIds)
+    expect(sockets[0].sent).toHaveLength(2)
+    const first = JSON.parse(sockets[0].sent[0]) as Record<string, unknown>
+    const second = JSON.parse(sockets[0].sent[1]) as Record<string, unknown>
+    expect(first).toMatchObject({ type: 'subscribe.rooms' })
+    expect((first.roomIds as string[]).length).toBe(500)
+    expect((second.roomIds as string[]).length).toBe(1)
+
+    sockets[0].receive({ type: 'ack', requestId: first.requestId })
+    sockets[0].receive({ type: 'ack', requestId: second.requestId })
     await expect(pending).resolves.toBeUndefined()
   })
 
@@ -198,6 +217,18 @@ describe('ControlSocket', () => {
 
     client.close()
     expect(sockets[0].closed).toBe(true)
+    expect(states[states.length - 1]).toBe('disconnected')
+
+    vi.advanceTimersByTime(60_000)
+    expect(sockets).toHaveLength(1)
+  })
+
+  it('stops reconnecting when the server closes with 4401 session expired', () => {
+    const { client, sockets, states } = createClient()
+    client.start()
+    sockets[0].open()
+
+    sockets[0].drop(4401)
     expect(states[states.length - 1]).toBe('disconnected')
 
     vi.advanceTimersByTime(60_000)

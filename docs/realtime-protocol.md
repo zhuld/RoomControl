@@ -10,7 +10,10 @@ RoomControl 的实时状态推送走一条独立的纯 WebSocket 文本通道，
 - 认证：与 REST 共用 Cookie `RoomControl.Auth`。浏览器同源连接会自动携带 Cookie；非浏览器客户端需在握手请求头携带 `Cookie`。
 - 未登录或登录失效时握手返回 `401`，不升级。
 - Origin 校验：与 `/api` 相同，跨源 `Origin` 返回 `403`（`Security:AllowedOrigins` 白名单除外）。
+- 限流：握手请求与 `/api` 共用按 IP 的每分钟配额（`RateLimiting:ApiPermitLimit`，默认 300），超出返回 `429`。
+- 连接数：单个账号最多同时保持 32 条实时连接，超出时握手返回 `429`。
 - 协议：每条消息是一个 UTF-8 JSON 文本帧；二进制帧以 `1003` 关闭；单条客户端消息上限 64 KB，超出以 `1009` 关闭。
+- 入站消息配额：每条连接每 10 秒最多处理 60 条客户端消息（`ping`/`pong` 与订阅请求都计入），超出以 `1008` 关闭连接。
 - 连接建立后、以及每次订阅操作前，服务端都会按数据库当前会话复核账号（启用、安全戳一致、未超过绝对会话寿命与连接最长存活时间），失效时以 `4401` 关闭连接。账号被禁用、删除、降权或改密时服务端也会立即断开对应连接。
 
 ## 消息信封
@@ -33,9 +36,10 @@ RoomControl 的实时状态推送走一条独立的纯 WebSocket 文本通道，
 
 | `type` | 字段 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| `subscribe.room` | `roomId: guid` | 任意有效会话 | 订阅教室状态事件 |
+| `subscribe.room` | `roomId: guid` | 任意有效会话 | 订阅教室状态事件；教室不存在返回 `not_found` |
+| `subscribe.rooms` | `roomIds: guid[]` | 任意有效会话 | 批量订阅教室（单条最多 1000 个），仅订阅存在的教室、忽略不存在的 ID；用于连接建立时一次订阅全部教室 |
 | `unsubscribe.room` | `roomId: guid` | 任意有效会话 | 取消订阅教室 |
-| `subscribe.traffic` | `controllerId: guid` | 仅 `admin` | 订阅中控原始通讯；非管理员收到 `forbidden` 错误且连接保持 |
+| `subscribe.traffic` | `controllerId: guid` | 仅 `admin` | 订阅中控原始通讯；非管理员收到 `forbidden` 错误且连接保持；中控不存在返回 `not_found` |
 | `unsubscribe.traffic` | `controllerId: guid` | 任意有效会话 | 取消订阅中控通讯 |
 | `ping` | 无 | 任意 | 心跳探测；服务端回 `pong` 并回显 `requestId` |
 | `pong` | 无 | 任意 | 对服务端 `ping` 的应答 |
@@ -56,7 +60,7 @@ RoomControl 的实时状态推送走一条独立的纯 WebSocket 文本通道，
 | --- | --- | --- |
 | `event` | `event: string`、`payload: object` | 状态推送，事件名与载荷见 [api.md](./api.md) 第 17 节 |
 | `ack` | `requestId?: string` | 请求处理成功 |
-| `error` | `requestId?: string`、`code: string`、`message: string` | 请求失败；`code` 为 `bad_request` 或 `forbidden` |
+| `error` | `requestId?: string`、`code: string`、`message: string` | 请求失败；`code` 为 `bad_request`、`forbidden` 或 `not_found` |
 | `ping` | 无 | 服务端心跳，每 15 秒一次 |
 | `pong` | `requestId?: string` | 对客户端 `ping` 的应答 |
 
@@ -75,6 +79,7 @@ RoomControl 的实时状态推送走一条独立的纯 WebSocket 文本通道，
 | --- | --- |
 | `1000` | 正常关闭（客户端主动关闭或对端关闭应答） |
 | `1003` | 收到二进制帧 |
+| `1008` | 策略违规（入站消息超过每 10 秒 60 条的配额） |
 | `1009` | 消息超过 64 KB |
 | `4401` | 会话失效（账号禁用/删除、改密、角色降级到不满足管理员订阅、会话过期） |
 | `4408` | 心跳超时 |
@@ -91,7 +96,8 @@ RoomControl 的实时状态推送走一条独立的纯 WebSocket 文本通道，
 
 要获得与 Web 前端一致的行为，新客户端需要：
 
-1. 断线后指数退避重连（1 秒起、5 秒封顶），重连成功后重新订阅并校准快照；
+1. 断线后指数退避重连（1 秒起、5 秒封顶），重连成功后重新订阅并校准快照；收到关闭码 `4401` 时停止自动重连，等待重新登录后再新建连接；
 2. 30 秒未收到服务端消息判定失联；收到 `ping` 时回复 `pong`；
 3. 订阅请求带 `requestId` 并等待 `ack`/`error`，超时（建议 10 秒）视为失败；
-4. 不把“请求已发出”当作“订阅已生效”，以 `ack` 为准。
+4. 不把“请求已发出”当作“订阅已生效”，以 `ack` 为准；
+5. 只订阅真实存在的教室与中控；大量教室使用 `subscribe.rooms` 批量订阅，并控制入站消息频率在配额以内。

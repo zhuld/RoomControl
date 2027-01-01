@@ -18,6 +18,23 @@ public sealed class RealtimeHub
     /// <summary>当前登记的活动连接数量。</summary>
     public int ConnectionCount => _connections.Count;
 
+    /// <summary>统计指定账号当前登记的活动连接数量，用于限制单账号并发连接数。</summary>
+    /// <param name="username">规范化用户名。</param>
+    /// <returns>该账号当前的活动连接数。</returns>
+    public int CountConnectionsForUser(string username)
+    {
+        var count = 0;
+        foreach (var connection in _connections.Values)
+        {
+            if (string.Equals(connection.Username, username, StringComparison.Ordinal))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>登记一条新建立的连接。</summary>
     /// <param name="connection">已构造的连接描述。</param>
     /// <returns>连接标识尚未存在时返回 true。</returns>

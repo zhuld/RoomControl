@@ -141,9 +141,9 @@ public static class RoomControlPipeline
         // 机器可读的接口契约；与管理接口一致，仅管理员可读取。
         app.MapOpenApi("/api/openapi/{documentName}.json").RequireAuthorization("AdminOnly");
 
-        // 实时通道与 REST 共用 Cookie 会话；未知 API 路径返回 404，其余未匹配请求交给单页应用入口。
+        // 实时通道与 REST 共用 Cookie 会话，并通过独立路径限流握手，防止已登录客户端高频重连消耗数据库校验。
         var realtime = app.Services.GetRequiredService<ControlWebSocketHandler>();
-        app.Map(RealtimeProtocol.Path, realtime.HandleAsync).RequireAuthorization();
+        app.Map(RealtimeProtocol.Path, realtime.HandleAsync).RequireAuthorization().RequireRateLimiting("api");
         app.Map("/api/{**path}", () => Results.NotFound());
         app.MapFallbackToFile("index.html");
     }

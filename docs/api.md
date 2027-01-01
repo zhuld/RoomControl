@@ -1447,14 +1447,15 @@
 
 - 地址：`/ws/control`，纯 WebSocket 文本通道，协议细节（握手、消息信封、心跳、关闭码）见 [realtime-protocol.md](./realtime-protocol.md)。
 - 与 REST 共用 Cookie 会话；请求与响应均为 UTF-8 JSON 文本帧。
-- 客户端只需订阅关心的教室，服务端按订阅关系推送，避免无关教室的状态推送到所有终端。
+- 客户端只需订阅关心的教室，服务端按订阅关系推送，避免无关教室的状态推送到所有终端；连接建立时应使用 `subscribe.rooms` 批量订阅全部已加载教室。
 - 若账号在长连接期间被禁用、删除、降权或改密，服务端会立即断开连接；下一次订阅操作前也会重新校验，失效时以 `4401` 关闭连接。
 
 ### 客户端消息
 
 | 类型 | 参数 | 说明 |
 | --- | --- | --- |
-| `subscribe.room` | `roomId: string` | 订阅教室 `roomId` 的状态事件 |
+| `subscribe.room` | `roomId: string` | 订阅教室 `roomId` 的状态事件；教室不存在返回 `not_found` |
+| `subscribe.rooms` | `roomIds: string[]` | 批量订阅教室（单条最多 1000 个），仅订阅存在的教室、忽略不存在的 ID |
 | `unsubscribe.room` | `roomId: string` | 取消订阅该教室 |
 | `subscribe.traffic` | `controllerId: string` | 订阅中控原始通讯；仅 `admin`，其他角色收到 `forbidden` 错误 |
 | `unsubscribe.traffic` | `controllerId: string` | 取消订阅该中控通讯 |

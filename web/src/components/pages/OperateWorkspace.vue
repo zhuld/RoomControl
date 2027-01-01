@@ -107,9 +107,6 @@ const activeCameraIndex = computed(() => {
 const activeCamera = computed(
   () => cameras.value.find((item) => item.id === activeCameraId.value) ?? cameras.value[0] ?? null,
 )
-const activeCameraName = computed(() => activeCamera.value
-  ? cameraDisplayName(activeCamera.value, activeCameraIndex.value)
-  : '')
 // 摄像头下拉选项：多路摄像头时在视频框内通过下拉框切换当前画面。
 const cameraSwitchOptions = computed(() => cameras.value.map((camera, index) => ({
   value: camera.id || `camera-${index}`,

@@ -1063,7 +1063,7 @@ function connectToRoomHub(roomIds: string[]) {
   connection.onConnected = async () => {
     if (token !== hubConnectToken) return
     try {
-      await Promise.all(roomIds.map((roomId) => connection.subscribeRoom(roomId)))
+      await connection.subscribeRooms(roomIds)
     } catch {
       // 重新加入分组失败时按快照兜底，状态仍可校准。
     }

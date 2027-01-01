@@ -108,6 +108,15 @@ export class ControlSocket {
     return this.request('subscribe.room', { roomId })
   }
 
+  // 批量订阅教室状态推送：按每批 500 个分片发送，避免逐条订阅耗尽入站消息配额。
+  async subscribeRooms(roomIds: string[]): Promise<void> {
+    const chunks: string[][] = []
+    for (let index = 0; index < roomIds.length; index += 500) {
+      chunks.push(roomIds.slice(index, index + 500))
+    }
+    await Promise.all(chunks.map((chunk) => this.request('subscribe.rooms', { roomIds: chunk })))
+  }
+
   // 取消订阅指定教室。
   unsubscribeRoom(roomId: string): Promise<void> {
     return this.request('unsubscribe.room', { roomId })
@@ -150,21 +159,27 @@ export class ControlSocket {
       this.lastMessageAt = Date.now()
       this.handleMessage(message.data)
     }
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (this.socket !== socket) return
-      this.handleSocketClosed()
+      this.handleSocketClosed(event.code)
     }
     // 浏览器在 onerror 后紧跟 onclose；断线统一由 onclose 处理，这里只避免未处理错误。
     socket.onerror = () => undefined
   }
 
   // 连接关闭后的统一清理：拒绝未完成请求、切到断开状态并安排重连。
-  private handleSocketClosed(): void {
+  // 服务端以 4401 表示会话已失效，继续重连只会重复被拒，因此停止自动重试，等待重新登录后新建连接。
+  private handleSocketClosed(closeCode?: number): void {
     this.stopHeartbeat()
     this.socket = null
     this.rejectPending(new Error('实时连接已断开。'))
     this.setState('disconnected')
-    if (!this.closed) this.scheduleReconnect()
+    if (this.closed) return
+    if (closeCode === 4401) {
+      this.closed = true
+      return
+    }
+    this.scheduleReconnect()
   }
 
   // 按指数退避安排下一次连接尝试。
@@ -268,7 +283,7 @@ export class ControlSocket {
   }
 
   // 发送带 requestId 的请求并等待服务端 ack/error。
-  private request(type: string, fields: Record<string, string>): Promise<void> {
+  private request(type: string, fields: Record<string, unknown>): Promise<void> {
     if (!this.socket || this.socket.readyState !== 1 || this.state !== 'connected') {
       return Promise.reject(new Error('实时连接未建立。'))
     }

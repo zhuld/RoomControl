@@ -575,7 +575,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using var socket = await ConnectControlSocketAsync("admin", RoomControlApiFactory.AdminPassword);
-        var roomId = Guid.NewGuid();
+        var roomId = await CreateRoomAsync();
 
         await SendJsonAsync(
             socket,
@@ -601,7 +601,7 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using var socket = await ConnectControlSocketAsync("admin", RoomControlApiFactory.AdminPassword);
-        var roomId = Guid.NewGuid();
+        var roomId = await CreateRoomAsync();
         await SendJsonAsync(
             socket,
             $"{{\"type\":\"subscribe.room\",\"requestId\":\"1\",\"roomId\":\"{roomId}\"}}",
@@ -625,6 +625,77 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal(6, payload.GetProperty("joinNumber").GetInt32());
         Assert.True(payload.GetProperty("value").GetBoolean());
         Assert.Equal(3, payload.GetProperty("version").GetInt64());
+    }
+
+    /// <summary>批量订阅一次消息可订阅多个真实教室，并忽略不存在的教室。</summary>
+    [Fact]
+    public async Task ForwardedWebSocket_BatchSubscribeSubscribesExistingRoomsOnly()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = await ConnectControlSocketAsync("admin", RoomControlApiFactory.AdminPassword);
+        var roomId = await CreateRoomAsync();
+        await SendJsonAsync(
+            socket,
+            $"{{\"type\":\"subscribe.rooms\",\"requestId\":\"b1\",\"roomIds\":[\"{roomId}\",\"{Guid.NewGuid()}\"]}}",
+            timeout.Token);
+        using (var ack = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("ack", ack.RootElement.GetProperty("type").GetString());
+            Assert.Equal("b1", ack.RootElement.GetProperty("requestId").GetString());
+        }
+
+        var notifier = factory.Services.GetRequiredService<IRealtimeNotifier>();
+        await notifier.PublishToRoomAsync(
+            roomId,
+            RealtimeEvents.JoinStateChanged,
+            new { joinNumber = 1, value = true },
+            timeout.Token);
+        using var message = await ReceiveJsonAsync(socket, timeout.Token);
+        Assert.Equal("joinStateChanged", message.RootElement.GetProperty("event").GetString());
+    }
+
+    /// <summary>订阅不存在的教室返回 not_found 错误，不会在服务端创建订阅或分组。</summary>
+    [Fact]
+    public async Task ForwardedWebSocket_SubscribeUnknownRoomReturnsNotFound()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = await ConnectControlSocketAsync("admin", RoomControlApiFactory.AdminPassword);
+        await SendJsonAsync(
+            socket,
+            $"{{\"type\":\"subscribe.room\",\"requestId\":\"n1\",\"roomId\":\"{Guid.NewGuid()}\"}}",
+            timeout.Token);
+        using (var error = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("error", error.RootElement.GetProperty("type").GetString());
+            Assert.Equal("n1", error.RootElement.GetProperty("requestId").GetString());
+            Assert.Equal("not_found", error.RootElement.GetProperty("code").GetString());
+            Assert.Equal("教室不存在。", error.RootElement.GetProperty("message").GetString());
+        }
+
+        await SendJsonAsync(socket, "{\"type\":\"ping\",\"requestId\":\"n2\"}", timeout.Token);
+        using (var pong = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("pong", pong.RootElement.GetProperty("type").GetString());
+        }
+    }
+
+    /// <summary>管理员订阅不存在的中控返回 not_found 错误。</summary>
+    [Fact]
+    public async Task ForwardedWebSocket_SubscribeUnknownTrafficReturnsNotFound()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = await ConnectControlSocketAsync("admin", RoomControlApiFactory.AdminPassword);
+        await SendJsonAsync(
+            socket,
+            $"{{\"type\":\"subscribe.traffic\",\"requestId\":\"c1\",\"controllerId\":\"{Guid.NewGuid()}\"}}",
+            timeout.Token);
+        using (var error = await ReceiveJsonAsync(socket, timeout.Token))
+        {
+            Assert.Equal("error", error.RootElement.GetProperty("type").GetString());
+            Assert.Equal("c1", error.RootElement.GetProperty("requestId").GetString());
+            Assert.Equal("not_found", error.RootElement.GetProperty("code").GetString());
+            Assert.Equal("中控不存在。", error.RootElement.GetProperty("message").GetString());
+        }
     }
 
     /// <summary>非管理员订阅中控通讯只收到 forbidden 错误，连接保持可继续使用。</summary>
@@ -3072,6 +3143,18 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
             $"/api/logs?limit=100&q={Uri.EscapeDataString("导出配置")}");
         Assert.Contains("导出配置", logs);
         Assert.Contains("含明文凭据", logs);
+    }
+
+    /// <summary>在测试数据库中直接创建一间空教室，供实时订阅与状态推送用例使用。</summary>
+    /// <returns>新教室的主键。</returns>
+    private async Task<Guid> CreateRoomAsync()
+    {
+        var contextFactory = factory.Services.GetRequiredService<IDbContextFactory<ControlDbContext>>();
+        await using var db = await contextFactory.CreateDbContextAsync();
+        var room = new Room { Name = $"实时-{Guid.NewGuid():N}" };
+        db.Rooms.Add(room);
+        await db.SaveChangesAsync();
+        return room.Id;
     }
 
     /// <summary>用指定账号密码登录后建立带 Cookie 与同源 Origin 的实时 WebSocket 连接。</summary>
