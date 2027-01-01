@@ -13,7 +13,7 @@ internal static class ManualTaskEndpoints
         api.MapGet("/manual-tasks", async (ManualTaskService service, CancellationToken cancellationToken) =>
         {
             var tasks = await service.GetAllAsync(cancellationToken);
-            return Results.Ok(tasks.Select(EndpointHelpers.ManualTaskPayload));
+            return Results.Ok(tasks.Select(EndpointPayloads.ManualTaskPayload));
         });
 
         // POST /api/manual-tasks：创建手动任务；同一控制点不能重复出现在不同任务中，选项校验失败返回 400/409。
@@ -27,7 +27,7 @@ internal static class ManualTaskEndpoints
                 request.Name,
                 request.ConfirmBeforeRun,
                 cancellationToken);
-            return Results.Created($"/api/manual-tasks/{task.Id}", EndpointHelpers.ManualTaskPayload(task));
+            return Results.Created($"/api/manual-tasks/{task.Id}", EndpointPayloads.ManualTaskPayload(task));
         }).RequireAuthorization("OperatorOrAdmin");
 
         // PUT /api/manual-tasks/{taskId}：乐观版本校验后更新任务的目标控制点、名称与二次确认设置。
@@ -44,7 +44,7 @@ internal static class ManualTaskEndpoints
                 request.ConfirmBeforeRun,
                 request.Version,
                 cancellationToken);
-            return Results.Ok(EndpointHelpers.ManualTaskPayload(task));
+            return Results.Ok(EndpointPayloads.ManualTaskPayload(task));
         }).RequireAuthorization("OperatorOrAdmin");
 
         // DELETE /api/manual-tasks/{taskId}?version=...：按可选版本号删除任务，同时清理其执行记录。

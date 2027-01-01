@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace RoomControl.Api.Services;
 
 /// <summary>记录 API 写操作与登录尝试，不保存请求正文或凭据。</summary>
-public sealed partial class AuditLogMiddleware(
+public sealed class AuditLogMiddleware(
     /// <summary>下一中间件委托。</summary>
     RequestDelegate next,
     /// <summary>审计日志写入器。</summary>
@@ -24,19 +24,19 @@ public sealed partial class AuditLogMiddleware(
     {
         var method = context.Request.Method;
         var path = context.Request.Path.Value ?? string.Empty;
-        if (!IsAuditedRequest(context))
+        if (!AuditRequestClassifier.IsAuditedRequest(context))
         {
             await next(context);
             return;
         }
 
-        var category = GetCategory(path);
+        var category = AuditRequestClassifier.GetCategory(path);
         var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? path;
         // 云台请求的动作细节在请求体中，需要提前缓冲读取后再交给后续处理。
-        var ptzAction = await ResolvePtzActionAsync(context, route);
+        var ptzAction = await AuditPtzActionResolver.ResolveAsync(context, route);
         // 配置导出需区分是否包含明文摄像头密码，避免审计只记录笼统的“导出配置”。
-        var exportSecretsAction = IsConfigExportRequest(path, route) && HttpMethods.IsGet(method)
-            ? IsTruthyQueryValue(context.Request.Query["includeSecrets"])
+        var exportSecretsAction = AuditRequestClassifier.IsConfigExportRequest(path, route) && HttpMethods.IsGet(method)
+            ? AuditRequestClassifier.IsTruthyQueryValue(context.Request.Query["includeSecrets"])
                 ? "导出配置（含明文凭据）"
                 : "导出配置"
             : null;
@@ -115,161 +115,6 @@ public sealed partial class AuditLogMiddleware(
         }
     }
 
-    /// <summary>从云台请求体与路由值提取方向、动作和预置位编号，生成更精确的审计动作。</summary>
-    /// <param name="context">HTTP 上下文。</param>
-    /// <param name="route">匹配到的路由模板。</param>
-    /// <returns>非云台请求返回 null。</returns>
-    /// <remarks>读取请求体前启用缓冲并在读取后复位流位置，保证后续模型绑定仍能读取原始 JSON。</remarks>
-    private static async Task<string?> ResolvePtzActionAsync(HttpContext context, string route)
-    {
-        var path = context.Request.Path.Value;
-        if (string.IsNullOrEmpty(path) ||
-            !path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        string? direction = null;
-        bool? moving = null;
-        if (HttpMethods.IsPost(context.Request.Method) &&
-            context.Request.ContentLength is not 0)
-        {
-            try
-            {
-                context.Request.EnableBuffering();
-                context.Request.Body.Position = 0;
-                using var document = await JsonDocument.ParseAsync(context.Request.Body);
-                var root = document.RootElement;
-                // direction 可能是数字枚举或字符串，统一保留原始文本交由动作解析层翻译。
-                if (root.TryGetProperty("direction", out var directionElement))
-                {
-                    direction = directionElement.ValueKind == JsonValueKind.String
-                        ? directionElement.GetString()
-                        : directionElement.GetRawText();
-                }
-                if (root.TryGetProperty("moving", out var movingElement) &&
-                    movingElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                {
-                    moving = movingElement.GetBoolean();
-                }
-                context.Request.Body.Position = 0;
-            }
-            catch (JsonException)
-            {
-                // 请求体非法 JSON 时仍复位流，让后续处理给出原本的 400 响应。
-                context.Request.Body.Position = 0;
-            }
-        }
-
-        int? presetId = null;
-        if (context.Request.RouteValues.TryGetValue("presetId", out var rawPresetId) &&
-            int.TryParse(rawPresetId?.ToString(), out var parsedPresetId))
-        {
-            presetId = parsedPresetId;
-        }
-        return AuditLogActions.ResolvePtz(route, direction, moving, presetId);
-    }
-
-    /// <summary>判断请求是否需要审计：/api/ 下的写操作，以及敏感读取（配置导出、录像下载、备份列表）；跳过界面偏好设置。</summary>
-    /// <param name="context">当前 HTTP 上下文。</param>
-    /// <returns>需要审计时返回 <c>true</c>。</returns>
-    private static bool IsAuditedRequest(HttpContext context)
-    {
-        var method = context.Request.Method;
-        var path = NormalizePath(context.Request.Path.Value);
-        if (path.Equals("/api/auth/ui-preferences", StringComparison.OrdinalIgnoreCase) ||
-            !path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (HttpMethods.IsPost(method) ||
-            HttpMethods.IsPut(method) ||
-            HttpMethods.IsPatch(method) ||
-            HttpMethods.IsDelete(method))
-        {
-            return true;
-        }
-
-        if (!HttpMethods.IsGet(method))
-        {
-            return false;
-        }
-
-        var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? string.Empty;
-        // 日志查询自身不写审计，避免每次翻页产生新记录破坏分页稳定性并自我放大日志量。
-        return IsConfigExportRequest(path, route) ||
-            path.Equals("/api/backups", StringComparison.OrdinalIgnoreCase) ||
-            RecordingDownloadPattern().IsMatch(path) ||
-            TrashDownloadPattern().IsMatch(path);
-    }
-
-    /// <summary>去掉末尾斜杠并保留根路径，避免尾斜杠写法绕过精确路径判断。</summary>
-    private static string NormalizePath(string? path)
-    {
-        var value = path ?? string.Empty;
-        return value.Length > 1 ? value.TrimEnd('/') : value;
-    }
-
-    /// <summary>判断请求是否为配置导出端点，同时兼容路由模板与规范化后的请求路径。</summary>
-    private static bool IsConfigExportRequest(string path, string route)
-    {
-        var normalizedRoute = route.TrimEnd('/');
-        return path.Equals("/api/config/export", StringComparison.OrdinalIgnoreCase) ||
-            normalizedRoute.Equals("/api/config/export", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>解析查询参数是否表示 true（不区分大小写，兼容模型绑定接受的布尔写法）。</summary>
-    private static bool IsTruthyQueryValue(Microsoft.Extensions.Primitives.StringValues values)
-    {
-        foreach (var value in values)
-        {
-            if (bool.TryParse(value, out var parsed))
-            {
-                return parsed;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>匹配录像片段下载/预览端点：/api/rooms/{roomId}/camera/recordings/{recordingId}/{segmentId}。</summary>
-    [System.Text.RegularExpressions.GeneratedRegex(@"^/api/rooms/[^/]+/camera/recordings/[^/]+/[^/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
-    private static partial System.Text.RegularExpressions.Regex RecordingDownloadPattern();
-
-    /// <summary>匹配回收站录像下载端点：/api/camera/recordings/trash/{trashId}。</summary>
-    [System.Text.RegularExpressions.GeneratedRegex(@"^/api/camera/recordings/trash/[^/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
-    private static partial System.Text.RegularExpressions.Regex TrashDownloadPattern();
-
     /// <summary>按路由前缀把写操作归入认证、摄像头、任务、控制或配置分类。</summary>
-    /// <param name="path">请求路径。</param>
-    /// <returns>日志分类常量。</returns>
-    internal static string GetCategory(string path)
-    {
-        if (path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase))
-        {
-            return AuditLogCategories.Authentication;
-        }
-        if (path.Contains("/camera/ptz", StringComparison.OrdinalIgnoreCase) ||
-            path.Contains("/camera/recordings", StringComparison.OrdinalIgnoreCase))
-        {
-            return AuditLogCategories.Camera;
-        }
-        // 定时任务与手动任务的改动都归入「任务」分类，界面按同一栏筛选。
-        if (path.StartsWith("/api/schedules", StringComparison.OrdinalIgnoreCase))
-        {
-            return AuditLogCategories.Schedule;
-        }
-        // 手动任务的执行属于人工下发，其余定义变更与定时任务一样记入任务分类。
-        if (path.StartsWith("/api/manual-tasks", StringComparison.OrdinalIgnoreCase))
-        {
-            return path.EndsWith("/run", StringComparison.OrdinalIgnoreCase)
-                ? AuditLogCategories.Control
-                : AuditLogCategories.Schedule;
-        }
-        if (path.EndsWith("/pulse", StringComparison.OrdinalIgnoreCase))
-        {
-            return AuditLogCategories.Control;
-        }
-        return AuditLogCategories.Configuration;
-    }
+    internal static string GetCategory(string path) => AuditRequestClassifier.GetCategory(path);
 }

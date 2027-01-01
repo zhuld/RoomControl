@@ -190,8 +190,8 @@ internal static class RoomEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            var (name, building, floor) = EndpointHelpers.NormalizeRoom(request);
-            await EndpointHelpers.EnsureLocationAsync(db, building, floor, cancellationToken);
+            var (name, building, floor) = EndpointValidation.NormalizeRoom(request);
+            await EndpointValidation.EnsureLocationAsync(db, building, floor, cancellationToken);
             // 同一楼栋同一楼层内教室名称唯一，避免列表中无法区分。
             if (await db.Rooms.AnyAsync(room =>
                     room.Building == building &&
@@ -227,11 +227,11 @@ internal static class RoomEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            var (name, building, floor) = EndpointHelpers.NormalizeRoom(request);
-            await EndpointHelpers.EnsureLocationAsync(db, building, floor, cancellationToken);
+            var (name, building, floor) = EndpointValidation.NormalizeRoom(request);
+            await EndpointValidation.EnsureLocationAsync(db, building, floor, cancellationToken);
             var room = await db.Rooms.SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                 ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-            EndpointHelpers.EnsureVersion(room.Version, request.Version);
+            EndpointValidation.EnsureVersion(room.Version, request.Version);
             if (await db.Rooms.AnyAsync(item =>
                     item.Id != roomId &&
                     item.Building == building &&
@@ -267,13 +267,13 @@ internal static class RoomEndpoints
                 var room = await db.Rooms.Include(item => item.Controller)
                     .SingleOrDefaultAsync(item => item.Id == roomId, cancellationToken)
                     ?? throw new KeyNotFoundException("教室不存在，可能已被删除。");
-                EndpointHelpers.EnsureVersion(room.Version, version);
+                EndpointValidation.EnsureVersion(room.Version, version);
                 // 录像文件先进入回收站，再移除 MediaMTX 路径与关联任务，避免删除过程中仍在写盘。
                 await recordingService.TrashRoomsAsync([room.Id], cancellationToken);
                 if (room.CameraRtspUrl.Length > 0 || room.CameraHost.Length > 0)
                     await mediaMtx.RemovePathAsync(room.Id, cancellationToken);
                 if (room.Controller is { } controller)
-                    await EndpointHelpers.DeleteControllerDependentsAsync(
+                    await ControllerEndpointSupport.DeleteControllerDependentsAsync(
                         db, scheduleService, manualTaskService, controller.Id, cancellationToken);
 
                 db.Rooms.Remove(room);

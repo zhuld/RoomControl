@@ -22,7 +22,7 @@ public static class RoomControlBootstrapper
         {
             await scope.ServiceProvider.GetRequiredService<BackupService>().CreateAsync(cancellationToken);
         });
-        await EndpointHelpers.SeedLocationsAsync(db, CancellationToken.None);
+        await LocationSeeder.SeedLocationsAsync(db, CancellationToken.None);
 
         // 旧库中的摄像头密码是明文；启动时统一转为密文，避免明文长期留在磁盘上。
         var cameraSecretProtector = scope.ServiceProvider.GetRequiredService<ICameraSecretProtector>();

@@ -16,15 +16,7 @@ public sealed class UserService
     /// <summary>认证 Cookie 中的会话签发时间声明（Unix 秒），用于强制绝对会话寿命上限。</summary>
     public const string SessionIssuedClaimType = "session_issued";
 
-    /// <summary>PBKDF2-HMAC-SHA256 迭代次数；与 16 字节随机盐、32 字节输出配合。</summary>
-    private const int Iterations = 210_000;
-    // 固定占位盐与哈希：不存在用户时仍执行相同 KDF，且每次进程重启值不变，
-    // 避免因盐不同导致的任何可测时序差异。
-    /// <summary>固定 16 字节占位盐，用于账号不存在时执行与真实账号相同的 KDF。</summary>
-    private static readonly byte[] PlaceholderSalt = new byte[16];
-    /// <summary>固定 32 字节占位哈希，与占位盐配合维持等时校验路径。</summary>
-    private static readonly byte[] PlaceholderHash = new byte[32];
-    /// <summary>请求范围内的主数据库上下文。</summary>
+/// <summary>请求范围内的主数据库上下文。</summary>
     private readonly ControlDbContext _db;
     /// <summary>可选实时连接登记表；账号被禁用、降权、删除或改密后用于立即断开旧连接。</summary>
     private readonly RealtimeConnectionRegistry? _connections;
@@ -89,7 +81,7 @@ public sealed class UserService
         var role = ParseRole(request.Role);
         // 密码为空按空串处理，由长度规则统一拒绝。
         var password = request.Password ?? string.Empty;
-        EnsurePasswordLength(password, role);
+        UserPasswordProtector.EnsureLength(password, role);
 
         // 用户名全局唯一，重复时返回 409 对应的 ConflictException。
         if (_db.Users.Any(u => u.Username == username))
@@ -105,7 +97,7 @@ public sealed class UserService
             IsActive = request.IsActive,
             CreatedAt = DateTimeOffset.UtcNow,
         };
-        SetPassword(user, password);
+        UserPasswordProtector.SetPassword(user, password);
 
         _db.Users.Add(user);
         _db.SaveChanges();
@@ -169,9 +161,9 @@ public sealed class UserService
         {
             var password = request.Password!;
             // 按变更后的角色校验：把普通账号提升为管理员时同样要求更长的密码。
-            EnsurePasswordLength(password, newRole ?? user.Role);
+            UserPasswordProtector.EnsureLength(password, newRole ?? user.Role);
             // 重算哈希并轮换安全戳，使旧 Cookie 会话立即失效；同时清除登录锁定，便于管理员解锁账号。
-            SetPassword(user, password);
+            UserPasswordProtector.SetPassword(user, password);
             _db.LoginAttempts.RemoveRange(_db.LoginAttempts.Where(attempt => attempt.Username == user.Username));
         }
 
@@ -248,15 +240,15 @@ public sealed class UserService
 
         // 账号不存在、已停用或旧密码不匹配时统一返回 false，不泄露具体原因。
         var user = _db.Users.SingleOrDefault(u => u.Username == username);
-        if (user is null || !user.IsActive || !IsPasswordMatch(user, oldPassword))
+        if (user is null || !user.IsActive || !UserPasswordProtector.IsMatch(user, oldPassword))
         {
             return false;
         }
 
-        EnsurePasswordLength(password, user.Role);
+        UserPasswordProtector.EnsureLength(password, user.Role);
 
         // 修改密码即轮换安全戳，使此前签发的所有 Cookie 会话立即失效，并清除失败的登录锁定记录。
-        SetPassword(user, password);
+        UserPasswordProtector.SetPassword(user, password);
         _db.LoginAttempts.RemoveRange(_db.LoginAttempts.Where(attempt => attempt.Username == user.Username));
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
@@ -281,7 +273,7 @@ public sealed class UserService
             return false;
         }
 
-        user.SecurityStamp = NewSecurityStamp();
+        user.SecurityStamp = UserPasswordProtector.NewSecurityStamp();
         user.UpdatedAt = DateTimeOffset.UtcNow;
         _db.SaveChanges();
         _connections?.RevokeUser(user.Username);
@@ -308,8 +300,8 @@ public sealed class UserService
 
         // 维护重置同样应用管理员密码长度规则。
         var password = newPassword ?? string.Empty;
-        EnsurePasswordLength(password, UserRole.Admin);
-        SetPassword(user, password);
+        UserPasswordProtector.EnsureLength(password, UserRole.Admin);
+        UserPasswordProtector.SetPassword(user, password);
         // 本地维护重置密码时一并清除该账号的登录锁定，避免因锁定记录继续拒绝恢复后的登录。
         _db.LoginAttempts.RemoveRange(_db.LoginAttempts.Where(attempt => attempt.Username == user.Username));
         user.UpdatedAt = DateTimeOffset.UtcNow;
@@ -350,7 +342,7 @@ public sealed class UserService
             IsActive = true,
             CreatedAt = DateTimeOffset.UtcNow,
         };
-        SetPassword(user, adminPassword);
+        UserPasswordProtector.SetPassword(user, adminPassword);
         _db.Users.Add(user);
         _db.SaveChanges();
     }
@@ -368,63 +360,9 @@ public sealed class UserService
 
         // 只查询一次账号；无论账号不存在还是已禁用，都执行相同次数的 KDF 与固定时间比较，避免时序枚举。
         var user = _db.Users.AsNoTracking().SingleOrDefault(u => u.Username == username.Trim());
-        var passwordMatches = IsPasswordMatch(user, password);
+        var passwordMatches = UserPasswordProtector.IsMatch(user, password);
         return user is { IsActive: true } && passwordMatches ? user : null;
     }
-
-    /// <summary>校验密码是否与账号哈希匹配；不存在用户时也执行固定占位哈希与固定时间比较。</summary>
-    private static bool IsPasswordMatch(User? user, string? password)
-    {
-        // 超长密码直接拒绝，避免无效凭据驱动代价高昂的 KDF。
-        if (password is { Length: > Limits.MaxPasswordLength })
-        {
-            return false;
-        }
-
-        // 不存在用户时使用固定占位盐和哈希，仍执行相同的 KDF 与固定时间比较。
-        var salt = user?.PasswordSalt ?? PlaceholderSalt;
-        var expectedHash = user?.PasswordHash ?? PlaceholderHash;
-        // 候选哈希与预期值使用 FixedTimeEquals 比较，避免逐字节时序泄露。
-        var candidate = HashPassword(password ?? string.Empty, salt);
-        return CryptographicOperations.FixedTimeEquals(candidate, expectedHash);
-    }
-
-    /// <summary>按角色校验密码长度：管理员要求更长最小长度，所有角色共用最大长度。</summary>
-    private static void EnsurePasswordLength(string password, UserRole role)
-    {
-        // 管理员与普通用户使用不同的最小长度阈值。
-        var minimum = role == UserRole.Admin ? Limits.MinAdminPasswordLength : Limits.MinPasswordLength;
-        if (password.Length < minimum)
-        {
-            throw new ArgumentException(role == UserRole.Admin
-                ? $"管理员密码长度至少需要 {minimum} 个字符。"
-                : $"密码长度至少需要 {minimum} 个字符。");
-        }
-        if (password.Length > Limits.MaxPasswordLength)
-        {
-            throw new ArgumentException($"密码长度不能超过 {Limits.MaxPasswordLength} 个字符。");
-        }
-    }
-
-    /// <summary>使用 PBKDF2-HMAC-SHA256、固定迭代次数和指定盐派生 32 字节密码哈希。</summary>
-    private static byte[] HashPassword(string password, byte[] salt) =>
-        Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(password), salt, Iterations, HashAlgorithmName.SHA256, 32);
-
-    /// <summary>为账号生成新随机盐、重算密码哈希并轮换安全戳。</summary>
-    /// <remarks>调用方在提交账号变更后需吊销该用户的实时连接，使旧会话立即失效。</remarks>
-    private static void SetPassword(User user, string password)
-    {
-        // 每次设置密码都生成新的 16 字节随机盐。
-        var salt = RandomNumberGenerator.GetBytes(16);
-        // 写入哈希、盐并轮换安全戳，使旧会话失效。
-        user.PasswordHash = HashPassword(password, salt);
-        user.PasswordSalt = salt;
-        user.SecurityStamp = NewSecurityStamp();
-    }
-
-    /// <summary>生成新的会话安全戳，用于密码变更或退出登录后吊销既有 Cookie。</summary>
-    private static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
 
     /// <summary>将用户实体映射为不含密码字段的接口响应。</summary>
     private static UserDto ToDto(User user) =>

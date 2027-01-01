@@ -86,7 +86,7 @@ namespace RoomControl.Tray
         {
             get
             {
-                var mode = ReadConfigurationValue(InstallDir, "MediaHost", "Mode", "MediaHost__Mode");
+                var mode = TrayDeploymentConfiguration.ReadValue(InstallDir, "MediaHost", "Mode", "MediaHost__Mode");
                 return !string.Equals(mode?.Trim(), "InProcess", StringComparison.OrdinalIgnoreCase);
             }
         }
@@ -115,7 +115,7 @@ namespace RoomControl.Tray
         {
             get
             {
-                var mode = ReadConfigurationValue(InstallDir, "ControllerGateway", "Mode", "ControllerGateway__Mode");
+                var mode = TrayDeploymentConfiguration.ReadValue(InstallDir, "ControllerGateway", "Mode", "ControllerGateway__Mode");
                 return !string.Equals(mode?.Trim(), "InProcess", StringComparison.OrdinalIgnoreCase);
             }
         }
@@ -125,7 +125,7 @@ namespace RoomControl.Tray
         {
             get
             {
-                var configured = ReadConfigurationValue(
+                var configured = TrayDeploymentConfiguration.ReadValue(
                     GatewayDirectory, "Gateway", "ListenUrl", "Gateway__ListenUrl");
                 return string.IsNullOrWhiteSpace(configured)
                     ? TrayConstants.DefaultGatewayListenUrl
@@ -144,7 +144,7 @@ namespace RoomControl.Tray
         {
             get
             {
-                var configured = ReadConfigurationValue(
+                var configured = TrayDeploymentConfiguration.ReadValue(
                     MediaHostDirectory, "MediaHost", "ListenUrl", "MediaHost__ListenUrl");
                 return string.IsNullOrWhiteSpace(configured)
                     ? TrayConstants.DefaultMediaHostListenUrl
@@ -168,94 +168,14 @@ namespace RoomControl.Tray
         /// <remarks>相对路径按安装目录解析；用于启动环境变量、状态展示与存储迁移比较。</remarks>
         public string EffectiveRecordingRoot()
         {
-            if (!string.IsNullOrWhiteSpace(RecordingRoot)) return Path.GetFullPath(RecordingRoot);
-            // 部署配置优先级：RecordingStorage:Root > Camera:RecordingRoot > <数据目录>\recordings。
-            var configured = ReadRecordingConfiguration("RecordingStorage")
-                ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(configured)) configured = ReadRecordingConfiguration("Camera") ?? string.Empty;
-            return string.IsNullOrWhiteSpace(configured)
-                ? Path.Combine(DataDir, "recordings")
-                : Path.GetFullPath(configured.Trim(), InstallDir);
+            return TrayDeploymentConfiguration.ResolveEffectiveRecordingRoot(this);
         }
 
         /// <summary>返回旧版录像目录，用于迁移兼容；优先读取 Camera 配置，否则使用安装目录下的 data/recordings。</summary>
         /// <remarks>数据库迁移时 <c>StorageRoot</c> 为空的旧记录按该目录解析。</remarks>
         public string LegacyRecordingRoot()
         {
-            var configured = ReadRecordingConfiguration("Camera");
-            return string.IsNullOrWhiteSpace(configured)
-                ? Path.Combine(InstallDir, "data", "recordings")
-                : Path.GetFullPath(configured, InstallDir);
-        }
-
-        /// <summary>读取部署配置中的录像目录设置：RecordingStorage 节使用 <c>Root</c>，Camera 节使用 <c>RecordingRoot</c>。</summary>
-        /// <param name="section">配置节名称，例如 <c>RecordingStorage</c> 或 <c>Camera</c>。</param>
-        /// <returns>原始配置字符串；未配置或读取失败时为 <c>null</c>。</returns>
-        private string? ReadRecordingConfiguration(string section)
-        {
-            var name = section == "Camera" ? "RecordingRoot" : "Root";
-            return ReadConfigurationValue(InstallDir, section, name, section + "__" + name);
-        }
-
-        /// <summary>读取单个配置值：环境变量优先；否则依次读取 appsettings.json 与 appsettings.Production.json，后者覆盖前者。</summary>
-        /// <remarks>解析失败或文件不可读时跳过该文件；JSON 允许注释和尾随逗号。</remarks>
-        /// <param name="directory">包含 appsettings 文件的目录。</param>
-        /// <param name="section">JSON 配置节名称。</param>
-        /// <param name="name">节内的属性名。</param>
-        /// <param name="environmentVariable">优先查询的环境变量名。</param>
-        /// <returns>配置项字符串值；未找到时为 <c>null</c>。</returns>
-        private static string? ReadConfigurationValue(
-            string directory, string section, string name, string environmentVariable)
-        {
-            var environment = Environment.GetEnvironmentVariable(environmentVariable);
-            if (environment != null)
-            {
-                return environment;
-            }
-
-            string? value = null;
-            foreach (var fileName in new[] { "appsettings.json", "appsettings.Production.json" })
-            {
-                var path = Path.Combine(directory, fileName);
-                if (!File.Exists(path)) continue;
-                try
-                {
-                    using var stream = File.OpenRead(path);
-                    using var json = JsonDocument.Parse(stream, new JsonDocumentOptions
-                    {
-                        CommentHandling = JsonCommentHandling.Skip,
-                        AllowTrailingCommas = true
-                    });
-                    if (TryGetProperty(json.RootElement, section, out var group) &&
-                        TryGetProperty(group, name, out var entry))
-                    {
-                        value = entry.ValueKind == JsonValueKind.Null ? null : entry.GetString();
-                    }
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-                {
-                    // 配置文件不可读或无法解析时忽略该文件，避免托盘界面因配置错误崩溃。
-                }
-            }
-            return value;
-        }
-
-        /// <summary>以不区分大小写方式在 JSON 对象中查找属性。</summary>
-        /// <param name="element">待查找的 JSON 元素；非对象时直接返回 false。</param>
-        /// <param name="name">属性名。</param>
-        /// <param name="value">找到时输出属性值。</param>
-        /// <returns>找到属性返回 <c>true</c>。</returns>
-        private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
-        {
-            if (element.ValueKind == JsonValueKind.Object)
-                foreach (var property in element.EnumerateObject())
-                    if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        value = property.Value;
-                        return true;
-                    }
-            value = default;
-            return false;
+            return TrayDeploymentConfiguration.ResolveLegacyRecordingRoot(this);
         }
 
         /// <summary>API 传递给 <c>--urls</c> 的监听地址，按配置的监听主机与端口拼接。</summary>

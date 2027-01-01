@@ -37,7 +37,7 @@ internal static class UserEndpoints
             var updated = userService.UpdateUser(id, request, username);
             if (updated is null)
             {
-                return EndpointHelpers.UserNotFound();
+                return ControllerEndpointSupport.UserNotFound();
             }
             return Results.Ok(updated);
         }).RequireAuthorization("AdminOnly");
@@ -52,7 +52,7 @@ internal static class UserEndpoints
             var deleted = userService.DeleteUser(id, username);
             if (!deleted)
             {
-                return EndpointHelpers.UserNotFound();
+                return ControllerEndpointSupport.UserNotFound();
             }
             return Results.NoContent();
         }).RequireAuthorization("AdminOnly");

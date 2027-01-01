@@ -44,7 +44,7 @@ internal static class ScheduleEndpoints
             SiteTimeZone siteTimeZone,
             CancellationToken cancellationToken) =>
         {
-            var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request, siteTimeZone);
+            var (name, runAtUtc) = EndpointValidation.ValidateScheduleDefinition(request, siteTimeZone);
             var schedules = await service.CreateGroupAsync(
                 request.JoinMappingIds,
                 name,
@@ -57,7 +57,7 @@ internal static class ScheduleEndpoints
             var groupId = schedules[0].GroupId!.Value;
             return Results.Created(
                 $"/api/schedules/groups/{groupId}",
-                EndpointHelpers.ScheduleGroupPayload(groupId, schedules));
+                EndpointPayloads.ScheduleGroupPayload(groupId, schedules));
         }).RequireAuthorization("OperatorOrAdmin");
 
         // PUT /api/schedules/groups/{groupId}：整体替换任务组的目标控制点与触发计划，并重新计算下次执行时间。
@@ -68,7 +68,7 @@ internal static class ScheduleEndpoints
             SiteTimeZone siteTimeZone,
             CancellationToken cancellationToken) =>
         {
-            var (name, runAtUtc) = EndpointHelpers.ValidateScheduleDefinition(request, siteTimeZone);
+            var (name, runAtUtc) = EndpointValidation.ValidateScheduleDefinition(request, siteTimeZone);
             var schedules = await service.UpdateGroupAsync(
                 groupId,
                 request.JoinMappingIds,
@@ -78,7 +78,7 @@ internal static class ScheduleEndpoints
                 request.WeekdayMask,
                 request.LocalTime,
                 cancellationToken);
-            return Results.Ok(EndpointHelpers.ScheduleGroupPayload(groupId, schedules));
+            return Results.Ok(EndpointPayloads.ScheduleGroupPayload(groupId, schedules));
         }).RequireAuthorization("OperatorOrAdmin");
 
         // DELETE /api/schedules/groups/{groupId}：删除整个任务组及其执行记录。

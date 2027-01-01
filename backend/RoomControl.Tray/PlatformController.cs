@@ -76,12 +76,6 @@ namespace RoomControl.Tray
     /// </remarks>
     internal sealed class PlatformController : IDisposable
     {
-        /// <summary>共享 HTTP 客户端，用于健康检查；超时 2 秒，避免拖慢托盘刷新。</summary>
-        private static readonly HttpClient HealthClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(2)
-        };
-
         /// <summary>保护进程引用、日志写入器与最近错误缓冲区等共享状态。</summary>
         private readonly object _syncRoot = new object();
         /// <summary>串行化托盘发起的平台与模块控制操作（可重入锁，供 Stop/Restart 内部嵌套调用）。</summary>
@@ -138,7 +132,7 @@ namespace RoomControl.Tray
                 };
             }
 
-            var processInfo = FindRunningProcess(settings);
+            var processInfo = PlatformProcesses.FindRunningProcess(settings);
             if (processInfo == null)
             {
                 return new PlatformStatus
@@ -148,27 +142,27 @@ namespace RoomControl.Tray
                 };
             }
 
-            if (CheckHealth(settings))
+            if (PlatformHealth.CheckHealth(settings))
             {
-                if (settings.UsesRemoteMediaHost && !CheckHostHealth(settings.MediaHostHealthUrl))
+                if (settings.UsesRemoteMediaHost && !PlatformHealth.CheckHostHealth(settings.MediaHostHealthUrl))
                 {
                     return new PlatformStatus
                     {
                         State = PlatformState.Unhealthy,
                         ProcessId = processInfo.ProcessId,
                         Message = "API 运行中，但独立媒体服务未运行",
-                        MediaMtxStatus = CheckMediaMtx(settings)
+                        MediaMtxStatus = PlatformHealth.CheckMediaMtx(settings)
                     };
                 }
 
-                if (settings.UsesRemoteControllerGateway && !CheckHostHealth(settings.GatewayHealthUrl))
+                if (settings.UsesRemoteControllerGateway && !PlatformHealth.CheckHostHealth(settings.GatewayHealthUrl))
                 {
                     return new PlatformStatus
                     {
                         State = PlatformState.Unhealthy,
                         ProcessId = processInfo.ProcessId,
                         Message = "API 运行中，但独立 CIP 网关未运行",
-                        MediaMtxStatus = CheckMediaMtx(settings)
+                        MediaMtxStatus = PlatformHealth.CheckMediaMtx(settings)
                     };
                 }
 
@@ -177,7 +171,7 @@ namespace RoomControl.Tray
                     State = PlatformState.Running,
                     ProcessId = processInfo.ProcessId,
                     Message = "平台运行中",
-                    MediaMtxStatus = CheckMediaMtx(settings)
+                    MediaMtxStatus = PlatformHealth.CheckMediaMtx(settings)
                 };
             }
 
@@ -200,20 +194,20 @@ namespace RoomControl.Tray
             lock (_operationSync)
             {
                 var settings = Settings;
-                var validation = ValidateForStart(settings);
+                var validation = PlatformStartupValidator.ValidateForStart(settings);
                 if (validation != null)
                 {
                     return PlatformOperationResult.Fail(validation);
                 }
 
-                var existing = FindRunningProcess(settings);
+                var existing = PlatformProcesses.FindRunningProcess(settings);
                 if (existing != null)
                 {
                     // 安装脚本或开机启动可能刚拉起 API，给它一点时间完成监听和数据库初始化。
                     var existingDeadline = DateTime.UtcNow.AddSeconds(15);
                     while (DateTime.UtcNow < existingDeadline)
                     {
-                        if (CheckHealth(settings))
+                        if (PlatformHealth.CheckHealth(settings))
                         {
                             var companionStartError = EnsureRemoteCompanionsStarted(settings);
                             if (companionStartError != null)
@@ -230,7 +224,7 @@ namespace RoomControl.Tray
                     return PlatformOperationResult.Fail("检测到 RoomControl 进程（PID " + existing.ProcessId + "），但健康检查未通过。请先停止后再启动，或查看日志。");
                 }
 
-                if (IsPortInUse(settings.Port))
+                if (PlatformProcesses.IsPortInUse(settings.Port))
                 {
                     return PlatformOperationResult.Fail("端口 " + settings.Port + " 已被占用，请更换端口或停止占用该端口的程序。");
                 }
@@ -253,16 +247,16 @@ namespace RoomControl.Tray
             lock (_operationSync)
             {
                 var settings = Settings;
-                var validation = ValidateForStart(settings);
+                var validation = PlatformStartupValidator.ValidateForStart(settings);
                 if (validation != null)
                 {
                     return PlatformOperationResult.Fail(validation);
                 }
 
-                var existing = FindRunningProcess(settings);
+                var existing = PlatformProcesses.FindRunningProcess(settings);
                 if (existing != null)
                 {
-                    if (CheckHealth(settings))
+                    if (PlatformHealth.CheckHealth(settings))
                     {
                         return PlatformOperationResult.Ok("API 服务已在运行。");
                     }
@@ -270,7 +264,7 @@ namespace RoomControl.Tray
                     return PlatformOperationResult.Fail("检测到 RoomControl 进程（PID " + existing.ProcessId + "），但健康检查未通过。请先停止后再启动，或查看日志。");
                 }
 
-                if (IsPortInUse(settings.Port))
+                if (PlatformProcesses.IsPortInUse(settings.Port))
                 {
                     return PlatformOperationResult.Fail("端口 " + settings.Port + " 已被占用，请更换端口或停止占用该端口的程序。");
                 }
@@ -293,7 +287,7 @@ namespace RoomControl.Tray
 
                 try
                 {
-                    var apiError = TerminateProcessTree(processId.Value);
+                    var apiError = PlatformProcesses.TerminateProcessTree(processId.Value);
                     if (apiError != null)
                     {
                         return PlatformOperationResult.Fail(apiError);
@@ -333,7 +327,7 @@ namespace RoomControl.Tray
             lock (_operationSync)
             {
                 var settings = Settings;
-                var validation = ValidateForStart(settings);
+                var validation = PlatformStartupValidator.ValidateForStart(settings);
                 if (validation != null)
                 {
                     return PlatformOperationResult.Fail(validation);
@@ -383,7 +377,7 @@ namespace RoomControl.Tray
             lock (_operationSync)
             {
                 var settings = Settings;
-                var validation = ValidateForStart(settings);
+                var validation = PlatformStartupValidator.ValidateForStart(settings);
                 if (validation != null)
                 {
                     return PlatformOperationResult.Fail(validation);
@@ -453,7 +447,7 @@ namespace RoomControl.Tray
                 var startInfo = new ProcessStartInfo
                 {
                     FileName = TrayConstants.DotnetCommand,
-                    Arguments = Quote(settings.ApiDllPath) + " --urls " + Quote(settings.ListenUrl),
+                    Arguments = WindowsCommandLine.Quote(settings.ApiDllPath) + " --urls " + WindowsCommandLine.Quote(settings.ListenUrl),
                     WorkingDirectory = settings.InstallDir,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -551,7 +545,7 @@ namespace RoomControl.Tray
                     return PlatformOperationResult.Fail("API 进程已退出（代码 " + exitCode + "）。" + detail);
                 }
 
-                if (CheckHealth(settings))
+                if (PlatformHealth.CheckHealth(settings))
                 {
                     TrayLog.Info("RoomControl 已启动，PID=" + process.Id + "。");
                     return PlatformOperationResult.Ok(successMessage);
@@ -566,7 +560,7 @@ namespace RoomControl.Tray
         /// <summary>查找当前运行的 API 进程 PID：优先按命令行匹配，其次回退到托盘跟踪的进程句柄。</summary>
         private int? FindApiProcessId(TraySettings settings)
         {
-            var processInfo = FindRunningProcess(settings);
+            var processInfo = PlatformProcesses.FindRunningProcess(settings);
             if (processInfo != null)
             {
                 return processInfo.ProcessId;
@@ -619,8 +613,8 @@ namespace RoomControl.Tray
                 return PlatformOperationResult.Fail(displayName + "当前为进程内模式，无法单独控制。");
             }
 
-            var existing = FindCompanionHostProcess(dllPath, host.DisplayName);
-            if (existing != null && CheckHostHealth(healthUrl))
+            var existing = PlatformProcesses.FindCompanionHostProcess(dllPath, host.DisplayName);
+            if (existing != null && PlatformHealth.CheckHostHealth(healthUrl))
             {
                 return PlatformOperationResult.Ok(displayName + "已在运行。");
             }
@@ -645,7 +639,7 @@ namespace RoomControl.Tray
                 return PlatformOperationResult.Fail(displayName + "当前为进程内模式，无法单独控制。");
             }
 
-            var info = FindCompanionHostProcess(dllPath, host.DisplayName);
+            var info = PlatformProcesses.FindCompanionHostProcess(dllPath, host.DisplayName);
             if (info == null)
             {
                 // 命令行未匹配到进程时仍清理跟踪句柄与日志写入器，避免残留资源。
@@ -653,7 +647,7 @@ namespace RoomControl.Tray
                 return PlatformOperationResult.Ok(displayName + "当前未运行。");
             }
 
-            var error = TerminateProcessTree(info.ProcessId);
+            var error = PlatformProcesses.TerminateProcessTree(info.ProcessId);
             if (error != null)
             {
                 return PlatformOperationResult.Fail(error);
@@ -694,7 +688,7 @@ namespace RoomControl.Tray
         private PlatformOperationResult StopCore()
         {
             var settings = Settings;
-            var processInfo = FindRunningProcess(settings);
+            var processInfo = PlatformProcesses.FindRunningProcess(settings);
             int? processId = processInfo == null ? (int?)null : processInfo.ProcessId;
             if (!processId.HasValue)
             {
@@ -737,7 +731,7 @@ namespace RoomControl.Tray
                 // 先停 API（其退出时会停止 MediaMTX），再停网关，最后停媒体服务。
                 if (processId.HasValue)
                 {
-                    var apiError = TerminateProcessTree(processId.Value);
+                    var apiError = PlatformProcesses.TerminateProcessTree(processId.Value);
                     if (apiError != null)
                     {
                         return PlatformOperationResult.Fail(apiError);
@@ -747,7 +741,7 @@ namespace RoomControl.Tray
 
                 if (gatewayHostInfo != null)
                 {
-                    var gatewayError = TerminateProcessTree(gatewayHostInfo.ProcessId);
+                    var gatewayError = PlatformProcesses.TerminateProcessTree(gatewayHostInfo.ProcessId);
                     if (gatewayError != null)
                     {
                         return PlatformOperationResult.Fail(gatewayError);
@@ -757,7 +751,7 @@ namespace RoomControl.Tray
 
                 if (mediaHostInfo != null)
                 {
-                    var mediaError = TerminateProcessTree(mediaHostInfo.ProcessId);
+                    var mediaError = PlatformProcesses.TerminateProcessTree(mediaHostInfo.ProcessId);
                     if (mediaError != null)
                     {
                         return PlatformOperationResult.Fail(mediaError);
@@ -774,81 +768,20 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>终止目标进程及其子进程，返回错误信息；成功时返回 null。</summary>
-        private static string? TerminateProcessTree(int processId)
-        {
-            // 调用系统 taskkill /T /F 连同子进程一并终止平台。
-            var taskkill = new ProcessStartInfo
-            {
-                FileName = Path.Combine(Environment.SystemDirectory, TrayConstants.TaskkillFileName),
-                Arguments = "/PID " + processId + " /T /F",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            using (var killer = Process.Start(taskkill))
-            {
-                if (killer == null)
-                {
-                    return "无法启动 taskkill。";
-                }
-
-                var output = killer.StandardOutput.ReadToEnd() + killer.StandardError.ReadToEnd();
-                if (!killer.WaitForExit(10000))
-                {
-                    return "停止平台超时。";
-                }
-
-                if (killer.ExitCode != 0 && IsProcessAlive(processId))
-                {
-                    return "停止平台失败：" + output.Trim();
-                }
-            }
-
-            // 给进程退出留出最多 10 秒的宽限期，避免刚结束就立即判定失败。
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < deadline && IsProcessAlive(processId))
-            {
-                Thread.Sleep(200);
-            }
-
-            return IsProcessAlive(processId)
-                ? "平台进程仍在运行（PID " + processId + "）。"
-                : null;
-        }
-
         /// <summary>通过 WMI 查询 Windows 服务路径，判断是否已安装当前 RoomControl API 服务。</summary>
         public bool IsServiceInstalled()
         {
-            var settings = Settings;
-            using (var searcher = new ManagementObjectSearcher("SELECT PathName FROM Win32_Service"))
-            using (var results = searcher.Get())
-            {
-                foreach (ManagementObject item in results)
-                {
-                    using (item)
-                    {
-                        // 通过服务命令行中是否包含 API 可执行文件或 DLL 路径来识别本应用服务。
-                        var path = item["PathName"] as string;
-                        if (!string.IsNullOrEmpty(path)
-                            && (path.IndexOf(settings.ApiExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0
-                                || path.IndexOf(settings.ApiDllPath, StringComparison.OrdinalIgnoreCase) >= 0))
-                            return true;
-                    }
-                }
-            }
-            return false;
+            return PlatformProcesses.IsServiceInstalled(Settings);
         }
 
         /// <summary>确认平台进程已停止，随后允许迁移。</summary>
         public void VerifyStoppedForMigration()
         {
-            if (FindRunningProcess(Settings, true) != null)
+            if (PlatformProcesses.FindRunningProcess(Settings, true) != null)
                 throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
             var settings = Settings;
-            if (FindCompanionHostProcess(settings.MediaHostDllPath, _mediaHost.DisplayName, true) != null ||
-                FindCompanionHostProcess(settings.GatewayDllPath, _gatewayHost.DisplayName, true) != null)
+            if (PlatformProcesses.FindCompanionHostProcess(settings.MediaHostDllPath, _mediaHost.DisplayName, true) != null ||
+                PlatformProcesses.FindCompanionHostProcess(settings.GatewayDllPath, _gatewayHost.DisplayName, true) != null)
             {
                 throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
             }
@@ -892,7 +825,7 @@ namespace RoomControl.Tray
             try
             {
                 Directory.CreateDirectory(directory);
-                Process.Start(new ProcessStartInfo("explorer.exe", Quote(directory)) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo("explorer.exe", WindowsCommandLine.Quote(directory)) { UseShellExecute = true });
             }
             catch (Exception ex)
             {
@@ -929,74 +862,6 @@ namespace RoomControl.Tray
                 host.Process.Dispose();
                 host.Process = null;
             }
-        }
-
-        /// <summary>启动前校验安装目录、数据目录、数据库与独立宿主文件依赖；通过时返回 null。</summary>
-        private static string? ValidateForStart(TraySettings settings)
-        {
-            if (!settings.IsConfigured)
-            {
-                return "未找到 RoomControl.Api.dll，请在设置中选择正确的安装目录。";
-            }
-
-            if (!Directory.Exists(settings.DataDir))
-            {
-                try
-                {
-                    Directory.CreateDirectory(settings.DataDir);
-                }
-                catch (Exception ex)
-                {
-                    return "无法创建数据目录：" + ex.Message;
-                }
-            }
-
-            if (!File.Exists(settings.DatabasePath))
-            {
-                return "数据库不存在，请先运行安装脚本完成首次启动。数据库路径：" + settings.DatabasePath;
-            }
-
-            if (settings.UsesRemoteMediaHost)
-            {
-                if (!File.Exists(settings.MediaHostDllPath))
-                {
-                    return "未找到独立媒体服务文件，请重新运行安装脚本：" + settings.MediaHostDllPath;
-                }
-
-                if (!IsLoopbackCoreEndpoint(settings.MediaHostCoreEndpoint))
-                {
-                    return "独立媒体服务通过 HTTP 连接 API 时只能使用回环地址，请将监听主机改为 0.0.0.0 或 127.0.0.1。";
-                }
-            }
-
-            if (settings.UsesRemoteControllerGateway && !File.Exists(settings.GatewayDllPath))
-            {
-                return "未找到独立 CIP 网关文件，请重新运行安装脚本：" + settings.GatewayDllPath;
-            }
-
-            return null;
-        }
-
-        private static bool IsLoopbackCoreEndpoint(string endpoint)
-        {
-            if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
-            {
-                return false;
-            }
-
-            if (uri.Scheme == Uri.UriSchemeHttps)
-            {
-                return true;
-            }
-
-            if (uri.Scheme != Uri.UriSchemeHttp)
-            {
-                return false;
-            }
-
-            return string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
-                || (System.Net.IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address)
-                    && System.Net.IPAddress.IsLoopback(address));
         }
 
         /// <summary>按配置启动独立媒体服务与 CIP 网关并等待存活检查，返回错误信息；成功时返回 null。</summary>
@@ -1047,8 +912,8 @@ namespace RoomControl.Tray
             string healthUrl,
             IReadOnlyDictionary<string, string> environment)
         {
-            var existing = FindCompanionHostProcess(dllPath, host.DisplayName);
-            if (existing != null && CheckHostHealth(healthUrl))
+            var existing = PlatformProcesses.FindCompanionHostProcess(dllPath, host.DisplayName);
+            if (existing != null && PlatformHealth.CheckHostHealth(healthUrl))
             {
                 return null;
             }
@@ -1068,7 +933,7 @@ namespace RoomControl.Tray
                     var startInfo = new ProcessStartInfo
                     {
                         FileName = TrayConstants.DotnetCommand,
-                        Arguments = Quote(dllPath),
+                        Arguments = WindowsCommandLine.Quote(dllPath),
                         WorkingDirectory = workingDirectory,
                         UseShellExecute = false,
                         CreateNoWindow = true,
@@ -1140,7 +1005,7 @@ namespace RoomControl.Tray
                     tracked = host.Process;
                 }
 
-                if (tracked != null && HasExitedSafely(tracked))
+                if (tracked != null && PlatformProcesses.HasExitedSafely(tracked))
                 {
                     var errorTail = GetCompanionHostRecentError(host);
                     DisposeCompanionHostWriters(host);
@@ -1155,7 +1020,7 @@ namespace RoomControl.Tray
                     return host.DisplayName + "进程已退出。" + detail;
                 }
 
-                if (CheckHostHealth(healthUrl))
+                if (PlatformHealth.CheckHostHealth(healthUrl))
                 {
                     TrayLog.Info("RoomControl " + host.DisplayName + "已启动。");
                     return null;
@@ -1170,10 +1035,10 @@ namespace RoomControl.Tray
         /// <summary>API 启动失败时停止已拉起的独立宿主进程。</summary>
         private void StopCompanionHostIfRunning(TraySettings settings, CompanionHost host, string dllPath)
         {
-            var info = FindCompanionHostProcess(dllPath, host.DisplayName);
+            var info = PlatformProcesses.FindCompanionHostProcess(dllPath, host.DisplayName);
             if (info != null)
             {
-                TerminateProcessTree(info.ProcessId);
+                PlatformProcesses.TerminateProcessTree(info.ProcessId);
             }
 
             Process? tracked;
@@ -1185,7 +1050,7 @@ namespace RoomControl.Tray
             {
                 try
                 {
-                    if (!HasExitedSafely(tracked))
+                    if (!PlatformProcesses.HasExitedSafely(tracked))
                     {
                         tracked.Kill();
                     }
@@ -1206,7 +1071,7 @@ namespace RoomControl.Tray
                 return null;
             }
 
-            var found = FindCompanionHostProcess(dllPath, host.DisplayName);
+            var found = PlatformProcesses.FindCompanionHostProcess(dllPath, host.DisplayName);
             if (found != null)
             {
                 return found;
@@ -1230,211 +1095,6 @@ namespace RoomControl.Tray
                 }
             }
             return null;
-        }
-
-        private static bool CheckHostHealth(string healthUrl)
-        {
-            try
-            {
-                using (var response = HealthClient.GetAsync(healthUrl).GetAwaiter().GetResult())
-                {
-                    return response.IsSuccessStatusCode;
-                }
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        private static bool HasExitedSafely(Process process)
-        {
-            try
-            {
-                return process.HasExited;
-            }
-            catch (Exception)
-            {
-                return true;
-            }
-        }
-
-        /// <summary>查找独立媒体服务或 CIP 网关进程。</summary>
-        private static ProcessInfo? FindCompanionHostProcess(string dllPath, string displayName, bool throwOnFailure = false)
-        {
-            var exePath = Path.ChangeExtension(dllPath, ".exe");
-            var exeName = Path.GetFileName(exePath);
-            foreach (var processName in new[] { TrayConstants.DotnetProcessName, exeName })
-            {
-                try
-                {
-                    using (var searcher = new ManagementObjectSearcher(
-                        "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = '" + processName + "'"))
-                    {
-                        searcher.Options.Timeout = TimeSpan.FromSeconds(5);
-                        using (var results = searcher.Get())
-                        {
-                            foreach (ManagementObject item in results)
-                            {
-                                if (item == null)
-                                {
-                                    continue;
-                                }
-
-                                using (item)
-                                {
-                                    var commandLine = item["CommandLine"] as string;
-                                    if (string.IsNullOrEmpty(commandLine))
-                                    {
-                                        if (throwOnFailure)
-                                            throw new InvalidOperationException("无法读取进程命令行，无法确认平台已停止。");
-                                        continue;
-                                    }
-
-                                    if (CommandLineReferencesPath(commandLine!, dllPath)
-                                        || CommandLineReferencesPath(commandLine, exePath))
-                                    {
-                                        var processId = Convert.ToInt32(item["ProcessId"]);
-                                        return new ProcessInfo { ProcessId = processId, CommandLine = commandLine };
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    if (throwOnFailure)
-                        throw new InvalidOperationException("无法确认平台进程已停止。", ex);
-                    TrayLog.Warn("查询" + displayName + "进程失败（" + processName + "）：" + ex.Message);
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>检查托盘平台和 MediaMTX 健康状态。</summary>
-        private static bool CheckHealth(TraySettings settings)
-        {
-            try
-            {
-                using (var response = HealthClient.GetAsync(settings.LocalHealthUrl + "/health").GetAwaiter().GetResult())
-                {
-                    return response.IsSuccessStatusCode;
-                }
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        /// <summary>检查Media Mtx。</summary>
-        private static string CheckMediaMtx(TraySettings settings)
-        {
-            try
-            {
-                using (var response = HealthClient.GetAsync(settings.LocalHealthUrl + "/health/mediamtx").GetAwaiter().GetResult())
-                {
-                    if (response.IsSuccessStatusCode) return "运行中";
-                    if ((int)response.StatusCode == 503) return "不可用";
-                    return "状态未知";
-                }
-            }
-            catch (HttpRequestException)
-            {
-                return "状态未知";
-            }
-            catch (OperationCanceledException)
-            {
-                return "状态未知";
-            }
-        }
-
-        /// <summary>检查本机是否已有 TCP 监听占用指定端口；查询失败时保守返回 false。</summary>
-        private static bool IsPortInUse(int port)
-        {
-            try
-            {
-                return IPGlobalProperties.GetIPGlobalProperties()
-                    .GetActiveTcpListeners()
-                    .Any(endpoint => endpoint.Port == port);
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        /// <summary>通过 WMI 按命令行匹配正在运行的 API 进程（dotnet 托管或直接可执行文件）。</summary>
-        private static ProcessInfo? FindRunningProcess(TraySettings settings, bool throwOnFailure = false)
-        {
-            var apiDllPath = settings.ApiDllPath;
-            var apiExePath = settings.ApiExecutablePath;
-            foreach (var processName in new[] { TrayConstants.DotnetProcessName, TrayConstants.ApiExeFileName })
-            {
-                try
-                {
-                    using (var searcher = new ManagementObjectSearcher(
-                        "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = '" + processName + "'"))
-                    {
-                        searcher.Options.Timeout = TimeSpan.FromSeconds(5);
-                        using (var results = searcher.Get())
-                        {
-                            foreach (ManagementObject item in results)
-                            {
-                                if (item == null)
-                                {
-                                    continue;
-                                }
-
-                                using (item)
-                                {
-                                    var commandLine = item["CommandLine"] as string;
-                                    if (string.IsNullOrEmpty(commandLine))
-                                    {
-                                        if (throwOnFailure)
-                                            throw new InvalidOperationException("无法读取进程命令行，无法确认平台已停止。");
-                                        continue;
-                                    }
-
-                                    // 命令行参数中存在与当前配置完全一致的 API 路径才视为目标进程，避免误杀其他应用。
-                                    if (CommandLineReferencesPath(commandLine!, apiDllPath)
-                                        || CommandLineReferencesPath(commandLine, apiExePath))
-                                    {
-                                        var processId = Convert.ToInt32(item["ProcessId"]);
-                                        return new ProcessInfo { ProcessId = processId, CommandLine = commandLine };
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    if (throwOnFailure)
-                        throw new InvalidOperationException("无法确认平台进程已停止。", ex);
-                    TrayLog.Warn("查询进程失败（" + processName + "）：" + ex.Message);
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>判断指定进程 ID 是否仍在运行；进程不存在或无权访问时返回 false。</summary>
-        private static bool IsProcessAlive(int processId)
-        {
-            try
-            {
-                using (var process = Process.GetProcessById(processId))
-                {
-                    return !process.HasExited;
-                }
-            }
-            catch (Exception)
-            {
-                return false;
-            }
         }
 
         /// <summary>以追加、共享读写方式打开日志文件，使用无 BOM 的 UTF-8 并立即刷新。</summary>
@@ -1586,102 +1246,5 @@ namespace RoomControl.Tray
             }
         }
 
-        /// <summary>按 Windows 命令行规则为单个参数加引号并转义反斜杠/双引号。</summary>
-        private static string Quote(string value)
-        {
-            var builder = new StringBuilder();
-            builder.Append('"');
-            var backslashes = 0;
-            foreach (var ch in value)
-            {
-                if (ch == '\\')
-                {
-                    backslashes++;
-                    continue;
-                }
-
-                if (ch == '"')
-                {
-                    builder.Append('\\', backslashes * 2 + 1);
-                    builder.Append('"');
-                    backslashes = 0;
-                    continue;
-                }
-
-                if (backslashes > 0)
-                {
-                    builder.Append('\\', backslashes);
-                    backslashes = 0;
-                }
-                builder.Append(ch);
-            }
-
-            if (backslashes > 0)
-            {
-                builder.Append('\\', backslashes * 2);
-            }
-            builder.Append('"');
-            return builder.ToString();
-        }
-
-        /// <summary>判断命令行中是否存在与目标路径完全一致的独立参数（忽略大小写与参数引号）。</summary>
-        private static bool CommandLineReferencesPath(string commandLine, string path)
-        {
-            var current = new StringBuilder();
-            var inQuotes = false;
-            for (var index = 0; index < commandLine.Length; index++)
-            {
-                var ch = commandLine[index];
-                if (ch == '"')
-                {
-                    inQuotes = !inQuotes;
-                    continue;
-                }
-
-                if (!inQuotes && char.IsWhiteSpace(ch))
-                {
-                    if (current.Length > 0)
-                    {
-                        if (string.Equals(current.ToString(), path, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return true;
-                        }
-                        current.Clear();
-                    }
-                    continue;
-                }
-
-                current.Append(ch);
-            }
-
-            return current.Length > 0 &&
-                string.Equals(current.ToString(), path, StringComparison.OrdinalIgnoreCase);
-        }
-
-        /// <summary>保存独立宿主进程（媒体服务/CIP 网关）的运行状态与日志。</summary>
-        private sealed class CompanionHost
-        {
-            public CompanionHost(string displayName, string outLogFileName, string errorLogFileName)
-            {
-                DisplayName = displayName;
-                OutLogFileName = outLogFileName;
-                ErrorLogFileName = errorLogFileName;
-            }
-
-            public string DisplayName { get; }
-            public string OutLogFileName { get; }
-            public string ErrorLogFileName { get; }
-            public StringBuilder RecentError { get; } = new StringBuilder();
-            public Process? Process;
-            public StreamWriter? StdoutWriter;
-            public StreamWriter? StderrWriter;
-        }
-
-        /// <summary>WMI 查询到的 API 进程标识与完整命令行。</summary>
-        private sealed class ProcessInfo
-        {
-            public int ProcessId { get; set; }
-            public string CommandLine { get; set; } = string.Empty;
-        }
     }
 }

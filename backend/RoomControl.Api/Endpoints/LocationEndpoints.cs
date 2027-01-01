@@ -37,7 +37,7 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼栋");
+            var name = EndpointValidation.NormalizeLocationName(request.Name, "楼栋");
             if (request.FloorCount is < 0 or > Limits.MaxAutoFloors)
             {
                 throw new ArgumentException($"楼层数需在 0–{Limits.MaxAutoFloors} 之间。");
@@ -82,7 +82,7 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼栋");
+            var name = EndpointValidation.NormalizeLocationName(request.Name, "楼栋");
             var building = await db.Buildings.SingleOrDefaultAsync(item => item.Id == buildingId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼栋不存在，可能已被删除。");
             if (building.Name == name)
@@ -162,7 +162,7 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼层");
+            var name = EndpointValidation.NormalizeLocationName(request.Name, "楼层");
             var building = await db.Buildings.SingleOrDefaultAsync(item => item.Id == buildingId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼栋不存在，可能已被删除。");
             if (await db.Floors.AnyAsync(
@@ -185,7 +185,7 @@ internal static class LocationEndpoints
             ControlDbContext db,
             CancellationToken cancellationToken) =>
         {
-            var name = EndpointHelpers.NormalizeLocationName(request.Name, "楼层");
+            var name = EndpointValidation.NormalizeLocationName(request.Name, "楼层");
             var floor = await db.Floors.Include(item => item.Building)
                 .SingleOrDefaultAsync(item => item.Id == floorId, cancellationToken)
                 ?? throw new KeyNotFoundException("楼层不存在，可能已被删除。");
