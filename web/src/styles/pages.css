@@ -34,10 +34,10 @@
   overflow: hidden;
   padding: var(--space-8);
   background:
-    linear-gradient(var(--border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border) 1px, transparent 1px),
+    linear-gradient(color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
     var(--canvas);
-  background-size: 56px 56px;
+  background-size: 64px 64px;
 }
 
 .login-shell {
@@ -350,10 +350,10 @@
 /* 方案二：去掉展示栏，以无边框居中卡片突出操作本身。 */
 .login-screen--focus {
   background:
-    linear-gradient(var(--border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border) 1px, transparent 1px),
+    linear-gradient(color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
     var(--canvas);
-  background-size: 56px 56px;
+  background-size: 64px 64px;
 }
 
 .login-screen--focus .login-shell {
@@ -365,13 +365,22 @@
 }
 
 .login-screen--focus .login-showcase {
+  position: relative;
   height: 108px;
   min-height: 108px;
   justify-content: flex-start;
   padding: var(--space-5) var(--space-6);
   border-right: 0;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  border-bottom: 1px solid var(--accent-border);
+  background: linear-gradient(115deg, var(--accent-soft), var(--surface) 78%);
+}
+
+.login-screen--focus .login-showcase::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent);
 }
 
 .login-screen--focus .login-showcase::after,
@@ -394,13 +403,13 @@
 }
 
 .login-screen--focus .login-card-head {
-  text-align: center;
-  border-bottom: 0;
-  padding-bottom: 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-4);
 }
 
 .login-screen--focus .login-card-index {
-  display: none;
+  display: block;
 }
 
 .login-screen--focus .login-card h2 {

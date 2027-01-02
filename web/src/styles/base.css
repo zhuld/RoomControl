@@ -433,7 +433,8 @@ a:hover {
 /* 深色侧栏里的滑块使用与侧栏同色系的选中底色。 */
 .slide-indicator.is-rail {
   border: 0;
-  background: var(--rail-active);
+  border-left: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--rail));
 }
 
 .rail-section {
