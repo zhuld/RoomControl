@@ -60,7 +60,7 @@ internal static class DiagnosticsEndpoints
             });
         }).RequireAuthorization("AdminOnly");
 
-        // GET /api/system/status：聚合 API、核心库、媒体库、媒体服务、CIP 网关、MediaMTX 与中控设备状态，
+        // GET /api/system/status：聚合 API、数据库、独立宿主、MediaMTX 与中控设备状态，
         // 独立宿主不可达时仍返回 200 并将对应模块标记为 unavailable，供设置页状态卡片展示与启停控制。
         api.MapGet("/system/status", async (
             HttpContext context,
@@ -98,6 +98,19 @@ internal static class DiagnosticsEndpoints
                     item => item.IsOnline,
                     cancellationToken);
             }
+
+            var realtimeTask = RealtimeHostConfiguration.IsRemote(configuration)
+                ? ProbeRemoteServiceAsync(
+                    httpClientFactory, "RealtimeHost", "internal/realtime/v1/status",
+                    "Remote", null, "无法连接独立实时状态宿主。", cancellationToken)
+                : Task.FromResult(new RemoteProbeResult(
+                    ServiceStatus("InProcess", "ok", HostVersions.Realtime, uptimeSeconds, null), null));
+            var schedulerTask = SchedulerHostConfiguration.IsRemote(configuration)
+                ? ProbeRemoteServiceAsync(
+                    httpClientFactory, "SchedulerHost", "internal/scheduler/v1/status",
+                    "Remote", null, "无法连接独立定时任务宿主。", cancellationToken)
+                : Task.FromResult(new RemoteProbeResult(
+                    ServiceStatus("InProcess", "ok", HostVersions.Scheduler, uptimeSeconds, null), null));
 
             var mediaRemote = MediaHostConfiguration.IsRemote(configuration);
             SystemServiceStatus media;
@@ -159,6 +172,8 @@ internal static class DiagnosticsEndpoints
                 mediaDatabase,
                 media,
                 controllerGateway,
+                (await realtimeTask).Service,
+                (await schedulerTask).Service,
                 new SystemMediaMtxStatus(
                     mediaMtxAvailable ? "available" : "unavailable",
                     mediaMtxVersion,
@@ -253,13 +268,13 @@ internal static class DiagnosticsEndpoints
         return new SystemDatabaseStatus(connected ? "ok" : "unavailable", databaseSize, freeDiskBytes);
     }
 
-    // 探测独立媒体服务或 CIP 网关的内部状态端点：2 秒超时，任何连接/解析失败都降级为 unavailable 而不抛出。
+    // 探测独立宿主的内部状态端点：2 秒超时，连接或解析失败时标记为 unavailable。
     private static async Task<RemoteProbeResult> ProbeRemoteServiceAsync(
         IHttpClientFactory httpClientFactory,
         string clientName,
         string path,
         string mode,
-        string fallbackVersion,
+        string? fallbackVersion,
         string failureDetail,
         CancellationToken cancellationToken)
     {
@@ -274,7 +289,7 @@ internal static class DiagnosticsEndpoints
                 return UnavailableProbe(mode, failureDetail);
             }
 
-            // 独立服务未上报版本时使用调用方提供的宿主回退版本。
+            // 仅在调用方显式提供回退版本时使用；新宿主未上报版本则保持未知。
             var remoteStatus = await response.Content.ReadFromJsonAsync<RemoteModuleStatus>(timeout.Token);
             var version = string.IsNullOrWhiteSpace(remoteStatus?.Version)
                 ? fallbackVersion

@@ -28,6 +28,22 @@
       "preLaunchTask": "build: gateway:all"
     },
     {
+      "name": "RoomControl Realtime Host (Dev)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/backend/RoomControl.Realtime.Host/RoomControl.Realtime.Host.csproj",
+      "launchConfigurationId": "RoomControl.Realtime.Host",
+      "preLaunchTask": "build: realtime"
+    },
+    {
+      "name": "RoomControl Scheduler Host (Dev)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/backend/RoomControl.Scheduler.Host/RoomControl.Scheduler.Host.csproj",
+      "launchConfigurationId": "RoomControl.Scheduler.Host",
+      "preLaunchTask": "build: scheduler"
+    },
+    {
       "name": "RoomControl Web (LAN)",
       "type": "node",
       "request": "launch",
@@ -48,7 +64,9 @@
       "configurations": [
         "RoomControl API (LAN)",
         "RoomControl Media Host (Dev)",
-        "RoomControl Gateway Host (Dev)"
+        "RoomControl Gateway Host (Dev)",
+        "RoomControl Realtime Host (Dev)",
+        "RoomControl Scheduler Host (Dev)"
       ],
       "preLaunchTask": "build: backend",
       "stopAll": true
@@ -59,6 +77,8 @@
         "RoomControl API (LAN)",
         "RoomControl Gateway Host (Dev)",
         "RoomControl Media Host (Dev)",
+        "RoomControl Realtime Host (Dev)",
+        "RoomControl Scheduler Host (Dev)",
         "RoomControl Web (LAN)"
       ],
       "preLaunchTask": "build: backend",

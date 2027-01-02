@@ -213,6 +213,8 @@ public sealed record SystemStatusResponse(
     SystemDatabaseStatus MediaDatabase,
     SystemServiceStatus Media,
     SystemServiceStatus ControllerGateway,
+    SystemServiceStatus Realtime,
+    SystemServiceStatus Scheduler,
     SystemMediaMtxStatus MediaMtx,
     SystemControllerStatus Controllers);
 

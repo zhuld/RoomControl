@@ -117,6 +117,16 @@ public static class RoomControlServiceRegistration
         StartupConfigurationValidator.ValidateControllerGateway(builder.Configuration);
         // 媒体读写默认由独立 RoomControl.Media.Host 进程承担；仅显式配置 InProcess 时回退到 API 进程内。
         MediaHostConfiguration.Validate(builder.Configuration);
+        if (SchedulerHostConfiguration.IsRemote(builder.Configuration))
+        {
+            SchedulerHostConfiguration.ResolveEndpoint(builder.Configuration);
+            SchedulerHostConfiguration.ResolveKey(builder.Configuration);
+        }
+        if (RealtimeHostConfiguration.IsRemote(builder.Configuration))
+        {
+            RealtimeHostConfiguration.ResolveEndpoint(builder.Configuration);
+            RealtimeHostConfiguration.ResolveKey(builder.Configuration);
+        }
         var remoteMedia = MediaHostConfiguration.IsRemote(builder.Configuration);
         Uri? mediaEndpoint = remoteMedia ? MediaHostConfiguration.ResolveEndpoint(builder.Configuration) : null;
         string? mediaKey = remoteMedia ? MediaHostConfiguration.ResolveKey(builder.Configuration) : null;
@@ -171,14 +181,34 @@ public static class RoomControlServiceRegistration
         }
 
         AddCookieAuthentication(builder);
-        // 实时状态通道使用纯 WebSocket（/ws/control）；推送入口收口到 IRealtimeNotifier。
-        builder.Services.AddSingleton<RealtimeHub>();
-        builder.Services.AddSingleton<IRealtimeNotifier, RealtimeNotifier>();
-        builder.Services.AddSingleton<RealtimeSessionValidator>();
-        builder.Services.AddSingleton<ControlWebSocketHandler>();
-        // 账号被禁用、删除、降权或改密后立即断开实时长连接，并定期复核兜底。
         builder.Services.AddSingleton<RealtimeConnectionRegistry>();
+        builder.Services.AddSingleton<RealtimeSessionValidator>();
         builder.Services.AddHostedService<RealtimeConnectionMonitor>();
+        // 实时状态通道默认进程内；Remote 模式由独立实时宿主接管 WebSocket。
+        if (RealtimeHostConfiguration.IsRemote(builder.Configuration))
+        {
+            var realtimeEndpoint = RealtimeHostConfiguration.ResolveEndpoint(builder.Configuration).ToString().TrimEnd('/') + "/";
+            var realtimeKey = RealtimeHostConfiguration.ResolveKey(builder.Configuration);
+            builder.Services.AddHttpClient("RealtimeHost", client =>
+            {
+                client.BaseAddress = new Uri(realtimeEndpoint);
+                client.Timeout = TimeSpan.FromSeconds(10);
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false
+            }).AddHttpMessageHandler(() => new InternalHttpSignatureHandler(realtimeKey));
+            builder.Services.AddSingleton<IRealtimeNotifier>(services =>
+                new RemoteRealtimeNotifier(
+                    services.GetRequiredService<IHttpClientFactory>().CreateClient("RealtimeHost")));
+            builder.Services.AddSingleton<RemoteRealtimeWebSocketProxy>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<RealtimeHub>();
+            builder.Services.AddSingleton<IRealtimeNotifier, RealtimeNotifier>();
+            builder.Services.AddSingleton<ControlWebSocketHandler>();
+        }
         // 从端点元数据生成机器可读契约，避免接口文档只能靠手写维护。
         builder.Services.AddOpenApi();
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -540,8 +570,25 @@ public static class RoomControlServiceRegistration
         builder.Services.AddHostedService(services => services.GetRequiredService<JoinStatePipeline>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ControllerConnectionService>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ControllerTrafficMonitor>());
+        if (SchedulerHostConfiguration.IsRemote(builder.Configuration))
+        {
+            var schedulerEndpoint = SchedulerHostConfiguration.ResolveEndpoint(builder.Configuration).ToString().TrimEnd('/') + "/";
+            var schedulerKey = SchedulerHostConfiguration.ResolveKey(builder.Configuration);
+            builder.Services.AddHttpClient("SchedulerHost", client =>
+            {
+                client.BaseAddress = new Uri(schedulerEndpoint);
+                client.Timeout = TimeSpan.FromSeconds(10);
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false
+            }).AddHttpMessageHandler(() => new InternalHttpSignatureHandler(schedulerKey));
+        }
         builder.Services.AddSingleton<ScheduleService>();
-        builder.Services.AddHostedService<ScheduleReconciliationService>();
+        if (!SchedulerHostConfiguration.IsRemote(builder.Configuration))
+        {
+            builder.Services.AddHostedService<ScheduleReconciliationService>();
+        }
         builder.Services.AddSingleton<ManualTaskService>();
         builder.Services.AddSingleton<ConfigTransferService>();
     }

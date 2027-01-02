@@ -22,7 +22,8 @@ public sealed class ModuleControlService(
             return await ControlMediaMtxAsync(action, cancellationToken);
         }
 
-        if (moduleId is ServiceModuleIds.Api or ServiceModuleIds.Media or ServiceModuleIds.ControllerGateway)
+        if (moduleId is ServiceModuleIds.Api or ServiceModuleIds.Media or ServiceModuleIds.ControllerGateway
+            or ServiceModuleIds.Realtime or ServiceModuleIds.Scheduler)
         {
             return await hostController.ControlAsync(moduleId, action, cancellationToken);
         }

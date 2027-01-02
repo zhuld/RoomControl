@@ -146,8 +146,16 @@ public static class RoomControlPipeline
         app.MapOpenApi("/api/openapi/{documentName}.json").RequireAuthorization("AdminOnly");
 
         // 实时通道与 REST 共用 Cookie 会话，并通过独立路径限流握手，防止已登录客户端高频重连消耗数据库校验。
-        var realtime = app.Services.GetRequiredService<ControlWebSocketHandler>();
-        app.Map(RealtimeProtocol.Path, realtime.HandleAsync).RequireAuthorization().RequireRateLimiting("api");
+        if (RealtimeHostConfiguration.IsRemote(app.Configuration))
+        {
+            var proxy = app.Services.GetRequiredService<RemoteRealtimeWebSocketProxy>();
+            app.Map(RealtimeProtocol.Path, proxy.HandleAsync).RequireAuthorization().RequireRateLimiting("api");
+        }
+        else
+        {
+            var realtime = app.Services.GetRequiredService<ControlWebSocketHandler>();
+            app.Map(RealtimeProtocol.Path, realtime.HandleAsync).RequireAuthorization().RequireRateLimiting("api");
+        }
         app.Map("/api/{**path}", () => Results.NotFound());
         app.MapFallbackToFile("index.html");
     }

@@ -14,18 +14,27 @@ public sealed class ScheduleService(
     /// <summary>站点时区；任务墙上时间按此解释。</summary>
     SiteTimeZone siteTimeZone,
     /// <summary>日志记录器。</summary>
-    ILogger<ScheduleService> logger)
+    ILogger<ScheduleService> logger,
+    IConfiguration? configuration = null,
+    IHttpClientFactory? httpClientFactory = null)
 {
     private readonly ScheduleReconciler _reconciler = new(contextFactory, schedulerFactory, siteTimeZone, logger);
+    private readonly bool _schedulerRemote =
+        SchedulerHostConfiguration.IsRemote(configuration ?? new ConfigurationBuilder().Build());
+    private readonly IHttpClientFactory? _httpClientFactory = httpClientFactory;
 
     /// <summary>启动时删除已不支持的映射任务，并为仍启用的任务重建 Quartz Job。</summary>
     /// <param name="cancellationToken">取消令牌。</param>
     public Task RestoreAsync(CancellationToken cancellationToken) =>
-        _reconciler.RestoreAsync(cancellationToken);
+        _schedulerRemote
+            ? Task.CompletedTask
+            : _reconciler.RestoreAsync(cancellationToken);
 
     /// <summary>以数据库任务定义为准，修复运行期间未成功同步到 Quartz 的任务。</summary>
     public Task<int> ReconcileAsync(CancellationToken cancellationToken) =>
-        _reconciler.ReconcileAsync(cancellationToken);
+        _schedulerRemote
+            ? Task.FromResult(0)
+            : _reconciler.ReconcileAsync(cancellationToken);
 
     /// <summary>为一组控制点创建共享 GroupId 的任务目标，每个目标拥有独立 Job 与执行记录。</summary>
     public async Task<IReadOnlyList<ControlSchedule>> CreateGroupAsync(
@@ -55,7 +64,7 @@ public sealed class ScheduleService(
             .ToList();
         db.Schedules.AddRange(schedules);
         await db.SaveChangesAsync(cancellationToken);
-        await _reconciler.ReconcileAsync(cancellationToken);
+        await ReconcileAsync(cancellationToken);
 
         return schedules;
     }
@@ -136,7 +145,7 @@ public sealed class ScheduleService(
 
         await db.SaveChangesAsync(cancellationToken);
 
-        await _reconciler.ReconcileAsync(cancellationToken);
+        await ReconcileAsync(cancellationToken);
 
         return kept.Concat(created).ToList();
     }
@@ -176,7 +185,7 @@ public sealed class ScheduleService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        await _reconciler.ReconcileAsync(cancellationToken);
+        await ReconcileAsync(cancellationToken);
     }
 
     /// <summary>立即触发整组任务一次，不改变任务定义、启停状态或下次计划时间。</summary>
@@ -187,6 +196,22 @@ public sealed class ScheduleService(
         if (schedules.Count == 0)
         {
             throw new KeyNotFoundException("任务不存在，可能已被删除。");
+        }
+
+        if (_schedulerRemote)
+        {
+            var client = _httpClientFactory?.CreateClient("SchedulerHost")
+                ?? throw new InvalidOperationException("SchedulerHost: HTTP 客户端未注册。");
+            foreach (var schedule in schedules)
+            {
+                using var response = await client.PostAsync(
+                    $"internal/scheduler/v1/run/{schedule.Id:D}",
+                    content: null,
+                    cancellationToken);
+                response.EnsureSuccessStatusCode();
+            }
+
+            return schedules.Count;
         }
 
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
@@ -305,6 +330,6 @@ public sealed class ScheduleService(
         db.Schedules.RemoveRange(schedules);
         await db.SaveChangesAsync(cancellationToken);
 
-        await _reconciler.ReconcileAsync(cancellationToken);
+        await ReconcileAsync(cancellationToken);
     }
 }

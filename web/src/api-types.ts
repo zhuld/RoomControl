@@ -4133,6 +4133,8 @@ export interface components {
             mediaDatabase: components["schemas"]["SystemDatabaseStatus"];
             media: components["schemas"]["SystemServiceStatus"];
             controllerGateway: components["schemas"]["SystemServiceStatus"];
+            realtime: components["schemas"]["SystemServiceStatus"];
+            scheduler: components["schemas"]["SystemServiceStatus"];
             mediaMtx: components["schemas"]["SystemMediaMtxStatus"];
             controllers: components["schemas"]["SystemControllerStatus"];
         };

@@ -12,9 +12,11 @@ public static class InternalHttpSecurity
     public static string ValidateSharedKey(string? value, string setting)
     {
         // 按 UTF-8 字节数而非字符数校验，确保实际密钥强度下限。
-        if (string.IsNullOrWhiteSpace(value) || Encoding.UTF8.GetByteCount(value) < 32)
+        var byteCount = string.IsNullOrWhiteSpace(value) ? 0 : Encoding.UTF8.GetByteCount(value);
+        if (byteCount < 32)
         {
-            throw new InvalidOperationException($"{setting} 必须至少包含 32 个 UTF-8 字节。");
+            throw new InvalidOperationException(
+                $"{setting} 必须至少包含 32 个 UTF-8 字节，当前值为 {byteCount} 字节。");
         }
 
         if (IsPlaceholderKey(value))
@@ -22,7 +24,7 @@ public static class InternalHttpSecurity
             throw new InvalidOperationException($"{setting} 不能使用示例占位符，请替换为随机生成的密钥。");
         }
 
-        return value;
+        return value!;
     }
 
     /// <summary>判断密钥是否属于文档示例或常见占位符。</summary>

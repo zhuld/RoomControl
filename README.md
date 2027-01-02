@@ -6,6 +6,13 @@ RoomControl 包含教室与 CIP 控制点管理、状态快照、网页指令、
 
 平台采用 **.NET 10 + ASP.NET Core + EF Core + Quartz.NET + 原生 WebSocket** 构建后端，**Vue 3 + TypeScript + Vite** 构建前端。核心业务与录像媒体数据分别使用独立的 **SQLite (WAL)** 文件；单站点部署无需单独安装数据库服务。另提供仅适用于 Windows 的 **.NET 10 WPF 托盘管理器**。
 
+第一阶段微服务边界已包含独立的实时状态宿主与定时任务宿主：
+
+- `RoomControl.Realtime.Host` 接管实时事件分发；Remote 模式下 API 将同源 `/ws/control` 转发至实时宿主。两个进程需使用相同的核心数据库、Data Protection 密钥目录和会话绝对寿命配置；`RealtimeHost:Endpoint` 的 HTTP 地址仅允许回环地址，跨主机需使用 HTTPS。可通过 `RealtimeHost:Mode=InProcess|Remote` 回退。
+- `RoomControl.Scheduler.Host` 接管 Quartz 调度与定时控制执行，可通过 `SchedulerHost:Mode=InProcess|Remote` 回退。
+
+设置页的服务状态会展示这两个宿主的运行状态；暂不支持从页面启停它们。
+
 ---
 
 ## 系统架构

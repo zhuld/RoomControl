@@ -18,6 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="..\RoomControl.Api\RoomControl.Api.csproj" />
     <ProjectReference Include="..\RoomControl.Media.Host\RoomControl.Media.Host.csproj" Aliases="mediahost" />
+    <ProjectReference Include="..\RoomControl.Realtime.Host\RoomControl.Realtime.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\RoomControl.Scheduler.Host\RoomControl.Scheduler.Host.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

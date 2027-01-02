@@ -56,6 +56,8 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
         // 集成测试使用进程内媒体服务与网关，不依赖外部宿主进程。
         SetEnvironment("MediaHost__Mode", "InProcess");
         SetEnvironment("ControllerGateway__Mode", "InProcess");
+        SetEnvironment("RealtimeHost__Mode", "InProcess");
+        SetEnvironment("SchedulerHost__Mode", "InProcess");
         SetEnvironment("Authentication__AdminUser", "admin");
         SetEnvironment("Authentication__AdminPassword", AdminPassword);
         SetEnvironment("DataProtection__KeysPath", Path.Combine(
@@ -75,6 +77,23 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
 
     /// <summary>获取或设置LogDirectory的当前值。</summary>
     public string LogDirectory => Path.Combine(_root, "logs");
+    public string DatabasePath => Path.Combine(_root, "roomcontrol.db");
+    public string KeysDirectory => Path.Combine(_root, "keys");
+
+    public void UseRemoteRealtime(string endpoint, string key)
+    {
+        SetEnvironment("RealtimeHost__Mode", "Remote");
+        SetEnvironment("RealtimeHost__Endpoint", endpoint);
+        SetEnvironment("RealtimeHost__SharedKey", key);
+        SetEnvironment("DataProtection__KeysPath", KeysDirectory);
+    }
+
+    public void UseRemoteScheduler(string endpoint, string key)
+    {
+        SetEnvironment("SchedulerHost__Mode", "Remote");
+        SetEnvironment("SchedulerHost__Endpoint", endpoint);
+        SetEnvironment("SchedulerHost__SharedKey", key);
+    }
     /// <summary>获取或设置RecordingDirectory的当前值。</summary>
     public string RecordingDirectory => Path.Combine(_root, "recordings");
     /// <summary>获取或设置MediaMtxHealthStatus的当前值。</summary>
@@ -206,7 +225,7 @@ public sealed class RoomControlApiFactory : WebApplicationFactory<Program>
     /// <summary>设置Environment。</summary>
     private void SetEnvironment(string name, string value)
     {
-        _previousEnvironment[name] = Environment.GetEnvironmentVariable(name);
+        _previousEnvironment.TryAdd(name, Environment.GetEnvironmentVariable(name));
         Environment.SetEnvironmentVariable(name, value);
     }
 
@@ -2921,6 +2940,12 @@ public sealed class ApiIntegrationTests(RoomControlApiFactory factory) : IClassF
         Assert.Equal("InProcess", root.GetProperty("controllerGateway").GetProperty("mode").GetString());
         Assert.Equal("ok", root.GetProperty("controllerGateway").GetProperty("status").GetString());
         Assert.Equal(HostVersions.Gateway, root.GetProperty("controllerGateway").GetProperty("version").GetString());
+        Assert.Equal("InProcess", root.GetProperty("realtime").GetProperty("mode").GetString());
+        Assert.Equal("ok", root.GetProperty("realtime").GetProperty("status").GetString());
+        Assert.Equal(HostVersions.Realtime, root.GetProperty("realtime").GetProperty("version").GetString());
+        Assert.Equal("InProcess", root.GetProperty("scheduler").GetProperty("mode").GetString());
+        Assert.Equal("ok", root.GetProperty("scheduler").GetProperty("status").GetString());
+        Assert.Equal(HostVersions.Scheduler, root.GetProperty("scheduler").GetProperty("version").GetString());
         Assert.Equal("available", root.GetProperty("mediaMtx").GetProperty("status").GetString());
         Assert.Equal("v1.23.0", root.GetProperty("mediaMtx").GetProperty("version").GetString());
         Assert.True(root.GetProperty("controllers").TryGetProperty("online", out _));

@@ -6,7 +6,9 @@
       "dependsOn": [
         "build: api:all",
         "build: gateway:all",
-        "build: media:all"
+        "build: media:all",
+        "build: realtime",
+        "build: scheduler"
       ],
       "dependsOrder": "sequence",
       "problemMatcher": []
@@ -116,6 +118,26 @@
         "${workspaceFolder}/backend/RoomControl.Media.Host/RoomControl.Media.Host.csproj",
         "-c",
         "Release"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build: realtime",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Realtime.Host/RoomControl.Realtime.Host.csproj"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build: scheduler",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/backend/RoomControl.Scheduler.Host/RoomControl.Scheduler.Host.csproj"
       ],
       "problemMatcher": "$msCompile"
     },

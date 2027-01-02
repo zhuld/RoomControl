@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "RoomControl.Realtime.Host": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

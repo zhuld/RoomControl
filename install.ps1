@@ -96,6 +96,8 @@ $repositoryRoot = $PSScriptRoot
 $apiProject = Join-Path $repositoryRoot "backend\RoomControl.Api\RoomControl.Api.csproj"
 $gatewayProject = Join-Path $repositoryRoot "backend\RoomControl.Gateway.Host\RoomControl.Gateway.Host.csproj"
 $mediaHostProject = Join-Path $repositoryRoot "backend\RoomControl.Media.Host\RoomControl.Media.Host.csproj"
+$realtimeHostProject = Join-Path $repositoryRoot "backend\RoomControl.Realtime.Host\RoomControl.Realtime.Host.csproj"
+$schedulerHostProject = Join-Path $repositoryRoot "backend\RoomControl.Scheduler.Host\RoomControl.Scheduler.Host.csproj"
 $trayProject = Join-Path $repositoryRoot "backend\RoomControl.Tray\RoomControl.Tray.csproj"
 # $webDirectory 是前端项目目录；$deployScript 是负责安装文件与应用配置的部署脚本。
 $webDirectory = Join-Path $repositoryRoot "web"
@@ -114,7 +116,8 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 # 缺少任一项目文件通常表示脚本不是从仓库根目录执行。
 if (-not (Test-Path $apiProject) -or -not (Test-Path $gatewayProject) -or
-    -not (Test-Path $mediaHostProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
+    -not (Test-Path $mediaHostProject) -or -not (Test-Path $realtimeHostProject) -or
+    -not (Test-Path $schedulerHostProject) -or -not (Test-Path $trayProject) -or -not (Test-Path $webDirectory) -or
     -not (Test-Path $deployScript) -or -not (Test-Path $buildRequirements) -or -not (Test-Path $installPathsScript)) {
     throw "请从项目根目录运行 install.ps1。"
 }
@@ -223,6 +226,18 @@ try {
     New-Item -ItemType Directory -Force -Path $mediaHostPublishDirectory | Out-Null
     & dotnet publish $mediaHostProject -c Release -o $mediaHostPublishDirectory
     if ($LASTEXITCODE -ne 0) { throw "独立媒体服务发布失败。" }
+
+    Write-Host "正在发布独立实时宿主..."
+    $realtimeHostPublishDirectory = Join-Path $publishDirectory "realtimehost"
+    New-Item -ItemType Directory -Force -Path $realtimeHostPublishDirectory | Out-Null
+    & dotnet publish $realtimeHostProject -c Release -o $realtimeHostPublishDirectory
+    if ($LASTEXITCODE -ne 0) { throw "独立实时宿主发布失败。" }
+
+    Write-Host "正在发布独立调度宿主..."
+    $schedulerHostPublishDirectory = Join-Path $publishDirectory "schedulerhost"
+    New-Item -ItemType Directory -Force -Path $schedulerHostPublishDirectory | Out-Null
+    & dotnet publish $schedulerHostProject -c Release -o $schedulerHostPublishDirectory
+    if ($LASTEXITCODE -ne 0) { throw "独立调度宿主发布失败。" }
 
     # 托盘程序与 API 部署在同一目录，供开始菜单快捷方式和托盘发现平台进程使用。
     Write-Host "正在发布托盘管理器..."

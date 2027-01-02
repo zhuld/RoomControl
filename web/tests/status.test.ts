@@ -3,8 +3,8 @@ import type { SystemStatus } from '../src/types'
 import { moduleActionConfirmation, moduleControls, moduleToggleButton } from '../src/lib/status'
 
 function createStatus(
-  options: { mediaMode?: 'Remote' | 'InProcess'; gatewayMode?: 'Remote' | 'InProcess'; mediaMtxManaged?: boolean } = {},
-): Pick<SystemStatus, 'media' | 'controllerGateway' | 'mediaMtx'> {
+  options: { mediaMode?: 'Remote' | 'InProcess'; gatewayMode?: 'Remote' | 'InProcess'; realtimeMode?: 'Remote' | 'InProcess'; schedulerMode?: 'Remote' | 'InProcess'; mediaMtxManaged?: boolean } = {},
+): Pick<SystemStatus, 'media' | 'controllerGateway' | 'realtime' | 'scheduler' | 'mediaMtx'> {
   return {
     media: {
       mode: options.mediaMode ?? 'Remote',
@@ -15,6 +15,20 @@ function createStatus(
     },
     controllerGateway: {
       mode: options.gatewayMode ?? 'Remote',
+      status: 'ok',
+      version: '1.0.0',
+      uptimeSeconds: 10,
+      detail: null,
+    },
+    realtime: {
+      mode: options.realtimeMode ?? 'Remote',
+      status: 'ok',
+      version: '1.0.0',
+      uptimeSeconds: 10,
+      detail: null,
+    },
+    scheduler: {
+      mode: options.schedulerMode ?? 'Remote',
       status: 'ok',
       version: '1.0.0',
       uptimeSeconds: 10,
@@ -65,6 +79,20 @@ describe('moduleControls', () => {
       canStop: true,
       canRestart: true,
     })
+  })
+
+  it('displays the new hosts as read-only in either mode', () => {
+    for (const id of ['realtime', 'scheduler'] as const) {
+      const remote = moduleControls(id, true, createStatus())
+      expect(remote).toMatchObject({ controllable: false, canStart: false, canStop: false, canRestart: false })
+      expect(remote.hint).toContain('暂不支持')
+      const local = moduleControls(id, true, createStatus({ realtimeMode: 'InProcess', schedulerMode: 'InProcess' }))
+      expect(local).toMatchObject({ controllable: false, canStart: false, canStop: false, canRestart: false })
+      expect(local.hint).toContain('进程内')
+      const oldApi = createStatus()
+      delete oldApi[id]
+      expect(moduleControls(id, false, oldApi).hint).toContain('未获取')
+    }
   })
 })
 

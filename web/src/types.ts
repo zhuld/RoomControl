@@ -81,6 +81,10 @@ export interface SystemStatus {
   media: SystemServiceStatus
   // controllerGateway 字段：CIP 网关状态。
   controllerGateway: SystemServiceStatus
+  // realtime 字段：实时状态宿主状态。
+  realtime?: SystemServiceStatus
+  // scheduler 字段：定时任务宿主状态。
+  scheduler?: SystemServiceStatus
   // mediaMtx 字段：MediaMTX 控制接口的可用性、版本与是否由本服务托管。
   mediaMtx: { status: MediaMtxState; version: string | null; managed: boolean }
   // controllers 字段：中控在线数量；数据库不可用时为 null。

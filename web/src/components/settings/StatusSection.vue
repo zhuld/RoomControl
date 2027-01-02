@@ -71,13 +71,25 @@ function formattedVersion(version: string | null | undefined): string | null {
   return /^v/i.test(value) ? value : `v${value}`
 }
 
-// 将独立媒体服务/CIP 网关的状态响应转换为卡片公共字段（可控性由调用方另行合并）。
+// 将宿主状态响应转换为卡片公共字段（可控性由调用方另行合并）。
 function serviceCard(
   id: string,
   label: string,
   icon: string,
-  item: SystemServiceStatus,
+  item: SystemServiceStatus | undefined,
 ): Omit<StatusModuleCard, keyof ModuleControlState | 'toggle'> {
+  if (!item) {
+    return {
+      id,
+      label,
+      icon,
+      tone: 'warning',
+      statusLabel: '状态未知',
+      version: null,
+      meta: [{ label: '说明', value: 'API 未返回此模块状态，请更新并重启 API 服务。' }],
+      monitored: true,
+    }
+  }
   const available = item.status === 'ok'
   const meta: StatusMetaLine[] = [
     { label: '运行方式', value: item.mode === 'Remote' ? '独立进程' : '进程内（随 API 运行）' },
@@ -180,6 +192,14 @@ const modules = computed<StatusModuleCard[]>(() => {
     {
       ...serviceCard('controller-gateway', 'CIP 网关', 'connection', data.controllerGateway),
       ...moduleControls('controller-gateway', data.controllerGateway.status === 'ok', data),
+    },
+    {
+      ...serviceCard('realtime', '实时状态宿主', 'connection', data.realtime),
+      ...moduleControls('realtime', data.realtime?.status === 'ok', data),
+    },
+    {
+      ...serviceCard('scheduler', '定时任务宿主', 'clock', data.scheduler),
+      ...moduleControls('scheduler', data.scheduler?.status === 'ok', data),
     },
     {
       id: 'mediamtx',

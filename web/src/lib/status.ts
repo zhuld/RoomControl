@@ -63,7 +63,7 @@ function availableControl(running: boolean): ModuleControlState {
 export function moduleControls(
   moduleId: string,
   running: boolean,
-  status: Pick<SystemStatus, 'media' | 'controllerGateway' | 'mediaMtx'>,
+  status: Pick<SystemStatus, 'media' | 'controllerGateway' | 'realtime' | 'scheduler' | 'mediaMtx'>,
 ): ModuleControlState {
   switch (moduleId) {
     case 'api':
@@ -82,6 +82,16 @@ export function moduleControls(
       return status.controllerGateway.mode === 'Remote'
         ? availableControl(running)
         : lockedControl('CIP 网关为进程内模式，随 API 服务运行。')
+    case 'realtime':
+      if (!status.realtime) return lockedControl('未获取实时状态宿主状态。')
+      return lockedControl(status.realtime.mode === 'Remote'
+        ? '暂不支持在页面控制实时状态宿主。'
+        : '实时状态宿主为进程内模式，随 API 服务运行。')
+    case 'scheduler':
+      if (!status.scheduler) return lockedControl('未获取定时任务宿主状态。')
+      return lockedControl(status.scheduler.mode === 'Remote'
+        ? '暂不支持在页面控制定时任务宿主。'
+        : '定时任务宿主为进程内模式，随 API 服务运行。')
     case 'mediamtx':
       return status.mediaMtx.managed
         ? availableControl(running)

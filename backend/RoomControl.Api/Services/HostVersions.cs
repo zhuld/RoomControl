@@ -11,6 +11,12 @@ public static class HostVersions
     /// <summary>Media Host 项目版本。</summary>
     public static string Media { get; } = Read();
 
+    /// <summary>Realtime Host 项目版本。</summary>
+    public static string Realtime { get; } = Read();
+
+    /// <summary>Scheduler Host 项目版本。</summary>
+    public static string Scheduler { get; } = Read();
+
     private static string Read() =>
         typeof(HostVersions).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 }

@@ -9,6 +9,10 @@ public static class ServiceModuleIds
     public const string Media = "media";
     /// <summary>CIP 控制器网关模块标识。</summary>
     public const string ControllerGateway = "controller-gateway";
+    /// <summary>独立实时状态宿主模块标识。</summary>
+    public const string Realtime = "realtime";
+    /// <summary>独立定时任务宿主模块标识。</summary>
+    public const string Scheduler = "scheduler";
     /// <summary>由媒体宿主托管的 MediaMTX 进程模块标识。</summary>
     public const string MediaMtx = "mediamtx";
 }

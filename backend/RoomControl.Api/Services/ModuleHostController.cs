@@ -38,6 +38,16 @@ public sealed class ModuleHostController(
         {
             throw new ConflictException("CIP 网关当前为进程内模式，无法单独启停；请使用 API 服务的重启操作。");
         }
+        if (moduleId == ServiceModuleIds.Realtime &&
+            !RealtimeHostConfiguration.IsRemote(configuration))
+        {
+            throw new ConflictException("实时状态宿主当前为进程内模式，无法单独启停；请使用 API 服务的重启操作。");
+        }
+        if (moduleId == ServiceModuleIds.Scheduler &&
+            !SchedulerHostConfiguration.IsRemote(configuration))
+        {
+            throw new ConflictException("定时任务宿主当前为进程内模式，无法单独启停；请使用 API 服务的重启操作。");
+        }
 
         // API 正在处理当前请求，无法通过自身“启动”自己。
         if (moduleId == ServiceModuleIds.Api && action == ModuleControlAction.Start)
@@ -202,6 +212,10 @@ public sealed class ModuleHostController(
         ServiceModuleIds.Media => ResolveSetting("ModuleControl:MediaServiceName", "RoomControl.Media"),
         ServiceModuleIds.ControllerGateway =>
             ResolveSetting("ModuleControl:GatewayServiceName", "RoomControl.Gateway"),
+        ServiceModuleIds.Realtime =>
+            ResolveSetting("ModuleControl:RealtimeServiceName", "RoomControl.Realtime"),
+        ServiceModuleIds.Scheduler =>
+            ResolveSetting("ModuleControl:SchedulerServiceName", "RoomControl.Scheduler"),
         _ => throw new KeyNotFoundException($"未找到服务模块「{moduleId}」。")
     };
 
@@ -218,6 +232,8 @@ public sealed class ModuleHostController(
         ServiceModuleIds.Api => "API 服务",
         ServiceModuleIds.Media => "媒体服务",
         ServiceModuleIds.ControllerGateway => "CIP 网关",
+        ServiceModuleIds.Realtime => "实时状态宿主",
+        ServiceModuleIds.Scheduler => "定时任务宿主",
         _ => moduleId
     };
 }
