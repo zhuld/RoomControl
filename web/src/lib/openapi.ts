@@ -1,6 +1,13 @@
 // OpenAPI 文档解析与中文注释合并：把接口契约整理成 API 接口页可直接渲染的结构。
 import { describeStatusLabel } from '../api'
-import { apiAnnotations, apiGroups, type ApiGroupId } from './apiAnnotations'
+import {
+  apiAnnotations,
+  apiGroups,
+  apiParameterDescriptions,
+  apiRequestFieldDescriptions,
+  apiResponseFieldTypes,
+  type ApiGroupId,
+} from './apiAnnotations'
 
 // 页面支持的 HTTP 方法；OpenAPI Path Item 中这些键代表具体操作。
 export const openApiMethods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const
@@ -143,6 +150,16 @@ export interface ApiSchemaFieldView {
   notes: string[]
 }
 
+// 用于 OpenAPI 未提供成功响应字段 Schema 时展示的人工响应说明。
+export interface ApiResponseFieldView {
+  // 响应字段名或数组项/文件内容标记。
+  name: string
+  // 字段类型；人工补充类型可使用与 OpenAPI 相同的可读格式。
+  type: string
+  // 字段含义及内容说明。
+  description: string
+}
+
 // 一个请求体或响应体对应的数据模型视图。
 export interface ApiSchemaView {
   // 引用的模型名称；内联结构为 null。
@@ -201,6 +218,8 @@ export interface ApiOperationView {
   requestBody: ApiRequestBodyView | null
   // 响应列表，按状态码升序排列。
   responses: ApiResponseView[]
+  // 人工补充的响应字段说明；仅在响应 Schema 缺少可展开字段时作为详情表格显示。
+  responseFields: ApiResponseFieldView[]
 }
 
 // 从 $ref 中取出模型名；非组件引用或格式异常时返回 null。
@@ -317,16 +336,22 @@ function pickContentSchema(
   return { contentType: selected[0], schema: selected[1].schema! }
 }
 
-// 构造请求体/响应的模型视图：解析根引用并展开第一层对象字段。
-function buildSchemaView(document: OpenApiDocument, schema: OpenApiSchema): ApiSchemaView {
+// 构造请求体/响应的模型视图：解析根引用并展开对象或数组元素的第一层字段。
+function buildSchemaView(
+  document: OpenApiDocument,
+  schema: OpenApiSchema,
+  fieldDescriptions?: Record<string, string>,
+): ApiSchemaView {
   const resolved = resolveSchema(document, schema)
-  const target = resolved.schema
+  const target = resolved.schema?.type === 'array' && resolved.schema.items
+    ? resolveSchema(document, resolved.schema.items).schema
+    : resolved.schema
   const required = new Set(target?.required ?? [])
   const fields: ApiSchemaFieldView[] = []
 
   for (const [name, property] of Object.entries(target?.properties ?? {})) {
     const notes: string[] = []
-    const description = property.description?.trim()
+    const description = property.description?.trim() || fieldDescriptions?.[name]
     if (description) notes.push(description)
     if (property.default !== undefined) notes.push(`默认 ${formatDefaultValue(property.default)}`)
     if (property.enum?.length) {
@@ -352,12 +377,16 @@ function buildSchemaView(document: OpenApiDocument, schema: OpenApiSchema): ApiS
 
 // 把 OpenAPI 参数转为页面展示项；路径参数默认视为必填。
 function parseParameter(document: OpenApiDocument, parameter: OpenApiParameter): ApiParameterView {
+  const location = parameter.in ?? 'query'
   return {
     name: parameter.name,
-    location: parameter.in ?? 'query',
+    location,
     required: parameter.required === true || parameter.in === 'path',
     type: formatSchemaType(document, parameter.schema),
-    description: parameter.description?.trim() ?? '',
+    description:
+      parameter.description?.trim() ||
+      apiParameterDescriptions[`${location}:${parameter.name}`] ||
+      '尚未补充中文说明。',
   }
 }
 
@@ -371,6 +400,7 @@ function responseStatusText(status: string): string {
 function parseResponses(
   document: OpenApiDocument,
   responses: Record<string, OpenApiResponse> | undefined,
+  responseFields?: Record<string, string>,
 ): ApiResponseView[] {
   const entries = Object.entries(responses ?? {})
   entries.sort(([left], [right]) => {
@@ -384,7 +414,13 @@ function parseResponses(
       status,
       statusText: responseStatusText(status),
       description: response?.description?.trim() ?? '',
-      schema: content ? buildSchemaView(document, content.schema) : null,
+      schema: content
+        ? buildSchemaView(
+          document,
+          content.schema,
+          status.startsWith('2') ? responseFields : undefined,
+        )
+        : null,
     }
   })
 }
@@ -407,7 +443,10 @@ export function parseOpenApiOperations(document: OpenApiDocument): ApiOperationV
       const requestBody: ApiRequestBodyView | null =
         operation.requestBody && content
           ? {
-            ...buildSchemaView(document, content.schema),
+            ...buildSchemaView(document, content.schema, {
+              ...apiRequestFieldDescriptions,
+              ...annotation?.requestFields,
+            }),
             required: operation.requestBody.required === true,
             contentType: content.contentType,
           }
@@ -429,7 +468,22 @@ export function parseOpenApiOperations(document: OpenApiDocument): ApiOperationV
           parseParameter(document, parameter),
         ),
         requestBody,
-        responses: parseResponses(document, operation.responses),
+        responses: parseResponses(document, operation.responses, annotation?.responseFields),
+        responseFields: Object.entries(annotation?.responseFields ?? {}).map(
+          ([name, description]) => {
+            const leafName = name === '[]' || name === '文件内容'
+              ? name
+              : name.split('.').pop()?.replace(/\[\]/g, '') ?? name
+            return {
+              name,
+              type:
+                annotation?.responseFieldTypes?.[name] ??
+                apiResponseFieldTypes[leafName] ??
+                '尚未标注类型',
+              description,
+            }
+          },
+        ),
       })
     }
   }

@@ -324,7 +324,9 @@ onBeforeUnmount(() => {
 
               <div class="api-op-copy">
                 <strong class="api-op-summary">{{ operation.summary }}</strong>
-                <span class="api-op-desc">{{ operation.description }}</span>
+                <span v-if="operation.method !== 'GET' || !isExpanded(operation)" class="api-op-desc">
+                  {{ operation.description }}
+                </span>
               </div>
 
               <div v-if="isExpanded(operation)" class="api-op-detail">
@@ -392,6 +394,9 @@ onBeforeUnmount(() => {
 
                 <section v-if="operation.responses.length" class="api-detail-block">
                   <h5>响应</h5>
+                  <p v-if="operation.method === 'GET'" class="api-get-data-description">
+                    <strong>获取的数据说明：</strong>{{ operation.description }}
+                  </p>
                   <div class="api-response-list">
                     <div v-for="response in operation.responses" :key="response.status" class="api-response">
                       <div class="api-response-head">
@@ -426,6 +431,35 @@ onBeforeUnmount(() => {
                           </table>
                         </div>
                       </template>
+                    </div>
+                  </div>
+                  <div
+                    v-if="operation.method === 'GET' &&
+                      operation.responseFields.length &&
+                      !operation.responses.some((response) =>
+                        response.status.startsWith('2') &&
+                        response.schema?.fields.length,
+                      )"
+                    class="api-response-fields"
+                  >
+                    <h5>返回字段说明</h5>
+                    <div class="table-wrap">
+                      <table class="api-table">
+                        <thead>
+                          <tr>
+                            <th>数据项</th>
+                            <th>类型</th>
+                            <th>说明</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="field in operation.responseFields" :key="field.name">
+                            <td><code>{{ field.name }}</code></td>
+                            <td><code>{{ field.type }}</code></td>
+                            <td>{{ field.description }}</td>
+                          </tr>
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 </section>

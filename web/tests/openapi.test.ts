@@ -41,6 +41,68 @@ describe('OpenAPI 接口解析', () => {
     expect(new Set(Object.keys(apiAnnotations))).toEqual(specKeys)
   })
 
+  it('documents every parameter in the OpenAPI contract', () => {
+    const undocumented = parseOpenApiOperations(document).flatMap((operation) =>
+      operation.parameters
+        .filter((parameter) => parameter.description === '尚未补充中文说明。')
+        .map((parameter) => `${operation.key}: ${parameter.location} ${parameter.name}`),
+    )
+
+    expect(undocumented).toEqual([])
+  })
+
+  it('shows descriptions for request fields on POST and PUT operations', () => {
+    const undocumented = parseOpenApiOperations(document)
+      .filter((operation) => operation.method === 'POST' || operation.method === 'PUT')
+      .flatMap((operation) =>
+        (operation.requestBody?.fields ?? [])
+          .filter((field) => field.notes.length === 0)
+          .map((field) => `${operation.key}: ${field.name}`),
+      )
+
+    expect(undocumented).toEqual([])
+
+    const login = parseOpenApiOperations(document)
+      .find((operation) => operation.key === 'POST /api/auth/login')
+    expect(login?.requestBody?.fields.find((field) => field.name === 'password')?.notes[0])
+      .toContain('密码')
+  })
+
+  it('documents concrete response fields for every GET operation', () => {
+    const operations = parseOpenApiOperations(document)
+    const undocumented = operations
+      .filter((operation) => operation.method === 'GET')
+      .filter((operation) => {
+        const successfulResponse = operation.responses.find((response) =>
+          response.status.startsWith('2'),
+        )
+        if (!successfulResponse) return true
+
+        const schemaFields = successfulResponse.schema?.fields ?? []
+        return schemaFields.length
+          ? schemaFields.some((field) => field.notes.length === 0)
+          : operation.responseFields.length === 0
+      })
+      .map((operation) => operation.key)
+
+    expect(undocumented).toEqual([])
+
+    const missingTypes = operations
+      .filter((operation) => operation.method === 'GET')
+      .flatMap((operation) =>
+        operation.responseFields
+          .filter((field) => !field.type || field.type === '尚未标注类型')
+          .map((field) => `${operation.key}: ${field.name}`),
+      )
+    expect(missingTypes).toEqual([])
+
+    const rooms = operations.find((operation) => operation.key === 'GET /api/rooms')
+    expect(rooms?.responseFields.find((field) => field.name === '[].stateEpoch')?.description)
+      .toContain('服务端状态纪元')
+    expect(rooms?.responseFields.find((field) => field.name === '[].version')?.type)
+      .toBe('integer')
+  })
+
   it('groups operations in the configured order and keeps detail fields', () => {
     const operations = parseOpenApiOperations(document)
     const groupOrder = operations.map((operation) => operation.group)
@@ -64,6 +126,19 @@ describe('OpenAPI 接口解析', () => {
     const logs = operations.find((operation) => operation.key === 'GET /api/logs')
     expect(logs?.parameters.map((parameter) => parameter.name)).toContain('limit')
     expect(logs?.responses[0]?.schema?.model).toBe('AuditLogPageResponse')
+    expect(logs?.responses[0]?.schema?.fields.find((field) => field.name === 'items')?.notes[0])
+      .toContain('occurredAtUtc')
+
+    const recordings = operations.find((operation) => operation.key === 'GET /api/camera/recordings')
+    expect(recordings?.responses[0]?.schema?.fields.map((field) => field.name)).toEqual([
+      'roomId',
+      'roomName',
+      'building',
+      'floor',
+      'canDelete',
+      'recording',
+    ])
+    expect(recordings?.responses[0]?.schema?.fields.every((field) => field.notes.length > 0)).toBe(true)
   })
 
   it('formats nullable, enum, array and union schema types', () => {

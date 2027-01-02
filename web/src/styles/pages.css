@@ -2794,6 +2794,18 @@
   gap: var(--space-2);
 }
 
+.api-get-data-description {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.api-get-data-description strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .api-response {
   display: flex;
   flex-direction: column;
