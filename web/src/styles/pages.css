@@ -365,9 +365,6 @@
 }
 
 .login-screen--focus .login-showcase {
-  position: relative;
-  height: 108px;
-  min-height: 108px;
   justify-content: flex-start;
   padding: var(--space-5) var(--space-6);
   border-right: 0;
@@ -375,13 +372,6 @@
   background: linear-gradient(115deg, var(--accent-soft), var(--surface) 78%);
 }
 
-.login-screen--focus .login-showcase::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3px;
-  background: var(--accent);
-}
 
 .login-screen--focus .login-showcase::after,
 .login-screen--focus .login-showcase-main,

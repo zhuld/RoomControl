@@ -74,23 +74,10 @@ async function login() {
             <span>{{ branding.subtitle || '教室中控平台' }}</span>
           </div>
         </div>
-
-        <div class="login-showcase-main">
-          <span class="login-eyebrow"><i></i> ROOM CONTROL / SECURE ACCESS</span>
-          <h1>让每间教室<br />保持掌控。</h1>
-          <p>中控连接、指令下发、定时任务与视频录像，统一在一个工作台完成。</p>
-        </div>
-
-        <div class="login-system-grid" aria-label="平台能力概览">
-          <div><strong>24/7</strong><span>实时监控</span></div>
-          <div><strong>RC</strong><span>统一中控</span></div>
-          <div><strong>ON</strong><span>安全会话</span></div>
-        </div>
       </aside>
 
       <div class="login-card">
         <div class="login-card-head">
-          <span class="login-card-index">ACCESS / 01</span>
           <h2>登录平台</h2>
           <p>使用管理员分配的账号进入工作区。</p>
         </div>
