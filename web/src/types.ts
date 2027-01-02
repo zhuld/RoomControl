@@ -411,10 +411,11 @@ export const receiptStatuses = [
   { value: 'failed', label: '发送失败', tone: 'danger' },
 ] as const satisfies readonly { value: string; label: string; tone: FeedbackTone }[]
 
-// 主题的唯一定义来源：只保留 4 套代表性主题（2 浅色 + 2 深色）。
+// 主题的唯一定义来源。
 export const themeOptions = [
   { value: 'pine', label: '天际青', swatch: 'var(--swatch-pine)' },
   { value: 'sand', label: '暖阳沙', swatch: 'var(--swatch-sand)' },
+  { value: 'ghibli', label: '吉卜力', swatch: 'var(--swatch-ghibli)' },
   { value: 'midnight', label: '星夜蓝', swatch: 'var(--swatch-midnight)' },
   { value: 'graphite', label: '幽墨石', swatch: 'var(--swatch-graphite)' },
 ] as const

@@ -50,7 +50,7 @@ src/
 - `src/components/settings/AutomationSection.vue`：任务列表、执行记录与新建/修改表单；一个任务可勾选多间教室，按同名控制点批量排程，并可暂停、恢复或删除。作为系统配置「定时任务」步骤的分区组件渲染，不自带页头。
 - `src/components/settings/ManualTasksSection.vue`：手动任务列表、执行记录与新建/修改表单；一个任务聚合同名控制点覆盖的多间教室，显示为系统总览上的一个执行按钮；拖动任务名称可调整总览按钮顺序。
 - `src/components/settings/UsersSection.vue`：账号列表、创建/编辑与删除；编辑当前账号时锁定角色与启用开关，删除自己或最后一名启用管理员会被服务端拒绝。
-- `src/components/settings/AppearanceSection.vue`：4 套主题、显示密度与界面动效，管理员、操作员和观看员均可修改，偏好保存在当前账号（跨设备一致）。
+- `src/components/settings/AppearanceSection.vue`：5 套主题、显示密度与界面动效，管理员、操作员和观看员均可修改，偏好保存在当前账号（跨设备一致）。
 - `src/components/settings/StatusSection.vue`：Web、API、数据库、媒体服务、CIP 网关与 MediaMTX 的运行状态、版本号与模块启停控制。
 - `src/components/pages/RecordingsPage.vue`：录像与回收站列表，支持按楼栋/楼层/教室/日期筛选、删除、恢复、清空与下载；预览弹窗提供播放/暂停、倍速、±10 秒、进度条拖动和跳转到指定时间。`recordingRows.ts` 负责把录像分段整理为列表行。
 - `src/components/pages/LogsPage.vue`：可暂停自动刷新的操作记录；日期区间使用共享日期选择器（有记录的日期在日历中带圆点标记），分页用本地页码列表渲染页码与首尾跳转。页面使用 `workspace-scroll.is-fill` 占满可视高度：工具栏、表头与分页页脚固定，只有记录列表内部滚动。行右键菜单可复制对象/操作、按操作者或分类筛选，并打开日志详情弹窗。
