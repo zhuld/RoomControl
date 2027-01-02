@@ -1125,7 +1125,6 @@ onBeforeUnmount(() => {
     <main v-if="backendStatus !== 'connected'" class="loading-screen connection-screen" role="status" aria-live="polite">
       <section class="connection-card">
         <div class="connection-mark"><span class="spinner"></span></div>
-        <span class="connection-eyebrow">平台连接</span>
         <h1>正在连接平台</h1>
         <span>{{ backendStatus === 'disconnected' ? '暂时无法连接平台，正在自动重试。' : '正在检查平台服务，请稍候。' }}</span>
         <div class="connection-address">

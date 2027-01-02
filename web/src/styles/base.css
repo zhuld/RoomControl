@@ -861,14 +861,9 @@ a:hover {
   place-items: center;
   width: var(--space-10);
   height: var(--space-10);
-  margin: 0 auto var(--space-6);
+  margin: 0 auto var(--space-2);
 }
 
-.connection-eyebrow {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
 
 .connection-card h1 {
   margin-top: var(--space-2);
