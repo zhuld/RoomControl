@@ -9,7 +9,7 @@ RoomControl 包含教室与 CIP 控制点管理、状态快照、网页指令、
 第一阶段微服务边界已包含独立的实时状态宿主与定时任务宿主：
 
 - `RoomControl.Realtime.Host` 接管实时事件分发；Remote 模式下 API 将同源 `/ws/control` 转发至实时宿主。两个进程需使用相同的核心数据库、Data Protection 密钥目录和会话绝对寿命配置；`RealtimeHost:Endpoint` 的 HTTP 地址仅允许回环地址，跨主机需使用 HTTPS。可通过 `RealtimeHost:Mode=InProcess|Remote` 回退。
-- `RoomControl.Scheduler.Host` 接管 Quartz 调度与定时控制执行，可通过 `SchedulerHost:Mode=InProcess|Remote` 回退。
+- `RoomControl.Scheduler.Host` 接管 Quartz 调度与定时控制执行，可通过 `SchedulerHost:Mode=InProcess|Remote` 回退。Remote 模式下，任务变更会通知调度宿主立即对账；通知失败会记录警告，由宿主每 30 秒重试。如果一次性任务在对账前已到期，将记录为错过，不会自动补发。
 
 设置页的服务状态会展示这两个宿主的运行状态；暂不支持从页面启停它们。
 
@@ -102,6 +102,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 按提示选择安装盘符，首次安装时设置管理员用户名和至少 12 位密码。
 - 默认程序、数据和录像分别位于所选盘符的 `RoomControl\Program`、`RoomControl\Data` 和 `RoomControl\Recordings`。
 - 媒体读写与 CIP 网关默认分别由独立进程（`mediahost`、`gateway` 子目录）承担，API 与独立服务通过回环内部接口、随机共享密钥和 HMAC 签名通信；需要回退到 API 进程内时传入 `-MediaMode InProcess` / `-GatewayMode InProcess`。
+- 安装器默认启用独立实时和调度宿主；`-GatewayMode InProcess` 时调度也回退到 API 进程内，避免重复执行。已有 Windows 服务切换网关模式或缺少新宿主服务时，请使用 `-InstallAsService` 升级。
 - 安装完成后**不会自动启动 API**，也不会自动打开浏览器。从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 
 如需由 Windows 服务托管 API（随系统自动启动、崩溃自动重启）：

@@ -43,6 +43,45 @@ public sealed class TraySettingsStoreTests : IDisposable
         Assert.Equal(settings.RecordingRoot, loaded.RecordingRoot);
     }
 
+    [Fact]
+    public void RealtimeAndSchedulerModesAndHealthUrlsFollowDeploymentConfiguration()
+    {
+        Directory.CreateDirectory(_directory);
+        var settings = TraySettings.CreateDefault();
+        settings.InstallDir = _directory;
+        settings.DataDir = Path.Combine(_directory, "data");
+
+        Assert.False(settings.UsesRemoteRealtimeHost);
+        Assert.False(settings.UsesRemoteSchedulerHost);
+
+        File.WriteAllText(Path.Combine(_directory, "appsettings.Production.json"), """
+            { "RealtimeHost": { "Mode": "Remote" }, "SchedulerHost": { "Mode": "Remote" },
+              "MediaHost": { "Mode": "InProcess" }, "ControllerGateway": { "Mode": "InProcess" } }
+            """);
+        Directory.CreateDirectory(settings.RealtimeHostDirectory);
+        File.WriteAllText(Path.Combine(settings.RealtimeHostDirectory, "appsettings.Production.json"), """
+            { "RealtimeHost": { "ListenUrl": "http://127.0.0.1:6101/" } }
+            """);
+        Directory.CreateDirectory(settings.SchedulerHostDirectory);
+        File.WriteAllText(Path.Combine(settings.SchedulerHostDirectory, "appsettings.Production.json"), """
+            { "SchedulerHost": { "ListenUrl": "http://127.0.0.1:6102/" } }
+            """);
+
+        Assert.True(settings.UsesRemoteRealtimeHost);
+        Assert.True(settings.UsesRemoteSchedulerHost);
+        Assert.Equal("http://127.0.0.1:6101/health/live", settings.RealtimeHostHealthUrl);
+        Assert.Equal("http://127.0.0.1:6102/health/live", settings.SchedulerHostHealthUrl);
+
+        Directory.CreateDirectory(settings.DataDir);
+        File.WriteAllText(settings.ApiDllPath, "");
+        File.WriteAllText(settings.DatabasePath, "");
+        Assert.Contains(settings.RealtimeHostDllPath, PlatformStartupValidator.ValidateForStart(settings));
+        File.WriteAllText(settings.RealtimeHostDllPath, "");
+        Assert.Contains(settings.SchedulerHostDllPath, PlatformStartupValidator.ValidateForStart(settings));
+        File.WriteAllText(settings.SchedulerHostDllPath, "");
+        Assert.Null(PlatformStartupValidator.ValidateForStart(settings));
+    }
+
     /// <summary>执行Legacy Admin User Setting Is Ignored And Not Saved的具体处理。</summary>
     [Fact]
     public void LegacyAdminUserSettingIsIgnoredAndNotSaved()

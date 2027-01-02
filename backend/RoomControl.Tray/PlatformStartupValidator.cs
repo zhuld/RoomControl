@@ -49,6 +49,16 @@ namespace RoomControl.Tray
                 return "未找到独立 CIP 网关文件，请重新运行安装脚本：" + settings.GatewayDllPath;
             }
 
+            if (settings.UsesRemoteRealtimeHost && !File.Exists(settings.RealtimeHostDllPath))
+            {
+                return "未找到独立实时宿主文件，请重新运行安装脚本：" + settings.RealtimeHostDllPath;
+            }
+
+            if (settings.UsesRemoteSchedulerHost && !File.Exists(settings.SchedulerHostDllPath))
+            {
+                return "未找到独立调度宿主文件，请重新运行安装脚本：" + settings.SchedulerHostDllPath;
+            }
+
             return null;
         }
 

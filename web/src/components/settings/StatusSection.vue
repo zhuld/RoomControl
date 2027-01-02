@@ -1,16 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ApiError, readJson, request, toErrorMessage } from '../../api'
-import { confirmAction } from '../../lib/confirm'
+import { readJson, request, toErrorMessage } from '../../api'
 import { formatBytes, formatDateTime, formatUptime } from '../../lib/format'
-import {
-  moduleActionConfirmation,
-  moduleControls,
-  moduleToggleButton,
-  type ModuleAction,
-  type ModuleControlState,
-  type ModuleToggleButton,
-} from '../../lib/status'
+import { moduleControls, type ModuleControlState } from '../../lib/status'
 import { showToast } from '../../lib/toast'
 import type { FeedbackTone, SystemServiceStatus, SystemStatus } from '../../types'
 import StatusPill from '../ui/StatusPill.vue'
@@ -39,7 +31,6 @@ interface StatusModuleCard extends ModuleControlState {
   meta: StatusMetaLine[]
   // 是否纳入顶部汇总的异常判定（中控设备仅展示，不计入模块异常）。
   monitored: boolean
-  toggle: ModuleToggleButton
 }
 
 // 向设置页父组件上报本页汇总状态，用于侧边步骤条的完成/异常提示。
@@ -52,17 +43,15 @@ const status = ref<SystemStatus | null>(null)
 const loading = ref(false)
 const loadError = ref('')
 const lastUpdatedAt = ref<Date | null>(null)
-// 正在执行启停/重启操作的模块 ID；非空时禁用所有模块按钮。
+// 正在启动的模块 ID；非空时禁用所有模块按钮。
 const busyModuleId = ref<string | null>(null)
-// API 重启后的等待恢复阶段，此时暂停轮询并展示提示横幅。
-const recovering = ref(false)
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 // 请求序号用于丢弃过期响应：切换/卸载或新请求发出后旧响应不再覆盖状态。
 let requestToken = 0
 let inFlight = false
 let unmounted = false
 
-const busy = computed(() => busyModuleId.value !== null || recovering.value)
+const busy = computed(() => busyModuleId.value !== null)
 
 // 统一版本号展示格式，缺少 v 前缀时自动补齐；空版本返回 null。
 function formattedVersion(version: string | null | undefined): string | null {
@@ -77,7 +66,7 @@ function serviceCard(
   label: string,
   icon: string,
   item: SystemServiceStatus | undefined,
-): Omit<StatusModuleCard, keyof ModuleControlState | 'toggle'> {
+): Omit<StatusModuleCard, keyof ModuleControlState> {
   if (!item) {
     return {
       id,
@@ -126,13 +115,13 @@ function controllerStatusLabel(controllers: SystemStatus['controllers']): string
   return controllers.online === 0 ? '全部离线' : '部分离线'
 }
 
-// 将接口返回的各模块状态映射为页面卡片，并合并对应模块的启停权限。
+// 将接口返回的各模块状态映射为页面卡片，并合并对应模块的启动权限。
 const modules = computed<StatusModuleCard[]>(() => {
   const data = status.value
   if (!data) return []
   const databaseOk = data.database.status === 'ok'
   const mediaDatabaseOk = data.mediaDatabase.status === 'ok'
-  const cards: Omit<StatusModuleCard, 'toggle'>[] = [
+  const cards: StatusModuleCard[] = [
     {
       id: 'web',
       label: 'Web 前端',
@@ -237,10 +226,7 @@ const modules = computed<StatusModuleCard[]>(() => {
       ...moduleControls('controllers', false, data),
     },
   ]
-  return cards.map((card) => ({
-    ...card,
-    toggle: moduleToggleButton(card.id, card.label, card),
-  }))
+  return cards
 })
 
 // 汇总文本/完成态/色调供顶部状态胶囊展示；读取失败与正常结果都回传给父组件。
@@ -271,7 +257,6 @@ watch(
 
 // 读取 /api/system/status；silent=true 用于定时刷新，避免闪烁加载状态或并发重复请求。
 async function loadStatus(silent = false) {
-  if (recovering.value) return
   if (inFlight && silent) return
   inFlight = true
   if (!silent) loading.value = true
@@ -298,69 +283,22 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-// API 重启/停止后页面会暂时失联，这里按 1.5 秒间隔探测状态接口，最多等待约 90 秒。
-async function waitForApiRecovery() {
-  recovering.value = true
-  loadError.value = ''
-  try {
-    for (let attempt = 0; attempt < 60 && !unmounted; attempt += 1) {
-      await sleep(1500)
-      try {
-        const data = await readJson<SystemStatus>('/api/system/status')
-        if (unmounted) return
-        status.value = data
-        loadError.value = ''
-        lastUpdatedAt.value = new Date()
-        showToast('API 服务已恢复运行。', false)
-        return
-      } catch {
-        // 服务重启期间连接失败属于预期情况，继续等待下一次探测。
-      }
-    }
-    if (!unmounted) {
-      showToast('API 服务重启后未能恢复连接，请检查托盘管理器或 Windows 服务。', true)
-    }
-  } finally {
-    recovering.value = false
-  }
-}
-
-// 执行模块启停/重启：先二次确认，再调用控制接口；API 自身操作走单独的结果处理流程。
-async function controlModule(item: StatusModuleCard, action: ModuleAction) {
-  if (!item.controllable || busy.value) return
-  // 仅停止运行中的模块或重启运行中的模块需要确认，启动与重启已停止模块直接执行。
-  const confirmation = moduleActionConfirmation(item.id, item.label, action, item.canStop)
-  if (confirmation && !(await confirmAction(confirmation, { actionLabel: '确认执行' }))) return
-
+async function startModule(item: StatusModuleCard) {
+  if (!item.canStart || busy.value) return
   busyModuleId.value = item.id
   try {
-    // 启停操作可能涉及等待目标进程退出或健康检查，超时时间设得比普通请求更长。
     const response = await request(`/api/system/modules/${item.id}/control`, {
       method: 'POST',
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action: 'start' }),
       signal: AbortSignal.timeout(50_000),
     })
     const result = (await response.json().catch(() => null)) as { message?: string } | null
     showToast(result?.message?.trim() || '操作已完成。', false)
-    if (item.id === 'api' && action === 'restart') {
-      await waitForApiRecovery()
-      return
-    }
-    if (item.id === 'api' && action === 'stop') {
-      // API 停止后当前页面的后续请求都会失败，仅保留提示，不再刷新状态。
-      await sleep(1200)
-      return
-    }
     await sleep(300)
     await loadStatus()
   } catch (error) {
-    if (item.id === 'api' && action === 'restart' && !(error instanceof ApiError)) {
-      // 响应可能在进程重启瞬间丢失，转入等待恢复流程。
-      await waitForApiRecovery()
-      return
-    }
     showToast(toErrorMessage(error), true)
-    if (item.id !== 'api') await loadStatus(true)
+    await loadStatus(true)
   } finally {
     busyModuleId.value = null
   }
@@ -405,14 +343,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="recovering" class="banner is-info" role="status">
-      <UiIcon name="refresh" :size="16" />
-      <div>
-        <strong>API 服务正在重启</strong>
-        <p>正在等待服务恢复，完成后会自动刷新状态。</p>
-      </div>
-    </div>
-
     <div v-if="loadError" class="banner is-danger" role="alert">
       <UiIcon name="alert" :size="16" />
       <div>
@@ -441,16 +371,11 @@ onBeforeUnmount(() => {
             <dd :title="line.value">{{ line.value }}</dd>
           </div>
         </dl>
-        <div v-if="item.controllable" class="status-card-actions">
-          <button type="button" class="btn btn-quiet btn-sm" :disabled="busy || !item.toggle.enabled"
-            :title="item.toggle.title" @click="controlModule(item, item.toggle.action)">
-            <UiIcon :name="item.toggle.icon" :size="12" />
-            {{ item.toggle.label }}
-          </button>
-          <button type="button" class="btn btn-quiet btn-sm" :disabled="busy || !item.canRestart"
-            :title="item.canRestart ? `重启${item.label}` : '当前不可重启'" @click="controlModule(item, 'restart')">
-            <UiIcon name="refresh" :size="12" />
-            重启
+        <div v-if="item.canStart" class="status-card-actions">
+          <button type="button" class="btn btn-quiet btn-sm" :disabled="busy"
+            :title="`启动${item.label}`" @click="startModule(item)">
+            <UiIcon name="play" :size="12" />
+            启动
           </button>
         </div>
         <p v-if="item.hint" class="status-card-hint">{{ item.hint }}</p>

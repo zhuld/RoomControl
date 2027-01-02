@@ -16,6 +16,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 DotEnvConfiguration.LoadIfPresent(builder);
+builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Realtime");
 
 var listenUrl = builder.Configuration["RealtimeHost:ListenUrl"] ?? "http://127.0.0.1:5093";
 var key = InternalHttpSecurity.ValidateSharedKey(

@@ -22,7 +22,9 @@ public sealed class SchedulerHostCommandSender(
             {
                 item.Kind,
                 item.ControllerId,
-                item.SendJoinNumber
+                item.SendJoinNumber,
+                item.EnableJoinNumber,
+                ControllerOnline = item.Controller != null && item.Controller.IsOnline
             })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new KeyNotFoundException("控制点不存在，可能已被删除。");
@@ -30,6 +32,21 @@ public sealed class SchedulerHostCommandSender(
         if (mapping.Kind != JoinKind.Digital)
         {
             throw new ConflictException("下发脉冲需要数字控制点。");
+        }
+
+        if (!mapping.ControllerOnline)
+        {
+            throw new ControllerUnavailableException("教室中控离线，无法下发指令。");
+        }
+
+        if (enforceEnableJoin && mapping.EnableJoinNumber > 0 &&
+            !await db.JoinSnapshots.AsNoTracking().AnyAsync(snapshot =>
+                snapshot.ControllerId == mapping.ControllerId &&
+                snapshot.Kind == JoinKind.Digital &&
+                snapshot.JoinNumber == mapping.EnableJoinNumber &&
+                snapshot.DigitalValue, cancellationToken))
+        {
+            throw new ConflictException("使能 Join 未上报高电平，该控制点当前不可操作。");
         }
 
         await SendAsync(

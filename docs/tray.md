@@ -112,7 +112,7 @@ Windows 服务部署时，托盘仅提供状态监控，不会用托盘配置启
 
 ## 状态页模块控制
 
-设置页「服务状态」中的停止、启动与重启按钮通过托盘命名管道（`RoomControl.Tray.Activate`）委托本程序执行，命令格式为 `module <api|media|controller-gateway> <start|stop|restart>`：
+设置页「服务状态」仅提供启动按钮；模块控制接口在托盘部署下通过命名管道（`RoomControl.Tray.Activate`）委托本程序执行，命令格式为 `module <api|media|controller-gateway> <start|stop|restart>`，接口仍支持停止与重启：
 
 - `api`：只启动、停止或重启 API 进程，独立媒体服务与 CIP 网关保持运行；重启后 API 会重新连接它们。
 - `media` / `controller-gateway`：只启动、停止或重启对应的独立宿主进程；进程内模式返回错误，不执行操作。

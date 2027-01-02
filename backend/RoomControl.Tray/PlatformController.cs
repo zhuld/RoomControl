@@ -88,6 +88,10 @@ namespace RoomControl.Tray
         /// <summary>独立 CIP 网关进程运行状态。</summary>
         private readonly CompanionHost _gatewayHost = new CompanionHost(
             "独立 CIP 网关", TrayConstants.GatewayOutLogFileName, TrayConstants.GatewayErrorLogFileName);
+        private readonly CompanionHost _realtimeHost = new CompanionHost(
+            "独立实时宿主", "realtime-out.log", "realtime-error.log");
+        private readonly CompanionHost _schedulerHost = new CompanionHost(
+            "独立调度宿主", "scheduler-out.log", "scheduler-error.log");
         /// <summary>当前生效的托盘配置副本。</summary>
         private TraySettings _settings;
         /// <summary>托盘启动并跟踪的 API 进程；外部启动时可能为空。</summary>
@@ -162,6 +166,28 @@ namespace RoomControl.Tray
                         State = PlatformState.Unhealthy,
                         ProcessId = processInfo.ProcessId,
                         Message = "API 运行中，但独立 CIP 网关未运行",
+                        MediaMtxStatus = PlatformHealth.CheckMediaMtx(settings)
+                    };
+                }
+
+                if (settings.UsesRemoteRealtimeHost && !PlatformHealth.CheckHostHealth(settings.RealtimeHostHealthUrl))
+                {
+                    return new PlatformStatus
+                    {
+                        State = PlatformState.Unhealthy,
+                        ProcessId = processInfo.ProcessId,
+                        Message = "API 运行中，但独立实时宿主未运行",
+                        MediaMtxStatus = PlatformHealth.CheckMediaMtx(settings)
+                    };
+                }
+
+                if (settings.UsesRemoteSchedulerHost && !PlatformHealth.CheckHostHealth(settings.SchedulerHostHealthUrl))
+                {
+                    return new PlatformStatus
+                    {
+                        State = PlatformState.Unhealthy,
+                        ProcessId = processInfo.ProcessId,
+                        Message = "API 运行中，但独立调度宿主未运行",
                         MediaMtxStatus = PlatformHealth.CheckMediaMtx(settings)
                     };
                 }
@@ -720,8 +746,13 @@ namespace RoomControl.Tray
                 _mediaHost, settings.MediaHostDllPath, settings.UsesRemoteMediaHost);
             var gatewayHostInfo = GetCompanionHostProcessInfo(
                 _gatewayHost, settings.GatewayDllPath, settings.UsesRemoteControllerGateway);
+            var realtimeHostInfo = GetCompanionHostProcessInfo(
+                _realtimeHost, settings.RealtimeHostDllPath, settings.UsesRemoteRealtimeHost);
+            var schedulerHostInfo = GetCompanionHostProcessInfo(
+                _schedulerHost, settings.SchedulerHostDllPath, settings.UsesRemoteSchedulerHost);
 
-            if (!processId.HasValue && mediaHostInfo == null && gatewayHostInfo == null)
+            if (!processId.HasValue && mediaHostInfo == null && gatewayHostInfo == null &&
+                realtimeHostInfo == null && schedulerHostInfo == null)
             {
                 return PlatformOperationResult.Ok("平台当前未运行。");
             }
@@ -737,6 +768,13 @@ namespace RoomControl.Tray
                         return PlatformOperationResult.Fail(apiError);
                     }
                     TrayLog.Info("RoomControl 已停止，PID=" + processId.Value + "。");
+                }
+
+                foreach (var hostInfo in new[] { schedulerHostInfo, realtimeHostInfo })
+                {
+                    if (hostInfo == null) continue;
+                    var hostError = PlatformProcesses.TerminateProcessTree(hostInfo.ProcessId);
+                    if (hostError != null) return PlatformOperationResult.Fail(hostError);
                 }
 
                 if (gatewayHostInfo != null)
@@ -781,7 +819,9 @@ namespace RoomControl.Tray
                 throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
             var settings = Settings;
             if (PlatformProcesses.FindCompanionHostProcess(settings.MediaHostDllPath, _mediaHost.DisplayName, true) != null ||
-                PlatformProcesses.FindCompanionHostProcess(settings.GatewayDllPath, _gatewayHost.DisplayName, true) != null)
+                PlatformProcesses.FindCompanionHostProcess(settings.GatewayDllPath, _gatewayHost.DisplayName, true) != null ||
+                PlatformProcesses.FindCompanionHostProcess(settings.RealtimeHostDllPath, _realtimeHost.DisplayName, true) != null ||
+                PlatformProcesses.FindCompanionHostProcess(settings.SchedulerHostDllPath, _schedulerHost.DisplayName, true) != null)
             {
                 throw new InvalidOperationException("平台仍在运行，无法迁移数据。");
             }
@@ -839,6 +879,8 @@ namespace RoomControl.Tray
             DisposeLogWriters();
             DisposeCompanionHostWriters(_mediaHost);
             DisposeCompanionHostWriters(_gatewayHost);
+            DisposeCompanionHostWriters(_realtimeHost);
+            DisposeCompanionHostWriters(_schedulerHost);
             lock (_syncRoot)
             {
                 if (_process != null)
@@ -852,6 +894,8 @@ namespace RoomControl.Tray
 
                 DisposeCompanionHostProcess(_mediaHost);
                 DisposeCompanionHostProcess(_gatewayHost);
+                DisposeCompanionHostProcess(_realtimeHost);
+                DisposeCompanionHostProcess(_schedulerHost);
             }
         }
 
@@ -889,11 +933,37 @@ namespace RoomControl.Tray
                 }
             }
 
+            var hostEnvironment = new Dictionary<string, string>
+            {
+                ["ConnectionStrings__RoomControl"] = "Data Source=" + settings.DatabasePath,
+                ["DataProtection__KeysPath"] = Path.Combine(settings.DataDir, "keys")
+            };
+            if (settings.UsesRemoteRealtimeHost)
+            {
+                var error = EnsureCompanionHostStarted(settings, _realtimeHost, settings.RealtimeHostDllPath,
+                    settings.RealtimeHostDirectory, settings.RealtimeHostHealthUrl, hostEnvironment);
+                if (error != null) return error;
+            }
+            if (settings.UsesRemoteSchedulerHost)
+            {
+                var error = EnsureCompanionHostStarted(settings, _schedulerHost, settings.SchedulerHostDllPath,
+                    settings.SchedulerHostDirectory, settings.SchedulerHostHealthUrl, hostEnvironment);
+                if (error != null) return error;
+            }
+
             return null;
         }
 
         private void StopRemoteCompanionsIfRunning(TraySettings settings)
         {
+            if (settings.UsesRemoteSchedulerHost)
+            {
+                StopCompanionHostIfRunning(settings, _schedulerHost, settings.SchedulerHostDllPath);
+            }
+            if (settings.UsesRemoteRealtimeHost)
+            {
+                StopCompanionHostIfRunning(settings, _realtimeHost, settings.RealtimeHostDllPath);
+            }
             if (settings.UsesRemoteControllerGateway)
             {
                 StopCompanionHostIfRunning(settings, _gatewayHost, settings.GatewayDllPath);
