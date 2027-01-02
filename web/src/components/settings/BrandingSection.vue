@@ -417,7 +417,6 @@ async function confirmImport() {
           <p class="panel-sub">备份或恢复站点配置；账号与操作日志不参与导入导出。</p>
         </div>
       </div>
-      <div class="panel-split-body">
         <div class="stack">
           <div class="settings-section-head is-flush">
             <div>
@@ -436,24 +435,25 @@ async function confirmImport() {
               <span>同时导出摄像头密码（文件将包含明文凭据）</span>
             </label>
           </div>
-        </div>
 
-        <div class="stack">
-          <div class="settings-section-head is-flush">
-            <div>
-              <h3>导入配置</h3>
-              <p class="panel-sub">
-                导入会清空并替换当前全部配置，账号与操作日志不受影响；请先导出备份。
-              </p>
+          <div class="stack">
+            <div class="settings-section-head is-flush">
+              <div>
+                <h3>导入配置</h3>
+                <p class="panel-sub">
+                  导入会清空并替换当前全部配置，账号与操作日志不受影响；请先导出备份。
+                </p>
+              </div>
+            </div>
+            <div class="form-actions is-start">
+              <label class="btn btn-primary">
+                选择配置文件
+                <input type="file" name="configFile" accept="application/json,.json" hidden
+                  :disabled="importing || exporting" @change="onFileSelected" />
+              </label>
             </div>
           </div>
-          <div class="form-actions is-start">
-            <label class="btn btn-primary">
-              选择配置文件
-              <input type="file" name="configFile" accept="application/json,.json" hidden
-                :disabled="importing || exporting" @change="onFileSelected" />
-            </label>
-          </div>
+
         </div>
         <div v-if="pendingFile" class="config-summary">
           <strong>{{ pendingFile.name }}</strong>
@@ -466,5 +466,4 @@ async function confirmImport() {
         <p v-if="configTransferError" class="form-note is-error">{{ configTransferError }}</p>
       </div>
     </div>
-  </div>
 </template>

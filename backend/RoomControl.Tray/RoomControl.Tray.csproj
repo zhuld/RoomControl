@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="TrayIcon.ico" />
+    <EmbeddedResource Include="TrayIcon.ico" />
   </ItemGroup>
 
 </Project>

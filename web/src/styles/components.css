@@ -280,11 +280,6 @@
   padding: var(--card-pad);
 }
 
-.panel-split-body {
-  display: grid;
-  grid-template-columns: auto auto;
-}
-
 .log-toolbar,
 .panel-toolbar,
 .recordings-toolbar {
