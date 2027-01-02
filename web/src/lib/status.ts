@@ -1,6 +1,6 @@
 import type { SystemStatus } from '../types'
 
-// 某个服务模块在当前运行模式下是否可以启动及不可用原因。
+// 某个服务模块是否允许从状态页启动及不可用原因。
 export interface ModuleControlState {
   canStart: boolean
   hint: string
@@ -11,11 +11,12 @@ function lockedControl(hint: string): ModuleControlState {
   return { canStart: false, hint }
 }
 
+// 独立进程模块仅允许在已停止时从状态页启动。
 function availableControl(running: boolean): ModuleControlState {
   return { canStart: !running, hint: '' }
 }
 
-// 按模块运行方式判定状态页是否允许启动。
+// 按模块运行方式判定状态页是否可启动模块。
 export function moduleControls(
   moduleId: string,
   running: boolean,

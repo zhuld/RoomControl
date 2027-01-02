@@ -6,6 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RoomControl.Api\RoomControl.Api.csproj" />
-    <PackageReference Include="Quartz.Extensions.Hosting" Version="4.10.1" />
+    <PackageReference Include="Quartz.Extensions.Hosting" Version="4.11.0" />
   </ItemGroup>
 </Project>

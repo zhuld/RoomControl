@@ -313,7 +313,7 @@
 
 ### `POST /api/system/modules/{moduleId}/control`
 
-仅 `admin`。对服务模块执行 `start`、`stop` 或 `restart`，请求体为 `{ "action": "restart" }`。设置页仅提供启动操作；接口仍支持停止和重启。支持的模块：
+仅 `admin`。对状态页中的模块执行 `start`、`stop` 或 `restart`，请求体为 `{ "action": "restart" }`。支持的模块：
 
 | moduleId | 控制方式 | 说明 |
 |---|---|---|

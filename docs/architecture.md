@@ -194,7 +194,7 @@ JoinMappings 1 ──* ManualTaskTargets       (SetNull)
 
 - `GET /api/diagnostics`：在线中控数、脉冲计数、迁移状态、磁盘空间；旧版 `cameras` 计数字段保留兼容。
 - `GET /api/system/status`：设置页「服务状态」使用的模块状态与版本汇总（API、数据库、媒体服务、CIP 网关、MediaMTX、中控设备），独立进程模式通过内部状态端点探测。
-- `POST /api/system/modules/{moduleId}/control`：模块控制接口，状态页仅使用启动操作；接口仍支持停止与重启。MediaMTX 由 API 进程直接管理；API、媒体服务与 CIP 网关在托盘部署下经命名管道委托 `RoomControl.Tray`，Windows 服务部署下由 API 通过 `sc.exe` 控制对应服务（`RoomControl`、`RoomControl.Media`、`RoomControl.Gateway`）。进程内模式不提供单独控制。
+- `POST /api/system/modules/{moduleId}/control`：状态页启停与重启模块。MediaMTX 由 API 进程直接管理；API、媒体服务与 CIP 网关在托盘部署下经命名管道委托 `RoomControl.Tray`，Windows 服务部署下由 API 通过 `sc.exe` 控制对应服务（`RoomControl`、`RoomControl.Media`、`RoomControl.Gateway`）。进程内模式不提供单独控制。
 - `System.Diagnostics.Metrics`：`roomcontrol.pulses`、`roomcontrol.join_updates`、`roomcontrol.connection_changes`。
 - Serilog 结构化日志：控制台 + `<数据目录>\logs\api-YYYYMMDD.log`，按天/20 MB 滚动，保留 14 天。
 

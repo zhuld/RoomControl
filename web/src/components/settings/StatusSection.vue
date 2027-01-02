@@ -2,7 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { readJson, request, toErrorMessage } from '../../api'
 import { formatBytes, formatDateTime, formatUptime } from '../../lib/format'
-import { moduleControls, type ModuleControlState } from '../../lib/status'
+import {
+  moduleControls,
+  type ModuleControlState,
+} from '../../lib/status'
 import { showToast } from '../../lib/toast'
 import type { FeedbackTone, SystemServiceStatus, SystemStatus } from '../../types'
 import StatusPill from '../ui/StatusPill.vue'
@@ -279,10 +282,7 @@ async function loadStatus(silent = false) {
   }
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
+// 仅允许启动当前已停止且由本服务托管的独立模块。
 async function startModule(item: StatusModuleCard) {
   if (!item.canStart || busy.value) return
   busyModuleId.value = item.id
@@ -294,7 +294,6 @@ async function startModule(item: StatusModuleCard) {
     })
     const result = (await response.json().catch(() => null)) as { message?: string } | null
     showToast(result?.message?.trim() || '操作已完成。', false)
-    await sleep(300)
     await loadStatus()
   } catch (error) {
     showToast(toErrorMessage(error), true)

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 using RoomControl.Api.Data;
@@ -32,33 +31,10 @@ public sealed class ScheduleService(
             : _reconciler.RestoreAsync(cancellationToken);
 
     /// <summary>以数据库任务定义为准，修复运行期间未成功同步到 Quartz 的任务。</summary>
-    public async Task<int> ReconcileAsync(CancellationToken cancellationToken)
-    {
-        if (!_schedulerRemote)
-        {
-            return await _reconciler.ReconcileAsync(cancellationToken);
-        }
-
-        var client = _httpClientFactory?.CreateClient("SchedulerHost")
-            ?? throw new InvalidOperationException("SchedulerHost: HTTP 客户端未注册。");
-        try
-        {
-            using var response = await client.PostAsync(
-                "internal/scheduler/v1/reconcile", content: null, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            return await response.Content.ReadFromJsonAsync<int>(cancellationToken);
-        }
-        catch (HttpRequestException exception)
-        {
-            logger.LogWarning(exception, "Failed to notify the scheduler; periodic reconciliation will retry.");
-            return 0;
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(exception, "Scheduler notification timed out; periodic reconciliation will retry.");
-            return 0;
-        }
-    }
+    public Task<int> ReconcileAsync(CancellationToken cancellationToken) =>
+        _schedulerRemote
+            ? Task.FromResult(0)
+            : _reconciler.ReconcileAsync(cancellationToken);
 
     /// <summary>为一组控制点创建共享 GroupId 的任务目标，每个目标拥有独立 Job 与执行记录。</summary>
     public async Task<IReadOnlyList<ControlSchedule>> CreateGroupAsync(

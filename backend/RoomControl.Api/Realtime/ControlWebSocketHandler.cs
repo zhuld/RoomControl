@@ -98,7 +98,7 @@ public sealed class ControlWebSocketHandler(
         var sendTask = SendLoopAsync(socket, connection, linked.Token);
         var receiveTask = ReceiveLoopAsync(socket, connection, linked.Token);
         var completed = await Task.WhenAny(sendTask, receiveTask);
-        if (completed == sendTask && !receiveTask.IsCompleted)
+        if (completed == sendTask)
         {
             // 发送端已结束（主动关闭、心跳超时或写入失败）：立即中止接收端。
             connection.Abort();
@@ -107,25 +107,6 @@ public sealed class ControlWebSocketHandler(
         {
             // 接收端结束（对端关闭或请求关闭）：留出时间让发送端写出关闭帧或待发消息。
             await Task.WhenAny(sendTask, Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None));
-            if (sendTask.IsCompletedSuccessfully && socket.State == WebSocketState.CloseSent)
-            {
-                using var closeTimeout = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
-                closeTimeout.CancelAfter(TimeSpan.FromSeconds(2));
-                try
-                {
-                    var buffer = new byte[4096];
-                    while (socket.State == WebSocketState.CloseSent)
-                    {
-                        var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), closeTimeout.Token);
-                        if (result.MessageType == WebSocketMessageType.Close) break;
-                    }
-                }
-                catch (Exception exception) when (exception is OperationCanceledException or WebSocketException
-                    or IOException or ObjectDisposedException)
-                {
-                    // 对端未完成关闭握手时仍需继续清理连接。
-                }
-            }
             connection.Abort();
         }
 
@@ -197,6 +178,7 @@ public sealed class ControlWebSocketHandler(
                 if (message.CloseCode is { } closeCode)
                 {
                     await CloseAsync(socket, closeCode, message.CloseReason ?? string.Empty, cancellationToken);
+                    connection.Abort();
                     return;
                 }
 

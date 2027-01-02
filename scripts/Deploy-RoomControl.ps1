@@ -1,4 +1,4 @@
-﻿param(
+param(
     # 待部署的发布文件目录；发布包内的安装脚本默认使用脚本所在目录。
     [string]$SourceDirectory = $PSScriptRoot,
     # -InstallDir 指定应用程序文件的目标目录；空值时由路径解析器确定默认值。
@@ -100,6 +100,8 @@ if ($RemoveService) {
     $gatewayServiceName = "$ServiceName.Gateway"
     $realtimeServiceName = "$ServiceName.Realtime"
     $schedulerServiceName = "$ServiceName.Scheduler"
+    $realtimeServiceName = "$ServiceName.Realtime"
+    $schedulerServiceName = "$ServiceName.Scheduler"
     $existingMediaService = Get-Service -Name $mediaServiceName -ErrorAction SilentlyContinue
     $existingGatewayService = Get-Service -Name $gatewayServiceName -ErrorAction SilentlyContinue
     $existingRealtimeService = Get-Service -Name $realtimeServiceName -ErrorAction SilentlyContinue
@@ -161,8 +163,6 @@ if ($RemoveService) {
 # $mediaServiceName 与 $gatewayServiceName 分别是独立媒体服务与独立 CIP 网关在 SCM 中的服务名称。
 $mediaServiceName = "$ServiceName.Media"
 $gatewayServiceName = "$ServiceName.Gateway"
-$realtimeServiceName = "$ServiceName.Realtime"
-$schedulerServiceName = "$ServiceName.Scheduler"
 
 . (Join-Path $PSScriptRoot "InstallPaths.ps1")
 # $paths 是路径解析器返回的三个有效部署路径；以这些规范化结果更新参数变量供下文使用。
@@ -288,7 +288,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $sourcePath "RoomControl.Api.dll")))
 $mediaRemote = $MediaMode -eq "Remote"
 $gatewayRemote = $GatewayMode -eq "Remote"
 $realtimeRemote = $true
-$schedulerRemote = $gatewayRemote
+$schedulerRemote = $true
 $RealtimeListenUrl = "http://127.0.0.1:5093"
 $SchedulerListenUrl = "http://127.0.0.1:5094"
 # $mediaHostCoreEndpoint 是独立媒体服务回访 API 的地址，仅在远程模式下使用。
@@ -350,34 +350,14 @@ $runtimeList = & dotnet --list-runtimes
 if ($LASTEXITCODE -ne 0 -or -not ($runtimeList -match 'Microsoft\.AspNetCore\.App 10\.')) {
     throw "需要 .NET 10 ASP.NET Core 运行时。请安装后重新运行此安装脚本。"
 }
-if (-not ($runtimeList -match 'Microsoft\.WindowsDesktop\.App 10\.')) {
-    throw "托盘程序需要 .NET 10 Windows Desktop 运行时。请安装后重新运行此安装脚本。"
-}
 
 # 部署一旦停止或新建了服务，后续任一步骤失败都要把服务重新拉起来，避免中断后平台一直停着。
 $restoreServiceOnFailure = $false
 $restoreMediaServiceOnFailure = $false
 $restoreGatewayServiceOnFailure = $false
-$restoreRealtimeServiceOnFailure = $false
-$restoreSchedulerServiceOnFailure = $false
-$restoreGatewayStartTypeOnFailure = $false
-$restoreSchedulerStartTypeOnFailure = $false
-$servicesBeingRecreated = @()
 trap {
     # $deploymentError 保存触发 trap 的原始错误，完成必要的服务恢复后再抛出。
     $deploymentError = $_
-    foreach ($hostService in @(
-        @{ Name = $gatewayServiceName; Restore = $restoreGatewayStartTypeOnFailure; StartType = $gatewayServiceStartType },
-        @{ Name = $schedulerServiceName; Restore = $restoreSchedulerStartTypeOnFailure; StartType = $schedulerServiceStartType }
-    )) {
-        if (-not $hostService.Restore) { continue }
-        try {
-            Set-Service -Name $hostService.Name -StartupType $hostService.StartType -ErrorAction Stop
-        }
-        catch {
-            Write-Warning "部署中断且无法恢复服务 $($hostService.Name) 的启动类型，请手动检查。"
-        }
-    }
     if ($restoreGatewayServiceOnFailure) {
         # $interruptedGatewayService 是失败时查询到的独立网关服务状态；仅对已停止的服务尝试恢复。
         $interruptedGatewayService = Get-Service -Name $gatewayServiceName -ErrorAction SilentlyContinue
@@ -404,22 +384,6 @@ trap {
             }
         }
     }
-    foreach ($hostService in @(
-        @{ Name = $realtimeServiceName; Restore = $restoreRealtimeServiceOnFailure },
-        @{ Name = $schedulerServiceName; Restore = $restoreSchedulerServiceOnFailure }
-    )) {
-        if (-not $hostService.Restore) { continue }
-        $interruptedHost = Get-Service -Name $hostService.Name -ErrorAction SilentlyContinue
-        if ($null -ne $interruptedHost -and $interruptedHost.Status -eq "Stopped") {
-            try {
-                Start-Service -Name $hostService.Name -ErrorAction Stop
-                Write-Warning "部署中断，已重新启动 Windows 服务 $($hostService.Name)。"
-            }
-            catch {
-                Write-Warning "部署中断且无法重新启动 Windows 服务 $($hostService.Name)，请手动检查。"
-            }
-        }
-    }
     if ($restoreServiceOnFailure) {
         # $interruptedService 是失败时重新查询到的服务状态；仅对已停止的服务尝试恢复。
         $interruptedService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
@@ -431,11 +395,6 @@ trap {
             catch {
                 Write-Warning "部署中断且无法重新启动 Windows 服务 $ServiceName，请手动执行：Start-Service $ServiceName"
             }
-        }
-    }
-    foreach ($name in $servicesBeingRecreated) {
-        if ($null -eq (Get-Service -Name $name -ErrorAction SilentlyContinue)) {
-            Write-Warning "部署中断，原服务 $name 已被删除且未能重建；请修正错误后使用 -InstallAsService 重新安装服务。"
         }
     }
     throw $deploymentError
@@ -590,33 +549,9 @@ $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 $existingMediaService = Get-Service -Name $mediaServiceName -ErrorAction SilentlyContinue
 # $existingGatewayService 是独立 CIP 网关服务对象；升级后同样按需恢复。
 $existingGatewayService = Get-Service -Name $gatewayServiceName -ErrorAction SilentlyContinue
-$existingRealtimeService = Get-Service -Name $realtimeServiceName -ErrorAction SilentlyContinue
-$existingSchedulerService = Get-Service -Name $schedulerServiceName -ErrorAction SilentlyContinue
-$gatewayServiceWasInstalled = $null -ne $existingGatewayService
-$gatewayServiceWasRunning = $gatewayServiceWasInstalled -and $existingGatewayService.Status -ne "Stopped"
-$gatewayServiceStartType = if ($gatewayServiceWasInstalled) { [string]$existingGatewayService.StartType } else { "" }
-$realtimeServiceWasInstalled = $null -ne $existingRealtimeService
-$realtimeServiceWasRunning = $realtimeServiceWasInstalled -and $existingRealtimeService.Status -ne "Stopped"
-$realtimeServiceStartType = if ($realtimeServiceWasInstalled) { [string]$existingRealtimeService.StartType } else { "" }
-$schedulerServiceWasInstalled = $null -ne $existingSchedulerService
-$schedulerServiceWasRunning = $schedulerServiceWasInstalled -and $existingSchedulerService.Status -ne "Stopped"
-$schedulerServiceStartType = if ($schedulerServiceWasInstalled) { [string]$existingSchedulerService.StartType } else { "" }
-if (-not $InstallAsService -and $null -ne $existingService -and
-    (($mediaRemote -and ($null -eq $existingMediaService -or $existingMediaService.StartType -eq "Disabled")) -or
-        ($gatewayRemote -and ($null -eq $existingGatewayService -or $existingGatewayService.StartType -eq "Disabled")) -or
-        $null -eq $existingRealtimeService -or $existingRealtimeService.StartType -eq "Disabled" -or
-        ($schedulerRemote -and ($null -eq $existingSchedulerService -or $existingSchedulerService.StartType -eq "Disabled")))) {
-    throw "现有 API Windows 服务缺少所需宿主服务。请使用 -InstallAsService 升级，以创建并配置所有服务；现有服务尚未停止。"
-}
-if (-not $InstallAsService -and -not $gatewayRemote -and
-    ($schedulerServiceWasInstalled -or $gatewayServiceWasInstalled)) {
-    throw "切换到进程内网关时需要禁用现有网关和调度服务。请使用 -InstallAsService 升级；现有服务尚未停止。"
-}
 $restartExistingService = $false
 $restartExistingMediaService = $false
 $restartExistingGatewayService = $false
-$restartExistingRealtimeService = $false
-$restartExistingSchedulerService = $false
 if ($null -ne $existingService) {
     if ($existingService.Status -ne "Stopped") {
         Stop-Service -Name $ServiceName -Force
@@ -628,26 +563,6 @@ if ($null -ne $existingService) {
         $restartExistingService = $true
         $restoreServiceOnFailure = $true
     }
-}
-if ($null -ne $existingSchedulerService -and $existingSchedulerService.Status -ne "Stopped") {
-    $restoreSchedulerServiceOnFailure = $true
-    Stop-Service -Name $schedulerServiceName -Force
-    $existingSchedulerService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-    $restartExistingSchedulerService = -not $InstallAsService
-}
-elseif ($null -ne $existingSchedulerService -and $restartExistingService -and $schedulerRemote) {
-    $restartExistingSchedulerService = $true
-    $restoreSchedulerServiceOnFailure = $true
-}
-if ($null -ne $existingRealtimeService -and $existingRealtimeService.Status -ne "Stopped") {
-    $restoreRealtimeServiceOnFailure = $true
-    Stop-Service -Name $realtimeServiceName -Force
-    $existingRealtimeService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-    $restartExistingRealtimeService = -not $InstallAsService
-}
-elseif ($null -ne $existingRealtimeService -and $restartExistingService) {
-    $restartExistingRealtimeService = $true
-    $restoreRealtimeServiceOnFailure = $true
 }
 if ($null -ne $existingMediaService) {
     if ($existingMediaService.Status -ne "Stopped") {
@@ -672,6 +587,16 @@ if ($null -ne $existingGatewayService) {
         $restartExistingGatewayService = $true
         $restoreGatewayServiceOnFailure = $true
     }
+}
+if (-not $mediaRemote) {
+    # 切回进程内模式时不再恢复独立媒体服务。
+    $restartExistingMediaService = $false
+    $restoreMediaServiceOnFailure = $false
+}
+if (-not $gatewayRemote) {
+    # 切回进程内模式时不再恢复独立 CIP 网关。
+    $restartExistingGatewayService = $false
+    $restoreGatewayServiceOnFailure = $false
 }
 # $apiDllPath 用于判断现有目录是否包含可升级的 API，并触发备份。
 $apiDllPath = Join-Path $installPath "RoomControl.Api.dll"
@@ -1029,19 +954,14 @@ if ($null -ne $currentSettings -and
     $null -ne $currentSettings.SchedulerHost.PSObject.Properties['SharedKey']) {
     $schedulerHostSharedKey = [string]$currentSettings.SchedulerHost.SharedKey
 }
-if ($schedulerRemote -and ([string]::IsNullOrWhiteSpace($schedulerHostSharedKey) -or
-    [System.Text.Encoding]::UTF8.GetByteCount($schedulerHostSharedKey) -lt 32)) {
+if ([string]::IsNullOrWhiteSpace($schedulerHostSharedKey) -or
+    [System.Text.Encoding]::UTF8.GetByteCount($schedulerHostSharedKey) -lt 32) {
     $schedulerHostSharedKey = New-RoomControlRandomKey
 }
-$schedulerHostSettings = if ($schedulerRemote) {
-    [ordered]@{
-        Mode      = "Remote"
-        Endpoint  = $SchedulerListenUrl
-        SharedKey = $schedulerHostSharedKey
-    }
-}
-else {
-    [ordered]@{ Mode = "InProcess" }
+$schedulerHostSettings = [ordered]@{
+    Mode      = "Remote"
+    Endpoint  = $SchedulerListenUrl
+    SharedKey = $schedulerHostSharedKey
 }
 # 独立 CIP 网关共享密钥：升级时沿用已有有效密钥，否则生成 32 字节随机值。
 $gatewaySharedKey = $null
@@ -1170,28 +1090,12 @@ else {
     $productionSettings.Camera = $cameraSettings
     $productionSettings.MediaHost = $mediaHostSettings
     $productionSettings.ControllerGateway = $gatewaySettings
-    $productionSettings.RealtimeHost = $realtimeHostSettings
-    $productionSettings.SchedulerHost = $schedulerHostSettings
-}
-# 切换到进程内模式前先禁用旧服务，避免系统重启后再次启动独立调度。
-if (-not $gatewayRemote -and $gatewayServiceWasInstalled) {
-    Set-Service -Name $gatewayServiceName -StartupType Disabled
-    $restoreGatewayStartTypeOnFailure = $true
-}
-if (-not $schedulerRemote -and $schedulerServiceWasInstalled) {
-    Set-Service -Name $schedulerServiceName -StartupType Disabled
-    $restoreSchedulerStartTypeOnFailure = $true
 }
 # 写入完整生产设置；服务模式使用上方新建的配置对象，控制台模式保留已有未管理字段。
 [System.IO.File]::WriteAllText(
     $productionSettingsPath,
     ($productionSettings | ConvertTo-Json -Depth 5),
     (New-Object System.Text.UTF8Encoding($false)))
-$restoreGatewayStartTypeOnFailure = $false
-$restoreSchedulerStartTypeOnFailure = $false
-if (-not $mediaRemote) { $restartExistingMediaService = $false; $restoreMediaServiceOnFailure = $false }
-if (-not $gatewayRemote) { $restartExistingGatewayService = $false; $restoreGatewayServiceOnFailure = $false }
-if (-not $schedulerRemote) { $restoreSchedulerServiceOnFailure = $false }
 
 if ($mediaRemote) {
     # 独立媒体服务配置与 API 分离存放，仅包含媒体数据库、回访地址、共享密钥与媒体相关设置。
@@ -1271,8 +1175,6 @@ $quotedServiceName = $ServiceName.Replace("'", "''")
 $quotedMediaServiceName = $mediaServiceName.Replace("'", "''")
 # $quotedGatewayServiceName 是独立 CIP 网关服务名的单引号转义形式，供生成的脚本内嵌。
 $quotedGatewayServiceName = $gatewayServiceName.Replace("'", "''")
-$quotedRealtimeServiceName = $realtimeServiceName.Replace("'", "''")
-$quotedSchedulerServiceName = $schedulerServiceName.Replace("'", "''")
 # $rollbackContent 保存待写入回滚脚本的源代码文本。
 $rollbackContent = @"
 # `$ErrorActionPreference 确保回滚任一步骤失败时停止执行。
@@ -1286,17 +1188,9 @@ if (-not (Test-Path -LiteralPath `$marker)) { throw "没有完整的升级备份
 `$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
 `$mediaService = Get-Service -Name '$quotedMediaServiceName' -ErrorAction SilentlyContinue
 `$gatewayService = Get-Service -Name '$quotedGatewayServiceName' -ErrorAction SilentlyContinue
-`$realtimeService = Get-Service -Name '$quotedRealtimeServiceName' -ErrorAction SilentlyContinue
-`$schedulerService = Get-Service -Name '$quotedSchedulerServiceName' -ErrorAction SilentlyContinue
 if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
     Stop-Service -Name '$quotedServiceName' -Force
     `$service.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-}
-foreach (`$hostService in @(`$schedulerService, `$realtimeService)) {
-    if (`$null -ne `$hostService -and `$hostService.Status -ne "Stopped") {
-        Stop-Service -Name `$hostService.Name -Force
-        `$hostService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-    }
 }
 if (`$null -ne `$mediaService -and `$mediaService.Status -ne "Stopped") {
     Stop-Service -Name '$quotedMediaServiceName' -Force
@@ -1339,31 +1233,11 @@ Copy-Item -Path (Join-Path `$previous "*") -Destination `$installDir -Recurse -F
 # 备份只能回滚一次，避免覆盖之后的正常升级。
 Remove-Item -LiteralPath `$marker -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path `$installDir "backup-complete.txt") -Force -ErrorAction SilentlyContinue
-if (`$null -ne `$gatewayService) {
-    if ('$gatewayServiceWasInstalled' -eq 'True') {
-        Set-Service -Name '$quotedGatewayServiceName' -StartupType '$gatewayServiceStartType'
-        if ('$gatewayServiceWasRunning' -eq 'True') { Start-Service -Name '$quotedGatewayServiceName' }
-    }
-    else { Set-Service -Name '$quotedGatewayServiceName' -StartupType Disabled }
+if (`$null -ne `$gatewayService -and (Test-Path -LiteralPath (Join-Path `$installDir "gateway\RoomControl.Gateway.Host.exe"))) {
+    Start-Service -Name '$quotedGatewayServiceName'
 }
 if (`$null -ne `$mediaService -and (Test-Path -LiteralPath (Join-Path `$installDir "mediahost\RoomControl.Media.Host.exe"))) {
     Start-Service -Name '$quotedMediaServiceName'
-}
-if (`$null -ne `$realtimeService) {
-    if ('$realtimeServiceWasInstalled' -eq 'True') {
-        Set-Service -Name '$quotedRealtimeServiceName' -StartupType '$realtimeServiceStartType'
-        if ('$realtimeServiceWasRunning' -eq 'True') { Start-Service -Name '$quotedRealtimeServiceName' }
-    }
-    else { Set-Service -Name '$quotedRealtimeServiceName' -StartupType Disabled }
-}
-if (`$null -ne `$schedulerService) {
-    if ('$schedulerServiceWasInstalled' -eq 'True') {
-        Set-Service -Name '$quotedSchedulerServiceName' -StartupType '$schedulerServiceStartType'
-        if ('$schedulerServiceWasRunning' -eq 'True') { Start-Service -Name '$quotedSchedulerServiceName' }
-    }
-    else {
-        Set-Service -Name '$quotedSchedulerServiceName' -StartupType Disabled
-    }
 }
 if (`$null -ne `$service) { Start-Service -Name '$quotedServiceName' }
 Write-Host "已回滚到上一版本安装文件。数据库结构未回滚；如升级已迁移数据库，请从 backups 目录恢复对应备份。"
@@ -1391,7 +1265,7 @@ if ($InstallAsService) {
         throw "服务模式需要 RoomControl.Realtime.Host.exe，但安装目录中不存在：$realtimeHostServiceExe"
     }
     $schedulerHostServiceExe = Join-Path $InstallDir "schedulerhost\RoomControl.Scheduler.Host.exe"
-    if ($schedulerRemote -and -not (Test-Path -LiteralPath $schedulerHostServiceExe)) {
+    if (-not (Test-Path -LiteralPath $schedulerHostServiceExe)) {
         throw "服务模式需要 RoomControl.Scheduler.Host.exe，但安装目录中不存在：$schedulerHostServiceExe"
     }
     # 同名服务存在时先删除再重建，确保 binPath 与启动参数跟随本次部署。
@@ -1403,12 +1277,6 @@ if ($InstallAsService) {
             Stop-Service -Name $serviceToRecreate -Force
             $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
         }
-        if (($serviceToRecreate -eq $schedulerServiceName -and -not $schedulerRemote) -or
-            ($serviceToRecreate -eq $gatewayServiceName -and -not $gatewayRemote)) {
-            Set-Service -Name $serviceToRecreate -StartupType Disabled
-            continue
-        }
-        $servicesBeingRecreated += $serviceToRecreate
         & sc.exe delete $serviceToRecreate | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "无法删除旧的 Windows 服务 $serviceToRecreate。" }
         # SCM 删除是异步的，等待名称真正释放后再创建。
@@ -1527,32 +1395,26 @@ if ($InstallAsService) {
     }
     & sc.exe @realtimeCreateArguments | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $realtimeServiceName 失败。" }
-    $restoreRealtimeServiceOnFailure = $true
     & sc.exe description $realtimeServiceName "RoomControl 实时 WebSocket 状态服务" | Out-Null
     & sc.exe failure $realtimeServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
     Start-Service -Name $realtimeServiceName
     (Get-Service -Name $realtimeServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
-    $restoreRealtimeServiceOnFailure = $false
 
-    if ($schedulerRemote) {
-        $schedulerServiceBinPath = '"' + $schedulerHostServiceExe + '"'
-        $schedulerCreateArguments = @(
-            'create', $schedulerServiceName,
-            'binPath=', $schedulerServiceBinPath,
-            'start=', 'auto',
-            'DisplayName=', 'RoomControl 调度宿主')
-        if ($serviceAccountSid -ne 'S-1-5-18') {
-            $schedulerCreateArguments += @('obj=', $serviceAccountName)
-        }
-        & sc.exe @schedulerCreateArguments | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $schedulerServiceName 失败。" }
-        $restoreSchedulerServiceOnFailure = $true
-        & sc.exe description $schedulerServiceName "RoomControl 定时任务与自动执行服务" | Out-Null
-        & sc.exe failure $schedulerServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
-        Start-Service -Name $schedulerServiceName
-        (Get-Service -Name $schedulerServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
-        $restoreSchedulerServiceOnFailure = $false
+    $schedulerServiceBinPath = '"' + $schedulerHostServiceExe + '"'
+    $schedulerCreateArguments = @(
+        'create', $schedulerServiceName,
+        'binPath=', $schedulerServiceBinPath,
+        'start=', 'auto',
+        'DisplayName=', 'RoomControl 调度宿主')
+    if ($serviceAccountSid -ne 'S-1-5-18') {
+        $schedulerCreateArguments += @('obj=', $serviceAccountName)
     }
+    & sc.exe @schedulerCreateArguments | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "创建 Windows 服务 $schedulerServiceName 失败。" }
+    & sc.exe description $schedulerServiceName "RoomControl 定时任务与自动执行服务" | Out-Null
+    & sc.exe failure $schedulerServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
+    Start-Service -Name $schedulerServiceName
+    (Get-Service -Name $schedulerServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
     # $createArguments 是传给 sc.exe create 的参数数组，后续可按需追加服务账户对象名。
     $createArguments = @(
         'create', $ServiceName,
@@ -1611,16 +1473,6 @@ else {
         (Get-Service -Name $mediaServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
         $restoreMediaServiceOnFailure = $false
     }
-    if ($restartExistingRealtimeService) {
-        Start-Service -Name $realtimeServiceName
-        (Get-Service -Name $realtimeServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
-        $restoreRealtimeServiceOnFailure = $false
-    }
-    if ($restartExistingSchedulerService -and $schedulerRemote) {
-        Start-Service -Name $schedulerServiceName
-        (Get-Service -Name $schedulerServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
-        $restoreSchedulerServiceOnFailure = $false
-    }
     if ($restartExistingService) {
         Start-Service -Name $ServiceName
         (Get-Service -Name $ServiceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
@@ -1639,7 +1491,9 @@ if ($mediaRemote) {
     $mediaHostStartLines = @"
 # 独立媒体服务以隐藏窗口后台启动，读取 mediahost\appsettings.Production.json 中的监听、数据库与共享密钥配置。
 `$mediaHostDll = Join-Path `$PSScriptRoot "mediahost\RoomControl.Media.Host.dll"
-Start-CompanionProcess `$mediaHostDll (Join-Path `$PSScriptRoot "mediahost")
+if (Test-Path -LiteralPath `$mediaHostDll) {
+    Start-Process -FilePath "dotnet" -ArgumentList @("`$mediaHostDll") -WorkingDirectory (Join-Path `$PSScriptRoot "mediahost") -WindowStyle Hidden
+}
 "@
 }
 # $gatewayStartLines 是控制台模式下后台启动独立 CIP 网关的脚本片段；进程内模式为空。
@@ -1648,22 +1502,25 @@ if ($gatewayRemote) {
     $gatewayStartLines = @"
 # 独立 CIP 网关以隐藏窗口后台启动，读取 gateway\appsettings.Production.json 中的监听与共享密钥配置。
 `$gatewayDll = Join-Path `$PSScriptRoot "gateway\RoomControl.Gateway.Host.dll"
-Start-CompanionProcess `$gatewayDll (Join-Path `$PSScriptRoot "gateway")
+if (Test-Path -LiteralPath `$gatewayDll) {
+    Start-Process -FilePath "dotnet" -ArgumentList @("`$gatewayDll") -WorkingDirectory (Join-Path `$PSScriptRoot "gateway") -WindowStyle Hidden
+}
 "@
 }
 $realtimeHostStartLines = @"
 # 独立实时宿主以隐藏窗口后台启动，读取 realtimehost\appsettings.Production.json。
 `$realtimeHostDll = Join-Path `$PSScriptRoot "realtimehost\RoomControl.Realtime.Host.dll"
-Start-CompanionProcess `$realtimeHostDll (Join-Path `$PSScriptRoot "realtimehost")
+if (Test-Path -LiteralPath `$realtimeHostDll) {
+Start-Process -FilePath "dotnet" -ArgumentList @("`$realtimeHostDll") -WorkingDirectory (Join-Path `$PSScriptRoot "realtimehost") -WindowStyle Hidden
+}
 "@
-$schedulerHostStartLines = ""
-if ($schedulerRemote) {
-    $schedulerHostStartLines = @"
+$schedulerHostStartLines = @"
 # 独立调度宿主以隐藏窗口后台启动，读取 schedulerhost\appsettings.Production.json。
 `$schedulerHostDll = Join-Path `$PSScriptRoot "schedulerhost\RoomControl.Scheduler.Host.dll"
-Start-CompanionProcess `$schedulerHostDll (Join-Path `$PSScriptRoot "schedulerhost")
-"@
+if (Test-Path -LiteralPath `$schedulerHostDll) {
+Start-Process -FilePath "dotnet" -ArgumentList @("`$schedulerHostDll") -WorkingDirectory (Join-Path `$PSScriptRoot "schedulerhost") -WindowStyle Hidden
 }
+"@
 # 生成不含明文密码的重启脚本；数据库已有管理员时，空密码不会重置该账号。
 # $startScriptContent 保存生成启动脚本的代码文本。
 $startScriptContent = @"
@@ -1673,10 +1530,10 @@ $startScriptContent = @"
 `$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
 `$mediaService = Get-Service -Name '$quotedMediaServiceName' -ErrorAction SilentlyContinue
 `$gatewayService = Get-Service -Name '$quotedGatewayServiceName' -ErrorAction SilentlyContinue
-`$realtimeService = Get-Service -Name '$quotedRealtimeServiceName' -ErrorAction SilentlyContinue
-`$schedulerService = Get-Service -Name '$quotedSchedulerServiceName' -ErrorAction SilentlyContinue
+`$realtimeService = Get-Service -Name '$realtimeServiceName' -ErrorAction SilentlyContinue
+`$schedulerService = Get-Service -Name '$schedulerServiceName' -ErrorAction SilentlyContinue
 if (`$null -ne `$service) {
-    if ('$gatewayRemote' -eq 'True' -and `$null -ne `$gatewayService -and `$gatewayService.Status -ne "Running") {
+    if (`$null -ne `$gatewayService -and `$gatewayService.Status -ne "Running") {
         Start-Service -Name '$quotedGatewayServiceName'
         `$gatewayService.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
     }
@@ -1685,11 +1542,11 @@ if (`$null -ne `$service) {
         `$mediaService.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
     }
     if (`$null -ne `$realtimeService -and `$realtimeService.Status -ne "Running") {
-        Start-Service -Name '$quotedRealtimeServiceName'
+        Start-Service -Name '$realtimeServiceName'
         `$realtimeService.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
     }
-    if ('$schedulerRemote' -eq 'True' -and `$null -ne `$schedulerService -and `$schedulerService.Status -ne "Running") {
-        Start-Service -Name '$quotedSchedulerServiceName'
+    if (`$null -ne `$schedulerService -and `$schedulerService.Status -ne "Running") {
+        Start-Service -Name '$schedulerServiceName'
         `$schedulerService.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
     }
     Start-Service -Name '$quotedServiceName'
@@ -1710,17 +1567,6 @@ if (`$null -ne `$service) {
 # `$env:ASPNETCORE_URLS 指定 API 监听地址；`$env:Camera__MediaMtx__ConfigPath 指向持久化的媒体服务配置。
 `$env:ASPNETCORE_URLS = '$quotedListenUrl'
 `$env:Camera__MediaMtx__ConfigPath = '$quotedDataDir\mediamtx.yml'
-function Start-CompanionProcess([string]`$dll, [string]`$workingDirectory) {
-    if (-not (Test-Path -LiteralPath `$dll)) { throw "缺少宿主文件：`$dll" }
-    `$exe = [System.IO.Path]::ChangeExtension(`$dll, ".exe")
-    `$existing = @(Get-CimInstance Win32_Process | Where-Object {
-        `$_.CommandLine -and (`$_.CommandLine.IndexOf(`$dll, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
-            `$_.CommandLine.IndexOf(`$exe, [StringComparison]::OrdinalIgnoreCase) -ge 0)
-    })
-    if (`$existing.Count -eq 0) {
-        Start-Process -FilePath "dotnet" -ArgumentList ('"' + `$dll + '"') -WorkingDirectory `$workingDirectory -WindowStyle Hidden
-    }
-}
 $mediaHostStartLines
 $gatewayStartLines
 $realtimeHostStartLines
@@ -1740,8 +1586,8 @@ $stopScriptContent = @"
 `$service = Get-Service -Name '$quotedServiceName' -ErrorAction SilentlyContinue
 `$mediaService = Get-Service -Name '$quotedMediaServiceName' -ErrorAction SilentlyContinue
 `$gatewayService = Get-Service -Name '$quotedGatewayServiceName' -ErrorAction SilentlyContinue
-`$realtimeService = Get-Service -Name '$quotedRealtimeServiceName' -ErrorAction SilentlyContinue
-`$schedulerService = Get-Service -Name '$quotedSchedulerServiceName' -ErrorAction SilentlyContinue
+`$realtimeService = Get-Service -Name '$realtimeServiceName' -ErrorAction SilentlyContinue
+`$schedulerService = Get-Service -Name '$schedulerServiceName' -ErrorAction SilentlyContinue
 if (`$null -ne `$service -or `$null -ne `$mediaService -or `$null -ne `$gatewayService -or
     `$null -ne `$realtimeService -or `$null -ne `$schedulerService) {
     if (`$null -ne `$service -and `$service.Status -ne "Stopped") {
@@ -1755,12 +1601,12 @@ if (`$null -ne `$service -or `$null -ne `$mediaService -or `$null -ne `$gatewayS
         Write-Host "RoomControl CIP 网关服务已停止。"
     }
     if (`$null -ne `$realtimeService -and `$realtimeService.Status -ne "Stopped") {
-        Stop-Service -Name '$quotedRealtimeServiceName' -Force
+        Stop-Service -Name '$realtimeServiceName' -Force
         `$realtimeService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
         Write-Host "RoomControl 实时宿主服务已停止。"
     }
     if (`$null -ne `$schedulerService -and `$schedulerService.Status -ne "Stopped") {
-        Stop-Service -Name '$quotedSchedulerServiceName' -Force
+        Stop-Service -Name '$schedulerServiceName' -Force
         `$schedulerService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
         Write-Host "RoomControl 调度宿主服务已停止。"
     }

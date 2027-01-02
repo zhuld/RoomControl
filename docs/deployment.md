@@ -57,12 +57,12 @@ Set-ExecutionPolicy -Scope Process Bypass
 - 从开始菜单启动 `RoomControl 管理器`（托盘程序）即可启动平台。
 - 在程序目录生成 `appsettings.Production.json`（数据库、Data Protection 密钥、日志、备份路径、站点时区与安全设置）；独立媒体服务与 CIP 网关的生产配置分别写入 `mediahost\appsettings.Production.json` 与 `gateway\appsettings.Production.json`，并生成或沿用 API 与各独立服务之间的随机共享密钥。
 - 程序目录与数据目录的 ACL 会删除继承并限制为安装用户、SYSTEM 与本机管理员；服务账户仅获授程序目录读取/执行和数据目录完全控制。普通本机用户无法读取共享密钥或替换程序可执行文件。
-- 服务模式安装还会为服务账户追加 `RoomControl`、`RoomControl.Media`、`RoomControl.Gateway` 三个 Windows 服务的查询与启停权限，供模块控制接口使用；权限仅限这三个服务，且不会授予完整服务配置修改权限。设置页仅提供启动按钮。
+- 服务模式安装还会为服务账户追加 `RoomControl`、`RoomControl.Media`、`RoomControl.Gateway` 三个 Windows 服务的查询与启停权限，供设置页「服务状态」启停模块；权限仅限这三个服务，且不会授予完整服务配置修改权限。
 - 媒体数据库 `<数据目录>\roomcontrol.media.db` 在首次安装（或升级前缺失）时由一次性初始化进程创建并完成旧录像迁移；进入平台运行时后只由媒体服务写入。
 
 ### 服务模式
 
-使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。默认还会创建并启动独立媒体服务 `RoomControl.Media`（服务名为 `<ServiceName>.Media`）与独立 CIP 网关 `RoomControl.Gateway`（`<ServiceName>.Gateway`），三者均随系统自动启动且不设置 SCM 依赖关系（依赖会导致 SCM 拒绝停止被依赖的服务），API 启动时容忍独立服务尚未就绪并随后重试；`-RemoveService` 会同时删除三个服务。模块控制接口在服务模式下通过 `sc.exe` 控制这些服务，服务名写入 `appsettings.Production.json` 的 `ModuleControl` 段；设置页仅提供启动操作。升级服务部署时仍需传入 `-InstallAsService`，以刷新服务账户的启停权限并删除旧的 SCM 依赖。
+使用 `-InstallAsService` 后，API 由 Windows 服务托管，托盘程序只保留监控与打开管理界面，不再拉起 API，避免与单实例保护冲突。默认还会创建并启动独立媒体服务 `RoomControl.Media`（服务名为 `<ServiceName>.Media`）与独立 CIP 网关 `RoomControl.Gateway`（`<ServiceName>.Gateway`），三者均随系统自动启动且不设置 SCM 依赖关系（依赖会导致 SCM 拒绝停止被依赖的服务），API 启动时容忍独立服务尚未就绪并随后重试；`-RemoveService` 会同时删除三个服务。设置页「服务状态」的模块启停按钮在服务模式下通过 `sc.exe` 控制这三个服务，服务名写入 `appsettings.Production.json` 的 `ModuleControl` 段；因此升级服务部署时仍需传入 `-InstallAsService`，以刷新服务账户的启停权限并删除旧的 SCM 依赖。
 
 ```powershell
 .\install.ps1 -InstallAsService -AllowInsecureHttp -TimeZoneId "China Standard Time"

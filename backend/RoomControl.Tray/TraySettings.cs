@@ -139,31 +139,6 @@ namespace RoomControl.Tray
             get { return GatewayListenUrl + "/health/live"; }
         }
 
-        public string RealtimeHostDirectory => Path.Combine(InstallDir, "realtimehost");
-        public string RealtimeHostDllPath => Path.Combine(RealtimeHostDirectory, "RoomControl.Realtime.Host.dll");
-        public string SchedulerHostDirectory => Path.Combine(InstallDir, "schedulerhost");
-        public string SchedulerHostDllPath => Path.Combine(SchedulerHostDirectory, "RoomControl.Scheduler.Host.dll");
-
-        public bool UsesRemoteRealtimeHost => IsRemoteHost("RealtimeHost");
-        public bool UsesRemoteSchedulerHost => IsRemoteHost("SchedulerHost");
-
-        public string RealtimeHostHealthUrl =>
-            GetHostHealthUrl(RealtimeHostDirectory, "RealtimeHost", "http://127.0.0.1:5093");
-        public string SchedulerHostHealthUrl =>
-            GetHostHealthUrl(SchedulerHostDirectory, "SchedulerHost", "http://127.0.0.1:5094");
-
-        private bool IsRemoteHost(string section)
-        {
-            var mode = TrayDeploymentConfiguration.ReadValue(InstallDir, section, "Mode", section + "__Mode");
-            return string.Equals(mode?.Trim(), "Remote", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string GetHostHealthUrl(string directory, string section, string defaultUrl)
-        {
-            var configured = TrayDeploymentConfiguration.ReadValue(directory, section, "ListenUrl", section + "__ListenUrl");
-            return (string.IsNullOrWhiteSpace(configured) ? defaultUrl : configured.Trim().TrimEnd('/')) + "/health/live";
-        }
-
         /// <summary>独立媒体服务的监听地址，来自其生产配置或环境变量。</summary>
         public string MediaHostListenUrl
         {

@@ -1,4 +1,4 @@
-﻿param(
+param(
     # 版本号用于发布目录与压缩包命名；缺省取 git describe 结果。
     # -Version 指定输出包版本标签；留空时从 Git 标签推导，无法获取时回退到当天日期。
     [string]$Version = "",
@@ -194,5 +194,5 @@ Write-Host ""
 Write-Host "发布目录：$packageDirectory"
 Write-Host "压缩包：$zipPath"
 Write-Host "SHA256：$hash"
-Write-Host "目标机需预装 .NET 10 ASP.NET Core 运行时和 Windows Desktop 运行时 - https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0"
+Write-Host "目标机需预装 .NET 10 ASP.NET Core 运行时 - https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0"
 Write-Host "解压后以管理员身份运行 Install-RoomControl.ps1。"

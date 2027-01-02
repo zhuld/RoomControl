@@ -13,7 +13,6 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 DotEnvConfiguration.LoadIfPresent(builder);
-builder.Host.UseWindowsService(options => options.ServiceName = "RoomControl.Scheduler");
 
 var listenUrl = builder.Configuration["SchedulerHost:ListenUrl"] ?? "http://127.0.0.1:5094";
 var key = InternalHttpSecurity.ValidateSharedKey(
@@ -81,24 +80,12 @@ app.MapGet("/internal/scheduler/v1/status", () =>
         uptimeSeconds = ProcessUptime.Seconds()
     }));
 
-app.MapPost("/internal/scheduler/v1/reconcile", async (
-    ScheduleService schedules,
-    CancellationToken cancellationToken) =>
-    Results.Ok(await schedules.ReconcileAsync(cancellationToken)));
-
 app.MapPost("/internal/scheduler/v1/run/{scheduleId:guid}", async (
     Guid scheduleId,
     ISchedulerFactory schedulerFactory,
     CancellationToken cancellationToken) =>
 {
     var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
-    var jobKey = new JobKey(scheduleId.ToString());
-    if (await scheduler.Exists(jobKey, cancellationToken))
-    {
-        await scheduler.TriggerJob(jobKey, new JobDataMap { ["runOnce"] = "true" }, cancellationToken);
-        return Results.Accepted();
-    }
-
     var job = JobBuilder.Create<ScheduledControlJob>()
         .WithIdentity($"run-once-{Guid.NewGuid():N}")
         .UsingJobData("scheduleId", scheduleId.ToString())
