@@ -1,12 +1,66 @@
 /*
- * 动效层：只保留弹层、抽屉、菜单与视图切换所需的短过渡。
- * 页面与卡片不做统一入场或错峰动画，避免操作界面出现模板化的“依次浮现”效果。
+ * 动效层：登录入场、工作区切换与交互反馈使用短促过渡。
+ * 高频状态变化不做持续动画，避免干扰值守。
  */
 
 @keyframes fade-in {
   from {
     opacity: 0;
   }
+}
+
+@keyframes login-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.login-shell {
+  animation: login-arrive 360ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.login-card-head,
+.login-form,
+.login-footnote {
+  animation: login-arrive 300ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.login-card-head {
+  animation-delay: 70ms;
+}
+
+.login-form {
+  animation-delay: 120ms;
+}
+
+.login-footnote {
+  animation-delay: 170ms;
+}
+
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    box-shadow: var(--shadow-sm);
+  }
+
+  .room-card.can-operate:hover,
+  .manual-task-button:hover:not(:disabled) {
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='on']) .btn-primary:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+html[data-motion='off'] .btn-primary:active:not(:disabled) {
+  transform: none;
 }
 
 /* 确认框与日志详情：保留既有入场动画，只补 120ms 离场。 */
@@ -103,12 +157,12 @@
 
 /* 切换过渡：只定义入场，离场立即删除，切换导航不会被动画拖慢。 */
 .swap-enter-active {
-  transition: opacity var(--motion-enter), transform var(--motion-enter);
+  transition: opacity 240ms ease-out, transform 240ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 .swap-enter-from {
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(8px);
 }
 
 .overview-panel-enter-active,

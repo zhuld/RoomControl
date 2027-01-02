@@ -15,7 +15,8 @@
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
-  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast),
+    box-shadow var(--motion-fast), transform var(--motion-fast);
 }
 
 .btn:disabled {

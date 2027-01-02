@@ -717,7 +717,7 @@
   background: var(--surface);
   color: inherit;
   text-align: left;
-  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-base);
 }
 
 .manual-task-button:hover:not(:disabled) {
@@ -907,7 +907,7 @@
   background: var(--surface);
   color: inherit;
   margin-top: 1px;
-  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-base);
   cursor: pointer;
 }
 
