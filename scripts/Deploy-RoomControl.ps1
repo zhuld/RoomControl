@@ -1,4 +1,4 @@
-param(
+﻿param(
     # 待部署的发布文件目录；发布包内的安装脚本默认使用脚本所在目录。
     [string]$SourceDirectory = $PSScriptRoot,
     # -InstallDir 指定应用程序文件的目标目录；空值时由路径解析器确定默认值。
@@ -100,8 +100,6 @@ if ($RemoveService) {
     $gatewayServiceName = "$ServiceName.Gateway"
     $realtimeServiceName = "$ServiceName.Realtime"
     $schedulerServiceName = "$ServiceName.Scheduler"
-    $realtimeServiceName = "$ServiceName.Realtime"
-    $schedulerServiceName = "$ServiceName.Scheduler"
     $existingMediaService = Get-Service -Name $mediaServiceName -ErrorAction SilentlyContinue
     $existingGatewayService = Get-Service -Name $gatewayServiceName -ErrorAction SilentlyContinue
     $existingRealtimeService = Get-Service -Name $realtimeServiceName -ErrorAction SilentlyContinue
@@ -160,9 +158,11 @@ if ($RemoveService) {
     return
 }
 
-# $mediaServiceName 与 $gatewayServiceName 分别是独立媒体服务与独立 CIP 网关在 SCM 中的服务名称。
+# 各独立宿主在 SCM 中的服务名称。
 $mediaServiceName = "$ServiceName.Media"
 $gatewayServiceName = "$ServiceName.Gateway"
+$realtimeServiceName = "$ServiceName.Realtime"
+$schedulerServiceName = "$ServiceName.Scheduler"
 
 . (Join-Path $PSScriptRoot "InstallPaths.ps1")
 # $paths 是路径解析器返回的三个有效部署路径；以这些规范化结果更新参数变量供下文使用。

@@ -1,4 +1,4 @@
-param(
+﻿param(
     # 版本号用于发布目录与压缩包命名；缺省取 git describe 结果。
     # -Version 指定输出包版本标签；留空时从 Git 标签推导，无法获取时回退到当天日期。
     [string]$Version = "",
