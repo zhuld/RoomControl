@@ -428,9 +428,9 @@ function isThemeName(value: string | null): value is ThemeName {
   return value !== null && themeOptions.some((option) => option.value === value)
 }
 
-// 将存储或接口返回的主题名规范化为合法取值；未知或缺失时回退到默认主题 pine。
+// 将存储或接口返回的主题名规范化为合法取值；未知或缺失时回退到默认主题 ghibli。
 export function resolveThemeName(value: string | null): ThemeName {
-  return isThemeName(value) ? value : 'pine'
+  return isThemeName(value) ? value : 'ghibli'
 }
 
 // 单个数字 Join 的实时值快照。

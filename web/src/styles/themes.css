@@ -4,8 +4,76 @@
  * 提供 5 套主题：3 套浅色（天际青、暖阳沙、吉卜力）+ 2 套深色（星夜蓝、幽墨石）。
  */
 
-/* 默认主题（天际青）及 swatch 预览色 */
+/* 默认主题（吉卜力）及 swatch 预览色 */
 :root {
+  --canvas: #e8eee1;
+  --surface: #f9fbf5;
+  --surface-subtle: #f0f4e9;
+  --surface-raised: #fbfcf8;
+  --surface-inset: #e4ebdc;
+  --surface-hover: #eaf0e2;
+
+  --text: #1f2c20;
+  --text-secondary: #354536;
+  --text-muted: #485b49;
+  --text-faint: #516552;
+
+  --border: #d1dccb;
+  --border-strong: #6c8065;
+
+  --accent: #3f6b3b;
+  --accent-strong: #34592f;
+  --accent-soft: #e3eedb;
+  --accent-border: #a9c39d;
+  --accent-contrast: #ffffff;
+
+  --success: #34704c;
+  --success-soft: #e6f0e5;
+  --success-text: #28583b;
+  --success-border: #b6d0b5;
+
+  --warning: #82551c;
+  --warning-soft: #f4ead7;
+  --warning-text: #704714;
+  --warning-border: #dbc59d;
+
+  --danger: #a33e37;
+  --danger-soft: #f6e7e2;
+  --danger-text: #842f2a;
+  --danger-border: #dfb4b4;
+  --danger-contrast: #ffffff;
+
+  --info: #3d6582;
+  --info-soft: #e5eef3;
+  --info-text: #30536d;
+  --info-border: #b6cbe0;
+
+  --neutral: #5e695b;
+  --neutral-soft: #e9eee7;
+  --neutral-text: #495445;
+  --neutral-border: #d2d8de;
+
+  --overlay: rgba(15, 24, 14, 0.45);
+
+  --rail: #243326;
+  --rail-text: #f2f5ee;
+  --rail-muted: #bbc9b5;
+  --rail-line: #394a3b;
+  --rail-hover: #2c3b2e;
+  --rail-active: #354837;
+
+  /* 主题预览色块的描边，跟随文字色派生。 */
+  --swatch-border: color-mix(in srgb, var(--text) 18%, transparent);
+
+  /* 主题选择器的预览色，仅用于展示，不参与组件着色。 */
+  --swatch-pine: #0b607a;
+  --swatch-sand: #7b5518;
+  --swatch-ghibli: #527a4c;
+  --swatch-midnight: #8b97d8;
+  --swatch-graphite: #54b892;
+}
+
+[data-theme='pine'] {
   --canvas: #e9eef1;
   --surface: #ffffff;
   --surface-subtle: #f5f8fa;
@@ -61,16 +129,6 @@
   --rail-line: #2c3941;
   --rail-hover: #222c33;
   --rail-active: #293740;
-
-  /* 主题预览色块的描边，跟随文字色派生。 */
-  --swatch-border: color-mix(in srgb, var(--text) 18%, transparent);
-
-  /* 主题选择器的预览色，仅用于展示，不参与组件着色。 */
-  --swatch-pine: #0b607a;
-  --swatch-sand: #7b5518;
-  --swatch-ghibli: #527a4c;
-  --swatch-midnight: #8b97d8;
-  --swatch-graphite: #54b892;
 }
 
 [data-theme='sand'] {
@@ -129,64 +187,6 @@
   --rail-line: #3a3228;
   --rail-hover: #2e2820;
   --rail-active: #3d352a;
-}
-
-[data-theme='ghibli'] {
-  --canvas: #e8eee1;
-  --surface: #f9fbf5;
-  --surface-subtle: #f0f4e9;
-  --surface-raised: #fbfcf8;
-  --surface-inset: #e4ebdc;
-  --surface-hover: #eaf0e2;
-
-  --text: #1f2c20;
-  --text-secondary: #354536;
-  --text-muted: #485b49;
-  --text-faint: #516552;
-
-  --border: #d1dccb;
-  --border-strong: #6c8065;
-
-  --accent: #3f6b3b;
-  --accent-strong: #34592f;
-  --accent-soft: #e3eedb;
-  --accent-border: #a9c39d;
-  --accent-contrast: #ffffff;
-
-  --success: #34704c;
-  --success-soft: #e6f0e5;
-  --success-text: #28583b;
-  --success-border: #b6d0b5;
-
-  --warning: #82551c;
-  --warning-soft: #f4ead7;
-  --warning-text: #704714;
-  --warning-border: #dbc59d;
-
-  --danger: #a33e37;
-  --danger-soft: #f6e7e2;
-  --danger-text: #842f2a;
-  --danger-border: #dfb4b4;
-  --danger-contrast: #ffffff;
-
-  --info: #3d6582;
-  --info-soft: #e5eef3;
-  --info-text: #30536d;
-  --info-border: #b6cbe0;
-
-  --neutral: #5e695b;
-  --neutral-soft: #e9eee7;
-  --neutral-text: #495445;
-  --neutral-border: #d2d8de;
-
-  --overlay: rgba(15, 24, 14, 0.45);
-
-  --rail: #243326;
-  --rail-text: #f2f5ee;
-  --rail-muted: #bbc9b5;
-  --rail-line: #394a3b;
-  --rail-hover: #2c3b2e;
-  --rail-active: #354837;
 }
 
 [data-theme='graphite'] {

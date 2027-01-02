@@ -33,11 +33,8 @@
   position: relative;
   overflow: hidden;
   padding: var(--space-8);
-  background:
-    linear-gradient(color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
-    var(--canvas);
-  background-size: 64px 64px;
+  background: var(--canvas-grid-background);
+  background-size: var(--canvas-grid-background-size);
 }
 
 .login-shell {
@@ -60,26 +57,9 @@
   gap: var(--space-5);
   min-width: 0;
   padding: var(--space-8);
-  background:
-    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 24%),
-    var(--surface-subtle);
+  background: var(--surface-subtle);
   border-right: 1px solid var(--border);
   color: var(--text-secondary);
-}
-
-.login-showcase::after {
-  content: "";
-  position: absolute;
-  right: -38px;
-  bottom: 88px;
-  width: 180px;
-  height: 180px;
-  border: 1px solid var(--accent-border);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 24px color-mix(in srgb, var(--accent) 6%, transparent),
-    0 0 0 48px color-mix(in srgb, var(--accent) 3%, transparent);
-  pointer-events: none;
 }
 
 .login-brand-row {
@@ -348,14 +328,6 @@
 }
 
 /* 方案二：去掉展示栏，以无边框居中卡片突出操作本身。 */
-.login-screen--focus {
-  background:
-    linear-gradient(color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--border) 20%, transparent) 1px, transparent 1px),
-    var(--canvas);
-  background-size: 64px 64px;
-}
-
 .login-screen--focus .login-shell {
   width: min(480px, calc(100vw - 48px));
   min-height: 590px;
@@ -369,11 +341,10 @@
   padding: var(--space-5) var(--space-6);
   border-right: 0;
   border-bottom: 1px solid var(--accent-border);
-  background: linear-gradient(115deg, var(--accent-soft), var(--surface) 78%);
+  background: var(--surface-subtle);
 }
 
 
-.login-screen--focus .login-showcase::after,
 .login-screen--focus .login-showcase-main,
 .login-screen--focus .login-system-grid {
   display: none;
@@ -424,13 +395,6 @@
 }
 
 /* 方案三：深色控制台面板，左侧保留品牌与系统状态感。 */
-.login-screen--console {
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--rail) 96%, transparent) 0 50%, transparent 50%),
-    var(--canvas);
-  background-size: auto;
-}
-
 .login-screen--console .login-shell {
   width: min(1120px, calc(100vw - 48px));
   grid-template-columns: 1fr 430px;
@@ -443,9 +407,7 @@
 
 .login-screen--console .login-showcase {
   border-right: 1px solid var(--rail-line);
-  background:
-    linear-gradient(135deg, transparent 64%, color-mix(in srgb, var(--accent) 12%, transparent) 64%),
-    var(--rail);
+  background: var(--rail);
   color: var(--rail-muted);
 }
 
@@ -552,9 +514,6 @@
     right: var(--space-3);
   }
 
-  .login-screen--console {
-    background: var(--canvas);
-  }
 }
 
 @media (max-width: 520px) {

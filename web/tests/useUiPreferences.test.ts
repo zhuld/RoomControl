@@ -35,7 +35,7 @@ describe('设置页偏好兼容', () => {
     vi.mocked(readJson).mockResolvedValue({ preferences: { theme: 'ocean' } })
     const { preferences, loadUiPreferences } = useUiPreferences()
     await loadUiPreferences()
-    expect(preferences.theme).toBe('pine')
+    expect(preferences.theme).toBe('ghibli')
   })
 
   it('保留的主题可正常加载', async () => {

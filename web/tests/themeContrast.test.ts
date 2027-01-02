@@ -5,7 +5,7 @@ import { themeOptions } from '../src/types'
 
 const themesCss = readFileSync(new URL('../src/styles/themes.css', import.meta.url), 'utf8')
 
-// 主题 CSS 块解析：根块视为默认主题 pine，其余取 [data-theme] 名称。
+// 主题 CSS 块解析：根块视为默认主题 ghibli，其余取 [data-theme] 名称。
 function parseThemes(css: string): Record<string, Record<string, string>> {
   const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const result: Record<string, Record<string, string>> = {}
@@ -13,7 +13,7 @@ function parseThemes(css: string): Record<string, Record<string, string>> {
   let block: RegExpExecArray | null
   while ((block = blockPattern.exec(stripped))) {
     const selector = block[1]
-    const name = selector === ':root' ? 'pine' : /\[data-theme='([a-z]+)'\]/.exec(selector)?.[1]
+    const name = selector === ':root' ? 'ghibli' : /\[data-theme='([a-z]+)'\]/.exec(selector)?.[1]
     if (!name) continue
     const tokens: Record<string, string> = {}
     const tokenPattern = /(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g

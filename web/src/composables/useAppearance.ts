@@ -34,7 +34,7 @@ function applyMotion(motion: MotionPreference) {
 export function useAppearance() {
   const { preferences } = useUiPreferences()
   // 响应式外观状态：变化时同步写回持久化偏好并更新根元素属性。
-  const theme = ref<ThemeName>('pine')
+  const theme = ref<ThemeName>('ghibli')
   const density = ref<Density>('comfortable')
   const motion = ref<MotionPreference>('auto')
   // 主题选择器展示用选项（不包含内部评分字段）。

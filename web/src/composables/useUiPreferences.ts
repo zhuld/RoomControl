@@ -47,7 +47,7 @@ export interface UiPreferences {
 
 // 首次登录或字段缺失时使用的默认偏好。
 const defaults: UiPreferences = {
-  theme: 'pine',
+  theme: 'ghibli',
   density: 'comfortable',
   motion: 'auto',
   railCollapsed: false,
