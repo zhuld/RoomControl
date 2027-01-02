@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readJson } from '../api'
-import { useUiPreferences } from './useUiPreferences'
+import { readJson } from '../src/api'
+import { useUiPreferences } from '../src/composables/useUiPreferences'
 
-vi.mock('../api', () => ({
+vi.mock('../src/api', () => ({
   // readJson 字段：存放read Json对应的状态、配置或业务数据。
   readJson: vi.fn(),
   // request 字段：存放request对应的状态、配置或业务数据。

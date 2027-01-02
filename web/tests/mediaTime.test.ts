@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMediaTime, parseMediaTime } from './mediaTime'
+import { formatMediaTime, parseMediaTime } from '../src/lib/mediaTime'
 
 describe('录像预览时间处理', () => {
   it('按视频时长格式化分秒与时分秒', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cameraAddressFromUrl, cameraRtspUrl, isRecordingInterrupted, type CameraBrand, type CameraStream } from './camera'
+import { cameraAddressFromUrl, cameraRtspUrl, isRecordingInterrupted, type CameraBrand, type CameraStream } from '../src/lib/camera'
 
 describe('recording interruption', () => {
   it('only reports failure for the previously active recording', () => {

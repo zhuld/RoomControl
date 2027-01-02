@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { useCameraAudio } from './useCameraAudio'
+import { useCameraAudio } from '../src/composables/useCameraAudio'
 
 describe('摄像头声音', () => {
   it('默认静音，点击后同步切换视频的声音状态', async () => {

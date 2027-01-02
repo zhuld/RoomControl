@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { Room } from '../types'
+import type { Room } from '../src/types'
 import {
   groupRoomsByBuilding,
   roomLocationLabel,
   roomNameListLabel,
   roomStatus,
   sortBuildingNames,
-} from './rooms'
+} from '../src/lib/rooms'
 
 // makeRoom：处理与make Room相关的输入并更新或返回调用方所需状态。
 function makeRoom(overrides: Partial<Room> = {}): Room {

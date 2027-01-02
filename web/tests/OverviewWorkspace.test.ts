@@ -1,9 +1,9 @@
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
-import { useUiPreferences } from '../../composables/useUiPreferences'
-import type { CommandReceipt, Room } from '../../types'
-import OverviewWorkspace from './OverviewWorkspace.vue'
+import { useUiPreferences } from '../src/composables/useUiPreferences'
+import type { CommandReceipt, Room } from '../src/types'
+import OverviewWorkspace from '../src/components/pages/OverviewWorkspace.vue'
 
 describe('总览面板', () => {
   it('提供各面板的关闭按钮，并保留通过统计卡片重新展开的入口', async () => {

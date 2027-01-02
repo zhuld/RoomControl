@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import openApiDocument from '../../../docs/openapi/RoomControl.Api.json'
-import { apiAnnotations } from './apiAnnotations'
+import openApiDocument from '../../docs/openapi/RoomControl.Api.json'
+import { apiAnnotations } from '../src/lib/apiAnnotations'
 import {
   formatSchemaType,
   parseOpenApiOperations,
   withoutInternalPaths,
   type OpenApiDocument,
-} from './openapi'
+} from '../src/lib/openapi'
 
 // 读取仓库中的 OpenAPI 契约，确保解析器与中文注释覆盖后端全部接口。
 const document = openApiDocument as unknown as OpenApiDocument

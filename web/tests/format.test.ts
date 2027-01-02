@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { formatBytes, formatClockMs, formatRelative, formatUptime, isOverdue, localDayBounds } from './format'
+import { formatBytes, formatClockMs, formatRelative, formatUptime, isOverdue, localDayBounds } from '../src/lib/format'
 
 // now 常量：保存now的当前状态或计算值。
 const now = new Date('2026-12-11T08:00:00Z').getTime()

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CameraWhepPlayer, parseWhepError } from './whep'
+import { CameraWhepPlayer, parseWhepError } from '../src/lib/whep'
 
 describe('WHEP 播放错误解析', () => {
   it('优先使用后端返回的中文错误与重试标记', () => {

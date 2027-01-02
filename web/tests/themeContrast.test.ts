@@ -1,9 +1,9 @@
 // @ts-expect-error Node 内置模块只在 Vitest 运行期读取 CSS 文件，应用 tsconfig 不引入 Node 全局类型。
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { themeOptions } from '../types'
+import { themeOptions } from '../src/types'
 
-const themesCss = readFileSync(new URL('./themes.css', import.meta.url), 'utf8')
+const themesCss = readFileSync(new URL('../src/styles/themes.css', import.meta.url), 'utf8')
 
 // 主题 CSS 块解析：根块视为默认主题 pine，其余取 [data-theme] 名称。
 function parseThemes(css: string): Record<string, Record<string, string>> {

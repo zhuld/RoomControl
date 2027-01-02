@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readJson } from '../api'
-import { useCameraPtzCapability } from './useCameraPtzCapability'
+import { readJson } from '../src/api'
+import { useCameraPtzCapability } from '../src/composables/useCameraPtzCapability'
 
-vi.mock('../api', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../api')>(),
+vi.mock('../src/api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/api')>(),
   readJson: vi.fn(),
 }))
 

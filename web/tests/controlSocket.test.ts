@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ControlSocket } from './controlSocket'
+import { ControlSocket } from '../src/lib/controlSocket'
 
 // 可手动驱动的假 WebSocket，用于验证协议编解码、确认与重连逻辑。
 class FakeWebSocket {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatWorkspaceHash, isAppRootPath, parseWorkspaceHash } from './settings'
+import { formatWorkspaceHash, isAppRootPath, parseWorkspaceHash } from '../src/lib/settings'
 
 describe('workspace hash parsing', () => {
   it('accepts a plain workspace the role can access', () => {

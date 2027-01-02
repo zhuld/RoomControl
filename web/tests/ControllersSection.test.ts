@@ -1,8 +1,8 @@
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
-import type { ControllerTypeOption, Room } from '../../types'
-import ControllersSection from './ControllersSection.vue'
+import type { ControllerTypeOption, Room } from '../src/types'
+import ControllersSection from '../src/components/settings/ControllersSection.vue'
 
 // room 常量：保存room的当前状态或计算值。
 const room: Room = {

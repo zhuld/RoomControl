@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Schedule } from '../types'
-import { groupSchedules } from './schedules'
+import type { Schedule } from '../src/types'
+import { groupSchedules } from '../src/lib/schedules'
 
 // makeSchedule：处理与make Schedule相关的输入并更新或返回调用方所需状态。
 function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {

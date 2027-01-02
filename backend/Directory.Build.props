@@ -7,7 +7,7 @@
   <Target Name="SetGitVersion" BeforeTargets="GetAssemblyVersion">
     <Exec Command="git rev-list --count HEAD"
           WorkingDirectory="$(MSBuildThisFileDirectory).."
-          ConsoleToMSBuild="true"
+          ConsoleToMsBuild="true"
           IgnoreExitCode="true"
           IgnoreStandardErrorWarningFormat="true"
           StandardOutputImportance="low"

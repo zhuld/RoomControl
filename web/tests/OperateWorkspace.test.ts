@@ -1,9 +1,9 @@
 import { createSSRApp, h, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it, vi } from 'vitest'
-import * as ptzCapability from '../../composables/useCameraPtzCapability'
-import type { MediaMtxState, Room } from '../../types'
-import OperateWorkspace from './OperateWorkspace.vue'
+import * as ptzCapability from '../src/composables/useCameraPtzCapability'
+import type { MediaMtxState, Room } from '../src/types'
+import OperateWorkspace from '../src/components/pages/OperateWorkspace.vue'
 
 // room 常量：保存room的当前状态或计算值。
 const room: Room = {

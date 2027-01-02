@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SystemStatus } from '../types'
-import { moduleActionConfirmation, moduleControls, moduleToggleButton } from './status'
+import type { SystemStatus } from '../src/types'
+import { moduleActionConfirmation, moduleControls, moduleToggleButton } from '../src/lib/status'
 
 function createStatus(
   options: { mediaMode?: 'Remote' | 'InProcess'; gatewayMode?: 'Remote' | 'InProcess'; mediaMtxManaged?: boolean } = {},

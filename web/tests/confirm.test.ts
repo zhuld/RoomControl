@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { confirmation, confirmAction, resolveConfirmation, useConfirm } from './confirm'
+import { confirmation, confirmAction, resolveConfirmation, useConfirm } from '../src/lib/confirm'
 
 describe('confirm', () => {
   it('binds defaults and lets the call site override them', async () => {

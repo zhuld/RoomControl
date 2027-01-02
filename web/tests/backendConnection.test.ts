@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { monitorBackend, type BackendStatus } from './backendConnection'
+import { monitorBackend, type BackendStatus } from '../src/lib/backendConnection'
 
 afterEach(() => {
   vi.useRealTimers()

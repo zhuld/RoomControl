@@ -1,9 +1,9 @@
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
-import type { CameraRecordingListItem, UserRole } from '../../types'
-import RecordingsPage from './RecordingsPage.vue'
-import { recordingRows } from './recordingRows'
+import type { CameraRecordingListItem, UserRole } from '../src/types'
+import RecordingsPage from '../src/components/pages/RecordingsPage.vue'
+import { recordingRows } from '../src/components/pages/recordingRows'
 
 // renderPage：处理与render Page相关的输入并更新或返回调用方所需状态。
 async function renderPage(role: UserRole) {
